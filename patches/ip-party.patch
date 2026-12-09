@@ -1,0 +1,76 @@
+--- a/ro-survivors-frontend-2026-12-02/index.html
++++ b/ro-survivors-frontend-2026-12-02/index.html
+@@ -23,13 +23,13 @@
+     <title>RO Survivors⁠​​‌​​‌​​​‌​​‌‌‌‌‌​‌​‌​‌‌‌‌​‌‌‌‌‌⁠ · Free Ragnarok Online–inspired survivors game in your browser</title>
+     <!-- vista previa al compartir el enlace (Reddit, Discord, X...): URLs absolutas al dominio final -->
+     <meta name="description" content="RO Survivors: a free, unofficial Ragnarok Online–inspired survivors game. Play in your browser, no sign-up: pick a job, survive the hordes and meet other players in Prontera." />
+-    <link rel="canonical" href="https://ro-survivors.com/" />
++    <link rel="canonical" href="https://94baqi.github.io/94saqi-survivors-github-page/" />
+     <meta property="og:type" content="website" />
+     <meta property="og:site_name" content="RO Survivors" />
+-    <meta property="og:url" content="https://ro-survivors.com/" />
++    <meta property="og:url" content="https://94baqi.github.io/94saqi-survivors-github-page/" />
+     <meta property="og:title" content="RO Survivors" />
+     <meta property="og:description" content="A free Ragnarok Online–inspired survivors game in your browser. No sign-up, no ads." />
+-    <meta property="og:image" content="https://ro-survivors.com/splash/og.jpg" />
++    <meta property="og:image" content="https://94baqi.github.io/94saqi-survivors-github-page/splash/og.jpg" />
+     <meta property="og:image:width" content="1200" />
+     <meta property="og:image:height" content="630" />
+     <meta name="twitter:card" content="summary_large_image" />
+@@ -779,6 +779,7 @@
+             <button role="tab" data-sp-tab="guest" class="active">Invitado</button>
+             <button role="tab" data-sp-tab="login">Entrar</button>
+             <button role="tab" data-sp-tab="register">Crear cuenta</button>
++            <button role="tab" data-sp-tab="ip" lang="zh-Hant">加入 IP</button>
+           </div>
+           <!-- invitado: la partida vive en este navegador, como hasta ahora -->
+           <div class="sp-pane" data-sp-pane="guest">
+@@ -802,6 +803,19 @@
+             </fieldset>
+             <button class="sp-link" type="button" id="sp-forgot">¿Has olvidado la contraseña?</button>
+           </form>
++          <!-- 加入 IP：房主架設戰鬥服務，玩家在這裡輸入位址後，到南門「組隊」即可一起玩 -->
++          <form class="sp-pane hidden" data-sp-pane="ip" id="sp-ip-form" lang="zh-Hant" autocomplete="off">
++            <fieldset class="sp-form">
++              <small class="sp-note">貼上房主提供的戰鬥服務位址，連線後就能和朋友組隊。</small>
++              <label class="sp-field">房主位址 <input id="sp-ip-address" name="ro-party-host" type="password" autocomplete="off" spellcheck="false" maxlength="200" /></label>
++              <label class="sp-ip-show"><input type="checkbox" id="sp-ip-show" /> 顯示位址</label>
++              <div class="sp-error" id="sp-ip-error" aria-live="polite"></div>
++              <div class="sp-ok" id="sp-ip-ok" hidden></div>
++              <button class="ro-btn primary sp-submit" type="submit">連線</button>
++              <button class="sp-link" type="button" id="sp-ip-reset" hidden>改回預設伺服器</button>
++              <small class="sp-note">連線後回到第一個分頁，按「南門組隊聊天」，在南門按「組隊」建立或加入隊伍。</small>
++            </fieldset>
++          </form>
+           <!-- contraseña olvidada (no es una pestaña: se llega desde Entrar): usuario + las 5 preguntas de seguridad -->
+           <div class="sp-pane hidden" data-sp-pane="recover">
+             <!-- paso 1: usuario + las 5 respuestas (3 intentos fallidos por cuenta cada 7 días) -->
+--- a/ro-survivors-frontend-2026-12-02/standalone-splash.css
++++ b/ro-survivors-frontend-2026-12-02/standalone-splash.css
+@@ -213,3 +213,9 @@
+     position: fixed;
+   }
+ }
++
++/* 加入 IP：取代單機版用不到的帳號密碼分頁 */
++.sp-tabs [data-sp-tab="login"], .sp-tabs [data-sp-tab="register"] { display: none; }
++#splash:has(.sp-tabs [data-sp-tab="ip"].active) .sp-soon { display: none; }
++.sp-ip-show { display: flex; align-items: center; gap: 6px; font-size: var(--fs-md); font-weight: 700; color: var(--ro-muted); }
++#sp-ip-ok[hidden], #sp-ip-reset[hidden] { display: none; }
+--- a/ro-survivors-frontend-2026-12-02/standalone-party-invite.js
++++ b/ro-survivors-frontend-2026-12-02/standalone-party-invite.js
+@@ -1,4 +1,5 @@
+ import {validRoomCode} from "./standalone-party-protocol.js";
++import {partyServerInviteParam} from "./standalone-ip-party.js";
+ 
+ export function readPartyInvitation(address) {
+   try {
+@@ -11,7 +12,7 @@
+   if(!validRoomCode(code))throw Error("Invalid party invitation");
+   const url=new URL(address);
+   if(url.username||url.password||!(url.protocol==="https:"||url.protocol==="http:"&&["127.0.0.1","localhost"].includes(url.hostname)))throw Error("Invalid game URL");
+-  url.search="";url.hash=new URLSearchParams({party:code}).toString();return url.href;
++  url.search="";url.hash=new URLSearchParams({party:code,...partyServerInviteParam()}).toString();return url.href;
+ }
+ 
+ export function consumePartyInvitation(location=globalThis.location,history=globalThis.history) {
