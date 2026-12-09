@@ -1,0 +1,3 @@
+{ "name": "ro-ip-party-tests", "private": true, "type": "module",
+  "scripts": { "test": "node --test test/ip-party.test.mjs" },
+  "devDependencies": { "playwright": "1.57.0" } }
