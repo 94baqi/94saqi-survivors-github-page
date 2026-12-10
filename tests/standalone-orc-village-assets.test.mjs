@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { ORC_VILLAGE_MONSTERS, ORC_VILLAGE_WAVES, registerOrcVillageGearDrops } from "../ro-survivors-frontend-2026-12-02/standalone-orc-village.js";
+import { ORC_VILLAGE_MONSTERS, ORC_VILLAGE_WAVES, ORC_VILLAGE_MOB_LEVELS, registerOrcVillageGearDrops } from "../ro-survivors-frontend-2026-12-02/standalone-orc-village.js";
 
 const assets = new URL("../ro-survivors-frontend-2026-12-02/assets/", import.meta.url);
 const read = path => readFileSync(new URL(path, assets));
@@ -76,4 +76,16 @@ test("the stage banner gives Orc Hero's tall plume room so his body matches the 
   assert.match(main, /<span class="stg-banner-mvp" data-mvp="\$\{p\.mvp\.id\}">/);
   assert.match(css, /\.stg-banner-mvp img\{max-height:176px;image-rendering:pixelated\}\.stg-banner-mvp\[data-mvp=orc_hero\] img\{max-height:236px\}/);
   assert.match(css, /\.stg-banner-mvp img\{max-height:136px\}\.stg-banner-mvp\[data-mvp=orc_hero\] img\{max-height:182px\}\}/);
+});
+
+test("every Orc Village regular counts as a Lv 44–48 monster for EXP on this stage only", () => {
+  const regulars = new Set(ORC_VILLAGE_WAVES.flatMap(wave => wave.pool));
+  regulars.add("orc_warrior"); // Orc Hero's reinforcements
+  assert.deepEqual(Object.keys(ORC_VILLAGE_MOB_LEVELS).sort(), [...regulars].sort());
+  for (const [id, level] of Object.entries(ORC_VILLAGE_MOB_LEVELS)) assert.ok(level >= 44 && level <= 48, id);
+  assert.match(data, /orc_village:\{map:"gef_fild10",bgm:"orc_village",waves:orO,mobLevels:ORC_VILLAGE_MOB_LEVELS,/);
+  // Prontera Castle and other stages keep the shared monster levels.
+  assert.match(data, /Q\(\{id:"orc_warrior",name:"Orc Warrior",level:31,/);
+  const main = readFileSync(new URL("../build/main-B5fPZH1M.js", assets), "utf8");
+  assert.equal(main.split("this.charExp.kill(this.script?.mobLevels?.[e.def.id]??e.def.level,").length - 1, 2);
 });
