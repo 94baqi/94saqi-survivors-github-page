@@ -89,3 +89,18 @@ test("every Orc Village regular counts as a Lv 44–48 monster for EXP on this s
   const main = readFileSync(new URL("../build/main-B5fPZH1M.js", assets), "utf8");
   assert.equal(main.split("this.charExp.kill(this.script?.mobLevels?.[e.def.id]??e.def.level,").length - 1, 2);
 });
+
+test("every gear piece a monster drops carries its own ★ effect", () => {
+  const start = data.indexOf(",XO={");
+  const stars = new Set([...data.slice(start, data.indexOf("}", start)).matchAll(/(\d+):\[/g)].map(match => Number(match[1])));
+  // Four of the Goblin Throne King's drops have had no ★ since before the fork's
+  // stages were added; they are left as they are.
+  const exempt = new Set(["goblin_king_t"]);
+  const missing = [];
+  for (const [, monster, list] of data.matchAll(/[{,]([a-z_0-9]+):\[((?:\{id:\d+,rate:[\d.e]+\},?)+)\]/g)) {
+    if (exempt.has(monster)) continue;
+    for (const [, id] of list.matchAll(/id:(\d+)/g)) if (!stars.has(Number(id))) missing.push(`${monster}:${id}`);
+  }
+  assert.deepEqual(missing, []);
+  for (const id of [2299, 1304, 1466, 2256]) assert.ok(stars.has(id), String(id));
+});
