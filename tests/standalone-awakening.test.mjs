@@ -50,6 +50,8 @@ test("the game reads the awakening for job caps, stats, skill slots and the cast
   assert.ok(main.includes("get maxSkills(){return GE(awakenRank$(this.classDef.rank,this.look))}"));
   assert.match(main, /if\(h&&awakeningJob\$\(t\.classDef\.id\)\)\{[^}]*h\.awakened=!0,t\.recomputeStats\(\)/);
   assert.ok(linker.includes("function VQ(t){const e=xC*awakenExpLevel$(t);"));
+  // Back on a first-job stage an awakened character loses Job EXP tenfold per level, as a 2nd job does.
+  assert.ok(main.includes("this.jobDecay=(t.jobRank??1)<awakenRank$(e.job?_e(e.job).rank:1,{awakened:awakened$(e)})?tR:jobHalving}"));
   for (const line of ["Aun así, no irás a Geffen tal como estás. Deja que despierte lo que llevas dentro.",
     "Has despertado: más vida y más fuerza, un hueco de habilidad más, y tu Job Lv puede subir hasta 100."]) {
     assert.ok(main.includes(`d("${line}")`), line);

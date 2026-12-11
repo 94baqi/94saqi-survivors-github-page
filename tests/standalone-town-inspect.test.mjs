@@ -6,9 +6,9 @@ import { createWhisperIdentity, createWhisperTransport } from "../ro-survivors-f
 import { parsePeer, createTownArea, TOWN_VERSION, TOWN_MAP } from "../ro-survivors-frontend-2026-12-02/standalone-town-protocol.js";
 
 const profile = () => ({
-  level: 42, jobLevel: 17, stats: { str: 30, agi: 20, vit: 10, int: 1, dex: 15, luk: 5 }, talents: { sw_bash_up: 3, sw_hp_up: 5 },
+  level: 42, jobLevel: 17, stats: { str: 30, agi: 20, vit: 10, int: 1, dex: 15, luk: 5 }, talents: { "swordsman.0.bash_dmg": 3, "knight.1.spear_mastery": 5 },
   gear: [
-    { slot: "weapon", itemId: 1116, cards: [4004, null], quality: 3, refine: 7, affixes: ["g.str.2", "r.bash.1"], ilvl: 40, tier: 4 },
+    { slot: "weapon", itemId: 1116, cards: [4004, null], quality: 3, refine: 7, affixes: [{ stat: "str", value: 2 }, { stat: "skill", value: 0.15, skill: "bash" }, { stat: "cd", value: 0.02 }], ilvl: 40, tier: 4 },
     { slot: "head_top", itemId: 5528, cards: [], quality: 0 },
   ],
   record: { stage: 5, bestLevel: 41, wins: 12, runs: 20, totalKills: 9001, mvps: 4 }, gs: 312.4,
@@ -16,13 +16,15 @@ const profile = () => ({
 
 test("an equipment profile from another player keeps only bounded, typed fields", () => {
   const clean = sanitizeInspectProfile(profile());
-  assert.deepEqual(clean.gear[0], { slot: "weapon", itemId: 1116, cards: [4004, null], quality: 3, refine: 7, ilvl: 40, tier: 4, affixes: ["g.str.2", "r.bash.1"] });
+  assert.deepEqual(clean.gear[0], { slot: "weapon", itemId: 1116, cards: [4004, null], quality: 3, refine: 7, ilvl: 40, tier: 4,
+    affixes: [{ stat: "str", value: 2 }, { stat: "skill", value: 0.15, skill: "bash" }, { stat: "cd", value: 0.02 }] });
+  assert.deepEqual(clean.talents, { "swordsman.0.bash_dmg": 3, "knight.1.spear_mastery": 5 }, "the game's dotted talent ids are kept");
   assert.equal(clean.gs, 312);
   assert.deepEqual(clean.record, { stage: 5, bestLevel: 41, wins: 12, runs: 20, totalKills: 9001, mvps: 4 });
   const hostile = sanitizeInspectProfile({ ...profile(), gs: "<img src=x onerror=alert(1)>", extra: "dropped",
-    stats: { str: "<b>", agi: 1e9, luk: 5 }, talents: { "<x>": 2, ok_talent: "3", sw_hp_up: 2 },
+    stats: { str: "<b>", agi: 1e9, luk: 5 }, talents: { "<x>": 2, "a..b": 1, ".lead": 1, ["__proto__"]: 1, "swordsman.0.ok": "3", "swordsman.0.bash_dmg": 2 },
     gear: [
-      { slot: "weapon", itemId: 1116, cards: [4004, "<script>", 1.5], affixes: ["<img>", 7, "g.str.2"], refine: 99, quality: -1 },
+      { slot: "weapon", itemId: 1116, cards: [4004, "<script>", 1.5], affixes: ["g.str.2", 7, { stat: "<img>", value: 1 }, { stat: "str", value: "9" }, { stat: "str", value: 1e9 }, { stat: "skill", value: 0.1, skill: "<b>" }, { stat: "dex", value: 3, extra: "<i>" }], refine: 99, quality: -1 },
       { slot: "weapon", itemId: 1117, cards: [] },
       { slot: "../../x", itemId: 1, cards: [] },
       { slot: "armor", itemId: "2301", cards: [] },
@@ -31,13 +33,13 @@ test("an equipment profile from another player keeps only bounded, typed fields"
   assert.equal(hostile.gs, undefined);
   assert.equal(hostile.extra, undefined);
   assert.deepEqual(hostile.stats, { luk: 5 });
-  assert.deepEqual(hostile.talents, { sw_hp_up: 2 });
-  assert.deepEqual(hostile.gear, [{ slot: "weapon", itemId: 1116, cards: [4004, null, null], affixes: ["g.str.2"] }], "one item per slot, no unknown slot or string ids");
+  assert.deepEqual(hostile.talents, { "swordsman.0.bash_dmg": 2 });
+  assert.deepEqual(hostile.gear, [{ slot: "weapon", itemId: 1116, cards: [4004, null, null], affixes: [{ stat: "dex", value: 3 }] }], "one item per slot, no unknown slot or string ids, only well-formed affixes");
   assert.deepEqual(hostile.record, { stage: 0, bestLevel: 0, wins: 0, runs: 0, totalKills: 0, mvps: 0 });
   for (const broken of [null, [], { ...profile(), level: 0 }, { ...profile(), gear: "x" }, { ...profile(), stats: null }, { ...profile(), gear: Array(11).fill(profile().gear[0]) }]) {
     assert.equal(sanitizeInspectProfile(broken), null);
   }
-  const huge = profile(); for (let i = 0; i < 400; i++) huge.talents[`talent_${i}_${"x".repeat(30)}`] = 1;
+  const huge = profile(); for (let i = 0; i < 400; i++) huge.talents[`knight.${i % 3}.talent_${i}_${"x".repeat(20)}`] = 1;
   assert.ok(JSON.stringify(sanitizeInspectProfile(huge)).length <= 12000, "talent count is capped before the size check");
   const requestId = crypto.randomUUID();
   assert.deepEqual(validTownInspectMessage({ type: "request", requestId, profile: profile() }), { type: "request", requestId });
@@ -55,7 +57,7 @@ test("both sides fingerprint the same profile alike, and any change moves the fi
   assert.equal(JSON.stringify(twice), JSON.stringify(once), "sanitizing what arrived reproduces what was sent");
   assert.equal(await inspectProfileHash(twice), await inspectProfileHash(once));
   assert.match(await inspectProfileHash(once), /^[0-9a-f]{32}$/);
-  const changed = profile(); changed.talents.sw_bash_up = 4;
+  const changed = profile(); changed.talents["swordsman.0.bash_dmg"] = 4;
   assert.notEqual(await inspectProfileHash(sanitizeInspectProfile(changed)), await inspectProfileHash(once));
 });
 

@@ -113,7 +113,9 @@ export function validateBattleData(value) {
       && (value.pn===undefined || rows("pn",7)) && (value.pg===undefined || numbers("pg")) && (value.e===undefined || numbers("e")&&value.e.length===7);
     case "hits": return lists(["h"]) && value.h.every(row => Array.isArray(row) && row.length === 2 && row.every(finite))
       && (value.c===undefined || rows("c",7)) && (value.x===undefined || numbers("x")) && (value.z===undefined || rows("z",3));
-    case "me": return ["x","y","f","hp","mhp"].every(key => finite(value[key])) && Math.abs(value.x)<=1000000 && Math.abs(value.y)<=1000000;
+    case "me": return ["x","y","f","hp","mhp"].every(key => finite(value[key])) && Math.abs(value.x)<=1000000 && Math.abs(value.y)<=1000000
+      // A Mirror Image clone standing in for the sender.
+      && (value.dc === undefined || numbers("dc") && value.dc.length === 2 && value.dc.every(n => Math.abs(n) <= 1000000));
     case "acts": return rows("a",3,3);
     case "skills": return lists(["s"]);
     case "help": return finite(value.x) && finite(value.y) && record(value.h) && typeof value.h.src === "string";

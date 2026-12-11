@@ -10,15 +10,22 @@ export const MAX_INSPECT_JSON = 12000;
 const record = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const int = (value, min, max) => Number.isSafeInteger(value) && value >= min && value <= max ? value : undefined;
 const count = value => typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.min(Math.round(value), 1e12) : 0;
+// Talent ids look like "swordsman.0.sword_mastery"; skill ids like "bash".
+const TALENT_ID = /^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/;
+// An item affix is {stat, value} and, for skill affixes, the skill it raises.
+function affix(value) {
+  if (!record(value) || typeof value.stat !== "string" || !/^[a-z_]{1,24}$/.test(value.stat)
+      || typeof value.value !== "number" || !Number.isFinite(value.value) || Math.abs(value.value) > 1000) return null;
+  if (value.skill === undefined) return {stat:value.stat, value:value.value};
+  return typeof value.skill === "string" && value.skill.length <= 48 && TALENT_ID.test(value.skill) ? {stat:value.stat, value:value.value, skill:value.skill} : null;
+}
 
 function gear(value) {
   if (!record(value) || !INSPECT_SLOTS.includes(value.slot)) return null;
   const itemId = int(value.itemId, 1, 9999999);
   if (!itemId || (value.cards !== undefined && !Array.isArray(value.cards)) || (value.cards?.length ?? 0) > 4) return null;
   const cards = (value.cards ?? []).map(card => int(card, 1, 9999999) ?? null);
-  const affixes = Array.isArray(value.affixes)
-    ? value.affixes.filter(affix => typeof affix === "string" && /^[a-z]\.[A-Za-z0-9_.-]{1,44}$/.test(affix)).slice(0, 8)
-    : undefined;
+  const affixes = Array.isArray(value.affixes) ? value.affixes.slice(0, 8).map(affix).filter(Boolean) : undefined;
   const item = {slot:value.slot, itemId, cards};
   for (const [key, max] of [["quality", 9], ["refine", 10], ["ilvl", 99], ["tier", 99]]) {
     const number = int(value[key], 0, max);
@@ -37,7 +44,7 @@ export function sanitizeInspectProfile(value) {
   const talents = {};
   for (const [key, rank] of Object.entries(value.talents).slice(0, 200)) {
     const number = int(rank, 1, 99);
-    if (/^[A-Za-z0-9_-]{1,48}$/.test(key) && number) talents[key] = number;
+    if (key.length <= 64 && !key.startsWith("__") && TALENT_ID.test(key) && number) talents[key] = number;
   }
   const items = [], used = new Set();
   for (const entry of value.gear) {

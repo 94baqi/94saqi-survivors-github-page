@@ -344,6 +344,7 @@ try {
   report.diagnostics=true;
   report.combat=[];
   const classes=await page.evaluate(()=>{const t=window.__roTest;return [...t.classes(),...t.Wt.filter(j=>j.tier==='extended').map(j=>({id:j.id,skills:(t.Rc[j.id]??t.ug[j.id]??[]).filter(id=>t.we[id]?.create)}))]});
+  // Taekwon 5, Ninja 5 and Gunslinger 6 drawn from the start; Ninja learns Mirror Image from a talent.
   assert.equal(classes.slice(14).reduce((n,j)=>n+j.skills.length,0),16);
   for(const job of classes) {
     const outcome=await page.evaluate(async job=>{

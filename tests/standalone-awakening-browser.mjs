@@ -24,7 +24,8 @@ window.__awakeTest={
  make(job,extra={}){const c={...OI(job),id:crypto.randomUUID(),name:'覺醒測試',slot:0,job,look:{gender:'m',hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now(),level:35,jobLevel:50,...extra};io(c);return c.id;},
  start:async(id,stage)=>{cl();await Zi(st(id),undefined,{...An,bank:1},stage);await W.world3d.whenReady();},
  body:()=>({maxHp:W.stats.maxHp,power:W.stats.powerRanged,slots:W.maxSkills,awakened:!!W.look?.awakened,jobMax:W.charExp?.jobMax}),
- jobCap:id=>Wi(st(id).job,st(id)),talentPoints:id=>{const c=st(id);return Rk(c.job,c.jobLevel,c.job);},expFor:level=>xh(level),
+ jobCap:id=>Wi(st(id).job,st(id)),
+ jobExpRule:(id,stage)=>{const x=new Iw(st(id),{jobCap:pt[stage].jobCap,jobRank:stageJobRank(stage)});return{cap:x.jobCap,decay:x.jobDecay};},talentPoints:id=>{const c=st(id);return Rk(c.job,c.jobLevel,c.job);},expFor:level=>xh(level),
  settle(id,stage,jobExp){const c=st(id);Rw(c,{time:0,level:1,kills:0,mvps:[pt[stage].bosses.at(-1).id],stage,win:true,loot:[],cards:[],eggs:[],baseExp:0,jobExp,killsBy:{}});io(c);return{jobLevel:c.jobLevel,cleared:c.stagesCleared??[]};},
  picker:()=>!document.getElementById('picker').classList.contains('hidden'),
  lines:[],
@@ -86,6 +87,13 @@ try{
   assert.equal(levelled.jobLevel,100,"Job Lv now reaches 100");
   assert.equal(await page.evaluate(id=>window.__awakeTest.talentPoints(id),id),100,"100 talent points at Job Lv 100");
 
+  // Job EXP past a stage's cap: halved per level on 2nd-job stages, as for a 2nd job,
+  // and cut tenfold per level back on first-job stages, also as for a 2nd job.
+  const rules=await page.evaluate(id=>({geffen:window.__awakeTest.jobExpRule(id,"geffen"),payonCave:window.__awakeTest.jobExpRule(id,"payon_cave")}),id);
+  report.jobExpRules=rules;
+  assert.deepEqual(rules,{geffen:{cap:70,decay:0.5},payonCave:{cap:49,decay:0.1}});
+  const plain=await page.evaluate(()=>window.__awakeTest.jobExpRule(window.__awakeTest.make("ninja"),"payon_cave"));
+  assert.deepEqual(plain,{cap:49,decay:0.5},"a Ninja that has not awakened keeps the first-job rule");
   // A Gunslinger awakens the same way; a Taekwon is promoted instead.
   const gs=await page.evaluate(()=>{const id=window.__awakeTest.make("gunslinger",{stagesCleared:["prt_castle"]});return window.__awakeTest.jobCap(id);});
   const tk=await page.evaluate(()=>{const id=window.__awakeTest.make("taekwon",{stagesCleared:["prt_castle"]});return window.__awakeTest.jobCap(id);});

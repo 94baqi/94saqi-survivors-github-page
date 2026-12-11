@@ -6,6 +6,7 @@ import {fileURLToPath} from "node:url";
 import {chromium} from "playwright";
 import {createPartyServer} from "../server/party-server.mjs";
 import {runPartyHealingChecks} from "./fixtures/party-healing-checks.mjs";
+import {runPartyMirrorChecks} from "./fixtures/party-mirror-checks.mjs";
 import {createTownChatRelay} from "../server/town-chat-relay.mjs";
 import {createChatIdentity} from "../ro-survivors-frontend-2026-12-02/standalone-town-chat-protocol.js";
 import {createLegacyChatProbe,runPartyPublicChatChecks} from "./fixtures/party-public-chat-checks.mjs";
@@ -325,6 +326,7 @@ try{
     stopRelay:async()=>chatRelay.close(),startRelay:async()=>{chatRelay=await createTownChatRelay(relayOptions);}});
   for(const person of people)await person.page.evaluate(()=>{const w=window.__partyTest.world();w.spawn=()=>{};for(const weapon of w.weapons)weapon.timer=99999;});
   await runPartyHealingChecks(people,report);
+  await runPartyMirrorChecks(people,hostOf,report);
   // Weapons are off and an MVP is spawned next, so on a slow runner the boss and
   // leftover mobs can wipe the party before the level-up step. Stay invulnerable
   // until the rescue check deliberately downs one player.
