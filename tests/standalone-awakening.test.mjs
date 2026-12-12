@@ -42,9 +42,9 @@ test("an awakened body: 2nd-job HP, power growth rank and skill slots", () => {
 });
 
 test("the game reads the awakening for job caps, stats, skill slots and the castle ending", () => {
-  assert.match(main, /function Wi\(a,c\)\{return awakenJobCap\$\(c,Oa\[_e\(a\)\.rank\?\?1\]\)\}/);
+  assert.match(main, /return awakenJobCap\$\(character, Oa\[_e\(job\)\.rank \?\? 1\]\)/);
   for (const call of ["Wi(e.job,e)", "Wi(a.job,a))", "Wi(s.job,s)", "t.jobLevel>=Wi(t.job,t)", "t.jobLevel=Wi(t.job,t)"]) assert.ok(main.includes(call), call);
-  assert.ok(main.includes("W.look={look:a.look,equip:Qs(a),promotion:a.promotion,awakened:awakened$(a)}"));
+  assert.ok(main.includes("W.look={look:characterSpriteLook(a),equip:Qs(a),promotion:a.promotion,awakened:awakened$(a)}"));
   assert.ok(main.includes("awakenBody$(t,this.look)") && main.includes("awakenBody$(e,this.look)"));
   assert.ok(main.includes("i=awakenRank$(o.rank,this.look)") && main.includes("Nm(e,awakenRank$(s.rank,this.look),s.id)"));
   assert.ok(main.includes("get maxSkills(){return GE(awakenRank$(this.classDef.rank,this.look))}"));
