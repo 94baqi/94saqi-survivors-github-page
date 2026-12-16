@@ -12,6 +12,7 @@ import { createNativeTownChat } from "./standalone-town-chat.js";
 import { createWhisperIdentity } from "./standalone-town-whisper.js";
 import { createRemoteMotion, createMotionGate } from "./standalone-town-motion.js";
 import { createTownRooms } from "./standalone-town-rooms.js";
+import {watchLocalProfile} from "./cloud-save.js";
 import {townFriendService} from "./standalone-friends.js";
 import {connectTownFriends} from "./standalone-town-friends.js";
 import { mountTownPartyInvites } from "./standalone-town-party.js";
@@ -85,7 +86,15 @@ function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
   root.innerHTML = `
     <div class="town-heading ro-window">
       <div class="ro-title" role="heading" aria-level="1">普隆德拉南門</div>
-      <div class="town-place-body"><strong>南門入口廣場</strong><span id="town-connection" role="status">正在連線…</span><button class="ro-btn small" id="town-retry" type="button" hidden>重新連線</button><div class="town-heading-tools"></div></div>
+      <div class="town-place-body">
+        <strong>南門入口廣場</strong>
+        <span id="town-connection" role="status">
+          <span><span id="town-link">正在連線…</span><span id="town-account"></span></span>
+          <span id="town-player-id" hidden></span>
+        </span>
+        <button class="ro-btn small" id="town-retry" type="button" hidden>重新連線</button>
+        <div class="town-heading-tools"></div>
+      </div>
     </div>
     <div class="town-quick-actions"><button class="ro-btn" id="town-quick" type="button" hidden>快速組隊</button></div>
     <div class="town-actions"><button class="ro-btn" id="town-character" type="button" aria-keyshortcuts="C">人物 <kbd class="desktop-only">C</kbd></button><button class="ro-btn" id="town-friends" type="button">好友</button><button class="ro-btn" id="town-exit" type="button">離開<span class="town-long">廣場</span></button></div>
@@ -102,6 +111,11 @@ function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
     if (event.key === "Enter" || event.key === " ") event.stopPropagation();
   });
   $("#town-retry").addEventListener("click", onRetry);
+  const unwatchProfile = watchLocalProfile(({signedIn, playerId}) => {
+    $("#town-account").textContent = signedIn ? " · 已登入" : " · 訪客";
+    $("#town-player-id").textContent = playerId ? `ID：${playerId}` : "";
+    $("#town-player-id").hidden = !playerId;
+  });
   // Phones: 離開 sits in the heading's title bar and 人物/組隊 join the chat
   // room button in one row inside the heading, instead of a second row below.
   const compact = window.matchMedia("(max-width: 600px)");
@@ -127,7 +141,7 @@ function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
     status(value) {
       root.dataset.connection = value;
       renderCounts();
-      $("#town-connection").textContent = ({ online: "已連線", connecting: "正在連線…", reconnecting: "連線中斷，正在重連…", error: "暫時無法連線" })[value] ?? "已離線";
+      $("#town-link").textContent = ({ online: "已連線", connecting: "正在連線…", reconnecting: "連線中斷，正在重連…", error: "暫時無法連線" })[value] ?? "已離線";
       $("#town-retry").hidden = !["error", "reconnecting"].includes(value);
       chatUI.status(value === "online");
     },
@@ -141,7 +155,7 @@ function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
       $("#town-coordinates").textContent = `${Math.floor(x / area.cellSize)}, ${area.h - 1 - Math.floor(y / area.cellSize)}`;
       root.dataset.x = String(Math.round(x)); root.dataset.y = String(Math.round(y));
     },
-    destroy() { releaseChatLayout(); compact.removeEventListener("change", layout); root.remove(); },
+    destroy() { unwatchProfile(); releaseChatLayout(); compact.removeEventListener("change", layout); root.remove(); },
   };
 }
 
