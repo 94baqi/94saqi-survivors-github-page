@@ -101,7 +101,9 @@ const copy = {
   completeRestore: ["Partida restaurada en este navegador.", "Save restored in this browser.", "已在這個瀏覽器還原存檔。", "Save restaurado neste navegador.", "このブラウザーにセーブを復元しました。"],
   connection: ["No se pudo acceder a la nube. Inténtalo de nuevo.", "Could not access cloud saves. Try again.", "無法連線至雲端存檔。請再試一次。", "Falha ao acessar a nuvem. Tente novamente.", "クラウドに接続できませんでした。もう一度お試しください。"],
   emailError: ["No se pudo enviar el código. Revisa el correo o inténtalo más tarde.", "Could not send the code. Check the address or try again later.", "無法寄送驗證碼。請確認信箱或稍後再試。", "Falha ao enviar o código. Confira o e-mail ou tente mais tarde.", "コードを送信できませんでした。アドレスを確認するか、しばらくしてからお試しください。"],
-  rateLimit: ["Espera un momento antes de pedir otro código.", "Wait a moment before requesting another code.", "請稍等片刻，再索取新的驗證碼。", "Aguarde antes de pedir outro código.", "しばらく待ってからコードを再送信してください。"],
+  rateLimit: ["Demasiadas solicitudes. Inténtalo más tarde.", "Too many requests. Try again later.", "操作過於頻繁，請稍後再試。", "Muitas solicitações. Tente mais tarde.", "操作が多すぎます。しばらくしてからお試しください。"],
+  challengeFailed: ["No se completó la verificación. Inténtalo de nuevo.", "Verification failed. Please try again.", "未完成人機驗證，請再試一次。", "A verificação falhou. Tente novamente.", "認証できませんでした。もう一度お試しください。"],
+  assetsRejected: ["Progreso no válido. Se conservaron ambas partidas.", "Progress failed validation. Both saves were kept.", "進度未通過檢查，本機和雲端存檔均已保留。", "Progresso inválido. Ambos os saves foram mantidos.", "進行状況を確認できません。両方のセーブを保持しました。"],
   invalidCode: ["El código no es válido o ha caducado. Revísalo o pide otro.", "The code is invalid or expired. Check it or request another.", "驗證碼錯誤或已過期。請確認或重新索取。", "Código inválido ou expirado. Confira ou solicite outro.", "コードが無効か期限切れです。確認するか、再送信してください。"],
   uploadConflict: ["El respaldo cambió en otro dispositivo. Revisa la fecha antes de volver a subir.", "Another device updated the backup. Review the new date before backing up again.", "另一台裝置已更新備份。請確認最新時間，再重新上傳。", "Outro dispositivo atualizou o backup. Confira a data antes de enviar de novo.", "別の端末でバックアップが更新されました。日時を確認してからやり直してください。"],
   invalidSave: ["La partida no es compatible con esta versión.", "This save is incompatible with this version.", "這份存檔與目前版本不相容。", "O save é incompatível com esta versão.", "現在のバージョンではこのセーブを使用できません。"],
@@ -140,6 +142,7 @@ async function loadConfig() {
       emailRedirectTo, emailSubject, friendsEnabled: friendsEnabled === true,
       saveProtection: settings.saveProtection === true,
       liveHandoff: settings.liveHandoff === true,
+      turnstileSiteKey: settings.turnstileSiteKey,
       signupEmailSubject: settings.signupEmailSubject || emailSubject,
       resetEmailRedirectTo: settings.resetEmailRedirectTo || emailRedirectTo,
       resetEmailSubject: settings.resetEmailSubject || emailSubject,
@@ -208,7 +211,8 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   let accountView = "password";
   let playerId;
   let passwordProof;
-  let recovery;
+  let recovery, verification;
+  let retryUploadAt = 0;
   let busy = false;
   let accountGeneration = 0;
   let splashTab = "guest";
@@ -320,6 +324,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
 
   function resetAccountView() {
     accountGeneration++;
+    verification?.abort();
     historyRows = undefined;
     clearRecovery();
     preview = pendingEmail = backupLink = notice = undefined;
@@ -579,6 +584,27 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     notice = {key, error};
   }
 
+  function guardError(error) {
+    if (error?.status === 429 || error?.code === "PT429") return "rateLimit";
+    if (error?.code === "PT422") return "assetsRejected";
+    if (error?.code === "weak_password") return "passwordRule";
+    if (error?.code?.startsWith?.("captcha_")) return "challengeFailed";
+  }
+
+  async function captchaToken(action) {
+    if (!config.turnstileSiteKey) return;
+    const controller = verification = new AbortController();
+    try {
+      const {challenge} = await import("./cloud-challenge.js");
+      return await challenge(config.turnstileSiteKey, action, status, controller.signal);
+    } catch {
+      controller.signal.throwIfAborted();
+      throw Object.assign(new Error("Verification failed"), {code: "captcha_failed"});
+    } finally {
+      verification = undefined;
+    }
+  }
+
   async function run(work, fallback = "connection") {
     if (busy) return;
     busy = true;
@@ -588,7 +614,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       if (syncPromise) await syncPromise;
       await work();
     } catch (error) {
-      result(error?.status === 429 ? "rateLimit" : fallback, true);
+      if (error?.name !== "AbortError") result(guardError(error) ?? fallback, true);
     } finally {
       busy = false;
       render();
@@ -602,7 +628,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       clearTimeout(urgentTimer);
       urgentTimer = undefined;
       urgentPending = false;
-      lastUpload = 0;
+      lastUpload = retryUploadAt = 0;
       historyRows = undefined;
       friends?.reset();
       clearRecovery();
@@ -629,7 +655,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     return createClient(config.url, config.publishableKey, {
       auth: {detectSessionInUrl: false, flowType: "pkce", ...auth},
       global: {fetch: (url, init) => {
-        const timeout = AbortSignal.timeout(10000);
+        const timeout = AbortSignal.timeout(String(url).includes("/auth/v1/") ? 16000 : 10000);
         const signal = init?.signal && AbortSignal.any ? AbortSignal.any([init.signal, timeout]) : timeout;
         return fetch(url, {...init, signal});
       }},
@@ -675,7 +701,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   async function registerAccount(email, password) {
     const generation = accountGeneration;
     const {session} = check(await client.auth.signUp({email, password, options: {
-      emailRedirectTo: config.emailRedirectTo,
+      emailRedirectTo: config.emailRedirectTo, captchaToken: await captchaToken("signup"),
     }}));
     if (session?.user) {
       setUser(session.user);
@@ -695,7 +721,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     const current = () => accountPanel() && accountGeneration === generation && user?.id === owner;
     const emailRedirectTo = accountView === "resetPassword" ? config.resetEmailRedirectTo : config.emailRedirectTo;
     if (accountView === "register") {
-      check(await client.auth.resend({type: "signup", email, options: {emailRedirectTo}}));
+      check(await client.auth.resend({type: "signup", email, options: {emailRedirectTo, captchaToken: await captchaToken("resend")}}));
     } else if (verifyPassword || accountView === "resetPassword") {
       // Supabase issues a session when a code is verified. Keep recovery
       // separate from the game session, cloud sync and other browser tabs.
@@ -707,7 +733,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
         recovery = {auth};
       }
       const auth = verifyPassword ? client.auth : recovery.auth;
-      check(await auth.signInWithOtp({email, options: {shouldCreateUser: false, emailRedirectTo}}));
+      check(await auth.signInWithOtp({email, options: {shouldCreateUser: false, emailRedirectTo, captchaToken: await captchaToken("otp")}}));
     } else {
       return;
     }
@@ -834,6 +860,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   }
 
   function remember(owner, row, digest) {
+    retryUploadAt = 0;
     const record = JSON.stringify({owner, revision: row.revision, digest});
     if (localStorage.getItem(baseKey) !== record) localStorage.setItem(baseKey, record);
     remote = row;
@@ -940,6 +967,11 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       } else if (decision === "adopt") {
         remember(owner, row, digest);
       } else if (decision === "upload") {
+        if (!force && Date.now() < retryUploadAt) {
+          lastLocal = undefined;
+          syncState = previousState;
+          return;
+        }
         const valid = validateForSync(local);
         if (!valid) return;
         lastUpload = Date.now();
@@ -982,11 +1014,13 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     syncPromise = Promise.resolve().then(() => navigator.locks && !play
       ? navigator.locks.request(`${baseKey}:sync`, {ifAvailable: true}, lock => lock && work())
       : work()
-    ).catch(() => {
+    ).catch(error => {
       if (current()) {
         lastLocal = undefined;
-        remote = undefined;
-        syncState = {key: navigator.onLine ? "connection" : "syncOffline", error: true};
+        const key = guardError(error);
+        if (key) retryUploadAt = Date.now() + 60000;
+        else remote = undefined;
+        syncState = {key: key ?? (navigator.onLine ? "connection" : "syncOffline"), error: true};
       }
     }).finally(() => {
       syncPromise = undefined;

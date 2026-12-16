@@ -13,6 +13,7 @@
   "signupEmailSubject": "RO Survivors 註冊驗證碼",
   "resetEmailRedirectTo": "https://xaidating.com/auth/callback?client=ro-survivors-reset-password",
   "resetEmailSubject": "RO Survivors 重設密碼驗證碼",
+  "turnstileSiteKey": "0x4AAAAAAGyf6_GvdrO9XvE1",
   "friendsEnabled": true,
   "saveProtection": true,
   "liveHandoff": true

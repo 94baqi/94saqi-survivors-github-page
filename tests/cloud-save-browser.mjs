@@ -50,6 +50,17 @@ async function startDevice(base, viewport, seed, enabled = true, protection = nu
     errors.push(error);
     console.error(error);
   });
+  await page.addInitScript(() => {
+    window.turnstile = {
+      render(node, options) {
+        if (options.sitekey !== "test-site") throw new Error("Incorrect test key");
+        node.dataset.fixtureChallenge = options.action;
+        queueMicrotask(() => options.callback("test-" + options.action));
+        return "fixture";
+      },
+      remove() {},
+    };
+  });
   if (seed) {
     await page.addInitScript(({charactersKey, seed}) => {
       if (!sessionStorage.getItem("seeded-cloud-save")) {
@@ -63,6 +74,7 @@ async function startDevice(base, viewport, seed, enabled = true, protection = nu
     supabaseUrl: new URL("cloud-test/", base).href,
     publishableKey: "sb_publishable_local_fixture",
     emailSender: "RO Survivors",
+    turnstileSiteKey: "test-site",
     sharedPassword: true,
     emailRedirectTo: gameEmailRedirect,
     emailSubject: gameEmailSubject,
@@ -81,6 +93,12 @@ async function startDevice(base, viewport, seed, enabled = true, protection = nu
       const url = new URL(request.url());
       const payload = request.postDataJSON();
       const method = request.method();
+      const action = url.pathname.split("/").at(-1);
+      if (["signup", "otp", "resend"].includes(action)) {
+        assert.equal(payload.gotrue_meta_security.captcha_token, "test-" + action);
+      } else {
+        assert.equal(payload?.gotrue_meta_security?.captcha_token, undefined);
+      }
       if (url.pathname.endsWith("/signup")) {
         assert.equal(payload.email, email);
         assert.equal(url.searchParams.get("redirect_to"), gameEmailRedirect);
