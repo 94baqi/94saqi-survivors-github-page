@@ -29,6 +29,7 @@ const copy = {
   removed: ["Amigo eliminado.", "Friend removed.", "已移除好友。", "Amigo removido.", "フレンドを解除しました。"],
   changed: ["La solicitud cambió. Se actualizó la lista.", "The request changed. The list has been refreshed.", "邀請狀態已變更，名單已更新。", "A solicitação mudou. A lista foi atualizada.", "申請が変更されたためリストを更新しました。"],
   loading: ["Cargando…", "Loading…", "處理中…", "Carregando…", "処理中…"],
+  rateLimit: ["Inténtalo más tarde.", "Too many requests. Try again later.", "操作過於頻繁，請稍後再試。", "Tente novamente mais tarde.", "しばらくしてからお試しください。"],
   error: ["No se pudo conectar. Inténtalo de nuevo.", "Couldn't reach the friend list. Try again.", "無法連線至好友服務，請再試一次。", "Não foi possível acessar a lista. Tente novamente.", "フレンドリストに接続できません。もう一度お試しください。"],
 };
 
@@ -172,8 +173,8 @@ export function installGameFriends({translate, getClient, getOwner, canOpenAccou
     render();
     try {
       await operation(current);
-    } catch {
-      if (current()) setMessage("error", true);
+    } catch (error) {
+      if (current()) setMessage(error?.code === "PT429" ? "rateLimit" : "error", true);
     } finally {
       if (current()) {
         busy = false;

@@ -88,6 +88,9 @@ const copy = {
   syncPending: ["Se restaurará al volver al menú.", "The cloud save will load when you return to the menu.", "回到首頁或角色選擇後會載入雲端進度。", "O save da nuvem será carregado ao voltar ao menu.", "メニューに戻るとクラウドセーブを読み込みます。"],
   syncTab: ["Cierra las otras pestañas del juego para restaurar.", "Close other game tabs to load cloud progress.", "關閉其他遊戲分頁後，會載入雲端進度。", "Feche as outras abas do jogo para carregar o progresso na nuvem.", "他のゲームタブを閉じるとクラウドの進捗を読み込みます。"],
   syncConflict: ["La partida local y la de la nube son distintas. Elige cuál conservar.", "Local and cloud progress differ. Choose which save to keep.", "本機和雲端進度不同，請選擇要保留的存檔。", "O save local e o da nuvem são diferentes. Escolha qual manter.", "端末とクラウドの進捗が異なります。残すセーブを選んでください。"],
+  importPending: ["Importado localmente. Confirma en la nube.", "Imported locally. Confirm in Cloud save.", "已匯入本機，請到雲端存檔確認。", "Importado neste dispositivo. Confirme na nuvem.", "端末に読み込みました。クラウドセーブで確認してください。"],
+  importHelp: ["Elige «Subir progreso» para revisar y subir la partida importada.", "Choose “Back up this device” to review and upload the imported save.", "要上傳匯入的存檔，請選「備份這台裝置」並確認內容。", "Escolha “Fazer backup deste dispositivo” para revisar e enviar o save importado.", "読み込んだセーブを送るには「この端末をバックアップ」で内容を確認してください。"],
+  replaceWarning: ["Se guardará la versión anterior en el historial y se reemplazará toda la partida en la nube.", "The current cloud save will be kept in history. This device’s save will replace it in full.", "確認後會先將原本的雲端存檔保留在「雲端歷史備份」，再用這台裝置的整份存檔取代。", "O save atual ficará no histórico da nuvem e será substituído por todo o save deste dispositivo.", "現在のクラウドセーブを履歴に保存し、この端末のセーブで全体を上書きします。"],
   syncOffline: ["Sin conexión. La partida se sincronizará al reconectar.", "Offline. Progress will sync when you reconnect.", "目前離線，重新連線後會再同步。", "Offline. O progresso será sincronizado ao reconectar.", "オフラインです。再接続時に同期します。"],
   upload: ["Subir progreso", "Back up this device", "備份這台裝置", "Fazer backup deste dispositivo", "この端末をバックアップ"],
   restore: ["Restaurar respaldo", "Restore backup", "還原雲端備份", "Restaurar backup", "バックアップを復元"],
@@ -101,7 +104,9 @@ const copy = {
   completeRestore: ["Partida restaurada en este navegador.", "Save restored in this browser.", "已在這個瀏覽器還原存檔。", "Save restaurado neste navegador.", "このブラウザーにセーブを復元しました。"],
   connection: ["No se pudo acceder a la nube. Inténtalo de nuevo.", "Could not access cloud saves. Try again.", "無法連線至雲端存檔。請再試一次。", "Falha ao acessar a nuvem. Tente novamente.", "クラウドに接続できませんでした。もう一度お試しください。"],
   emailError: ["No se pudo enviar el código. Revisa el correo o inténtalo más tarde.", "Could not send the code. Check the address or try again later.", "無法寄送驗證碼。請確認信箱或稍後再試。", "Falha ao enviar o código. Confira o e-mail ou tente mais tarde.", "コードを送信できませんでした。アドレスを確認するか、しばらくしてからお試しください。"],
-  rateLimit: ["Espera un momento antes de pedir otro código.", "Wait a moment before requesting another code.", "請稍等片刻，再索取新的驗證碼。", "Aguarde antes de pedir outro código.", "しばらく待ってからコードを再送信してください。"],
+  rateLimit: ["Demasiadas solicitudes. Inténtalo más tarde.", "Too many requests. Try again later.", "操作過於頻繁，請稍後再試。", "Muitas solicitações. Tente mais tarde.", "操作が多すぎます。しばらくしてからお試しください。"],
+  challengeFailed: ["No se completó la verificación. Inténtalo de nuevo.", "Verification failed. Please try again.", "未完成人機驗證，請再試一次。", "A verificação falhou. Tente novamente.", "認証できませんでした。もう一度お試しください。"],
+  assetsRejected: ["Progreso no válido. Se conservaron ambas partidas.", "Progress failed validation. Both saves were kept.", "進度未通過檢查，本機和雲端存檔均已保留。", "Progresso inválido. Ambos os saves foram mantidos.", "進行状況を確認できません。両方のセーブを保持しました。"],
   invalidCode: ["El código no es válido o ha caducado. Revísalo o pide otro.", "The code is invalid or expired. Check it or request another.", "驗證碼錯誤或已過期。請確認或重新索取。", "Código inválido ou expirado. Confira ou solicite outro.", "コードが無効か期限切れです。確認するか、再送信してください。"],
   uploadConflict: ["El respaldo cambió en otro dispositivo. Revisa la fecha antes de volver a subir.", "Another device updated the backup. Review the new date before backing up again.", "另一台裝置已更新備份。請確認最新時間，再重新上傳。", "Outro dispositivo atualizou o backup. Confira a data antes de enviar de novo.", "別の端末でバックアップが更新されました。日時を確認してからやり直してください。"],
   invalidSave: ["La partida no es compatible con esta versión.", "This save is incompatible with this version.", "這份存檔與目前版本不相容。", "O save é incompatível com esta versão.", "現在のバージョンではこのセーブを使用できません。"],
@@ -139,7 +144,9 @@ async function loadConfig() {
       url: url.href.replace(/\/$/, ""), publishableKey, emailSender, sharedPassword,
       emailRedirectTo, emailSubject, friendsEnabled: friendsEnabled === true,
       saveProtection: settings.saveProtection === true,
+      confirmedImports: settings.saveProtection === true && settings.confirmedImports === true,
       liveHandoff: settings.liveHandoff === true,
+      turnstileSiteKey: settings.turnstileSiteKey,
       signupEmailSubject: settings.signupEmailSubject || emailSubject,
       resetEmailRedirectTo: settings.resetEmailRedirectTo || emailRedirectTo,
       resetEmailSubject: settings.resetEmailSubject || emailSubject,
@@ -187,6 +194,8 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   const syncLabels = [...document.querySelectorAll(".cloud-sync-status")];
   const storageKey = `ro-survivors.cloud-auth.v1:${config.url}:${new URL(".", document.baseURI).pathname}`;
   const baseKey = `${storageKey}:progress`;
+  const importKey = baseKey + ":import";
+  const pendingImport = () => config.confirmedImports && localStorage.getItem(importKey);
   const syncInterval = 4000;
   const remoteInterval = 20000;
   let syncPromise, syncState, lastLocal;
@@ -208,12 +217,13 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   let accountView = "password";
   let playerId;
   let passwordProof;
-  let recovery;
+  let recovery, verification;
+  let retryUploadAt = 0;
   let busy = false;
   let accountGeneration = 0;
   let splashTab = "guest";
   const play = config.saveProtection ? createCloudPlay({
-    getClient: () => client, storageKey, label, setPlayBlocked,
+    getClient: () => client, storageKey, label, setPlayBlocked, confirmedImports: config.confirmedImports,
     flush: config.liveHandoff ? flushForHandoff : null,
     retry: () => run(() => synchronize(true)),
     exit: () => run(signOut),
@@ -320,6 +330,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
 
   function resetAccountView() {
     accountGeneration++;
+    verification?.abort();
     historyRows = undefined;
     clearRecovery();
     preview = pendingEmail = backupLink = notice = undefined;
@@ -523,7 +534,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     content.append(accountActions);
     if (remote) paragraph("latest", {date: cloudDate(remote)});
     if (remote === null) paragraph("noBackup");
-    paragraph("automatic");
+    paragraph(syncState?.key === "importPending" ? "importHelp" : "automatic");
     action("signOut", () => run(signOut));
     action("refresh", () => run(() => synchronize(true)));
     if (remote) action("restore", () => run(previewRestore));
@@ -570,6 +581,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     if (preview.mode === "upload") paragraph("localPreview");
     content.append(summarize(preview.save));
     if (preview.mode === "restore") paragraph("restoreWarning");
+    if (preview.mode === "upload" && preview.row && config.confirmedImports) paragraph("replaceWarning");
     action("cancel", () => { preview = undefined; render(); });
     action(preview.mode === "restore" ? "restoreConfirm" : remote ? "replaceCloud" : "upload",
       () => run(confirmPreview, preview.mode === "restore" ? "localWrite" : "connection"), {primary: true});
@@ -577,6 +589,27 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
 
   function result(key, error = false) {
     notice = {key, error};
+  }
+
+  function guardError(error) {
+    if (error?.status === 429 || error?.code === "PT429") return "rateLimit";
+    if (error?.code === "PT422") return "assetsRejected";
+    if (error?.code === "weak_password") return "passwordRule";
+    if (error?.code?.startsWith?.("captcha_")) return "challengeFailed";
+  }
+
+  async function captchaToken(action) {
+    if (!config.turnstileSiteKey) return;
+    const controller = verification = new AbortController();
+    try {
+      const {challenge} = await import("./cloud-challenge.js");
+      return await challenge(config.turnstileSiteKey, action, status, controller.signal);
+    } catch {
+      controller.signal.throwIfAborted();
+      throw Object.assign(new Error("Verification failed"), {code: "captcha_failed"});
+    } finally {
+      verification = undefined;
+    }
   }
 
   async function run(work, fallback = "connection") {
@@ -588,7 +621,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       if (syncPromise) await syncPromise;
       await work();
     } catch (error) {
-      result(error?.status === 429 ? "rateLimit" : fallback, true);
+      if (error?.name !== "AbortError") result(guardError(error) ?? fallback, true);
     } finally {
       busy = false;
       render();
@@ -602,7 +635,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       clearTimeout(urgentTimer);
       urgentTimer = undefined;
       urgentPending = false;
-      lastUpload = 0;
+      lastUpload = retryUploadAt = 0;
       historyRows = undefined;
       friends?.reset();
       clearRecovery();
@@ -629,7 +662,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     return createClient(config.url, config.publishableKey, {
       auth: {detectSessionInUrl: false, flowType: "pkce", ...auth},
       global: {fetch: (url, init) => {
-        const timeout = AbortSignal.timeout(10000);
+        const timeout = AbortSignal.timeout(String(url).includes("/auth/v1/") ? 16000 : 10000);
         const signal = init?.signal && AbortSignal.any ? AbortSignal.any([init.signal, timeout]) : timeout;
         return fetch(url, {...init, signal});
       }},
@@ -675,7 +708,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   async function registerAccount(email, password) {
     const generation = accountGeneration;
     const {session} = check(await client.auth.signUp({email, password, options: {
-      emailRedirectTo: config.emailRedirectTo,
+      emailRedirectTo: config.emailRedirectTo, captchaToken: await captchaToken("signup"),
     }}));
     if (session?.user) {
       setUser(session.user);
@@ -695,7 +728,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     const current = () => accountPanel() && accountGeneration === generation && user?.id === owner;
     const emailRedirectTo = accountView === "resetPassword" ? config.resetEmailRedirectTo : config.emailRedirectTo;
     if (accountView === "register") {
-      check(await client.auth.resend({type: "signup", email, options: {emailRedirectTo}}));
+      check(await client.auth.resend({type: "signup", email, options: {emailRedirectTo, captchaToken: await captchaToken("resend")}}));
     } else if (verifyPassword || accountView === "resetPassword") {
       // Supabase issues a session when a code is verified. Keep recovery
       // separate from the game session, cloud sync and other browser tabs.
@@ -707,7 +740,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
         recovery = {auth};
       }
       const auth = verifyPassword ? client.auth : recovery.auth;
-      check(await auth.signInWithOtp({email, options: {shouldCreateUser: false, emailRedirectTo}}));
+      check(await auth.signInWithOtp({email, options: {shouldCreateUser: false, emailRedirectTo, captchaToken: await captchaToken("otp")}}));
     } else {
       return;
     }
@@ -806,7 +839,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   async function signOut() {
     if (play?.valid() && !play.blocked()) {
       await synchronize(true);
-      if (syncState?.error && syncState.key !== "syncConflict") return;
+      if (syncState?.error && !["syncConflict", "importPending"].includes(syncState.key)) return;
       await play.release();
     }
     check(await client.auth.signOut({scope: "local"}));
@@ -833,7 +866,10 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     }
   }
 
-  function remember(owner, row, digest) {
+  function remember(owner, row, digest, imported) {
+    // A slower response must not clear the confirmation for a later import.
+    if (imported && pendingImport() === imported) localStorage.removeItem(importKey);
+    retryUploadAt = 0;
     const record = JSON.stringify({owner, revision: row.revision, digest});
     if (localStorage.getItem(baseKey) !== record) localStorage.setItem(baseKey, record);
     remote = row;
@@ -872,6 +908,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     const current = () => user?.id === owner && authGeneration === auth;
     let checked = false;
     const work = async () => {
+      const imported = pendingImport();
       const entries = readLocal();
       const unchanged = lastLocal && sameProgress(entries, lastLocal);
       if (play && !force && !play.due()) {
@@ -891,7 +928,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
           return;
         }
         if (!force && unchanged && row?.revision === remote?.revision &&
-            (previousState?.key === "synced" || previousState?.key === "syncConflict")) {
+            ["synced", "syncConflict", "importPending"].includes(previousState?.key)) {
           syncState = previousState;
           return;
         }
@@ -923,7 +960,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
         }
       }
 
-      if (!current() || !sameProgress(entries, readLocal())) {
+      if (!current() || imported !== pendingImport() || !sameProgress(entries, readLocal())) {
         lastSync = 0;
         if (current()) queueImportant();
         return;
@@ -934,18 +971,27 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
         // An explicit deletion of the last character on an already synced device
         // is progress too. A fresh browser can have only default-valued save keys.
         hasLocal: hasLocal(local) || Boolean(base?.owner === owner && entries.size)});
+      if (imported && row && decision !== "adopt") {
+        syncState = {key: "importPending", error: true};
+        return;
+      }
       if (decision === "conflict") {
         syncState = {key: "syncConflict", error: true};
         if (play && !canManage()) play.reload();
       } else if (decision === "adopt") {
-        remember(owner, row, digest);
+        remember(owner, row, digest, imported);
       } else if (decision === "upload") {
+        if (!force && Date.now() < retryUploadAt) {
+          lastLocal = undefined;
+          syncState = previousState;
+          return;
+        }
         const valid = validateForSync(local);
         if (!valid) return;
         lastUpload = Date.now();
         const written = play ? await play.commit(row?.revision, valid) : await writeBackup(client, owner, row?.revision, valid);
         if (!current()) return;
-        if (written) remember(owner, written, digest);
+        if (written) remember(owner, written, digest, imported);
         else {
           lastSync = 0;
           remote = undefined;
@@ -973,7 +1019,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
           if (!cloudSave) return;
         }
         await restore(cloudSave, entries, mayApply);
-        if (current()) remember(owner, row, cloudDigest);
+        if (current()) remember(owner, row, cloudDigest, imported);
       } else {
         syncState = undefined;
       }
@@ -982,11 +1028,13 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     syncPromise = Promise.resolve().then(() => navigator.locks && !play
       ? navigator.locks.request(`${baseKey}:sync`, {ifAvailable: true}, lock => lock && work())
       : work()
-    ).catch(() => {
+    ).catch(error => {
       if (current()) {
         lastLocal = undefined;
-        remote = undefined;
-        syncState = {key: navigator.onLine ? "connection" : "syncOffline", error: true};
+        const key = guardError(error);
+        if (key) retryUploadAt = Date.now() + 60000;
+        else remote = undefined;
+        syncState = {key: key ?? (navigator.onLine ? "connection" : "syncOffline"), error: true};
       }
     }).finally(() => {
       syncPromise = undefined;
@@ -1037,12 +1085,13 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   }
 
   function previewUpload() {
-    const save = snapshot(readLocal());
+    const previous = readLocal();
+    const save = snapshot(previous);
     if (!hasLocal(save)) {
       result("emptyLocal", true);
       return;
     }
-    preview = {mode: "upload", save: validate(save), owner: user.id, row: remote};
+    preview = {mode: "upload", save: validate(save), owner: user.id, row: remote, previous};
   }
 
   async function previewRestore(revision) {
@@ -1072,6 +1121,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     const selected = preview;
     if (user?.id !== selected.owner || !canManage()) return;
     preview = undefined;
+    const imported = pendingImport();
     if (selected.mode !== "upload") {
       const current = readLocal();
       if (!sameProgress(current, selected.previous)) {
@@ -1098,16 +1148,20 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
         return;
       }
       historyRows = undefined;
-      if (user?.id === selected.owner) remember(selected.owner, head, digest);
+      if (user?.id === selected.owner) remember(selected.owner, head, digest, imported);
       if (isCurrent()) result(selected.mode === "history" ? "restoredVersion" : "completeRestore");
       return;
     }
     const digest = await progressDigest(selected.save.data);
+    if (user?.id !== selected.owner || imported !== pendingImport() || !sameProgress(selected.previous, readLocal())) {
+      result("localChanged", true);
+      return;
+    }
     const row = play ? await play.commit(selected.row?.revision, selected.save, true)
       : await writeBackup(client, selected.owner, selected.row?.revision, selected.save);
     if (user?.id !== selected.owner) return;
     if (row) {
-      remember(selected.owner, row, digest);
+      remember(selected.owner, row, digest, imported);
       result("completeUpload");
     } else {
       remote = undefined;
@@ -1169,6 +1223,20 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   window.addEventListener("ro-lang", render);
   window.addEventListener("online", scheduleSync);
   window.addEventListener("ro-save-important", queueImportant);
+  if (config.confirmedImports) window.addEventListener("ro-local-save-replaced", () => {
+    try {
+      localStorage.setItem(importKey, crypto.randomUUID());
+    } catch {
+      // With no room for a marker, discard the common base to force a conflict.
+      localStorage.removeItem(baseKey);
+    }
+    lastLocal = undefined;
+    lastSync = 0;
+    if (user && remote) {
+      syncState = {key: "importPending", error: true};
+      render();
+    }
+  });
   window.addEventListener("ro-local-save-imported", scheduleSync);
   document.addEventListener("visibilitychange", scheduleSync);
   window.setInterval(scheduleSync, syncInterval);
