@@ -233,6 +233,8 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     getClient: () => client,
     getOwner: () => user?.id,
     canOpenAccount: canManage,
+    accountLabel: label,
+    savePlayerId,
     openAccount: () => openers.find(button => button.getClientRects().length)?.click(),
   }) : null;
 
@@ -820,18 +822,27 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     renderProfileName();
   }
 
-  async function choosePlayerId(value) {
+  async function savePlayerId(value) {
     const owner = user.id;
+    const generation = authGeneration;
     const handle = value.toLowerCase();
     const response = await client.from(profiles).insert({handle}).select("handle").single();
-    if (user?.id !== owner) return;
+    if (user?.id !== owner || generation !== authGeneration) return;
     if (response.error?.code === "23505") {
+      // Another device may have set this account's permanent ID first.
       await loadPlayerId();
-      if (playerId) accountView = "account";
-      else result("playerIdTaken", true);
-      return;
+      if (user?.id !== owner || generation !== authGeneration) return;
+    } else {
+      playerId = check(response).handle;
+      renderProfileName();
     }
-    playerId = check(response).handle;
+    return playerId;
+  }
+
+  async function choosePlayerId(value) {
+    const handle = await savePlayerId(value);
+    if (handle === undefined) return;
+    if (!handle) return result("playerIdTaken", true);
     accountView = "account";
     result("playerIdSaved");
   }
