@@ -33,6 +33,7 @@
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
+    <script type="module" src="./standalone-phone.js"></script>
     <script type="module" crossorigin src="./build/main-B5fPZH1M.js"></script>
     <link rel="modulepreload" crossorigin href="./build/soul_linker-JI7_ZzFw.js">
     <link rel="modulepreload" crossorigin href="./build/CanvasPool-bLqDWbUq.js">
@@ -40,13 +41,18 @@
     <link rel="modulepreload" crossorigin href="./build/getPo2TextureFromSource-BiHw05bk.js">
     <link rel="stylesheet" crossorigin href="./build/main-hOcO6pzu.css">
     <link rel="stylesheet" href="./standalone-content.css">
-    <link rel="stylesheet" href="./standalone-inventory-skills.css">
-    <link rel="stylesheet" href="./save-transfer.css">
+    <template data-scene-styles>
+      <link rel="stylesheet" href="./standalone-inventory-skills.css">
+      <link rel="stylesheet" href="./save-transfer.css">
+    </template>
     <link rel="stylesheet" href="./standalone-splash.css">
     <link rel="stylesheet" href="./cloud-save.css">
     <link rel="stylesheet" href="./standalone-town.css">
-  <link rel="stylesheet" href="./standalone-town-rooms.css">
-    <link rel="stylesheet" href="./standalone-party.css">
+    <template data-scene-styles>
+      <link rel="stylesheet" href="./standalone-town-rooms.css">
+      <link rel="stylesheet" href="./standalone-party.css">
+    </template>
+    <template id="phone-styles"><link rel="stylesheet" href="./standalone-phone.css"></template>
     <link data-startup-module rel="modulepreload" crossorigin href="./cloud-play.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./cloud-save-sync.js" />
     <link data-startup-module rel="modulepreload" crossorigin href="./cloud-save.js" />
