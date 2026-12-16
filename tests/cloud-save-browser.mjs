@@ -82,6 +82,7 @@ async function startDevice(base, viewport, seed, enabled = true, protection = nu
     resetEmailRedirectTo: resetEmailRedirect,
     resetEmailSubject,
     saveProtection: Boolean(protection),
+    confirmedImports: Boolean(protection),
     liveHandoff: Boolean(protection?.socket),
   } : {supabaseUrl: "", publishableKey: ""}}));
   if (protection?.socket) {
@@ -207,6 +208,72 @@ async function startDevice(base, viewport, seed, enabled = true, protection = nu
     throw error;
   }
   return page;
+}
+
+async function verifyManualImport(base) {
+  const lease = randomUUID();
+  const writes = [];
+  const protection = {
+    history: [],
+    rpc(name, args) {
+      if (name === "ro_cloud_claim") {
+        return {lease_id: lease, head: row && {revision: row.revision, updated_at: row.updated_at}};
+      }
+      if (name === "ro_cloud_release") return true;
+      assert.equal(args.p_lease, lease);
+      assert.equal(args.p_revision, row?.revision ?? null);
+      writes.push(name);
+      if (row) this.history.unshift(row);
+      const head = {revision: randomUUID(), updated_at: new Date().toISOString()};
+      row = {...head, save: args.p_save};
+      return head;
+    },
+  };
+  row = null;
+  const page = await startDevice(base, {width: 1280, height: 900}, oldCharacter, true, protection);
+  const dialog = await passwordLogin(page, resetPassword);
+  await dialog.locator("#cloud-save-close").click();
+  await page.locator("#sp-play").click();
+  const imported = structuredClone(row.save);
+  imported.data[charactersKey] = Array.from({length: 8}, (_, slot) => ({
+    ...character("hero-" + slot, "Hero" + slot), slot, level: 22, jobLevel: 30,
+  }));
+  await page.locator("#save-import-file").setInputFiles({
+    name: "heroes.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify(imported)),
+  });
+  await page.locator("#npc-options .primary").click();
+  await page.locator("#npc-text").filter({hasText: "存檔已匯入"}).waitFor();
+  await page.locator("#npc-options button:first-of-type").click();
+  await page.locator("#save-cloud").click();
+  const preview = () => dialog.getByRole("button", {name: "備份這台裝置"}).click();
+  const confirm = () => dialog.getByRole("button", {name: "覆蓋雲端備份"}).click();
+  await dialog.getByText(/要上傳匯入的存檔/).waitFor();
+  await preview();
+  await dialog.getByText(/確認後會先將原本的雲端存檔/).waitFor();
+  await dialog.getByRole("button", {name: "取消"}).click();
+  await page.reload({waitUntil: "domcontentloaded"});
+  await openCloudAccount(page);
+  await dialog.getByText(/要上傳匯入的存檔/).waitFor();
+  await preview();
+  await setName(page, "RevisedHero");
+  await confirm();
+  await dialog.getByText(/本機進度已變更/).waitFor();
+  assert.deepEqual(writes, ["ro_cloud_commit"]);
+  assert.equal(row.save.data[charactersKey].length, 1);
+  await preview();
+  await confirm();
+  await dialog.getByText("已儲存雲端備份。").waitFor();
+  assert.deepEqual(writes, ["ro_cloud_commit", "ro_cloud_replace"]);
+  assert.equal(protection.history[0].save.data[charactersKey].length, 1);
+  assert.equal(row.save.data[charactersKey].length, 8);
+  assert.equal(row.save.data[charactersKey][0].name, "RevisedHero");
+  await dialog.locator("#cloud-save-close").click();
+  const saved = page.waitForResponse(response => response.url().endsWith("/rpc/ro_cloud_commit"));
+  await setName(page, "AutoHero");
+  await page.evaluate(() => window.dispatchEvent(new Event("ro-save-important")));
+  await saved;
+  assert.equal(row.save.data[charactersKey][0].name, "AutoHero");
+  await page.context().close();
 }
 
 async function verifyProtectedSaves(base) {
@@ -648,6 +715,8 @@ try {
   await destination.context().close();
   console.log("Testing important checkpoints, exclusive play and cloud history");
   await verifyProtectedSaves(base);
+  console.log("Testing whole-save import, cancel, reload, preview changes and explicit cloud replacement");
+  await verifyManualImport(base);
   assert.deepEqual(errors, []);
   console.log("Cloud save verified in independent desktop and mobile browser contexts");
 } finally {

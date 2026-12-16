@@ -3,7 +3,7 @@ const renewMs = 25000;
 const playMs = 58000;
 const handoffGraceMs = 4200;
 
-export function createCloudPlay({getClient, storageKey, label, setPlayBlocked, retry, exit, flush}) {
+export function createCloudPlay({getClient, storageKey, label, setPlayBlocked, retry, exit, flush, confirmedImports}) {
   const dialog = document.getElementById("cloud-device");
   const again = dialog.querySelector("#cloud-device-retry");
   const leave = dialog.querySelector("#cloud-device-exit");
@@ -239,10 +239,11 @@ export function createCloudPlay({getClient, storageKey, label, setPlayBlocked, r
       throw new Error("Play lease expired");
     }
     const token = lease;
-    const {data, error} = await getClient().rpc("ro_cloud_commit", {
-      p_lease: token, p_revision: revision ?? null, p_save: save,
-      p_manual: manual, p_restore: restoreRevision,
-    });
+    const args = {p_lease: token, p_revision: revision ?? null, p_save: save};
+    const replace = confirmedImports && manual && revision && !restoreRevision;
+    const {data, error} = replace
+      ? await getClient().rpc("ro_cloud_replace", args)
+      : await getClient().rpc("ro_cloud_commit", {...args, p_manual: manual, p_restore: restoreRevision});
     if (error) throw error;
     if (token !== lease) throw new Error("Play lease changed");
     if (data.locked) {
