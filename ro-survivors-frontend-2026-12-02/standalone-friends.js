@@ -49,7 +49,10 @@ const lookupMessages = {
   profile_required: "makeId",
 };
 
-export function installGameFriends({translate, getClient, getOwner, canOpenAccount, openAccount, accountLabel, savePlayerId}) {
+// The town only receives operations scoped to an opaque, per-visit contact.
+export let townFriendService;
+
+export function installGameFriends({translate, getClient, getOwner, getPlayerId, canOpenAccount, openAccount, accountLabel, savePlayerId}) {
   const dialog = document.getElementById("game-friends");
   const heading = dialog.querySelector("h2");
   const close = dialog.querySelector("#friends-close");
@@ -170,6 +173,22 @@ export function installGameFriends({translate, getClient, getOwner, canOpenAccou
     return data;
   }
 
+  function changeRequest(id, action) {
+    return request("ro_change_friend", {request_id_to_change: id, friend_action: action});
+  }
+
+  let town;
+  if (getPlayerId) townFriendService = {
+    ready: () => Boolean(getOwner() && getPlayerId()),
+    contact: (peer, leave = false) => request("ro_town_contact", {p_peer: peer, p_leave: leave}),
+    friend: (peer, contact, send) => request("ro_town_friend", {p_peer: peer, p_contact: contact, p_send: send}),
+    respond: changeRequest,
+    subscribe(listener) {
+      town = listener;
+      return () => { if (town === listener) town = undefined; };
+    },
+  };
+
   async function load(current) {
     const next = await request("ro_friend_snapshot");
     if (current()) snapshot = next;
@@ -208,7 +227,8 @@ export function installGameFriends({translate, getClient, getOwner, canOpenAccou
 
   function change(contact, action) {
     void run(async current => {
-      const updated = await request("ro_change_friend", {request_id_to_change: contact.request_id, friend_action: action});
+      const updated = await changeRequest(contact.request_id, action);
+      town?.dismiss(contact.request_id);
       if (!current()) return;
       removing = undefined;
       found = undefined;
@@ -286,5 +306,12 @@ export function installGameFriends({translate, getClient, getOwner, canOpenAccou
   selectButton.hidden = false;
   document.body.classList.add("ro-game-friends-enabled");
   render();
-  return {open, reset: () => { if (dialog.open) dialog.close(); }};
+  return {
+    open, refreshTown: () => town?.register(),
+    receiveTown(event) {
+      if (!town?.receive(event)) return;
+      if (dialog.open && !editingId) void run(load);
+    },
+    reset: () => { if (dialog.open) dialog.close(); },
+  };
 }
