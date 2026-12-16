@@ -46,6 +46,9 @@ const copy = {
   password: ["Contraseña", "Password", "密碼", "Senha", "パスワード"],
   confirmPassword: ["Repite la contraseña", "Confirm password", "再次輸入密碼", "Confirme a senha", "パスワードを再入力"],
   backToLogin: ["Volver al inicio de sesión", "Back to sign in", "返回登入", "Voltar para o login", "ログインに戻る"],
+  playGame: ["Jugar", "Start playing", "開始遊玩", "Jogar", "ゲーム開始"],
+  enterTown: ["Grupo y chat en la Puerta Sur", "South Gate party chat", "南門組隊聊天", "Grupo e chat no Portão Sul", "南門でパーティーチャット"],
+  rememberAccount: ["Recordar cuenta", "Remember account", "記住帳號", "Lembrar conta", "アカウントを記憶"],
   forgotPassword: ["Olvidé mi contraseña", "Forgot password", "忘記密碼", "Esqueci minha senha", "パスワードを忘れた場合"],
   passwordSettings: ["Configurar contraseña", "Set or change password", "設定／更改密碼", "Definir ou alterar senha", "パスワードの設定・変更"],
   savePassword: ["Guardar contraseña", "Save password", "儲存密碼", "Salvar senha", "パスワードを保存"],
@@ -197,7 +200,9 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   const [guestTab, loginTab, registerTab] = tabs;
   const splashPanels = Object.fromEntries(tabs.map(tab => [tab.dataset.cloudTab,
     document.getElementById(tab.getAttribute("aria-controls"))]));
-  const startButtons = [...splash.querySelectorAll("#sp-play, #sp-town")];
+  const playButton = document.getElementById("sp-play");
+  const townButton = document.getElementById("sp-town");
+  const startButtons = [playButton, townButton];
   const splashAccount = document.getElementById("sp-cloud");
   const splashIdentity = document.getElementById("sp-cloud-identity");
   const profileName = document.getElementById("pb-name");
@@ -205,6 +210,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   const openers = [splashAccount, selectAccount];
   const syncLabels = [...document.querySelectorAll(".cloud-sync-status")];
   const storageKey = `ro-survivors.cloud-auth.v1:${config.url}:${new URL(".", document.baseURI).pathname}`;
+  const rememberedEmailKey = `${storageKey}:remembered-email`;
   const baseKey = `${storageKey}:progress`;
   const importKey = baseKey + ":import";
   const pendingImport = () => config.confirmedImports && localStorage.getItem(importKey);
@@ -226,6 +232,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   const download = document.getElementById("cloud-save-download");
   let client, user, remote, preview, pendingEmail, backupLink, notice;
   let address = "";
+  let rememberAccount = false;
   let accountView = "password";
   let playerId;
   let passwordProof;
@@ -234,7 +241,6 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   let busy = false;
   let accountGeneration = 0;
   let splashTab = "guest";
-  const playButton = document.getElementById("sp-play");
   let pendingEntry;
   const gameReady = new MutationObserver(enterCharacters);
   const play = config.saveProtection ? createCloudPlay({
@@ -268,13 +274,13 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     parent.append(p);
   }
 
-  function action(key, onClick, {primary = false, parent = actions, form} = {}) {
+  function action(key, onClick, {primary = false, parent = actions, form, disabled = false} = {}) {
     const button = document.createElement("button");
     button.type = form ? "submit" : "button";
     if (form) button.setAttribute("form", form.id);
     button.className = primary ? "ro-btn primary" : "ro-btn";
     button.textContent = label(key);
-    button.disabled = busy;
+    button.disabled = busy || disabled;
     if (onClick) button.onclick = onClick;
     parent.append(button);
   }
@@ -311,6 +317,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     const focus = panel.contains(document.activeElement) && ![title, close].includes(document.activeElement);
     content.replaceChildren();
     actions.replaceChildren();
+    actions.classList.remove("cloud-signed-in-actions");
     download.replaceChildren();
     const message = notice ?? syncState;
     status.textContent = busy ? label("busy") : message ? label(message.key) : "";
@@ -337,6 +344,11 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
           selectSplashTab("guest");
           if (playButton.classList.contains("ready") && !playButton.disabled) playButton.click();
         });
+      } else {
+        actions.classList.add("cloud-signed-in-actions");
+        const disabled = !canStartGame() || !playButton.classList.contains("ready");
+        action("playGame", () => startFromAccount(playButton), {primary: true, disabled: disabled || playButton.disabled});
+        action("enterTown", () => startFromAccount(townButton), {disabled: disabled || townButton.disabled});
       }
       action("title", openAccount);
       action("signOut", () => run(signOut));
@@ -362,6 +374,25 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     if (splashTab !== "guest") return splashPanels[splashTab];
   }
 
+  function resetAddress() {
+    address = "";
+    if (accountView === "password") {
+      try { address = localStorage.getItem(rememberedEmailKey) ?? ""; }
+      catch { /* The login form also works without persistent storage. */ }
+    }
+    rememberAccount = Boolean(address);
+  }
+
+  function rememberEmail(email) {
+    try {
+      if (email) localStorage.setItem(rememberedEmailKey, email);
+      else localStorage.removeItem(rememberedEmailKey);
+    } catch {
+      // A storage restriction must not interrupt an authenticated session.
+      rememberAccount = false;
+    }
+  }
+
   function resetAccountView() {
     accountGeneration++;
     verification?.abort();
@@ -369,7 +400,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     clearRecovery();
     preview = pendingEmail = backupLink = notice = undefined;
     accountView = user ? "account" : splashTab === "register" ? "register" : "password";
-    address = "";
+    resetAddress();
     content.replaceChildren();
     actions.replaceChildren();
     download.replaceChildren();
@@ -406,24 +437,34 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     enterCharacters();
   }
 
-  // Both a restored session and a new sign-in can finish before the game loads
-  // or while another device still owns the save. Use the normal Play path once.
+  function canStartGame() {
+    return user && !busy && !dialog.open && splashTab !== "guest" &&
+      !splash.matches(".hidden, .menu, .leaving") &&
+      (!play || (play.valid() && !play.blocked() && !play.transferring())) &&
+      (!syncState || syncState.key === "synced");
+  }
+
+  // Use the existing title actions so character selection keeps the intended destination.
+  function startFromAccount(button) {
+    if (!canStartGame() || button.disabled || !playButton.classList.contains("ready")) return;
+    selectSplashTab("guest");
+    button.click();
+  }
+
   function enterCharacters() {
-    if (!pendingEntry || pendingEntry !== user?.id || busy || syncPromise || dialog.open ||
-        splash.matches(".hidden, .menu, .leaving") || splashTab === "guest") return;
-    if (play && (!play.valid() || play.blocked() || play.transferring())) return;
-    if (syncState && syncState.key !== "synced") return;
+    if (!pendingEntry || pendingEntry !== user?.id || syncPromise || !canStartGame()) return;
     if (!playButton.classList.contains("ready") || playButton.disabled) {
       gameReady.observe(playButton, {attributes: true, attributeFilter: ["class", "disabled"]});
       return;
     }
-    selectSplashTab("guest");
-    playButton.click();
+    startFromAccount(playButton);
   }
 
   function showAccountView(view) {
     clearRecovery();
+    const switchingRegistration = (accountView === "register") !== (view === "register");
     accountView = view;
+    if (switchingRegistration) resetAddress();
     pendingEmail = undefined;
     notice = undefined;
     render();
@@ -460,12 +501,37 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     input.oninput = () => { address = input.value; };
   }
 
+  function loginOptions(form) {
+    const options = document.createElement("div");
+    options.className = "cloud-login-options";
+    const remember = document.createElement("label");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.name = "rememberAccount";
+    checkbox.disabled = busy;
+    checkbox.checked = rememberAccount;
+    checkbox.onchange = () => {
+      rememberAccount = checkbox.checked;
+      if (!rememberAccount) rememberEmail("");
+    };
+    remember.append(checkbox, label("rememberAccount"));
+
+    const forgot = document.createElement("button");
+    forgot.type = "button";
+    forgot.disabled = busy;
+    forgot.textContent = label("forgotPassword");
+    forgot.onclick = () => showAccountView("resetPassword");
+    options.append(remember, forgot);
+    form.append(options);
+  }
+
   function renderLogin() {
     if (accountView === "password") {
-      const form = formFor("cloud-save-login", data => run(() => loginWithPassword(address.trim(), data.get("password")), "passwordLoginError"));
+      const form = formFor("cloud-save-login", data => run(() =>
+        loginWithPassword(data.get("email").trim(), data.get("password"), data.has("rememberAccount")), "passwordLoginError"));
       emailField(form);
       field(form, "password", {type: "password", autocomplete: "current-password"});
-      action("forgotPassword", () => showAccountView("resetPassword"));
+      loginOptions(form);
       if (dialog.open) action("register", () => showAccountView("register"));
       action("signIn", null, {primary: true, form});
       return;
@@ -711,6 +777,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       preview = undefined;
       pendingEmail = undefined;
       accountView = next ? "account" : splashTab === "register" ? "register" : "password";
+      if (!next) resetAddress();
       playerId = undefined;
       passwordProof = undefined;
       notice = undefined;
@@ -764,10 +831,11 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     if (dialog.open) await profile;
   }
 
-  async function loginWithPassword(email, password) {
+  async function loginWithPassword(email, password, remember) {
     const generation = accountGeneration;
     const {session} = check(await client.auth.signInWithPassword({email, password}));
     if (!session?.user) throw new Error("Missing session");
+    if (remember) rememberEmail(session.user.email ?? email);
     setUser(session.user);
     address = "";
     await onSignedIn();
@@ -927,7 +995,6 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     }
     check(await client.auth.signOut({scope: "local"}));
     setUser(undefined);
-    address = "";
   }
 
   function readRemote(owner, fields = metadata) {
