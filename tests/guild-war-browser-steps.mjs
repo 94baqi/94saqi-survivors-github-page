@@ -621,48 +621,55 @@ async function verifyWarParty({a,b,alice,bob,guildDB,war,click,guild,screen}){
   assert.ok((x<56*CELL||x>84*CELL)&&(y<21*CELL||y>75*CELL&&y<77*CELL));
   assert.equal(Math.hypot(x-u,y-v),CELL);
   if(process.env.GUILD_SCREENSHOTS)await a.screenshot({path:process.env.GUILD_SCREENSHOTS+"/party-entered.png"});
-  // Break the metal while both players have leveling UI open. The same
-  // party must be able to enter the fresh battle without a page reload.
+  // Keep the mobile picker open during capture. Neither it nor the countdown
+  // should take control away from the player or block a voluntary exit.
   farmTo(war,5);
   for(const p of [a,b])await p.locator("#picker:not(.hidden)").waitFor();
-  const banner="#guild-war-capture[open]";
-  const countdownServer="restartAt" in war.arena.status();
-  // Earlier v5 servers go straight to restart. Exercise the new countdown on
-  // the mobile client with the two wire messages, leaving desktop on that path.
-  const replayCapture=seconds=>b.evaluate(seconds=>{
-    const data=JSON.stringify({t:"captured",guild:"攻城旅團",emblem:5,seconds});
-    window.__warConnection.dispatchEvent(new MessageEvent("message",{data}));
-  },seconds);
-  if(countdownServer)attack(war,0,0,Math.ceil(METAL_HP/3000),"challenger");
-  else await replayCapture(10);
-  const spectators=countdownServer?[a,b]:[b];
-  for(const p of spectators){
+  await a.evaluate(()=>{window.__warGame().autoChest=true;});
+  await a.locator("#pk-bar .pk-act").click();
+  await a.waitForFunction(()=>window.__warGame().state==="playing"&&window.__warGame().chestsOpened>=1);
+  const banner="#guild-war-capture";
+  attack(war,0,0,Math.ceil(METAL_HP/3000),"challenger");
+  const captured=war.arena.status();
+  assert.equal(captured.metal,0);
+  assert.equal(captured.level,5);
+  assert.ok(captured.restartAt-captured.now>4000&&captured.restartAt-captured.now<=5000);
+  await Promise.all([a,b].map(async p=>{
     await p.locator(banner).waitFor();
     assert.match(await p.locator(banner).innerText(),/攻城旅團公會已佔領/);
-    assert.match(await p.locator(banner).innerText(),/\d+ 秒後重新開始/);
-    assert.ok(await p.locator("#picker").isHidden());
-    assert.equal(await p.locator("#guild-war[open]").count(),0);
+    assert.match(await p.locator(banner).innerText(),/[1-5] 秒後返回戰前準備/);
+    assert.ok(await p.locator(banner).evaluate(node=>{
+      const rect=node.getBoundingClientRect();
+      return !node.closest("dialog")&&getComputedStyle(node).pointerEvents==="none"&&
+        rect.left>=0&&rect.right<=innerWidth&&rect.bottom<=innerHeight;
+    }));
+    assert.ok(await p.evaluate(()=>!window.__warGame().guildWar.waiting));
+    assert.ok(await p.locator(".war-leave").isVisible());
+    assert.ok(await p.locator(".war-focus").isDisabled());
     if(process.env.GUILD_SCREENSHOTS)
       await p.screenshot({path:process.env.GUILD_SCREENSHOTS+"/capture-countdown-"+(p===a?"desktop":"mobile")+".png"});
-  }
-  const before=Number(await b.locator(banner+" b").textContent());
-  if(countdownServer){
-    // Disconnect during the countdown and recover the shared deadline over HTTP.
-    await b.evaluate(()=>window.__warConnection.close());
-    war.advance(2000);
-  }else await replayCapture(8);
-  for(const p of spectators)await p.waitForFunction(n=>
-    Number(document.querySelector("#guild-war-capture b")?.textContent)<n,before);
-  if(countdownServer)war.advance(8000);
-  else attack(war,0,0,Math.ceil(METAL_HP/3000),"challenger");
+  }));
+  assert.ok(await b.locator("#picker").isVisible());
+  const key=x<CENTER.x?"ArrowRight":"ArrowLeft";
+  const start=await a.evaluate(()=>window.__warGame().player.x);
+  await a.keyboard.down(key);
+  try{
+    await a.waitForFunction(x=>Math.abs(window.__warGame().player.x-x)>8,start,{timeout:2000});
+  }finally{await a.keyboard.up(key);}
+  await b.locator(".war-leave").click({timeout:2000});
+  await b.locator(banner).waitFor({state:"detached"});
+  assert.ok(war.arena.status().restartAt>0,"voluntary exit precedes the restart");
+  war.advance(5000);
   const restart=war.arena.status();
   assert.equal(restart.epoch,1);
   assert.equal(restart.holder,"challenger");
   assert.equal(restart.level,1);
   assert.equal(restart.metal,142000);
+  await a.locator("#guild-war[open] .war-bottom").getByText(/戰場已重開/).waitFor({timeout:50000});
+  await b.locator("#guild-war-open").click({timeout:50000});
   for(const p of [a,b]){
-    await p.locator("#guild-war[open] .war-bottom").getByText(/戰場已重開/).waitFor({timeout:50000});
     assert.equal(await p.locator(banner).count(),0);
+    await p.locator("#guild-war .war-phase").waitFor();
     assert.match(await p.locator("#guild-war .war-phase").innerText(),/\d+ 秒後可攻擊華麗金屬/);
     assert.ok(await p.locator("#picker").isHidden());
     await p.locator("#war-enter").filter({hasText:"組隊進場"}).waitFor();

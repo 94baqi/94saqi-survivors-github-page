@@ -137,7 +137,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
   function setRound(next){
     round=next;
     receivedAt=performance.now();
-    if(wait&&(wait.start!==next.start||wait.epoch!==next.epoch||next.restartAt))rememberWait(0);
+    if(wait&&(wait.start!==next.start||wait.epoch!==next.epoch))rememberWait(0);
     updatePhase();
   }
   // Use server time, including time spent loading the town between sieges.
@@ -159,19 +159,14 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     }
   }
   function showCapture({guild:name,emblem:crest,seconds}){
-    rememberWait(0);
     if(!victory){
-      clearInterval(renew);
-      arena?.captured();
-      victory=text("dialog");
+      rememberWait(0);
+      victory=text("div");
       victory.id="guild-war-capture";
-      victory.setAttribute("aria-label","城池攻佔");
-      victory.innerHTML='<strong></strong><div role="timer"><b></b> 秒後重新開始。</div><i aria-hidden="true"></i>';
-      victory.querySelector("strong").append(emblem(crest),text("span",occupied(name)));
-      victory.oncancel=e=>e.preventDefault();
-      victory.onkeydown=e=>e.stopPropagation();
-      document.body.append(victory);
-      victory.showModal();
+      victory.innerHTML='<strong></strong><span role="timer"><b></b> 秒後返回戰前準備</span><i aria-hidden="true"></i>';
+      victory.querySelector("strong").textContent=occupied(name);
+      victory.prepend(emblem(crest));
+      arena?.captured(victory);
     }
     victory.querySelector("b").textContent=seconds;
     victory.style.setProperty("--remaining",seconds*1000/WAR_RESTART_MS);
@@ -266,7 +261,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     }else if(page==="records"){
       renderRecords();
     }else{
-      content.append(text("p",`華麗金屬被擊破後，最後一擊的公會改為防守。倒數 ${WAR_RESTART_MS/1000} 秒後，全員回到戰前準備。金屬重生時回滿血，全場共用 ${METAL_PROTECTION_MS/1000} 秒無敵時間。來自敵方玩家的傷害降至原本的 ${PVP_RATIO*100}%，同公會免傷。`),
+      content.append(text("p",`華麗金屬被擊破後，最後一擊的公會改為防守。${WAR_RESTART_MS/1000} 秒內可繼續戰鬥或主動離場，倒數結束後場內玩家回到戰前準備。金屬重生時回滿血，全場共用 ${METAL_PROTECTION_MS/1000} 秒無敵時間。來自敵方玩家的傷害降至原本的 ${PVP_RATIO*100}%，同公會免傷。`),
         text("p",round?.holdPoints
           ? `👑 原城主開場已有 1 次攻佔。每次攻佔得 1 分，整點時的守方另得 ${round.holdPoints} 分。最高分獲勝，同分依序看原城主、擊殺數、先達成者。`
           : "👑 原城主開場已有 1 次攻佔。攻佔最多者獲勝，並列時原城主優先，其餘先比擊殺數，再比達成順序。"));
@@ -809,7 +804,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     runtime.loading.then(()=>{
       if(scene!==runtime||returning||disposed)return;
       runtime.buffer=null;
-      if(victory)return arena.captured();
+      if(victory)arena.captured(victory);
       if(roster)arena.receive(roster);
       if(frame)arena.receive(frame);
     }).catch(error=>{
@@ -930,7 +925,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
           renew=setInterval(async()=>{
             try{
               const token=await ticket();
-              if(ws!==socket||victory)return;
+              if(ws!==socket)return;
               if(token)ws.send(JSON.stringify({t:"renew",token}));
               else fail(labels.membership);
             }catch{if(socket===ws)ws.close();}
@@ -940,7 +935,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       ws.onclose=()=>{
         if(disposed||socket!==ws)return;
         stop();
-        if(victory)return recoverCapture();
+        if(victory){arena?.suspend();return recoverCapture();}
         if(!arena||++retries>3)return fail("戰場連線中斷，請重新加入。");
         arena.suspend();
         report("連線中斷，正在重新加入…");

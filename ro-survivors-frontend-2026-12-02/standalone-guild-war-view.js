@@ -79,6 +79,14 @@ function makeHud(game,session,emblem,quit){
   }
   rank(rows);
   return {focus,rank,name,respawn,
+    capture(banner){
+      list.before(banner);
+      focus.disabled=true;
+      focus.textContent="金屬已破";
+      focus.title="";
+      protection.hidden=true;
+      game.events.onBosses([]);
+    },
     growth({base,bonus,limit,floor,personalXP}){
       const used=game.chestsOpened,free=Math.max(0,floor-used);
       const message="戰場 Lv."+base+"　個人 +"+bonus+"　寶箱 "+used+"/"+limit;
@@ -93,12 +101,17 @@ function makeHud(game,session,emblem,quit){
       if(cost.textContent!==price)cost.textContent=price;
     },
     status(packet,defense,locked,respawnMs,metalWait){
+      group.dataset.hp=Math.ceil(packet.hp);
+      if(packet.restartAt){
+        button.textContent="戰況 · "+name(packet.holder);
+        button.title=name(packet.holder)+" 已佔領";
+        return;
+      }
       objective.hp=packet.hp;
       game.events.onBosses([objective]);
       const title=bar.querySelector(".boss-name span:last-child");
       const hp=Math.ceil(packet.hp)+" / "+objective.maxHp;
       if(title)title.textContent="華麗金屬　"+hp;
-      group.dataset.hp=Math.ceil(packet.hp);
       button.textContent=(title?"戰況":"金屬 "+Math.ceil(packet.hp))+" · "+name(packet.holder);
       button.title="華麗金屬 "+hp+"　防守 "+name(packet.holder);
       focus.disabled=defense||respawnMs>0||metalWait>0;
@@ -331,7 +344,7 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit,onR
     if(epoch!==packet.epoch){epoch=packet.epoch;remove(0);native.capture(g,CENTER);}
     // Keep the scenery visible without exposing an auto-attack or AoE target.
     const metalWait=Math.max(0,Math.ceil(((packet.metalProtectedUntil??0)-packet.at)/1000));
-    if(defense||metalWait)remove(0);
+    if(packet.restartAt||defense||metalWait)remove(0);
     else ensure(0,null,CENTER.x,CENTER.y,packet.hp,session.maxMetal);
     for(const [id,x,y,hp,face,,spawn,attack,ready] of packet.entities){
       if(id===me)continue;
@@ -382,7 +395,6 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit,onR
           other.avatar.cast(event.cast,byNid,me);
         }
       }
-      if(event.kind==="capture")notify(event.guild+" 攻佔華麗金屬"+(event.captures ? " · 累計 "+event.captures+" 次" : "")+" · "+event.by);
       if(event.kind==="kill")g.events.onLoot(event.by+" 擊倒 "+event.victim);
       if(event.kind==="revive"&&event.to===me)native.capture(g,g.player);
     }
@@ -400,7 +412,7 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit,onR
     growth.sync(packet);
   }
   function update(dt){
-    if(!active||!loaded||g.guildWar.captured)return;
+    if(!active||!loaded)return;
     metal.update();
     growth.update();
     hud.growth(growth);
@@ -478,12 +490,10 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit,onR
       seq=0;life=next.spawn[6];hits.clear();casts=[];receipts=[];attacks.clear();support=[];healing=0;
       resetPos(next.spawn);update(0);
     },
-    captured(){
+    captured(banner){
       hud.respawn(0);
-      g.guildWar.captured=g.guildWar.waiting=true;
-      g.releaseKeys();g.movePath=null;
       remove(0);metal.hide();
-      g.events.onBosses([]);
+      hud.capture(banner);
     },
     suspend(){
       g.releaseKeys();g.movePath=null;g.guildWar.waiting=true;

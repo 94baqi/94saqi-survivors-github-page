@@ -329,30 +329,26 @@ html.phone-ui #hud #guild-war-hud .war-list { max-height:32dvh; }
   padding:4px 9px;font-size:clamp(12px,1.1vw,15px);
 }
 html.phone-ui #hud:has(.war-metal-wait:not([hidden])) #buffs { top:calc(var(--ph-top) + 228px); }
+/* The capture notice leaves the battlefield, keyboard and HUD buttons live. */
+#guild-war-hud:has(#guild-war-capture) { pointer-events:none; }
+#guild-war-hud:has(#guild-war-capture) :is(button,.war-list) { pointer-events:auto; }
 #guild-war-capture {
-  position:fixed;inset:0;margin:auto;box-sizing:border-box;
-  width:min(420px,calc(100vw - 32px));padding:24px 20px 28px;
-  color:#fff;text-align:center;overflow-wrap:anywhere;
-  border:2px solid #ffdb84;border-radius:14px;
-  background:linear-gradient(#36568c,#13294e 78%);
-  box-shadow:0 8px 36px #090b2080,inset 0 0 0 3px #ffffff18;
-  text-shadow:0 2px 3px #071a39;
+  position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);
+  gap:0 8px;align-items:center;box-sizing:border-box;max-width:100%;
+  color:#fff;padding:6px 12px 9px;pointer-events:none;
+  border:1px solid #ffdb84;border-radius:8px;
+  background:linear-gradient(#36568cf5,#13294ef5 78%);
+  box-shadow:0 2px 6px #090b2055;text-shadow:0 1px 2px #071a39;
 }
-#guild-war-capture::backdrop { background:#08152d73; }
-#guild-war-capture strong {
-  display:flex;align-items:center;justify-content:center;gap:10px;
-  font-size:clamp(19px,4.8vw,25px);line-height:1.35;color:#fff2c3;
-}
-#guild-war-capture .guild-crest { width:38px;height:38px;flex:none; }
-#guild-war-capture [role=timer] { margin-top:8px;font-size:18px;font-weight:700; }
-#guild-war-capture b { color:#ffdb79;font:inherit;font-size:32px;font-variant-numeric:tabular-nums; }
+#guild-war-capture strong { font-size:14px;line-height:1.35;color:#fff2c3;overflow-wrap:anywhere; }
+#guild-war-capture .guild-crest { grid-row:span 2;width:30px;height:30px; }
+#guild-war-capture [role=timer] { font-size:13px;font-weight:700;line-height:1.25; }
+#guild-war-capture b { color:#ffdb79;font-size:17px;font-variant-numeric:tabular-nums; }
 #guild-war-capture i {
-  position:absolute;left:22px;right:22px;bottom:14px;height:4px;
+  position:absolute;left:10px;right:10px;bottom:4px;height:2px;
   background:#ffdb79;border-radius:3px;transform-origin:left;transform:scaleX(var(--remaining));
 }
-body:has(#guild-war-capture[open]) :is(#picker,#pause,#guild-war-hud,#guild-war-respawn,#boss-bar) {
-  visibility:hidden;pointer-events:none;
-}
+html.phone-ui #hud:has(#guild-war-capture) #buffs { top:calc(var(--ph-top) + 260px); }
 
 /* The arena stays visible and interactive while the server counts down. */
 #guild-war-respawn {
