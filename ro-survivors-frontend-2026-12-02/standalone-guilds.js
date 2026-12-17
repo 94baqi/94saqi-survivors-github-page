@@ -361,6 +361,8 @@ export function installGuilds({getClient, getOwner, ready, openAccount, game}) {
     heading.classList.add("guild-heading");
     content.append(heading);
     if (game?.war) {
+      // Warm the dialog modules while the player reads guild info.
+      void import("./standalone-guild-war.js").catch(()=>{});
       const entry=button("公會戰 · 普隆德拉",openWar,true);
       entry.id="guild-war-open";
       heading.after(entry);
