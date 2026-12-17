@@ -19,6 +19,7 @@ import {connectTownFriends} from "./standalone-town-friends.js";
 import { mountTownPartyInvites } from "./standalone-town-party.js";
 import { mountStandaloneParty } from "./standalone-party-ui.js";
 import { mountPartyWindow } from "./standalone-party-window.js";
+import { mountTownBanners } from "./standalone-town-banners.js";
 import { mountTownCaptain } from "./standalone-town-captain.js";
 import { mountTownServices, requestSoloLaunch } from "./standalone-town-services.js";
 export { townArrivalPoint } from "./standalone-town-services.js";
@@ -160,7 +161,7 @@ function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
   };
 }
 
-export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, look, jobs, equipment, encodeFacing, applyPeerPose, createChat, formatEmote, onCharacter, onExit, configLoader, party, captain, services = null, quick = null, inspect = null }) {
+export async function mountSouthGateTown({ lobby, area, three, camera, tileSize, name, look, jobs, equipment, encodeFacing, applyPeerPose, createChat, formatEmote, onCharacter, onExit, configLoader, party, captain, services = null, quick = null, inspect = null }) {
   const whisperIdentity = await createWhisperIdentity();
   const id = whisperIdentity.id, remote = new Map();
   const restoreCamera = installTownCameraGuard(lobby, area, camera, tileSize);
@@ -385,12 +386,14 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   document.addEventListener("visibilitychange", visibility);
   // World boss announcements from the battle service, only while at the south gate.
   const worldBossTicker = party ? mountWorldBossTicker({ root: ui.root, system: line => chatUI.system(line) }) : null;
+  let banners;
   const originalDestroy = lobby.destroy.bind(lobby);
   lobby.destroy = () => {
     if (!disposed) {
       disposed = true; bootGeneration++;
       detachGuild?.();
       townFriends.destroy();
+      banners?.destroy();
       worldBossTicker?.destroy();
       rooms.dispose();
       lobby.setAvatar = nativeSetAvatar;
@@ -405,6 +408,11 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
     originalDestroy();
   };
   await partyReady;
+  if (!disposed && guildService && three && partyUI?.serverUrl) {
+    banners = mountTownBanners({
+      area, three, world: lobby.world3d, root: ui.root, serverUrl: partyUI.serverUrl,
+    });
+  }
   if(!disposed&&partyUI&&partyInvites)quickParty=createQuickParty({
     myId:id,getNetwork:()=>network,getParty:()=>partyUI,root:ui.root.querySelector(".town-heading"),system:chatUI.system,
     canStart:trip=>party.canStart(trip),stageName:stage=>party.stageName?.(stage),

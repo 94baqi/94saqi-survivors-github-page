@@ -10,7 +10,10 @@ import {createGuildWar} from "../server/guild-war.mjs";
 let warSeed=193,warOffset=0;
 const warEpoch=Date.now();
 const war = process.argv.includes("--war") ? {
-  arena:createGuildWar({now:()=>600000+Date.now()-warEpoch+warOffset,random:()=>((warSeed=warSeed*16807%2147483647)/2147483647)}),
+  arena:createGuildWar({
+    owner:{id:"prior",name:"守城旅團",emblem:10},
+    now:()=>600000+Date.now()-warEpoch+warOffset,random:()=>((warSeed=warSeed*16807%2147483647)/2147483647),
+  }),
   redeem:token=>guildDB.redeem(token),
   nextHour(){warOffset+=3600000;}
 } : null;
@@ -226,7 +229,7 @@ async function device(url, viewport) {
   });
   if(war)await page.route("**/build/main-*.js",async route=>{
     const response=await route.fetch();
-    await route.fulfill({response,body:(await response.text())+"\nwindow.__warGame=()=>W;"});
+    await route.fulfill({response,body:(await response.text())+"\nwindow.__warGame=()=>W;window.__warTown=()=>ce;"});
   });
   await page.goto(url, {waitUntil: "domcontentloaded"});
   await page.locator('#sp-login-tab[aria-selected="true"]').waitFor();
