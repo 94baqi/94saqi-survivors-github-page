@@ -223,6 +223,10 @@ async function device(url, viewport) {
     assert.equal(rpc, "rpc");
     return route.fulfill({json: answerRpc(name, account, data)});
   });
+  if(war)await page.route("**/build/main-*.js",async route=>{
+    const response=await route.fetch();
+    await route.fulfill({response,body:(await response.text())+"\nwindow.__warGame=()=>W;"});
+  });
   await page.goto(url, {waitUntil: "domcontentloaded"});
   await page.locator('#sp-login-tab[aria-selected="true"]').waitFor();
   await page.locator("#sp-guest-tab").click();
