@@ -15,6 +15,17 @@ Only the shared API site's game requests should reach this container. No admin k
 * Save format, size, account ownership, play lease, revision checks and archival remain mandatory. The trigger checks numeric game rules in a separate exception block. Outliers are recorded as warnings and the original payload is backed up. A warning cannot authorize an overwrite. Invitation quotas still reject excess invitations.
 * A confirmed whole-save import uses `ro_cloud_replace` and archives the prior cloud revision. Keep the SQL registry in sync with releases for accurate diagnostics. Backup success does not certify a character's eligibility for multiplayer play or trading.
 
+## 遊戲驗證信
+
+只有遊戲的 `signup`、`resend` 與 `otp` 經過這些檢查。登入、驗證已收到的代碼、更新密碼與存檔不會查詢 DNS 或消耗寄信額度。保留既有的 Caddy 分流與可信任的來源 IP 標頭。共用 Auth 的設定無須變動。
+
+- 每個信箱至少間隔 60 秒，任一小時最多 3 封，任一 24 小時最多 10 封。三種寄信用途合計。只為計數合併 Gmail 的點號、加號標籤及 googlemail.com 別名，送往 Auth 的信箱不變。計數以雜湊為鍵，暫存於單一 guard 程序。重啟會清空記憶體，Auth 原有的冷卻仍有效。
+- 保留原有每個來源 10 分鐘 24 次、每信箱 15 分鐘 5 次的請求保護。單一 IPv4 或 IPv6 /64 一小時內已寄 20 封時，後續請求須另外通過同一主機的 `confirm_<action>` Turnstile。處理中的請求會先預留名額。首次回應 `mail_challenge_required` 時尚未兌換原始憑證。舊版前端會顯示限流提示。
+- 通過驗證後才查詢網域。若沒有 MX，檢查 A 或 AAAA。明確拒收的 null MX、無此網域及缺少收信路徑會被拒絕。伺服器查詢逾時則提示稍後重試。正向快取 1 小時、負向 5 分鐘、暫時失敗 5 秒，上限 1,024 個網域，同一網域共用一次查詢，同時最多查 8 個。DNS 無法確認個別信箱是否存在。
+- 使用獨立遊戲寄信服務的主機須保留 `RO_SEPARATE_MAIL_AUTH=true` 與現有私有網路。只有寄信請求使用 `ro-mail-auth:9999`，錯誤不會改送到共用 Auth。更新時只替換 guard，不要以單一基礎 Compose 檔覆寫原本的寄信設定。一般獨立安裝預設仍走原有 Kong。
+
+可執行 `node --test tests/game-guard.test.mjs` 和 `node tests/cloud-save-browser.mjs`，測試使用模擬的 DNS、驗證與寄信回應，不會寄出驗證信。
+
 ## 存檔警告與拒絕紀錄
 
 先套用新版 [game-security.sql](../game-security.sql)，再執行 [save-rejections.sql](../save-rejections.sql)。若重新套用遊戲驗證函式，請再次套用這個遷移。遷移會把原先執行存檔寫入的函式移到非公開的 `ro_guard`，遊戲仍呼叫同名的公開函式。管理員可在資料庫主機執行 [list-save-rejections.sh](list-save-rejections.sh)。
