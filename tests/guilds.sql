@@ -1,4 +1,4 @@
--- Run on a disposable database only, after server/guild-emblems.sql.
+-- Run on a disposable database only, after server/guild-emblems-webp.sql.
 begin;
 set local plpgsql.check_asserts = on;
 do $$
@@ -19,7 +19,8 @@ declare
   member jsonb;
   req jsonb;
   target jsonb;
-  art text:=repeat('A',60)||repeat('/',384);
+  art text:='webp:UklGRiQAAABXRUJQVlA4TBcAAAAvP8APAAdQlbK2pv8BICH8f69F9D/1AwA=';
+  other_art text:='webp:UklGRiQAAABXRUJQVlA4TBcAAAAvP8APEAfQvW61roEBICH8f69F9D/1AwA=';
 begin
   insert into auth.users(id) values(a),(b),(c);
   insert into public.ro_player_profiles(owner_id,handle) values(a,'leader_a'),(b,'guest_b'),(c,'guest_c');
@@ -46,6 +47,9 @@ begin
   set local role authenticated;
   assert (ro_guild_snapshot()->>'custom_emblems')::boolean;
   assert ro_guild_action('create',jsonb_build_object('value','南門','emblem',0,'pixels',repeat('A',444)))='invalid';
+  assert ro_guild_action('create',jsonb_build_object('value','南門','emblem',0,'pixels',repeat('/',444)))='invalid';
+  assert ro_guild_action('create',jsonb_build_object('value','南門','emblem',0,'pixels',replace(art,'P8AP','P4AP')))='invalid';
+  assert ro_guild_action('create',jsonb_build_object('value','南門','emblem',0,'pixels',replace(art,'VlA4TB','VlA4IB')))='invalid';
   assert ro_guild_action('create',jsonb_build_object('value','南門','emblem',0,'pixels',art))='ok';
   assert not (ro_guild_snapshot() ? 'emblem_reviews');
   assert ro_guild_snapshot()#>>'{guild,submission,pixels}'=art;
@@ -91,7 +95,7 @@ begin
   assert ro_guild_action('emblem',leader||jsonb_build_object('emblem',1,'pixels',overlay(art placing '<' from 2)))='invalid';
   assert ro_guild_action('emblem',leader||'{"emblem":1,"pixels":{}}')='invalid';
   assert ro_guild_snapshot()#>>'{guild,emblem}'='0';
-  assert ro_guild_action('emblem',leader||jsonb_build_object('emblem',7,'pixels',repeat('/',444)))='ok';
+  assert ro_guild_action('emblem',leader||jsonb_build_object('emblem',7,'pixels',other_art))='ok';
   assert ro_guild_snapshot()#>>'{guild,pixels}'=art;
   assert ro_guild_snapshot()#>>'{guild,emblem}'='0';
   perform set_config('request.jwt.claims',cat,true);
@@ -109,8 +113,8 @@ begin
   assert ro_guild_action('chat',leader||'{"value":"old chat"}')='ok';
   assert ro_guild_action('invite',leader||'{"value":"guest_b"}')='ok';
   assert ro_guild_action('invite',leader||'{"value":"guest_b"}')='pending';
-  assert ro_guild_action('emblem',leader||jsonb_build_object('emblem',1,'pixels',repeat('/',444)))='ok';
-  assert ro_guild_snapshot()#>>'{guild,submission,pixels}'=repeat('/',444);
+  assert ro_guild_action('emblem',leader||jsonb_build_object('emblem',1,'pixels',other_art))='ok';
+  assert ro_guild_snapshot()#>>'{guild,submission,pixels}'=other_art;
   perform set_config('request.jwt.claims',bob,true);
   perform ro_cloud_claim(gen_random_uuid());
   ticket:=ro_town_contact(gen_random_uuid());
@@ -129,7 +133,7 @@ begin
   assert ro_guild_action('accept',req)='changed';
   assert ro_guild_snapshot()#>'{guild,messages}'='[]'::jsonb;
   member:=jsonb_build_object('member_id',ro_guild_snapshot()#>>'{guild,member_id}');
-  assert ro_guild_action('emblem',member||jsonb_build_object('emblem',2,'pixels',repeat('/',444)))='denied';
+  assert ro_guild_action('emblem',member||jsonb_build_object('emblem',2,'pixels',other_art))='denied';
   assert ro_guild_snapshot()#>>'{guild,pixels}'=art;
   assert not (ro_guild_snapshot()->'guild' ? 'submission');
   assert not (ro_guild_snapshot() ? 'emblem_reviews');

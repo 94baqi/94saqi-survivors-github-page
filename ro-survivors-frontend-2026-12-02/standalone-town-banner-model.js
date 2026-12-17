@@ -152,7 +152,9 @@ function paintLinen(canvas, art) {
     c.fillRect(x, 7, 1, 1);
   }
 
-  if (art) {
+  if (art?.image) {
+    c.drawImage(art.image,27,37,60,60);
+  } else if (art) {
     const draw = (width, top, layers) => {
       c.save();
       c.translate(57 - width / 2, top);

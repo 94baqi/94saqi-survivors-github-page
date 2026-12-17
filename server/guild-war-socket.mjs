@@ -169,7 +169,7 @@ export function mountGuildWar({arena,redeem},{allowedOrigin,limited,clientAddres
       finally{ws.pending=false;}
     });
   });
-  let lastRevision=-1,metadata;
+  let lastRevision=-1,metadata,compact,designs=new Map();
   const tick=setInterval(()=>{
     const state=arena.tick();
     if(!sockets.clients.size)return;
@@ -181,7 +181,14 @@ export function mountGuildWar({arena,redeem},{allowedOrigin,limited,clientAddres
     }
     const frame=JSON.stringify({t:"frame",...state});
     if(lastRevision!==state.revision||state.events.some(e=>e.kind==="capture"||e.kind==="kill")){
-      metadata=JSON.stringify({t:"roster",entities:arena.roster(),rows:arena.rank()});
+      // Monster spawns change the roster frequently. Send WebP bytes only
+      // on the first roster for this connection or when a crest changes.
+      const rows=arena.rank(), entities=arena.roster();
+      const art=new Map(rows.filter(r=>r.pixels).map(r=>[r.id,r.pixels]));
+      if (art.size!==designs.size || rows.some(r=>designs.get(r.id)!==r.pixels)) designs=art;
+      metadata={t:"roster",entities,rows};
+      compact=art.size ? JSON.stringify({...metadata,reuseEmblems:true,
+        rows:rows.map(({pixels,...row})=>row)}) : null;
       lastRevision=state.revision;
       for(const ws of connections.values())ws.updated=false;
     }
@@ -198,7 +205,15 @@ export function mountGuildWar({arena,redeem},{allowedOrigin,limited,clientAddres
       if(ws.until<=rateNow()){dismiss(ws,"expired");continue;}
       if(!ws.id)continue;
       if(ws.bufferedAmount>524288){ws.terminate();continue;}
-      if(!ws.updated){ws.send(metadata);ws.updated=true;}
+      if(!ws.updated){
+        if(compact && ws.designs===designs)ws.send(compact);
+        else {
+          if(typeof metadata!=="string")metadata=JSON.stringify(metadata);
+          ws.send(metadata);
+          ws.designs=designs;
+        }
+        ws.updated=true;
+      }
       ws.send(frame);
     }
   },100);

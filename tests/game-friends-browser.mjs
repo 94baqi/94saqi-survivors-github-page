@@ -1,23 +1,24 @@
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {randomUUID} from "node:crypto";
-import {existsSync} from "node:fs";
+import {existsSync,readFileSync} from "node:fs";
 import {chromium} from "playwright";
 import {townRealtimeFixture} from "./fixtures/town-realtime.mjs";
 import {createPartyServer} from "../server/party-server.mjs";
 
 import {createGuildWar} from "../server/guild-war.mjs";
-import {encodeGuildPixels} from "../ro-survivors-frontend-2026-12-02/standalone-guild-emblem-editor.js";
+import {encodeGuildPixels,loadGuildEncoder} from "../ro-survivors-frontend-2026-12-02/standalone-guild-emblem-editor.js";
 let warSeed=193,warOffset=0;
 const warEpoch=Date.now();
 // The green diamond's fallback is red. A green flag proves custom pixels
 // reached the shared texture for both players.
-const crest=new Uint8Array(24*24*4);
-for(let y=0;y<24;y++)for(let x=0;x<24;x++){
-  const d=Math.abs(x-12)+Math.abs(y-12);
-  if(d<=11)crest.set(d>9?[29,55,112,255]:d<=4?[255,228,100,255]:[10,170,95,255],4*(y*24+x));
+const crest=new Uint8ClampedArray(64*64*4);
+for(let y=0;y<64;y++)for(let x=0;x<64;x++){
+  const d=Math.abs(x-32)+Math.abs(y-32);
+  if(d<=30)crest.set(d>26?[29,55,112,255]:d<=11?[255,228,100,255]:[10,170,95,255],4*(y*64+x));
 }
-const pixels=encodeGuildPixels(crest);
+const pixels=process.argv.includes("--war") ? encodeGuildPixels(crest,await loadGuildEncoder(
+  readFileSync(new URL("../ro-survivors-frontend-2026-12-02/vendor/webp/webp_enc.wasm",import.meta.url)))) : null;
 const war = process.argv.includes("--war") ? {
   pixels,
   arena:createGuildWar({

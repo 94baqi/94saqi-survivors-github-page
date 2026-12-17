@@ -508,7 +508,7 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
     for (const item of reviews) {
       const card=el("section",null,"guild-review");
       const images=el("div",null,"guild-review-images");
-      for (const [label,pixels] of [["現用",item.current_pixels],["送審",item.pixels],["24 × 24",item.pixels]]) {
+      for (const [label,pixels] of [["現用",item.current_pixels],["送審 64 × 64",item.pixels],["名牌 20 × 20",item.pixels]]) {
         const sample=el("div");
         sample.append(emblem(item.emblem,pixels),el("small",label));
         images.append(sample);
@@ -516,8 +516,23 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
       const reason=field("退回原因（選填，最多 80 字）",80);
       const review=approve=>act("review_emblem",{request:item.id,approve,reason:approve?"":reason.value.trim()},
         approve ? "已核准「"+item.name+"」的會徽。" : "已退回「"+item.name+"」的會徽。");
+      const approve=button("通過",()=>review(true),true);
+      const proposed=images.children[1].querySelector("img");
+      if (proposed) {
+        // The DB checks the container. Require a decoded, visible image too.
+        approve.disabled=true;
+        proposed.decode().then(()=>{
+          if (proposed.naturalWidth!==64 || proposed.naturalHeight!==64) throw Error();
+          const canvas=el("canvas");
+          canvas.width=canvas.height=64;
+          const ctx=canvas.getContext("2d");
+          ctx.drawImage(proposed,0,0);
+          if (!ctx.getImageData(0,0,64,64).data.some((v,i)=>i%4===3 && v>0)) throw Error();
+          approve.disabled=false;
+        }).catch(()=>card.append(el("p","圖片損壞或全透明，請退回。")));
+      }
       card.append(el("h3",item.name),el("small",new Date(item.submitted_at).toLocaleString("zh-TW")),
-        images,row(reason),row(button("退回",()=>review(false)),button("通過",()=>review(true),true)));
+        images,row(reason),row(button("退回",()=>review(false)),approve));
       content.append(card);
     }
   }

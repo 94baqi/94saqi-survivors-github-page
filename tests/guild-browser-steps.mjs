@@ -173,26 +173,39 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
     const put=buffer=>upload.setInputFiles({name:"crest.png",mimeType:"image/png",buffer});
     await put(Buffer.from("<svg/>"));
     await guild(a).getByRole("alert").filter({hasText:"PNG"}).waitFor();
-    const png=new PNG({width:48,height:24});
+    const png=new PNG({width:128,height:64});
     png.data.fill(0);
     const crop=guild(a).locator(".guild-crop");
     await put(PNG.sync.write(png));
     await crop.getByText(/全透明/).waitFor();
     assert.ok(await crop.getByText("套用").isDisabled());
     await click(a,"取消");
-    for(let y=0;y<24;y++)for(let x=0;x<48;x++){
-      const d=Math.abs(x-24)+Math.abs(y-12);
-      if(d<=11) png.data.set(d>9?[29,55,112,255]:d<=4?[255,228,100,255]:[49,127,176,255],4*(y*48+x));
+    for(let y=0;y<64;y++)for(let x=0;x<128;x++){
+      const d=Math.abs(x-64)+Math.abs(y-32);
+      if(d<=31) png.data.set(d===31?[50,80,100,128]:d>27?[29,55,112,255]:
+        d<=11?[255,244-3*d,120-2*d,255]:[20+y,180-y,120+x,255],4*(y*128+x));
     }
     await put(PNG.sync.write(png));
     const preview=crop.locator(".guild-crop-icon .guild-custom");
     await preview.waitFor();
-    const original=await preview.innerHTML();
+    const original=await preview.getAttribute("src");
+    assert.match(original,/^data:image\/webp;base64,/);
+    assert.deepEqual(await preview.evaluate(async img=>{
+      await img.decode();
+      const canvas=document.createElement("canvas");
+      canvas.width=canvas.height=64;
+      const ctx=canvas.getContext("2d");
+      ctx.drawImage(img,0,0);
+      const data=ctx.getImageData(0,0,64,64).data;
+      return [img.naturalWidth,img.naturalHeight,img.width,img.height,
+        new Set(new Uint32Array(data.buffer)).size>256,data[4*(32*64+1)+3]];
+    }),[64,64,20,20,true,128]);
+    assert.equal(await crop.locator(".guild-crop-large img").evaluate(img=>img.width),64);
     await crop.locator("canvas").press("ArrowLeft");
-    assert.notEqual(await preview.innerHTML(),original);
+    assert.notEqual(await preview.getAttribute("src"),original);
     await crop.locator("input").press("ArrowRight");
     await click(a,"重置");
-    assert.equal(await preview.innerHTML(),original);
+    assert.equal(await preview.getAttribute("src"),original);
     assert.ok(await crop.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
     await screen(a,"crop-mobile");
     await click(a,"套用");
@@ -211,7 +224,7 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
     await click(b,"重新整理");
     await click(b,"會徽審核");
     await reviews.locator(".guild-custom").first().waitFor();
-    assert.equal(await reviews.locator(".guild-custom").last().innerHTML(),original);
+    assert.equal(await reviews.locator(".guild-custom").last().getAttribute("src"),original);
     await reviews.getByPlaceholder(/退回原因/).fill("請調整圖案後再送審");
     await screen(b,"review-return");
     await click(b,"退回");
@@ -232,7 +245,8 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
     await guild(a).locator(".guild-heading .guild-custom").waitFor();
     await a.locator(".lobby-name.self .guild-custom").waitFor();
     await b.locator(".town-player-name .guild-custom").waitFor();
-    assert.equal(await b.locator(".town-player-name .guild-custom").innerHTML(),original);
+    assert.equal(await b.locator(".town-player-name .guild-custom").getAttribute("src"),original);
+    assert.deepEqual(await b.locator(".town-player-name .guild-custom").evaluate(img=>[img.width,img.height]),[20,20]);
     await screen(b,"custom-peer");
     await a.setViewportSize(viewport);
     await click(a,"關閉");

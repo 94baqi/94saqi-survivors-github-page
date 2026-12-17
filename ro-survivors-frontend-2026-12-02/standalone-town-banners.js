@@ -77,8 +77,17 @@ export function mountTownBanners({ area, world, three, serverUrl, root }) {
       pair ??= createBannerPair(world, three, x, z, cellSize);
       const design = banner.pixels ?? banner.emblem;
       if (painted !== design) {
-        pair.paint(guildEmblemArt(banner.emblem,banner.pixels));
+        const art=guildEmblemArt(banner.emblem,banner.pixels);
         painted = design;
+        if (art?.src) {
+          const target=pair, image=new Image();
+          pair.paint(guildEmblemArt(banner.emblem));
+          // Do not repaint a departed scene or a newer castle owner's flags.
+          image.onload=()=>{
+            if (pair===target && painted===design) target.paint({image});
+          };
+          image.src=art.src;
+        } else pair.paint(art);
       }
       root.dataset.castleBanners = banner.emblem === null ? "neutral" : "owned";
       map.setAttribute("aria-description", banner.name ? "普隆德拉城主公會　" + banner.name : "普隆德拉尚無城主");

@@ -53,7 +53,11 @@ function makeHud(game,session,emblem,quit){
   const bar=document.getElementById("boss-bar");
   let rows=session.rows;
   const name=id=>rows.find(r=>r.id===id)?.name??"無";
-  function rank(next){
+  function rank(next,reuseEmblems=false){
+    if (reuseEmblems) {
+      const art=new Map(rows.map(r=>[r.id,r.pixels]));
+      next=next.map(r=>art.has(r.id)?{...r,pixels:art.get(r.id)}:r);
+    }
     rows=next;
     list.replaceChildren(details,warRanking(rows,emblem));
     if(session.holdPoints){
@@ -249,7 +253,7 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
     return target;
   }
   function roster(packet,events){
-    hud.rank(packet.rows);
+    hud.rank(packet.rows,packet.reuseEmblems);
     const present=new Set();
     for(const row of packet.entities){
       present.add(row.id);

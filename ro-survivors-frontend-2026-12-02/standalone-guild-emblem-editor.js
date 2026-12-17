@@ -1,52 +1,25 @@
-import {emblem} from "./standalone-guild-war-emblem.js";
+import {emblem,isGuildWebP} from "./standalone-guild-war-emblem.js";
+import createEncoder from "./vendor/webp/webp_enc.js";
+import {defaultOptions} from "./vendor/webp/meta.js";
 
-// Keep flat pixel art lossless. For photographs split the largest colour
-// ranges first, dividing each box by pixel count (weighted median cut).
-export function encodeGuildPixels(rgba) {
-  const visible = [];
-  for (let i=0; i<576; i++) {
-    if (rgba[i*4+3] >= 128) visible.push(i);
-  }
-  if (!visible.length) return null;
-
-  function box(indices) {
-    let channel=0, range=0;
-    for (let c=0; c<3; c++) {
-      let min=255, max=0;
-      for (const i of indices) {
-        const v=rgba[i*4+c];
-        min=Math.min(min,v);
-        max=Math.max(max,v);
-      }
-      if (max-min>range) { channel=c; range=max-min; }
-    }
-    return {indices,channel,range};
-  }
-
-  const boxes=[box(visible)];
-  while (boxes.length<15) {
-    const widest=boxes.reduce((a,b)=>a.range>=b.range ? a : b);
-    if (!widest.range) break;
-    const {indices,channel}=widest;
-    const value=i=>rgba[i*4+channel];
-    indices.sort((a,b)=>value(a)-value(b));
-    // Split between distinct values so a flat colour stays in one box.
-    let cut=1;
-    for (let i=1; i<indices.length; i++) {
-      if (value(indices[i-1])!==value(indices[i])) cut=i;
-      if (cut>=indices.length/2) break;
-    }
-    boxes.splice(boxes.indexOf(widest),1,box(indices.slice(0,cut)),box(indices.slice(cut)));
-  }
-  const bytes=new Uint8Array(333);
-  boxes.forEach(({indices},k)=>{
-    for (let c=0;c<3;c++) {
-      const sum=indices.reduce((n,i)=>n+rgba[i*4+c],0);
-      bytes[3*k+c]=Math.round(sum/indices.length);
-    }
-    for (const i of indices) bytes[45+(i>>1)]|=(k+1)<<(i%2 ? 0 : 4);
+// Use the same lossless encoder on all browsers. A canvas WebP quality
+// setting alone is not a portable guarantee of VP8L encoding.
+let encoder;
+export function loadGuildEncoder(wasmBinary) {
+  encoder ??= createEncoder({noInitialRun:true,wasmBinary}).catch(()=>{
+    encoder=undefined;
+    throw Error("無法載入 WebP 編碼器，請重新整理後再試。");
   });
-  return btoa(String.fromCharCode(...bytes));
+  return encoder;
+}
+
+export function encodeGuildPixels(rgba,codec) {
+  if (rgba.length!==64*64*4) throw Error("會徽尺寸必須為 64 × 64。");
+  if (!rgba.some((v,i)=>i%4===3 && v>0)) return null;
+  const bytes=codec.encode(rgba,64,64,{...defaultOptions,lossless:1,exact:1,near_lossless:100});
+  const pixels=bytes && "webp:"+btoa(String.fromCharCode(...bytes));
+  if (!isGuildWebP(pixels)) throw Error("無法編碼無損 WebP 會徽，請重試。");
+  return pixels;
 }
 
 async function decode(file) {
@@ -68,6 +41,7 @@ async function decode(file) {
 }
 
 export async function cropGuildEmblem(parent, file, apply) {
+  const codec=await loadGuildEncoder();
   const image=await decode(file);
   if (!parent.isConnected) { image.close(); return; }
   const dialog=document.createElement("dialog");
@@ -79,7 +53,7 @@ export async function cropGuildEmblem(parent, file, apply) {
       <p>拖曳圖片或按方向鍵調整位置。</p>
       <div class="guild-crop-images">
         <canvas width="288" height="288" tabindex="0" aria-label="裁切範圍"></canvas>
-        <div>會徽預覽<div class="guild-crop-large"></div><div class="guild-crop-icon"></div><small>24 × 24</small></div>
+        <div>會徽預覽<div class="guild-crop-large"></div><small>64 × 64</small><div class="guild-crop-icon"></div><small>名牌 20 × 20</small></div>
       </div>
       <label>縮放<input type="range" min="1" max="4" step="0.05" value="1"></label>
       <small role="status"></small>
@@ -92,7 +66,7 @@ export async function cropGuildEmblem(parent, file, apply) {
   const frame=dialog.querySelector("canvas"), zoom=dialog.querySelector("input");
   const [reset,cancel,ok]=dialog.querySelectorAll("button");
   const ctx=frame.getContext("2d"), small=document.createElement("canvas");
-  small.width=small.height=24;
+  small.width=small.height=64;
   const sample=small.getContext("2d",{willReadFrequently:true});
   sample.imageSmoothingQuality="high";
   let x=image.width/2, y=image.height/2, size, drag, pixels;
@@ -106,10 +80,12 @@ export async function cropGuildEmblem(parent, file, apply) {
       target.imageSmoothingEnabled=size>width;
       target.drawImage(image,x-size/2,y-size/2,size,size,0,0,width,width);
     }
-    pixels=encodeGuildPixels(sample.getImageData(0,0,24,24).data);
+    let error;
+    try { pixels=encodeGuildPixels(sample.getImageData(0,0,64,64).data,codec); }
+    catch (e) { pixels=null; error=e.message; }
     ok.disabled=!pixels;
     dialog.querySelector('[role="status"]').textContent=pixels ?
-      "保留透明背景，最多 15 色。套用後仍需送審。" : "裁切範圍全透明，請移動或縮放圖片。";
+      "無損 WebP，保留全彩與半透明。套用後仍需送審。" : error || "裁切範圍全透明，請移動或縮放圖片。";
     for (const preview of dialog.querySelectorAll(".guild-crop-large,.guild-crop-icon")) {
       preview.replaceChildren(...(pixels ? [emblem(0,pixels)] : []));
     }
@@ -132,8 +108,8 @@ export async function cropGuildEmblem(parent, file, apply) {
     const delta={ArrowUp:[0,1],ArrowDown:[0,-1],ArrowLeft:[1,0],ArrowRight:[-1,0]}[e.key];
     if (!delta) return;
     e.preventDefault();
-    x+=delta[0]*size/24;
-    y+=delta[1]*size/24;
+    x+=delta[0]*size/64;
+    y+=delta[1]*size/64;
     redraw();
   };
   reset.onclick=()=>{ zoom.value="1"; x=image.width/2; y=image.height/2; redraw(); };

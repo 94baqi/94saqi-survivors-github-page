@@ -150,6 +150,7 @@ test("public history routes expose completed results only, including on a bounda
   }
   assert.equal((await fetch(url+"history",{method:"POST"})).status,404);
   const page=await get("records");
+  assert.match(page.headers.get("content-security-policy"),/img-src data:/);
   assert.match(page.headers.get("content-security-policy"),/frame-ancestors 'none'/);
   assert.match(await page.text(),/公會戰歷史戰績/);
   const origin="https://"+new URL(url).host;
@@ -166,7 +167,7 @@ test("public history routes expose completed results only, including on a bounda
 test("emblems follow the verified guild in the live round without repainting archived winners",t=>{
   let at=0;
   const file=journal(t);
-  const pixels="/".repeat(444), events=[];
+  const pixels="webp:UklGRiQAAABXRUJQVlA4TBcAAAAvP8APEAfQvW61roEBICH8f69F9D/1AwA=", events=[];
   const arena=createGuildWar({file,owner:home,now:()=>at});
   arena.subscribe(notice=>events.push(notice));
   arena.refreshEmblem({guild:home.id,emblem:1,pixels});
