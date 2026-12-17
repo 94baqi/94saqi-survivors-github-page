@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {WAR_CARDS, freshBuild} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
+import {WAR_CARDS, SLOTS, freshBuild} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 const save=page=>page.evaluate(()=>[localStorage.getItem("ro-survivors.characters.v1"),localStorage.getItem("ro-survivors.account.v1")]);
 
 // Drive the real damage ledger through the same native input as a third player.
@@ -211,6 +211,8 @@ async function verifyHunter(page,screen){
   await page.locator(".war-leave").click();
   await page.locator("#guild-war-open").click({timeout:50000});
   await dialog.locator("#war-enter").waitFor();
+  assert.match(await dialog.locator(".war-summary").innerText(),/卡片\s+0 \/ 8/);
+  assert.match(await dialog.locator(".war-summary").innerText(),/獵人 21 點/);
   await dialog.locator('[data-war-tab="talents"]').click();
   assert.ok(await load.isDisabled());
   assert.ok(await dialog.locator("[data-war-reset]").isDisabled());
@@ -406,12 +408,15 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
   }
   const me=await a.evaluate(()=>window.__warGame().guildWar.me);
   attack(war,me,1,5);
+  // Settle the final hit like the first four so random evasion cannot
+  // prevent the test from reaching the real seven-second countdown.
+  war.advance(1000);
   const countdown=a.locator("#guild-war-respawn");
   await countdown.waitFor({timeout:5000});
   const peer=await b.evaluate(()=>window.__warGame().guildWar.me);
   const downState=await a.evaluate(id=>{
     const g=window.__warGame(), target=g.enemies.find(e=>e.warId===id);
-    return {id,time:g.time,x:target.x,y:target.y};
+    return {id,time:g.time,x:target.x,y:target.y,position:[g.player.x,g.player.y]};
   },peer);
   await b.keyboard.down("ArrowLeft");
   try {
@@ -425,15 +430,30 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
   await countdown.waitFor({state:"hidden",timeout:10000});
   assert.ok(await a.evaluate(()=>!window.__warGame().player.dead && window.__warGame().hp>0));
   const pos=await a.evaluate(()=>[window.__warGame().player.x,window.__warGame().player.y]);
+  assert.deepEqual(pos,downState.position,"the player revives where the countdown began");
   await a.keyboard.down("ArrowRight");
   await a.waitForFunction(([x,y])=>Math.hypot(window.__warGame().player.x-x,window.__warGame().player.y-y)>8,pos);
   await a.keyboard.up("ArrowRight");
   await verifyProgression(a,b);
   await b.keyboard.press("Escape");
   await b.locator("#pause:not(.hidden) #btn-quit").click();
-  await b.locator("#guild-war-open").click({timeout:50000});
-  await b.locator("#war-enter").click();
+  await b.locator("#guild-war-open").waitFor({timeout:50000});
+  // The saved kit and one-click entry must not wait for the status response.
+  let release,requests=0;
+  const held=new Promise(resolve=>{release=resolve;});
+  const slowStatus=async route=>{requests++;await held;await route.continue();};
+  await b.route("**/guild-war",slowStatus);
+  try{
+    await b.locator("#guild-war-open").click();
+    await b.locator("#guild-war .war-summary").waitFor();
+    assert.equal(await b.locator("#guild-war [data-card]").count(),0);
+    assert.match(await b.locator("#guild-war .war-summary").innerText(),/制式法杖/);
+    if(process.env.GUILD_SCREENSHOTS)await b.screenshot({path:process.env.GUILD_SCREENSHOTS+"/war-return-mobile.png"});
+    await b.locator("#war-enter").click();
+  }finally{release();}
   await b.locator("#guild-war-hud[data-hp]").waitFor({timeout:50000});
+  await b.unroute("**/guild-war",slowStatus);
+  assert.equal(requests,1,"opening and joining share the same pending status lookup");
   assert.equal(war.arena.roster().filter(r=>r.id>0).length,2);
   assert.deepEqual(await b.evaluate(()=>{
     const g=window.__warGame();
@@ -444,6 +464,30 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
   war.nextHour();
   for(const page of [a,b]){
     await page.locator("#guild-war").getByText(/整點結算/).waitFor({timeout:50000});
+    await page.locator("#guild-war").getByRole("button",{name:"下一場"}).click();
+    await page.locator("#guild-war .war-summary").waitFor();
+    assert.equal(await page.locator("#guild-war .war-items").last().locator("span").count(),2);
+    await page.locator('[data-war-tab="skills"]').click();
+    const selected=()=>page.locator('#guild-war [data-skill][aria-pressed="true"]');
+    assert.equal(await selected().count(),4);
+    assert.ok(await selected().first().isEnabled());
+    await page.locator('[data-war-tab="cards"]').click();
+    assert.equal(await page.locator('#guild-war [data-card][aria-pressed="true"]').count(),2);
+    await page.locator('#guild-war [data-card="4146"]').click();
+    await page.locator('#guild-war [data-card="4147"]').click();
+    const fullSet=Object.entries(SLOTS).flatMap(([slot,[,n]])=>
+      Object.keys(WAR_CARDS).filter(id=>WAR_CARDS[id].slot===slot).slice(0,n));
+    assert.equal(fullSet.length,9);
+    for(const id of fullSet)await page.locator('[data-card="'+id+'"]').click();
+    await page.locator("#guild-war .ro-title button").click();
+    await page.locator("#guild-war").waitFor({state:"detached"});
+    await page.locator("#guild-war-open").click();
+    await page.locator("#guild-war .war-summary").waitFor();
+    assert.equal(await page.locator("#guild-war .war-items").last().locator("span").count(),9);
+    assert.equal(await page.locator("#guild-war [data-card]").count(),0);
+    await page.locator("#guild-war .war-round span").filter({hasText:/原城主/}).waitFor();
+    assert.ok(await page.locator("#guild-war section").evaluate(node=>node.scrollWidth<=node.clientWidth+1));
+    if(process.env.GUILD_SCREENSHOTS)await page.screenshot({path:process.env.GUILD_SCREENSHOTS+"/war-kit-"+(page===a?"desktop":"mobile")+".png"});
     await page.locator("#guild-war .ro-title button").click();
     await page.locator("#guild-war").waitFor({state:"detached"});
     assert.ok(await guild(page).isVisible());

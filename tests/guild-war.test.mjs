@@ -5,6 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {execFileSync} from "node:child_process";
 import {createGuildWar,standings,newRound,creditCapture,allowedPoint} from "../server/guild-war.mjs";
+import {warLoadout} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-loadout.js";
 import {warNoticeText} from "../ro-survivors-frontend-2026-12-02/standalone-town-war-news.js";
 import {freshBuild,warBuild,warStats,WAR_JOBS,WAR_CARDS,WAR_WEAPONS,gearOptions,warSlots,skillFits,equipWeapon,validWarTalents,HOUR,METAL_HP,WAR_PROTOCOL,CENTER} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 
@@ -12,6 +13,39 @@ const hero={name:"守衛",look:{job:"swordsman",gender:"m",equip:{weapon:1252}},
 const user=(id,guild=id)=>({seat:id,guild,name:guild,emblem:1});
 const build=()=>({...freshBuild("swordsman"),skills:["bash","magnum","sword_dance","shield_bash"]});
 const team=(id,captures,kills=0,reached=0)=>({id,name:id,emblem:1,captures,kills,reached});
+
+test("war loadout survives a fresh module and is isolated by membership and job",async()=>{
+  const data=new Map(),storage=()=>({getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value)});
+  const loadout=warLoadout("one","swordsman",storage);
+  const kit={...build(),cards:[4147,4146]};
+  kit.gear.weapon=9;
+  kit.talents={"swordsman.0.tempered":2};
+  loadout.save(kit,0);
+  const {warLoadout:afterReload}=await import("../ro-survivors-frontend-2026-12-02/standalone-guild-war-loadout.js?fresh");
+  assert.deepEqual(afterReload("one","swordsman",storage).read(),{start:0,build:kit});
+  assert.equal(afterReload("two","swordsman",storage).read(),null);
+  assert.equal(afterReload("one","mage",storage).read(),null);
+  const draft={...kit,skills:kit.skills.slice(0,2)};
+  loadout.save(draft);
+  assert.deepEqual(loadout.read(),{start:null,build:draft});
+  assert.equal(warBuild("swordsman",draft),null,"partial drafts must never authorize entry");
+  const key=[...data.keys()][0];
+  for(const bad of [{...kit,cards:[4147,4147]},{...kit,skills:["unknown"]},{...kit,level:20},{...kit,gear:{}}]){
+    data.set(key,JSON.stringify({build:bad,start:0}));
+    assert.equal(loadout.read(),null);
+  }
+  data.set(key,"{invalid");
+  assert.equal(loadout.read(),null);
+});
+
+test("unavailable browser storage falls back to a copy in the current tab",()=>{
+  const memory=()=>warLoadout("offline","swordsman",()=>{throw Error("storage blocked");});
+  assert.equal(memory().read(),null);
+  const kit=build();
+  memory().save(kit,123);
+  kit.skills.length=0;
+  assert.deepEqual(memory().read(),{start:123,build:build()});
+});
 
 test("castle sprites carry the same visible layers for self and peers without importing personal gear",()=>{
   const arena=createGuildWar({now:()=>1000});
@@ -328,6 +362,61 @@ test("combat is server timed, enemy players take 10%, no ally damage, no kills f
   assert.equal(hp(),warStats("swordsman",b).mhp);
   assert.equal(arena.status().metal,METAL_HP);
 });
+
+for(const mode of ["online","rejoin during countdown","rejoin after countdown","Osiris card"]){
+  test("revive at the exact death position: "+mode,()=>{
+    let at=0;
+    const arena=createGuildWar({now:()=>at,random:()=>0});
+    const kit=build(),instant=mode==="Osiris card";
+    if(instant)kit.cards.push(4144);
+    const attacker=arena.join(user("a"),hero,build(),0);
+    const join=()=>arena.join(user("b"),hero,kit,0);
+    const {id,spawn}=join();
+    const position=[spawn[1]+7.25,spawn[2]-4.5];
+    const row=()=>arena.tick().entities.find(e=>e[0]===id);
+    const move=(seq,x,y)=>arena.control(id,{t:"native",life:1,seq,x,y});
+    move(1,...position);
+    assert.deepEqual(row().slice(1,3),position);
+    at=2300;
+    for(let seq=1;seq<=5;seq++){
+      arena.control(attacker.id,{t:"native",life:1,seq,hits:[[id,3000,1]]});
+      at+=900;
+      const target=row();
+      if(!target[3]||target[6]!==1)break;
+      at+=1100;
+    }
+    const checkAlive=target=>{
+      assert.deepEqual(target.slice(1,4),[...position,spawn[3]]);
+      assert.equal(target[5],0);
+      assert.equal(target[6],2);
+    };
+    if(instant){
+      checkAlive(row());
+      assert.equal(arena.rank().find(r=>r.id==="a").kills,0);
+      return;
+    }
+    const due=at+7000;
+    assert.equal(row()[5],due);
+    move(2,spawn[1],spawn[2]);
+    if(mode!=="online"){
+      arena.leave(id);
+      at+=5001;
+      assert.equal(row(),undefined);
+      if(mode==="rejoin after countdown"){
+        at=due+100;
+        checkAlive(join().spawn);
+        return;
+      }
+      assert.equal(join().spawn[5],due);
+    }
+    at=due-1;
+    assert.deepEqual(row().slice(1,4),[...position,0]);
+    at=due;
+    checkAlive(row());
+    move(3,spawn[1],spawn[2]);
+    checkAlive(row());
+  });
+}
 
 test("one player gets the confirmed monster kill even in a full event frame",()=>{
   let now=1;
