@@ -230,7 +230,24 @@ async function device(url, viewport) {
   });
   if(war)await page.route("**/build/main-*.js",async route=>{
     const response=await route.fetch();
-    await route.fulfill({response,body:(await response.text())+"\nwindow.__warGame=()=>W;window.__warTown=()=>ce;"});
+    await route.fulfill({response,body:(await response.text())+`
+      window.__warGame=()=>W;
+      window.__warTown=()=>ce;
+      window.__warDress=hat=>{
+        jE([hat,1718]);VP(pc,"head_top",hat);VP(pc,"weapon",1718);
+        return Qs(st(pc)).headTop;
+      };
+      window.__warPortraitMatches=()=>{
+        const canvas=document.createElement("canvas");
+        jC(canvas,W.player.sprite.sheets);
+        return canvas.toDataURL()===document.getElementById("hud-portrait").src;
+      };
+      const originalLook=KA.prototype.setLook;
+      window.__warPeers=new Map();
+      KA.prototype.setLook=function(look){
+        if(W?.guildWar)window.__warPeers.set(this.id,this);
+        return originalLook.call(this,look);
+      };`});
   });
   await page.goto(url, {waitUntil: "domcontentloaded"});
   await page.locator('#sp-login-tab[aria-selected="true"]').waitFor();
