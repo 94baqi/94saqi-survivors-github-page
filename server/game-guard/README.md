@@ -7,6 +7,10 @@ Only the shared API site's game requests should reach this container. No admin k
 3. Set `GAME_KEY` to the game's public key and run `docker compose -p ro-game-guard up -d` here. The listener has no published port. Caddy must overwrite the client IP header using a trusted address. Adapt the upstream name and network if needed.
 4. Publish the matching game client before enabling the routes. Insert `routes.caddy` inside the Supabase API host before the fallback, replacing `__RO_PUBLISHABLE_KEY__` with that public key. Validate the full configuration before reloading. Keep unrelated clients on a different key. OPTIONS, WebSockets and unrelated requests keep their existing routes. To roll back, remove that block and reload Caddy before stopping the guard. If needed, disable only `ro_asset_check` and `ro_new_invite` on the two game tables. Keep saves and backups intact.
 
+## Optional emblem administration site
+
+Set `RO_ADMIN_ORIGIN` to the exact HTTPS origin of the [standalone reviewer site](../../admin/README.md) before updating the guard container. Leave it unset to keep the existing game-only origin list. This extra origin may use the password and refresh grants at `/auth/v1/token`. Signup, email delivery and password changes remain limited to the existing game origins. The account database checks the reviewer role on every dashboard query and decision.
+
 ## Behaviour and limits
 
 * The game enforces at least eight Unicode code points and at most 72 UTF-8 bytes for passwords. Existing users with shorter passwords can use recovery. The shared identity service still accepts the other app's own account flows. A public key selects routing and never proves ownership. Supabase verifies sessions, permissions and ownership.

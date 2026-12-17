@@ -104,17 +104,3 @@
 .guild-crop-large,.guild-crop-large .guild-crest { width:64px;height:64px; }
 .guild-crop input { flex:1;min-width:0;accent-color:#305795; }
 .guild-crop button:first-child { margin-right:auto !important; }
-.guild-review {
-  display:grid;gap:6px;padding:12px;border:1px solid #b7c9e1;border-radius:8px;background:#e7eefb;
-}
-.guild-review-images {
-  display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;
-  padding:12px 0;margin-block:4px;background:#f6f9ff;border:1px solid #c6d4ed;border-radius:6px;
-}
-.guild-review-images > div { display:grid;place-items:center;grid-template-rows:64px auto;gap:6px; }
-.guild-review-images > div:not(:last-child) .guild-crest { width:64px;height:64px; }
-.guild-review-images > div:last-child .guild-crest { width:20px;height:20px; }
-.guild-review-images .guild-crest {
-  background:repeating-conic-gradient(#e2e8f3 0 25%,#fff 0 50%) 0 0 / 16px 16px;
-}
-.guild-review .guild-row:last-child button { flex:1; }

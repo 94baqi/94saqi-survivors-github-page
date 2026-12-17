@@ -1,4 +1,5 @@
 import {test} from "node:test";
+import {createHash} from "node:crypto";
 import assert from "node:assert/strict";
 import {mkdtempSync,rmSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
@@ -212,4 +213,44 @@ test("upgrading a pre-emblem database retains scores and allows custom artwork i
     db.archive({start:HOUR,end:2*HOUR,rows:[row(winner,2,3,1)],winner});
     assert.equal(db.list().rounds[0].winner.pixels,winner.pixels);
   } finally { db.close(); }
+});
+
+test("a removal replaces only the live badge and never changes a settled image or score",t=>{
+  const file=journal(t),pixels="webp:UklGRiQAAABXRUJQVlA4TBcAAAAvP8APEAfQvW61roEBICH8f69F9D/1AwA=";
+  const owner={...home,pixels};
+  let at=0;
+  let arena=createGuildWar({file,now:()=>at,owner});
+  at=HOUR;
+  const previous=structuredClone(arena.status().previous);
+  const saved=arena.history.detail(0);
+  const removed=createHash("sha256").update(home.id+"\x1f"+pixels).digest("hex");
+  const unrelated=createHash("sha256").update(first.id+"\x1f"+pixels).digest("hex");
+  arena.setEmblemRemovals([unrelated]);
+  assert.equal(arena.status().owner.pixels,pixels);
+  arena.setEmblemRemovals([removed]);
+  const verify=()=>{
+    const s=arena.status();
+    assert.equal(s.owner.pixels,undefined);
+    assert.equal(s.owner.emblem,home.emblem);
+    assert.equal(s.rows[0].pixels,undefined);
+    assert.equal(s.rows[0].captures,1);
+    assert.equal(s.previous.winner.pixels,pixels);
+    assert.deepEqual(s.previous,previous);
+    assert.deepEqual(arena.history.detail(0),saved);
+    assert.equal(arena.history.list().rounds[0].winner.pixels,pixels);
+  };
+  verify();
+  arena.close();
+  arena=createGuildWar({file,now:()=>at});
+  assert.throws(()=>arena.setEmblemRemovals(["invalid"]));
+  verify();
+  const notices=[];
+  arena.subscribe(e=>notices.push(e));
+  at=HOUR*2;
+  assert.equal(arena.status().previous.winner.pixels,undefined);
+  assert.equal(notices[0].pixels,undefined);
+  assert.equal(notices[0].score,6);
+  assert.deepEqual(arena.history.detail(0),saved);
+  assert.equal(arena.history.detail(HOUR).winner.pixels,undefined);
+  arena.close();
 });

@@ -2,7 +2,7 @@
 // Only this ledger resolves HP, eliminations, ownership and the hourly winner.
 import {existsSync,readFileSync,writeFileSync,renameSync} from "node:fs";
 import {validGuildPixels} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-emblem.js";
-import {randomInt} from "node:crypto";
+import {createHash,randomInt} from "node:crypto";
 import {CENTER,HOUR,METAL_HP,METAL_PROTECTION_MS,PVP_RATIO,RESPAWN,CELL,HALL,WAR_MAP,WAR_PROTOCOL,WAR_MONSTERS,WAR_WEAPONS,warAppearance,warBuild,warStats,
   freshBuild,gearOptions,skillFits,equipWeapon,warSkillSelection,warXpNext,guaranteedChests,chestLimit}
   from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
@@ -257,6 +257,26 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     if(old&&old.guild!==user.guild)return {error:"switched"};
     if(old&&(old.look.job!==job||JSON.stringify(old.build)!==JSON.stringify(build)))return {error:"locked",build:old.build,job:old.look.job};
     return {user,clean,job,look,build,old};
+  }
+  // A takedown applies to the live display only. The opening owner may be
+  // shared with the previous settlement, so always replace it rather than
+  // mutating the winner object. Never rewrite a completed round.
+  function setEmblemRemovals(values) {
+    if(!Array.isArray(values)||values.some(d=>typeof d!=="string" || !/^[a-f0-9]{64}$/.test(d)))
+      throw Error("Invalid removal feed");
+    if(!values.length)return;
+    boundary(now());
+    const removed=new Set(values);
+    let changed=false;
+    for(const row of round.rows){
+      if(!row.pixels)continue;
+      const key=createHash("sha256").update(row.id+"\x1f"+row.pixels).digest("hex");
+      if(!removed.has(key))continue;
+      delete row.pixels;
+      if(round.owner?.id===row.id)round.owner=identity(row);
+      changed=true;
+    }
+    if(changed){revision++;dirty=true;persist();}
   }
   // Only the server-redeemed pass supplies artwork, never a client profile.
   function refreshEmblem(user) {
@@ -573,7 +593,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     return [...players.values(),...monsters.values()].map(p=>p.id>0?
       {id:p.id,name:p.name,guild:p.guild,look:p.look,mhp:p.mhp}:{id:p.id,kind:p.kind,mhp:p.mhp,elite:p.elite});
   }
-  return {join,joinParty,refreshEmblem,leave,control,collect,pickChest,status,tick,save,roster,rank,subscribe,history,
+  return {join,joinParty,refreshEmblem,setEmblemRemovals,leave,control,collect,pickChest,status,tick,save,roster,rank,subscribe,history,
     close(){try{save();}finally{history.close();}},
     get start(){return round.start;},get epoch(){return round.sequence;}};
 }

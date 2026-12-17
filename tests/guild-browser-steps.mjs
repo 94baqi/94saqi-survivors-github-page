@@ -217,18 +217,18 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
     await guild(a).getByText("會徽審核中",{exact:true}).waitFor();
     assert.equal(await b.locator(".town-player-name .guild-custom").count(),0);
     await screen(a,"pending-mobile");
-    // Bob is a provisioned reviewer with a player ID but no guild.
-    await b.locator("#town-guild[data-unread]").waitFor();
-    const reviews=guild(b).locator(".guild-review");
+    // Even a reviewer sees no moderation queue in the game. Use the same
+    // separate admin RPCs that the independent browser suite exercises.
     await b.locator("#town-guild").click();
     await click(b,"重新整理");
-    await click(b,"會徽審核");
-    await reviews.locator(".guild-custom").first().waitFor();
-    assert.equal(await reviews.locator(".guild-custom").last().getAttribute("src"),original);
-    await reviews.getByPlaceholder(/退回原因/).fill("請調整圖案後再送審");
-    await screen(b,"review-return");
-    await click(b,"退回");
-    await guild(b).getByText("目前沒有待審會徽。").waitFor();
+    assert.equal(await guild(b).getByText("會徽審核",{exact:true}).count(),0);
+    assert.equal(guildDB.rpc("ro_guild_snapshot",bob).emblem_reviews,undefined);
+    const decide=(action,reason="")=>{
+      const {items}=guildDB.rpc("ro_emblem_admin_list",bob,{p_view:"pending",p_search:"",p_page:1});
+      assert.equal(items[0].pixels,"webp:"+original.split(",")[1]);
+      assert.equal(guildDB.rpc("ro_emblem_admin_action",bob,{p_action:action,p_id:items[0].id,p_reason:reason}),"ok");
+    };
+    decide("reject","請調整圖案後再送審");
     await guild(a).getByText("請調整圖案後再送審").waitFor();
     assert.equal(await guild(a).locator(".guild-heading .guild-custom").count(),0);
     await guild(a).getByText("更換會徽").click();
@@ -236,11 +236,7 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
     await click(a,"套用");
     await click(a,"送出審核");
     await guild(a).getByText("會徽審核中",{exact:true}).waitFor();
-    await click(b,"重新整理");
-    await reviews.locator(".guild-custom").first().waitFor();
-    await screen(b,"review-mobile");
-    await click(b,"通過");
-    await guild(b).getByText("目前沒有待審會徽。").waitFor();
+    decide("approve");
     await click(b,"關閉");
     await guild(a).locator(".guild-heading .guild-custom").waitFor();
     await a.locator(".lobby-name.self .guild-custom").waitFor();

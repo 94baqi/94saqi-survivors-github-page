@@ -10,10 +10,10 @@ const user = {email:"demo@example.test", password:"12345678"};
 const url = action => action + "?redirect_to=" + encodeURIComponent(dest);
 const proof = {gotrue_meta_security:{captcha_token:"proof"}};
 
-async function fixture(t) {
+async function fixture(t,adminOrigin) {
   const calls = [];
   let outcome = {success:true, hostname:"irons163.github.io", action:"signup"};
-  const server = createGuard({secret:"test-only", key:"sb_publishable_fixture", request: async (target, init) => {
+  const server = createGuard({adminOrigin,secret:"test-only", key:"sb_publishable_fixture", request: async (target, init) => {
     if (target.startsWith("https://challenges.cloudflare.com/")) {
       assert.equal(init.body.get("secret"), "test-only");
       assert.equal(init.body.get("response"), "proof");
@@ -123,4 +123,18 @@ test("the SQL catalog matches the released game",async()=>{
       else delete globalThis[key];
     }
   }
+});
+
+test("the configured dashboard can sign in and refresh without enabling registration or account changes",async t=>{
+  const adminOrigin="https://admin.example.test";
+  const {send,calls}=await fixture(t,adminOrigin);
+  const headers={origin:adminOrigin};
+  const login=await send("token?grant_type=password",user,headers);
+  assert.equal(login.status,200);
+  assert.equal(login.headers.get("access-control-allow-origin"),adminOrigin);
+  assert.equal((await send("token?grant_type=refresh_token",{refresh_token:"test"},headers)).status,200);
+  assert.equal((await send(url("signup"),user,headers)).status,403);
+  assert.equal((await send("user",user,headers)).status,403);
+  assert.equal((await send("token?grant_type=password",user,{origin:adminOrigin+".invalid"})).status,403);
+  assert.equal(calls.length,2);
 });

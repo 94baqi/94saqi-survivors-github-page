@@ -30,7 +30,10 @@ export function watchCastleOwner(serverUrl, show, doc = document, request = fetc
       if (response.ok) {
         const status = await response.json();
         banner = castleBanner(status);
-        if (banner) next = status.end - status.now + 250;
+        if (banner) {
+          next = status.end - status.now + 250;
+          if (banner.pixels) next = Math.min(next, 60000);
+        }
       } else if (response.status === 404) {
         // Disabled on this server. Check again only on a new visit.
         next = 0;

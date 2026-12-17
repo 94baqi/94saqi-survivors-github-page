@@ -64,9 +64,23 @@ export function paintGuildBadge(label, badge) {
   const tag = el("span", null, "guild-tag");
   // Fit the built-in shield's painted bounds to the 20px nameplate slot.
   const crest = emblem(badge.emblem);
-  if (badge.emblemId) guildService?.publicEmblem(badge).then(pixels=>{
-    if (pixels && crest.isConnected) crest.replaceWith(emblem(badge.emblem,pixels));
-  });
+  if (badge.emblemId && guildService) {
+    // A background player's old presence may outlive a removed emblem.
+    let shown=null;
+    async function sync(refresh) {
+      if (refresh && !tag.isConnected) return;
+      if (!document.hidden) {
+        const pixels=await guildService.publicEmblem(badge,refresh);
+        if (!tag.isConnected) return;
+        if (pixels!==shown) {
+          tag.firstElementChild.replaceWith(pixels ? emblem(badge.emblem,pixels) : crest);
+          shown=pixels;
+        }
+      }
+      setTimeout(()=>sync(true),60000);
+    }
+    void sync(false);
+  }
   crest.setAttribute("viewBox", "1 2 22 20");
   crest.setAttribute("preserveAspectRatio", "none");
   tag.append(crest);
@@ -117,8 +131,8 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
       for (const resolve of listeners) resolve(designs?.[id]);
     }
   }
-  async function publicEmblem({name,emblemId}) {
-    if (emblemId && guild()?.emblem_id===emblemId && guild().name===name) return guild().pixels;
+  async function publicEmblem({name,emblemId},refresh=false) {
+    if (!refresh && emblemId && guild()?.emblem_id===emblemId && guild().name===name) return guild().pixels;
     const design=await new Promise(resolve=>{
       if (!pendingArt.has(emblemId)) pendingArt.set(emblemId,[]);
       pendingArt.get(emblemId).push(resolve);
@@ -134,7 +148,7 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
     status.toggleAttribute("data-error", error);
   }
   function indicators() {
-    const attention = !!data?.emblem_reviews?.length || !!data?.requests.some(r => r.application === !!guild());
+    const attention = !!data?.requests.some(r => r.application === !!guild());
     for (const node of document.querySelectorAll("[data-open-guild]")) node.toggleAttribute("data-unread", attention);
     nav.querySelector('[data-page="members"]')?.toggleAttribute("data-unread", !!data?.requests.some(r => r.application));
   }
@@ -233,9 +247,7 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
         after?.();
         message(success);
       } else {
-        const staleReview=action==="review_emblem" && result==="changed";
-        message(staleReview ? "這張會徽已處理或被替換，請核對最新清單。" :
-          errors[result] ?? "操作未完成，請重新整理。", true);
+        message(errors[result] ?? "操作未完成，請重新整理。", true);
         if (!["changed","denied","already_joined"].includes(result)) return;
       }
       writing = false;
@@ -414,6 +426,11 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
       heading.after(entry);
     }
     if (g.rank===0) {
+      if (g.removal_reason) {
+        const notice=el("div",null,"guild-notice");
+        notice.append(el("strong","自訂會徽已下架"),el("p",g.removal_reason));
+        content.append(notice);
+      }
       if (g.submission) {
         const {pixels,rejection}=g.submission;
         const state=row(emblem(g.emblem,pixels),el("strong",rejection ? "會徽已退回" : "會徽審核中"));
@@ -501,41 +518,6 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
     if (rights().edit) content.append(submitForm(field("公告內容（最多 120 字）",120,g.notice),
       "儲存公告",value => act("notice",{value},"公告已更新。")));
   }
-  function renderReviews() {
-    const reviews=data.emblem_reviews;
-    if (!reviews.length) return content.append(el("p","目前沒有待審會徽。"));
-    content.append(el("small","最早送審的 20 筆，通過後立即公開。"));
-    for (const item of reviews) {
-      const card=el("section",null,"guild-review");
-      const images=el("div",null,"guild-review-images");
-      for (const [label,pixels] of [["現用",item.current_pixels],["送審 64 × 64",item.pixels],["名牌 20 × 20",item.pixels]]) {
-        const sample=el("div");
-        sample.append(emblem(item.emblem,pixels),el("small",label));
-        images.append(sample);
-      }
-      const reason=field("退回原因（選填，最多 80 字）",80);
-      const review=approve=>act("review_emblem",{request:item.id,approve,reason:approve?"":reason.value.trim()},
-        approve ? "已核准「"+item.name+"」的會徽。" : "已退回「"+item.name+"」的會徽。");
-      const approve=button("通過",()=>review(true),true);
-      const proposed=images.children[1].querySelector("img");
-      if (proposed) {
-        // The DB checks the container. Require a decoded, visible image too.
-        approve.disabled=true;
-        proposed.decode().then(()=>{
-          if (proposed.naturalWidth!==64 || proposed.naturalHeight!==64) throw Error();
-          const canvas=el("canvas");
-          canvas.width=canvas.height=64;
-          const ctx=canvas.getContext("2d");
-          ctx.drawImage(proposed,0,0);
-          if (!ctx.getImageData(0,0,64,64).data.some((v,i)=>i%4===3 && v>0)) throw Error();
-          approve.disabled=false;
-        }).catch(()=>card.append(el("p","圖片損壞或全透明，請退回。")));
-      }
-      card.append(el("h3",item.name),el("small",new Date(item.submitted_at).toLocaleString("zh-TW")),
-        images,row(reason),row(button("退回",()=>review(false)),approve));
-      content.append(card);
-    }
-  }
   function render() {
     nav.replaceChildren();
     content.replaceChildren();
@@ -554,21 +536,15 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
           else message("帳號操作進行中，請稍後再試。", true);
         }, true));
     } else if (!data) content.append(el("p","正在讀取公會資料…"));
+    else if (!guild()) renderEntry();
     else {
-      const pages=guild() ? {...tabs} : {};
-      if (data.emblem_reviews) {
-        if (!guild()) pages.info="公會";
-        pages.review="會徽審核";
-      }
-      if (!Object.hasOwn(pages,tab)) tab="info";
-      for (const [key,text] of Object.entries(pages)) {
+      for (const [key,text] of Object.entries(tabs)) {
         const pick = button(text,()=>{tab=key;message();render();},key===tab);
         pick.dataset.page=key;
-        if (key==="review") pick.toggleAttribute("data-unread",!!data.emblem_reviews.length);
         pick.setAttribute("aria-pressed",String(key===tab));
         nav.append(pick);
       }
-      ({info:guild()?renderInfo:renderEntry,review:renderReviews,members:renderMembers,roles:renderRoles,notice:renderNotice})[tab](guild());
+      ({info:renderInfo,members:renderMembers,roles:renderRoles,notice:renderNotice})[tab](guild());
     }
     indicators();
   }
