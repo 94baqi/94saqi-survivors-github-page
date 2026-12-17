@@ -6,9 +6,9 @@ import {mkdtempSync,rmSync} from "node:fs";
 import {randomUUID} from "node:crypto";
 import assert from "node:assert/strict";
 
-export function guildDatabase(accounts,channels) {
+export function guildDatabase(accounts,channels,reviewer) {
   const folder = mkdtempSync("/tmp/ro-guild-test-");
-  const run = (name,args,input) => execFileSync(name,args,{encoding:"utf8",input});
+  const run = (name,args,input) => execFileSync(name,args,{encoding:"utf8",input,stdio:"pipe"});
   const options = ["-XqAt","-v","ON_ERROR_STOP=1","-h",folder,"-U","postgres","-d","postgres"];
   const pg = (input,...args) => run("psql",[...options,...args],input).trim();
   const ctl = (...args)=>run("pg_ctl",["-D",folder+"/pg",...args]);
@@ -27,15 +27,17 @@ export function guildDatabase(accounts,channels) {
     ctl("-o","-k "+folder+" -h ''","-l",folder+"/pg.log","start");
     started=true;
     pg("", "-f","tests/fixtures/guild-auth.sql");
-    for(const name of ["cloud-save","player-profiles","friends","cloud-save-protection","cloud-handoff","game-security","town-friends","guilds","guild-war"]) {
+    for(const name of ["cloud-save","player-profiles","friends","cloud-save-protection","cloud-handoff","game-security","town-friends","guilds","guild-war","guild-emblems","guild-emblems-webp","guild-emblem-admin"]) {
       pg("","-f","server/"+name+".sql");
     }
     pg("","-f","tests/guilds.sql");
+    pg("","-f","tests/guild-emblem-admin.sql");
     for(const a of accounts) {
       sessions.set(a,{sub:a.id,session_id:randomUUID()});
       pg("insert into auth.users(id) values (:'id');","-v","id="+a.id);
       if (a.handle) setHandle(a,a.handle);
     }
+    if(reviewer)pg("insert into ro_guard.guild_emblem_reviewers values(:'id');","-v","id="+reviewer.id);
   } catch(error) { close(); throw error; }
   const calls = {
     ro_cloud_claim:"ro_cloud_claim((j->>'p_device')::uuid)",
@@ -44,12 +46,15 @@ export function guildDatabase(accounts,channels) {
     ro_guild_action:"ro_guild_action(j->>'p_action',j->'p_data')",
     ro_guild_war_pass:"ro_guild_war_pass()",
     ro_guild_snapshot:"ro_guild_snapshot()",
+    ro_emblem_admin_list:"ro_emblem_admin_list(j->>'p_view',j->>'p_search',(j->>'p_page')::int)",
+    ro_emblem_admin_action:"ro_emblem_admin_action(j->>'p_action',(j->>'p_id')::uuid,j->>'p_reason')",
+    ro_guild_emblems:"ro_guild_emblems(array(select jsonb_array_elements_text(j->'p_ids')::uuid))",
   };
   function rpc(name,account,args) {
     assert.ok(Object.hasOwn(calls,name));
     const json = pg("set role authenticated;set request.jwt.claims=:'claims';select coalesce(to_jsonb("+calls[name]+"),'null') from (select :'args'::jsonb j) x;",
       "-v","claims="+JSON.stringify(sessions.get(account)),"-v","args="+JSON.stringify(args??{}));
-    if(name==="ro_guild_action") {
+    if(name==="ro_guild_action" || name==="ro_emblem_admin_action") {
       const rows=pg("delete from realtime.messages where event='guild' returning to_jsonb(messages);");
       for(const line of rows.split("\n").filter(Boolean)){
         const notice = JSON.parse(line);

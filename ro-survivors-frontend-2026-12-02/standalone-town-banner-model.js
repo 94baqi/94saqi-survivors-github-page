@@ -152,7 +152,9 @@ function paintLinen(canvas, art) {
     c.fillRect(x, 7, 1, 1);
   }
 
-  if (art) {
+  if (art?.image) {
+    c.drawImage(art.image,27,37,60,60);
+  } else if (art) {
     const draw = (width, top, layers) => {
       c.save();
       c.translate(57 - width / 2, top);
@@ -160,13 +162,15 @@ function paintLinen(canvas, art) {
       for (const [color, d] of layers) fill(d, color);
       c.restore();
     };
-    const shield = art.layers[0][1];
-    for (const [width, color] of [
-      [65, "#956232"],
-      [63, "#ffdf8d"],
-      [61, "#724522"],
-    ]) {
-      draw(width, 36, [[color, shield]]);
+    if (!art.custom) {
+      const shield = art.layers[0][1];
+      for (const [width, color] of [
+        [65, "#956232"],
+        [63, "#ffdf8d"],
+        [61, "#724522"],
+      ]) {
+        draw(width, 36, [[color, shield]]);
+      }
     }
     draw(60, 37, art.layers);
   }

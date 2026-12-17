@@ -374,3 +374,24 @@ test("the SQL catalog matches the released game",async()=>{
     }
   }
 });
+
+test("the configured dashboard can sign in and refresh without enabling registration or account changes",async t=>{
+  const adminOrigin="https://admin.example.test";
+  const {send,calls,stats,lines}=await fixture(t,true,{adminOrigin});
+  const headers={origin:adminOrigin};
+  const login=await send("token?grant_type=password",user,headers);
+  assert.equal(login.status,200);
+  assert.equal(login.headers.get("access-control-allow-origin"),adminOrigin);
+  assert.equal((await send("token?grant_type=refresh_token",{refresh_token:"test"},headers)).status,200);
+  for (const action of ["signup","resend","otp"]) {
+    const denied=await send(url(action),{...user,...proof},headers);
+    assert.equal(denied.status,403);
+    assert.equal(denied.headers.get("x-sb-error-code"),"invalid_origin");
+  }
+  assert.equal((await send("user",user,headers)).status,403);
+  assert.equal((await send("token?grant_type=password",user,{origin:adminOrigin+".invalid"})).status,403);
+  assert.equal(calls.length,2);
+  assert.ok(calls.every(call=>call.target.startsWith("http://supabase-kong:8000/auth/v1/token?")));
+  stats.flush();
+  assert.deepEqual(lines,[]);
+});

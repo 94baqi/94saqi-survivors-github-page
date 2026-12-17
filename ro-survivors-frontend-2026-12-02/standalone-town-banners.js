@@ -1,4 +1,4 @@
-import { guildEmblemArt } from "./standalone-guilds.js";
+import { guildEmblemArt, validGuildPixels } from "./standalone-guild-war-emblem.js";
 import { partyServerURL } from "./standalone-party-client.js";
 import { TOWN_GATE_DX } from "./standalone-town-services.js";
 import { createBannerPair } from "./standalone-town-banner-model.js";
@@ -11,7 +11,7 @@ export function castleBanner(status) {
   const { owner } = status;
   if (owner === null) return { emblem: null, name: null };
   if (typeof owner?.name !== "string" || !owner.name.trim() || !guildEmblemArt(owner.emblem)) return null;
-  return { emblem: owner.emblem, name: owner.name };
+  return { emblem: owner.emblem, name: owner.name, ...(validGuildPixels(owner.pixels) ? {pixels:owner.pixels} : {}) };
 }
 
 // The public status route needs no guild membership, account token or extra
@@ -30,7 +30,10 @@ export function watchCastleOwner(serverUrl, show, doc = document, request = fetc
       if (response.ok) {
         const status = await response.json();
         banner = castleBanner(status);
-        if (banner) next = status.end - status.now + 250;
+        if (banner) {
+          next = status.end - status.now + 250;
+          if (banner.pixels) next = Math.min(next, 60000);
+        }
       } else if (response.status === 404) {
         // Disabled on this server. Check again only on a new visit.
         next = 0;
@@ -75,9 +78,19 @@ export function mountTownBanners({ area, world, three, serverUrl, root }) {
     if (!banner) return remove();
     try {
       pair ??= createBannerPair(world, three, x, z, cellSize);
-      if (painted !== banner.emblem) {
-        pair.paint(guildEmblemArt(banner.emblem));
-        painted = banner.emblem;
+      const design = banner.pixels ?? banner.emblem;
+      if (painted !== design) {
+        const art=guildEmblemArt(banner.emblem,banner.pixels);
+        painted = design;
+        if (art?.src) {
+          const target=pair, image=new Image();
+          pair.paint(guildEmblemArt(banner.emblem));
+          // Do not repaint a departed scene or a newer castle owner's flags.
+          image.onload=()=>{
+            if (pair===target && painted===design) target.paint({image});
+          };
+          image.src=art.src;
+        } else pair.paint(art);
       }
       root.dataset.castleBanners = banner.emblem === null ? "neutral" : "owned";
       map.setAttribute("aria-description", banner.name ? "普隆德拉城主公會　" + banner.name : "普隆德拉尚無城主");
