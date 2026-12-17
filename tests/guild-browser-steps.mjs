@@ -74,7 +74,7 @@ async function verifyGuildConflict(url,device,account) {
   console.log("Plaza guild login preserved the save conflict and returned after explicit restore.");
 }
 
-export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit,town,room}) {
+export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit,town,room,war,guildDB}) {
   await verifyFirstLogin(url,device,novice);
   await verifyGuildConflict(url,device,newcomer);
   const enter = async account => {
@@ -85,6 +85,7 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
     await p.getByText("華麗金屬 × 0").waitFor();
     await p.locator("#guild-close").click();
     await p.locator("#btn-create").click();
+    if(war&&account===bob)await p.locator("#cc-jobs .job-btn").nth(1).click();
     await p.locator("#cc-name").fill(account===recruit?"FreeHero":"SameHero");
     await p.locator("#cc-ok").click();
     await p.locator("#btn-town").click();
@@ -132,6 +133,10 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
     await click(a,"確認創立");
     await guild(a).getByText("星光旅團",{exact:true}).waitFor();
     await screen(a,"guild");
+    if(war) {
+      const {verifyWar}=await import("./guild-war-browser-steps.mjs");
+      return await verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen});
+    }
     assert.equal(await guild(a).locator('input[type="checkbox"]').count(),0,"no nameplate toggle for leaders");
     await click(a,"關閉");
     for (const label of [a.locator(".lobby-name.self"), b.locator(".town-player-name")]) {

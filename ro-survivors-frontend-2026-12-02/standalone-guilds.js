@@ -99,12 +99,13 @@ export function guildCommand(text) {
   return match ? match[1] ?? "" : null;
 }
 
-export function installGuilds({getClient, getOwner, ready, openAccount}) {
+export function installGuilds({getClient, getOwner, ready, openAccount, game}) {
   const dialog = document.getElementById("game-guild");
   const content = dialog.querySelector("#guild-content");
   const nav = dialog.querySelector("#guild-tabs");
   const status = dialog.querySelector("#guild-status");
   const refresh = dialog.querySelector("#guild-refresh");
+  let war, openingWar=false;
   let data, town, version = 0, reading = 0, writing = false, pending = false;
   let tab = "info", proposed = "", unread = false, timer;
   const guild = () => data?.guild;
@@ -124,6 +125,7 @@ export function installGuilds({getClient, getOwner, ready, openAccount}) {
     nav.querySelector('[data-page="members"]')?.toggleAttribute("data-unread", !!data?.requests.some(r => r.application));
   }
   function reset() {
+    war?.close();
     version++;
     reading++;
     clearTimeout(timer);
@@ -163,6 +165,7 @@ export function installGuilds({getClient, getOwner, ready, openAccount}) {
       const wasRecruitable = canReceiveInvites(), couldInvite = rights()?.invite;
       const changed = JSON.stringify(data) !== JSON.stringify(next);
       if (switched) {
+        war?.close();
         tab = "info";
         unread = false;
       }
@@ -299,6 +302,37 @@ export function installGuilds({getClient, getOwner, ready, openAccount}) {
         () => act("create",{value,emblem:index},"公會成立！",() => { proposed=""; }));
     })));
   }
+  async function openWar() {
+    if (openingWar || war || !ready()) return;
+    const member = guild()?.member_id;
+    const available = () => member && member===guild()?.member_id && ready() && dialog.open &&
+      !town?.busy() && ["select","town","plaza"].includes(game.scene().place);
+    if (!available()) return message("請先離隊或取消配對，再參加公會戰。",true);
+    const character = game.scene().read();
+    if (!character) return message("請先選擇出戰角色。",true);
+    openingWar = true;
+    message("正在開啟戰前準備…");
+    try {
+      const {openGuildWar} = await import("./standalone-guild-war.js");
+      if (!available()) return message("狀態已變更，請重新開啟公會戰。",true);
+      message();
+      town?.stop();
+      war = openGuildWar({
+        profile:{name:character.name,look:game.appearance(character)}, guild:guild().name,member,
+        native:game.war, emblem,
+        ticket:async()=>member===guild()?.member_id && ready() ? rpc("ro_guild_war_pass") : null,
+        suspend:()=>dialog.close(),
+        resume:()=>{
+          if(member!==guild()?.member_id||!ready())return false;
+          open();
+          return true;
+        },
+        onClose:()=>{war=undefined;}
+      });
+    } catch { message("無法載入公會戰，請稍後再試。",true); }
+    finally { openingWar=false; }
+  }
+
   function renderInfo(g) {
     const info = el("div");
     const leader = g.members.find(m => m.rank===0);
@@ -307,6 +341,11 @@ export function installGuilds({getClient, getOwner, ready, openAccount}) {
     const heading = row(emblem(g.emblem),info);
     heading.classList.add("guild-heading");
     content.append(heading);
+    if (game?.war) {
+      const entry=button("公會戰 · 普隆德拉",openWar,true);
+      entry.id="guild-war-open";
+      heading.after(entry);
+    }
     if (g.rank===0) {
       const change = el("details");
       change.append(el("summary","更換會徽"),picker(g.emblem, selected => button("儲存會徽",
@@ -417,7 +456,7 @@ export function installGuilds({getClient, getOwner, ready, openAccount}) {
     indicators();
   }
   function open(name = "") {
-    if (dialog.open) return;
+    if (dialog.open || war?.inBattle) return;
     town?.stop();
     document.getElementById("game-friends").close();
     proposed = name;
@@ -435,6 +474,7 @@ export function installGuilds({getClient, getOwner, ready, openAccount}) {
   });
   dialog.addEventListener("close",()=>{
     if (dialog.open) return;
+    if(!war?.inBattle)war?.close();
     watch();
     nav.replaceChildren();
     content.replaceChildren();
@@ -512,6 +552,7 @@ export function installGuilds({getClient, getOwner, ready, openAccount}) {
       options.refresh();
       return ()=>{
         if (town === options) {
+          if(!war?.inBattle)war?.close();
           town = undefined;
           watch();
         }
