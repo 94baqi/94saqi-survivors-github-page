@@ -105,9 +105,17 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
   if(file&&existsSync(file)){
     // Fail closed rather than silently replacing a corrupt impact ledger.
     const saved=JSON.parse(readFileSync(file,"utf8"));
-    if(![1,2].includes(saved.v)||!Array.isArray(saved.round?.rows)||saved.round.end!==saved.round.start+HOUR||
-       !(saved.round.hp>0&&saved.round.hp<=METAL_HP))throw Error("Invalid guild war journal");
+    // Pre-v3 journals used 18,000 HP and did not store the maximum. Preserve
+    // the fraction left in the active siege, even across repeated restarts.
+    const savedMax=saved.v===3?saved.maxMetal:18000;
+    if(![1,2,3].includes(saved.v)||!Array.isArray(saved.round?.rows)||saved.round.end!==saved.round.start+HOUR||
+       !Number.isSafeInteger(savedMax)||!Number.isFinite(saved.round.hp)||
+       !(saved.round.hp>0&&saved.round.hp<=savedMax))throw Error("Invalid guild war journal");
     round=saved.round;
+    if(savedMax!==METAL_HP){
+      round.hp*=METAL_HP/savedMax;
+      dirty=true;
+    }
     if(saved.v===1){
       migrateCaptureCounts(round);
       dirty=true;
@@ -122,7 +130,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
   }
   function save() {
     if(!file)return;
-    const body=JSON.stringify({v:2,round,seats:[...seats],serial});
+    const body=JSON.stringify({v:3,maxMetal:METAL_HP,round,seats:[...seats],serial});
     writeFileSync(file+".tmp",body,{mode:0o600,flush:true});
     renameSync(file+".tmp",file);
     lastSave=now();
