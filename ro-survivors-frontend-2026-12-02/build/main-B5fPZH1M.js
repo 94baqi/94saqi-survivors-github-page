@@ -8358,6 +8358,7 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
     lobby.inPlaza = (x, y) => area.clamp(x, y);
     pc = characterId;
     document.body.classList.add("in-lobby");
+    g0.guild = "公會"; // Register the South Gate channel in the native chat labels.
     await mountSouthGateTown({
       lobby, area, camera: ut, tileSize: dt, name: character.name, look: Yf(character),
       formatEmote: value => zM(value),
