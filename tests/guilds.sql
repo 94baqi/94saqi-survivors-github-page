@@ -58,6 +58,19 @@ begin
   perform ro_cloud_claim(gen_random_uuid());
   req:=jsonb_build_object('request',ro_guild_snapshot()#>>'{emblem_reviews,0,id}','approve',true);
   assert ro_guild_emblems(array[(req->>'request')::uuid])='{}'::jsonb;
+  -- Revocation takes effect even if a logged-in reviewer has the old panel open.
+  reset role;
+  delete from ro_guard.guild_emblem_reviewers where owner_id=c;
+  set local role authenticated;
+  assert not (ro_guild_snapshot() ? 'emblem_reviews');
+  assert not (ro_guild_snapshot()->>'custom_emblems')::boolean;
+  assert ro_guild_action('review_emblem',req)='denied';
+  reset role;
+  insert into ro_guard.guild_emblem_reviewers values(c);
+  set local role authenticated;
+  assert ro_guild_snapshot()#>>'{emblem_reviews,0,id}'=req->>'request';
+  assert ro_guild_action('review_emblem',req||'{"approve":"true"}')='invalid';
+  assert ro_guild_action('review_emblem',req||jsonb_build_object('approve',false,'reason',repeat('字',81)))='invalid';
   perform set_config('request.jwt.claims',alice,true);
   assert ro_guild_action('review_emblem',req)='denied';
   perform set_config('request.jwt.claims',cat,true);
