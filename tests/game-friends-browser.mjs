@@ -229,6 +229,18 @@ async function signIn(page, account) {
   return friends;
 }
 
+async function verifyGuestHeading(url) {
+  const page = await device(url, {width: 1280, height: 900});
+  await page.locator("#btn-create").click();
+  await page.locator("#cc-name").fill("GuestHero");
+  await page.locator("#cc-ok").click();
+  await page.locator("#btn-town").click();
+  await page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout: 60000});
+  assert.equal(await page.locator("#town-connection").innerText(), "已連線 · 訪客");
+  assert.ok(await page.locator("#town-player-id").isHidden());
+  await page.context().close();
+}
+
 async function verifyPlayerIdSetup(url) {
   const page = await device(url, {width: 390, height: 750});
   const friends = await signIn(page, newcomer);
@@ -260,6 +272,9 @@ async function verifyPlayerIdSetup(url) {
   await close.click();
 
   await page.locator("#lobby-town").click();
+  await page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout: 60000});
+  assert.equal(await page.locator("#town-connection").innerText(), "已連線 · 已登入");
+  assert.ok(await page.locator("#town-player-id").isHidden());
   await page.locator("#town-friends").click({timeout: 60000});
   await setup.click();
   assert.equal(await input.inputValue(), "");
@@ -268,6 +283,8 @@ async function verifyPlayerIdSetup(url) {
   await friends.getByText("我的玩家 ID · new_hero").waitFor();
   assert.ok(await setup.isHidden());
   assert.equal(await page.locator("#pb-name").textContent(), "new_hero");
+  assert.equal(await page.locator("#town-player-id").textContent(), "ID：new_hero");
+  assert.ok(!(await page.locator(".town-heading").textContent()).includes(newcomer.email));
   assert.equal(await input.inputValue(), "");
   await search(friends, "alice_hero");
   await friends.getByRole("button", {name: "送出好友邀請"}).waitFor();
@@ -290,6 +307,11 @@ async function verifyTownFriends(source, recipient) {
     await page.locator("#loading").waitFor({state: "hidden"});
   }
   await recipient.setViewportSize({width: 390, height: 740});
+  for (const [page, account] of [[source, alice], [recipient, bob]]) {
+    await page.locator("#town-player-id").getByText(account.handle, {exact: false}).waitFor();
+    assert.ok((await page.locator("#town-connection").textContent()).includes("已連線 · 已登入"));
+    assert.ok(!(await page.locator(".town-heading").textContent()).includes(account.email));
+  }
   const open = async page => {
     await page.locator(".town-player-name").click();
     const button = page.locator("#player-menu button").first();
@@ -421,6 +443,7 @@ try {
     ...(existsSync(chrome) ? {executablePath: chrome} : {}),
     args: ["--enable-unsafe-swiftshader", "--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets"],
   });
+  await verifyGuestHeading(url);
   await verifyPlayerIdSetup(url);
   const source = await device(url, {width: 1280, height: 900});
   const a = await signIn(source, alice);
