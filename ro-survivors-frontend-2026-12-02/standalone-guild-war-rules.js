@@ -56,10 +56,11 @@ export function warAppearance(job, look, weaponIndex) {
 export function freshBuild(job) {
   return {skills:[WAR_JOBS[job].start],gear:Object.fromEntries(Object.keys(SLOTS).map(k=>[k,0])),cards:[]};
 }
-export function warBuild(job, input) {
+// A local draft may have empty skill slots. Only warBuild can authorize entry.
+export function warDraft(job, input) {
   if (!Object.hasOwn(WAR_JOBS,job) || !input || Object.keys(input).some(k=>!["skills","gear","cards"].includes(k))) return null;
   const {skills,gear,cards}=input, def=WAR_JOBS[job];
-  if (!Array.isArray(skills) || skills.length!==def.limit ||
+  if (!Array.isArray(skills) || skills.length>def.limit ||
       new Set(skills).size!==skills.length || skills.some(id=>!def.skills.includes(id))) return null;
   if (!gear || Array.isArray(gear) || Object.keys(gear).length!==Object.keys(SLOTS).length ||
       Object.keys(SLOTS).some(k=>!Object.hasOwn(gear,k)||!Number.isInteger(gear[k])||!STANDARD[k][gear[k]])) return null;
@@ -71,7 +72,13 @@ export function warBuild(job, input) {
     counts[key]=(counts[key]??0)+1;
     if(counts[key]>SLOTS[key][1])return null;
   }
-  return {skills:[...skills],gear:{...gear},cards:[...cards].sort((a,b)=>a-b)};
+  return {skills:[...skills],gear:{...gear},cards:[...cards]};
+}
+export function warBuild(job,input) {
+  const build=warDraft(job,input);
+  if(!build || build.skills.length!==WAR_JOBS[job].limit)return null;
+  build.cards.sort((a,b)=>a-b);
+  return build;
 }
 export function warStats(job,build) {
   const s={};
