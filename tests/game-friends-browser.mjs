@@ -15,7 +15,8 @@ const alice = {id: randomUUID(), handle: "alice_hero", email: "alice@example.tes
 const bob = {id: randomUUID(), handle: "bob_hero", email: "bob@example.test", token: "friend-test-bob"};
 const newcomer = {id: randomUUID(), handle: null, email: "new@example.test", token: "friend-test-new"};
 const novice = {id: randomUUID(), handle: null, email: "novice@example.test", token: "guild-test-novice"};
-const accounts = [alice, bob, newcomer, novice];
+const recruit = {id: randomUUID(), handle: "recruit", email: "recruit@example.test", token: "guild-test-recruit"};
+const accounts = [alice, bob, newcomer, novice, recruit];
 const errors = [];
 let browser;
 let relationship;
@@ -460,9 +461,9 @@ try {
   if (process.argv.includes("--guilds")) {
     const {guildDatabase} = await import("./fixtures/guild-db.mjs");
     const {verifyGuilds} = await import("./guild-browser-steps.mjs");
-    guildDB = guildDatabase([alice,bob,novice,newcomer],channels);
+    guildDB = guildDatabase(accounts,channels);
     await guildDB.raceLastSeat();
-    await verifyGuilds({url,device,alice,bob,novice,newcomer,town,room});
+    await verifyGuilds({url,device,alice,bob,novice,newcomer,recruit,town,room});
     assert.deepEqual(errors,[]);
   } else await verifyFriends(url);
 } finally {
