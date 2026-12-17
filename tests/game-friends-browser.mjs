@@ -431,6 +431,7 @@ try {
     ...(existsSync(chrome) ? {executablePath: chrome} : {}),
     args: ["--enable-unsafe-swiftshader", "--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets"],
   });
+  await verifyPlayerIdSetup(url);
   if (process.argv.includes("--guilds")) {
     const {guildDatabase} = await import("./fixtures/guild-db.mjs");
     const {verifyGuilds} = await import("./guild-browser-steps.mjs");
@@ -452,7 +453,6 @@ try {
 }
 
 async function verifyFriends(url) {
-  await verifyPlayerIdSetup(url);
   const source = await device(url, {width: 1280, height: 900});
   const a = await signIn(source, alice);
   await search(a, "BOB_HERO");
