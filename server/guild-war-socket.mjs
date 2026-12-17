@@ -35,6 +35,7 @@ export function mountGuildWar({arena,redeem},{allowedOrigin,limited,clientAddres
   }
   function dismiss(ws,error,extra={}){
     if(ws.readyState!==WebSocket.OPEN)return;
+    if(error==="respawning")extra.epoch=arena.epoch;
     ws.send(JSON.stringify({t:"error",error,...extra}));
     ws.close(1008,error);
   }
@@ -58,7 +59,7 @@ export function mountGuildWar({arena,redeem},{allowedOrigin,limited,clientAddres
     release(group);
     for(const [index,peer] of [...group.peers.values()].entries()){
       if(detail?.index===index)dismiss(peer,detail.error,{job:detail.job,build:detail.build});
-      else dismiss(peer,error);
+      else dismiss(peer,error,{retryAfterMs:detail?.retryAfterMs});
     }
   }
   function validGroup(group){
@@ -163,7 +164,7 @@ export function mountGuildWar({arena,redeem},{allowedOrigin,limited,clientAddres
         }
         if(msg.reconnect&&(msg.epoch??0)!==arena.epoch)return dismiss(ws,"restarted");
         const joined=arena.join(user,msg.profile,msg.build,msg.start,msg.reconnect===true);
-        if(joined.error)return dismiss(ws,joined.error,{job:joined.job,build:joined.build});
+        if(joined.error)return dismiss(ws,joined.error,{job:joined.job,build:joined.build,retryAfterMs:joined.retryAfterMs});
         welcome(ws,user,msg.start,joined,arena.status());
       }catch{dismiss(ws,"unavailable");}
       finally{ws.pending=false;}

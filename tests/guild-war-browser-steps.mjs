@@ -254,6 +254,8 @@ async function verifyProgression(a,b,war){
   // The guild war PvP multiplier, evasion and random chest defenses can extend a duel.
   await b.waitForFunction(()=>window.__warGame().player.dead,null,{timeout:60000});
   await a.evaluate(()=>clearInterval(window.__warDuel));
+  await b.locator("#guild-war-respawn").filter({hasText:"第 1 次陣亡"}).waitFor();
+  await b.evaluate(()=>window.__warConnection.close());
   await b.waitForFunction(()=>!window.__warGame().player.dead,null,{timeout:15000});
   assert.deepEqual(await progress(),beforeDeath);
   console.log("Respawn preserved skill ranks, deity, treasure and unspent currency.");
@@ -1005,9 +1007,35 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
   await a.waitForFunction(([x,y])=>Math.hypot(window.__warGame().player.x-x,window.__warGame().player.y-y)>8,pos);
   await a.keyboard.up("ArrowRight");
   const rolls=await verifyProgression(a,b,war);
+  // Die again and leave. The same account must wait in town for the remainder
+  // of the ten seconds, without restarting the clock on each dialog visit.
+  // Let the client resume and the 2.2s spawn protection expire.
+  const revivedAt=await b.evaluate(()=>window.__warGame().time);
+  await b.waitForFunction(t=>window.__warGame().time>t+2.4,revivedAt);
+  const peerPose=()=>war.arena.tick().entities.find(row=>row[0]===peer);
+  const pose=peerPose();
+  assert.equal(pose[8],1,"revived client should be ready");
+  const peerHP=war.arena.roster().find(p=>p.id===peer).mhp;
+  attack(war,peer,pose[6],Math.ceil(peerHP/(3000*PVP_RATIO)));
+  war.advance(1000);
+  assert.equal(peerPose()[9],2,"server has recorded the second death");
+  const secondDeath=b.locator("#guild-war-respawn").filter({hasText:"第 2 次陣亡"});
+  await secondDeath.waitFor({timeout:5000});
+  assert.match(await secondDeath.innerText(),/復活倒數\s*(9|10)\s*秒/);
+  await b.waitForFunction(()=>getComputedStyle(document.getElementById("announce")).opacity==="0",null,{timeout:1000});
+  if(process.env.GUILD_SCREENSHOTS)await b.screenshot({path:process.env.GUILD_SCREENSHOTS+"/second-death.png"});
   await b.keyboard.press("Escape");
   await b.locator("#pause:not(.hidden) #btn-quit").click();
   await b.locator("#guild-war-open").waitFor({timeout:50000});
+  await b.locator("#guild-war-open").click();
+  const entry=b.locator("#war-enter");
+  await entry.filter({hasText:/復活倒數 \d+ 秒/}).waitFor({timeout:5000});
+  assert.ok(await entry.isDisabled());
+  if(process.env.GUILD_SCREENSHOTS)await b.screenshot({path:process.env.GUILD_SCREENSHOTS+"/respawn-entry.png"});
+  await entry.filter({hasText:"進入戰場"}).waitFor({timeout:11000});
+  assert.ok(await entry.isEnabled());
+  await b.locator("#guild-war .ro-title button").click();
+  console.log("Disconnect preserved progression. Second death locked entry until the ten-second deadline.");
   // The saved kit and one-click entry must not wait for the status response.
   let release,requests=0;
   const held=new Promise(resolve=>{release=resolve;});

@@ -2,7 +2,7 @@
 // Only this ledger resolves HP, eliminations, ownership and the hourly winner.
 import {existsSync,readFileSync,writeFileSync,renameSync} from "node:fs";
 import {randomInt} from "node:crypto";
-import {CENTER,HOUR,METAL_HP,METAL_PROTECTION_MS,PVP_RATIO,RESPAWN,CELL,HALL,WAR_MAP,WAR_PROTOCOL,WAR_MONSTERS,WAR_WEAPONS,warAppearance,warBuild,warStats,
+import {CENTER,HOUR,METAL_HP,METAL_PROTECTION_MS,PVP_RATIO,warRespawnMs,CELL,HALL,WAR_MAP,WAR_PROTOCOL,WAR_MONSTERS,WAR_WEAPONS,warAppearance,warBuild,warStats,
   freshBuild,gearOptions,skillFits,equipWeapon,warSkillSelection,warXpNext,guaranteedChests,chestLimit}
   from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 import {PARTY_LIMIT,validatePartyProfile} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
@@ -56,7 +56,11 @@ function migrateSeat(p){
   p.hp=p.hp/p.mhp*p.stats.mhp;
   p.mhp=p.stats.mhp;
 }
-const pose=a=>[a.id,a.x,a.y,Math.ceil(a.hp),a.face,a.respawn||0,a.life||0,a.attack||0,a.ready?1:0];
+function pose(a){
+  const row=[a.id,a.x,a.y,Math.ceil(a.hp),a.face,a.respawn||0,a.life||0,a.attack||0,a.ready?1:0];
+  if(a.respawn)row.push(a.deaths);
+  return row;
+}
 const MAX_HIT=3000;
 const FINAL_HOLD_POINTS=5;
 
@@ -144,6 +148,9 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     seats=new Map(saved.seats);
     serial=saved.serial;
     for(const p of seats.values()){
+      // Earlier journals only recorded the active seven-second countdown.
+      p.deaths??=p.respawn?1:0;
+      if(!Number.isSafeInteger(p.deaths)||p.deaths<0)throw Error("Invalid guild war death count");
       if(!warBuild(p.look.job,p.build,p.look.gender)){
         migrateSeat(p);
         dirty=true;
@@ -266,7 +273,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     if(!p||p.waiting) {
       const stats=warStats(job,build);
       p={id:old?.id??++serial,life:old?.life??0,name:clean.name,guild:user.guild,build,stats,mhp:stats.mhp,
-        revive:stats.revives||0};
+        deaths:old?.deaths??0,revive:stats.revives||0};
       beginLife(p,at);
       seats.set(user.seat,p);
     }
@@ -329,10 +336,14 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
        new Set(entries.map(e=>e.user.seat)).size!==entries.length)return {error:"party"};
     if(entries.some(e=>!e.user.seat||!e.user.guild||e.user.guild!==entries[0].user.guild))
       return {error:"party_guild"};
+    // Resolve overdue hits even if admission races the next battle tick.
+    settle(at);
+    if(failed)return {error:"unavailable"};
+    const until=Math.max(...entries.map(({user})=>seats.get(user.seat)?.respawn||0));
+    if(until>at)return {error:"respawning",retryAfterMs:until-at};
     const seatsToJoin=entries.map(prepare);
     for(const [index,seat] of seatsToJoin.entries()){
       if(seat.error)return {...seat,index};
-      if(entries.length>1&&seat.old?.respawn>at)return {error:"respawning"};
     }
     const old=seatsToJoin[0].old;
     if(reconnect&&(!old||old.waiting))return {error:"restarted"};
@@ -375,7 +386,8 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
         target.life++;
         record("revive",{to:target.id});
       }else{
-        target.respawn=at+RESPAWN;
+        target.deaths++;
+        target.respawn=at+warRespawnMs(target.deaths);
         if(receipt.guild){
           round.rows.find(r=>r.id===receipt.guild).kills++;
           record("kill",{by:receipt.name,victim:target.name});
@@ -399,10 +411,9 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     for(const hit of pending.values())if(at>=hit.until)resolveHit(hit,hit.amount,at);
   }
   function restartBattle(){
-    // Keep the hourly identity and build locks, never the previous battle's
-    // HP, death timer, drops, chest draws or pickup credits.
-    for(const [key,{id,life,name,guild,look,build,stats,mhp}] of seats){
-      seats.set(key,{id,life,name,guild,look,build,stats,mhp,hp:mhp,waiting:true});
+    // A capture cancels the active wait, but keeps the hourly death count.
+    for(const [key,{id,life,deaths,name,guild,look,build,stats,mhp}] of seats){
+      seats.set(key,{id,life,deaths,name,guild,look,build,stats,mhp,hp:mhp,waiting:true});
     }
     players.clear();monsters.clear();pending.clear();budgets.clear();
     host=null;nextSpawn=0;events=[];revision++;
@@ -540,7 +551,9 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
       settle(at);
       for(const p of players.values()){
         if(p.offline&&p.offline<=at){players.delete(p.id);revision++;continue;}
-        if(p.respawn&&at>=p.respawn)beginLife(p,at);
+        // During the five-second disconnect grace period, leave the revival
+        // to admit() so a late exit cannot turn it into a fresh corner spawn.
+        if(!p.offline&&p.respawn&&at>=p.respawn)beginLife(p,at);
       }
       if(!eligible(players.get(host)))host=[...players.values()].find(eligible)?.id??null;
       if(host)spawn(at);

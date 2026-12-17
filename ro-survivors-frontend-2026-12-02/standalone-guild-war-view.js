@@ -1,6 +1,6 @@
 import { warRanking } from "./standalone-guild-war-ranking.js";
 import {warProgress} from "./standalone-guild-war-progress.js";
-import {CENTER,HALL,CELL,RESPAWN,targetNid,warXpNext,MAX_PERSONAL_LEVELS} from "./standalone-guild-war-rules.js";
+import {CENTER,HALL,CELL,warRespawnMs,targetNid,warXpNext,MAX_PERSONAL_LEVELS} from "./standalone-guild-war-rules.js";
 
 // The castle renderer owns the model, its depth testing and its disposal.
 function emperium(game,assets){
@@ -47,7 +47,22 @@ function makeHud(game,session,emblem,quit){
   countdown.hidden=true;
   countdown.setAttribute("role","status");
   countdown.innerHTML='<span>已陣亡</span><strong>復活倒數 <b></b> 秒</strong><i aria-hidden="true"></i>';
-  const seconds=countdown.querySelector("b");
+  const seconds=countdown.querySelector("b"),deathLabel=countdown.querySelector("span");
+  let deaths;
+  function respawn(ms,count=deaths){
+    countdown.hidden=ms<=0;
+    if(ms<=0){
+      deaths=undefined;
+      return;
+    }
+    if(count!==deaths||count===undefined){
+      deaths=count;
+      deathLabel.textContent=count?"第 "+count+" 次陣亡":"已陣亡";
+    }
+    const left=String(Math.ceil(ms/1000));
+    if(seconds.textContent!==left)seconds.textContent=left;
+    countdown.style.setProperty("--remaining",Math.min(1,ms/warRespawnMs(count)));
+  }
   hud.append(group,countdown);
   const objective={def:{boss:"mvp",name:"華麗金屬",id:"emperium"},maxHp:session.maxMetal,hp:session.metal};
   const bar=document.getElementById("boss-bar");
@@ -63,7 +78,7 @@ function makeHud(game,session,emblem,quit){
     }
   }
   rank(rows);
-  return {focus,rank,name,
+  return {focus,rank,name,respawn,
     growth({base,bonus,limit,floor,personalXP}){
       const used=game.chestsOpened,free=Math.max(0,floor-used);
       const message="戰場 Lv."+base+"　個人 +"+bonus+"　寶箱 "+used+"/"+limit;
@@ -86,12 +101,6 @@ function makeHud(game,session,emblem,quit){
       group.dataset.hp=Math.ceil(packet.hp);
       button.textContent=(title?"戰況":"金屬 "+Math.ceil(packet.hp))+" · "+name(packet.holder);
       button.title="華麗金屬 "+hp+"　防守 "+name(packet.holder);
-      countdown.hidden=respawnMs<=0;
-      if(respawnMs>0){
-        const left=String(Math.ceil(respawnMs/1000));
-        if(seconds.textContent!==left)seconds.textContent=left;
-        countdown.style.setProperty("--remaining",Math.min(1,respawnMs/RESPAWN));
-      }
       focus.disabled=defense||respawnMs>0||metalWait>0;
       protection.hidden=!metalWait;
       const message=metalWait?metalWaitText(metalWait,defense):"";
@@ -103,11 +112,11 @@ function makeHud(game,session,emblem,quit){
   };
 }
 
-export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
+export function mountNativeWar({game:g,session,build,native,emblem,send,quit,onRespawn}){
   const me=session.me, people=new Map(),targets=new Map(),byNid=new Map(),hits=new Map(),attacks=new Map();
   const metal=emperium(g,native.emperium);
   const hud=makeHud(g,session,emblem,quit);
-  let epoch=session.epoch,life=session.spawn[6],host=false,active=true,loaded=false;
+  let epoch=session.epoch,life=session.spawn[6],host=false,active=true,loaded=false,respawnAt=0;
   let world,nextRoster,received=performance.now(),lastSend=-Infinity,seq=0,healing=0,selected=null,casts=[],receipts=[];
   let myGuild,oldHp=session.metal,support=[],pendingLabel;
   const mates=new Map();
@@ -310,6 +319,8 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
     if(!own[3]&&!g.player.dead){
       // Resolve any movement still in flight before displaying the countdown.
       resetPos(own);
+      // The native revive announcement can outlast spawn protection.
+      document.getElementById("announce")?.classList.remove("show");
       g.player.die();
       casts=[];support=[];hits.clear();healing=0;selected=null;
     }
@@ -377,7 +388,13 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
     }
     if(packet.hp<oldHp)metal.hit();
     oldHp=packet.hp;
-    hud.status(packet,defense,selected===0,Math.max(0,own[5]-packet.at),metalWait);
+    const wait=Math.max(0,own[5]-packet.at);
+    hud.respawn(wait,own[9]);
+    if(respawnAt!==own[5]){
+      respawnAt=own[5];
+      onRespawn?.(wait,packet.epoch);
+    }
+    hud.status(packet,defense,selected===0,wait,metalWait);
     g.guildWar.waiting=packet.paused;
     g.state=picking?"levelup":packet.paused?"partywait":"playing";
     growth.sync(packet);
@@ -454,7 +471,7 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
     },
     melee(enemy,player){attacks.set(enemy.warId,player.warPeer??me);},
   };
-  return {receive,notify,destroy,
+  return {receive,notify,destroy,respawn:hud.respawn,
     start(){loaded=true;update(0);},
     reconnect(next){
       growth.reconnect(next);
@@ -462,6 +479,7 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
       resetPos(next.spawn);update(0);
     },
     captured(){
+      hud.respawn(0);
       g.guildWar.captured=g.guildWar.waiting=true;
       g.releaseKeys();g.movePath=null;
       remove(0);metal.hide();

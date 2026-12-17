@@ -17,6 +17,7 @@ export const METAL_PROTECTION_MS = 30000;
 export const WAR_RESTART_MS = 10000;
 export const PVP_RATIO = 0.10;
 export const RESPAWN = 7000;
+export const warRespawnMs = (deaths=1) => Math.min(30000,RESPAWN+3000*Math.max(0,deaths-1));
 export const MAX_PERSONAL_LEVELS=5;
 export const MAX_EXTRA_CHESTS=2;
 export const guaranteedChests=level=>Math.floor(level/5);

@@ -23,6 +23,10 @@
 #guild-war:not(.panel-window) :is(p,h3) { margin:2px 0 12px; }
 #guild-war .war-bottom { padding:10px 16px;border-top:1px solid #b0c0da;background:#e9effb; }
 #guild-war .war-bottom span { flex:1;font-weight:bold; }
+#guild-war #war-enter:disabled {
+  opacity:1;filter:none;background:#dce5f3;color:#354e72;border-color:#a5b6d1;
+  box-shadow:none;text-shadow:none;font-variant-numeric:tabular-nums;
+}
 #guild-war .war-summary h3 { font-size:15px;color:#294e87;margin:10px 0 6px; }
 #guild-war .war-items { display:flex;gap:6px;flex-wrap:wrap; }
 #guild-war .war-items span {
