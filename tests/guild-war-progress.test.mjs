@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createGuildWar} from "../server/guild-war.mjs";
-import {freshBuild,warXpNext,guaranteedChests,chestLimit,HOUR} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
+import {freshBuild,warXpNext,guaranteedChests,chestLimit,HOUR,CELL} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 import {warProgress} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-progress.js";
 
 const hero={name:"冒險者",look:{job:"swordsman",gender:"m"}};
@@ -17,6 +17,11 @@ function room(file){
   const enter=name=>arena.join(user(name),hero,kit,arena.start);
   const killer=enter("a");
   function kill(){
+    // Walk out of the northwest corner before targeting the far gate.
+    if(!seq){
+      now+=500;
+      arena.control(killer.id,{t:"native",seq:++seq,life:1,x:killer.spawn[1],y:killer.spawn[2]+5*CELL});
+    }
     for(let i=0;i<6;i++){
       now+=2000;
       const monster=arena.roster().find(row=>row.id<0);
@@ -55,6 +60,24 @@ test("every fifth shared level raises the guarantee and paid ceiling, never pers
     assert.equal(guaranteedChests(level),floor);
     assert.equal(chestLimit(level),floor+2);
   }
+});
+
+test("a party joining at level five gets separate chest choices even after swapping entry order",()=>{
+  const sim=room();
+  sim.arena.collect(sim.killer.id,[sim.kill(),sim.kill(),sim.kill()]);
+  const entry=seat=>({user:{...user(seat),guild:"team"},profile:hero,build:kit});
+  const join=(...seats)=>sim.arena.joinParty(seats.map(entry),sim.arena.start).joined;
+  const [b,c]=join("b","c");
+  assert.equal(sim.arena.status().level,5);
+  assert.equal(sim.arena.pickChest(b.id,0,2),2);
+  assert.equal(sim.arena.pickChest(c.id,0,0),0);
+  sim.arena.leave(b.id);
+  sim.arena.leave(c.id);
+  const [againC,againB]=join("c","b");
+  assert.deepEqual([againC.rollSeed,againC.picks],[c.rollSeed,[0]]);
+  assert.deepEqual([againB.rollSeed,againB.picks],[b.rollSeed,[2]]);
+  assert.equal(sim.arena.pickChest(againB.id,0,1),2);
+  assert.equal(sim.arena.pickChest(againC.id,0,1),0);
 });
 
 test("paid chest proof, replay protection, vacant seat catch-up, restart and hourly reset",t=>{
