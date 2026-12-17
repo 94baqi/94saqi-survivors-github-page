@@ -7,6 +7,7 @@ import {CENTER,HOUR,METAL_HP,PVP_RATIO,RESPAWN,CELL,HALL,WAR_MAP,WAR_PROTOCOL,WA
 import {validatePartyProfile} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
 import {validDuelCast} from "../ro-survivors-frontend-2026-12-02/standalone-duel-protocol.js";
+import {createGuildWarHistory} from "./guild-war-history.mjs";
 
 // Same mask as the native map. The server never accepts a location in the
 // disconnected city portion of the castle story or inside an obstacle.
@@ -55,17 +56,21 @@ function migrateSeat(p){
 }
 const pose=a=>[a.id,a.x,a.y,Math.ceil(a.hp),a.face,a.respawn||0,a.life||0,a.attack||0,a.ready?1:0];
 const MAX_HIT=3000;
+const FINAL_HOLD_POINTS=5;
 
-// Cached clients still read score. It mirrors the single capture count and
-// never participates in ranking or settlement.
-function captureFields(captures, openingOwner) {
-  return {captures, openingOwner, score:captures};
+function captureFields(captures, openingOwner, holdBonus) {
+  return {captures, openingOwner, score:captures+(holdBonus??0),
+    ...(holdBonus===undefined?{}:{holdBonus})};
 }
 
-export function standings(rows,original) {
-  return rows.map(row=>({...row,...captureFields(row.captures,row.id===original)}))
-    .sort((a,b)=>b.captures-a.captures || Number(b.openingOwner)-Number(a.openingOwner) ||
-      b.kills-a.kills || a.reached-b.reached);
+// Supply a holder only at the cutoff. The bonus belongs to the settled
+// standings, never the live ledger, capture sequence or next opening count.
+export function standings(rows,original,finalHolder) {
+  return rows.map(row=>{
+    const bonus=finalHolder===undefined ? undefined : row.id===finalHolder ? FINAL_HOLD_POINTS : 0;
+    return {...row,...captureFields(row.captures,row.id===original,bonus)};
+  }).sort((a,b)=>b.score-a.score || Number(b.openingOwner)-Number(a.openingOwner) ||
+    b.kills-a.kills || a.reached-b.reached);
 }
 
 export function newRound(now,owner=null,previous=null) {
@@ -135,16 +140,28 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
       if(!allowedPoint(p.x,p.y))assignSpawnPoint(p);
     }
   }
+  const history=createGuildWarHistory(file);
+  let archivedStart;
+  // Publish the journal first. A crash between the two writes is repaired
+  // on startup using the exact settled result, never a re-ranked replay.
+  function archivePrevious() {
+    if(round.previous && archivedStart!==round.previous.start){
+      history.archive(round.previous);
+      archivedStart=round.previous.start;
+    }
+  }
+  try { archivePrevious(); } catch(error) { history.close(); throw error; }
   function save() {
-    if(!file)return;
-    const body=JSON.stringify({v:3,maxMetal:METAL_HP,round,seats:[...seats],serial});
-    writeFileSync(file+".tmp",body,{mode:0o600,flush:true});
-    renameSync(file+".tmp",file);
+    if(file) {
+      const body=JSON.stringify({v:3,maxMetal:METAL_HP,round,seats:[...seats],serial});
+      writeFileSync(file+".tmp",body,{mode:0o600,flush:true});
+      renameSync(file+".tmp",file);
+    }
+    archivePrevious();
     lastSave=now();
     dirty=failed=false;
   }
   function persist(){
-    if(!file)return;
     try{save();}catch(error){
       if(!failed)log("Guild war paused: "+error.message);
       failed=true;
@@ -167,8 +184,12 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     if (failed || !town.size) return;
     const notice = {kind, start:match.start, sequence:match.sequence, guild:row?.name ?? null};
     if (row) Object.assign(notice, {
-      emblem:row.emblem, kills:row.kills, ...captureFields(row.captures,row.id===match.owner?.id),
+      emblem:row.emblem, kills:row.kills, ...captureFields(row.captures,row.id===match.owner?.id,row.holdBonus),
     });
+    if(kind==="result" && match.holder && match.holder!==row?.id){
+      const defender=match.rows.find(r=>r.id===match.holder);
+      if(defender)notice.defender={name:defender.name,holdBonus:FINAL_HOLD_POINTS};
+    }
     for (const send of town) send(notice);
   }
   function boundary(at) {
@@ -180,11 +201,11 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     // Count attacks that reached the server before the cutoff even when the
     // defense response is still in flight. Never apply these to the next round.
     for(const receipt of pending.values())resolveHit(receipt,receipt.amount,round.end-1);
-    const rows=rank();
+    const rows=standings(round.rows,round.owner?.id,round.holder);
     const top=rows[0];
     // With a vacant castle and no captures, a unique kill lead breaks the
     // zero-capture tie. No guild reached a capture if everyone stayed at zero.
-    const winner=top && (top.captures>0 || top.kills>(rows[1]?.kills??0)) ? identity(top) : null;
+    const winner=top && (top.score>0 || top.kills>(rows[1]?.kills??0)) ? identity(top) : null;
     const finished=round;
     const result={start:round.start,end:round.end,winner,rows};
     round=newRound(at,winner,result);
@@ -195,7 +216,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
   }
   function status() {
     const at=now();boundary(at);
-    return {protocol:WAR_PROTOCOL,now:at,start:round.start,end:round.end,owner:round.owner,holder:round.holder,
+    return {protocol:WAR_PROTOCOL,now:at,start:round.start,end:round.end,owner:round.owner,holder:round.holder,holdPoints:FINAL_HOLD_POINTS,
       epoch:round.sequence,metal:round.hp,maxMetal:METAL_HP,rows:rank(),previous:round.previous,paused:failed};
   }
   function assignSpawnPoint(p) {
@@ -440,5 +461,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     return [...players.values(),...monsters.values()].map(p=>p.id>0?
       {id:p.id,name:p.name,guild:p.guild,look:p.look,mhp:p.mhp}:{id:p.id,kind:p.kind,mhp:p.mhp,elite:p.elite});
   }
-  return {join,leave,control,status,tick,save,roster,rank,subscribe,get start(){return round.start;}};
+  return {join,leave,control,status,tick,save,roster,rank,subscribe,history,
+    close(){try{save();}finally{history.close();}},
+    get start(){return round.start;}};
 }

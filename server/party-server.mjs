@@ -1,3 +1,4 @@
+import {serveGuildWarRecords} from "./guild-war-records.mjs";
 import {guildWarFromEnv,mountGuildWar} from "./guild-war-socket.mjs";
 import {createDuelMatch} from "./duel-match.mjs";
 import {DUEL_CAPABILITY,isDuel} from "../ro-survivors-frontend-2026-12-02/standalone-duel-protocol.js";
@@ -203,17 +204,26 @@ export function createPartyServer({guildWar=null,worldBoss=null,worldBossIdentit
   const war=guildWar && mountGuildWar(guildWar,{allowedOrigin,limited,clientAddress,rateNow});
   const server=http.createServer(async(request,response)=>{
     const origin=request.headers.origin;
-    if(origin && !allowedOrigin(origin)){response.writeHead(403);response.end();return;}
+    const {pathname:path,searchParams:params}=new URL(request.url,"http://localhost");
+    // The public page lives on the battle host, not a game origin. Browsers
+    // send Origin even when its module scripts are loaded from that same host.
+    const localRecordRead=request.method==="GET" && path.startsWith("/guild-war/") &&
+      origin==="https://"+request.headers.host;
+    if(origin && !localRecordRead && !allowedOrigin(origin)){response.writeHead(403);response.end();return;}
     if(origin)response.setHeader("Access-Control-Allow-Origin",origin);
     response.setHeader("Vary","Origin");response.setHeader("Cache-Control","no-store");
     response.setHeader("Access-Control-Allow-Methods","GET, POST, OPTIONS");response.setHeader("Access-Control-Allow-Headers","content-type");
     if(request.method==="OPTIONS"){response.writeHead(204);response.end();return;}
     const json=(status,value)=>{response.writeHead(status,{"content-type":"application/json; charset=utf-8"});response.end(JSON.stringify(value));};
-    const path=new URL(request.url,"http://localhost").pathname;
     if(request.method==="GET" && path==="/guild-war"){
       if(!war)return json(404,{error:"disabled"});
       if(limited("war:status:"+clientAddress(request),1,120,60000))return json(429,{error:"rate"});
       return json(200,war.status());
+    }
+    if(path.startsWith("/guild-war/")){
+      if(!war||request.method!=="GET")return json(404,{error:"missing"});
+      if(limited("war:records:"+clientAddress(request),1,120,60000))return json(429,{error:"rate"});
+      return serveGuildWarRecords(path,params,response,war,json,log);
     }
     if(request.method==="GET" && path==="/town/stream"){
       if(townStreams.size>=5000){json(503,{error:"capacity"});return;}
