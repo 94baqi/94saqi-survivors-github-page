@@ -6,7 +6,15 @@ import {chromium} from "playwright";
 import {townRealtimeFixture} from "./fixtures/town-realtime.mjs";
 import {createPartyServer} from "../server/party-server.mjs";
 
-const battle = createPartyServer();
+import {createGuildWar} from "../server/guild-war.mjs";
+let warSeed=193,warOffset=0;
+const warEpoch=Date.now();
+const war = process.argv.includes("--war") ? {
+  arena:createGuildWar({now:()=>600000+Date.now()-warEpoch+warOffset,random:()=>((warSeed=warSeed*16807%2147483647)/2147483647)}),
+  redeem:token=>guildDB.redeem(token),
+  nextHour(){warOffset+=3600000;}
+} : null;
+const battle = createPartyServer({guildWar:war});
 const server = spawn("python3", ["serve_local.py", "--no-browser", "--port", "0", "--party-server", await battle.listen()], {
   cwd: new URL("../", import.meta.url),
 });
@@ -462,7 +470,7 @@ try {
     const {verifyGuilds} = await import("./guild-browser-steps.mjs");
     guildDB = guildDatabase([alice,bob,novice,newcomer],channels);
     await guildDB.raceLastSeat();
-    await verifyGuilds({url,device,alice,bob,novice,newcomer,town,room});
+    await verifyGuilds({url,device,alice,bob,novice,newcomer,town,room,war,guildDB});
     assert.deepEqual(errors,[]);
   } else await verifyFriends(url);
 } finally {
