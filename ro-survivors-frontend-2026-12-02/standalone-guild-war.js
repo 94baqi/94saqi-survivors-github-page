@@ -135,7 +135,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       void loadStatus(true);
     }
   }
-  function showCapture({guild:name,emblem:crest,seconds}){
+  function showCapture({guild:name,emblem:crest,pixels,seconds}){
     if(!victory){
       clearInterval(renew);
       arena?.captured();
@@ -143,7 +143,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       victory.id="guild-war-capture";
       victory.setAttribute("aria-label","城池攻佔");
       victory.innerHTML='<strong></strong><div role="timer"><b></b> 秒後重新開始。</div><i aria-hidden="true"></i>';
-      victory.querySelector("strong").append(emblem(crest),text("span",occupied(name)));
+      victory.querySelector("strong").append(emblem(crest,pixels),text("span",occupied(name)));
       victory.oncancel=e=>e.preventDefault();
       victory.onkeydown=e=>e.stopPropagation();
       document.body.append(victory);
@@ -805,7 +805,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     if(next.start!==scene.start)return leave("finish",next.previous);
     if(!next.restartAt)return restarted(next);
     const owner=next.rows.find(row=>row.id===next.holder);
-    showCapture({guild:owner.name,emblem:owner.emblem,seconds:Math.ceil((next.restartAt-next.now)/1000)});
+    showCapture({guild:owner.name,emblem:owner.emblem,pixels:owner.pixels,seconds:Math.ceil((next.restartAt-next.now)/1000)});
     retry=setTimeout(recoverCapture,Math.min(1000,next.restartAt-next.now));
   }
   async function connect(rejoin=false,party){

@@ -156,7 +156,7 @@ export function mountGuildWar({arena,redeem},{allowedOrigin,limited,clientAddres
           return dismiss(ws,"membership");
         ws.checked=rateNow();
         ws.until=ws.checked+35000;
-        if(ws.id)return;
+        if(ws.id)return arena.refreshEmblem(user);
         if(ws.group){
           ws.entry={user,profile:msg.profile,build:msg.build};
           return admitParty(ws.group);

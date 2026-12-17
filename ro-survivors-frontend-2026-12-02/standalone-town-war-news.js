@@ -56,7 +56,7 @@ export function mountWarNotices(root, system) {
       detail.textContent = text.detail;
       body.append(title, detail);
       panel.replaceChildren();
-      if (notice.guild) panel.append(emblem(notice.emblem));
+      if (notice.guild) panel.append(emblem(notice.emblem,notice.pixels));
       panel.append(body);
       panel.dataset.kind = notice.kind;
       panel.hidden = false;

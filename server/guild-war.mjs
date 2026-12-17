@@ -1,6 +1,7 @@
 // The native engine reports movement and hits, as in cooperative battles.
 // Only this ledger resolves HP, eliminations, ownership and the hourly winner.
 import {existsSync,readFileSync,writeFileSync,renameSync} from "node:fs";
+import {validGuildPixels} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-emblem.js";
 import {randomInt} from "node:crypto";
 import {CENTER,HOUR,METAL_HP,METAL_PROTECTION_MS,PVP_RATIO,RESPAWN,CELL,HALL,WAR_MAP,WAR_PROTOCOL,WAR_MONSTERS,WAR_WEAPONS,warAppearance,warBuild,warStats,
   freshBuild,gearOptions,skillFits,equipWeapon,warSkillSelection,warXpNext,guaranteedChests,chestLimit}
@@ -109,7 +110,8 @@ export function creditCapture(round,row,at) {
 const clamp=(x,min,max)=>Math.max(min,Math.min(max,x));
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const living=p=>p.hp>0;
-const identity=({id,name,emblem})=>({id,name,emblem});
+const crest=({emblem,pixels})=>({emblem,...(validGuildPixels(pixels)?{pixels}:{})});
+const identity=g=>({id:g.id,name:g.name,...crest(g)});
 export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=null,log=()=>{}}={}) {
   let round=newRound(now(),owner),last=now(),lastSave=last,dirty=false,failed=false;
   let seats=new Map(),serial=0,revision=0,events=[],mobSerial=0,nextSpawn=0;
@@ -196,7 +198,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     if (failed || !town.size) return;
     const notice = {kind, start:match.start, sequence:match.sequence, guild:row?.name ?? null};
     if (row) Object.assign(notice, {
-      emblem:row.emblem, kills:row.kills, ...captureFields(row.captures,row.id===match.owner?.id,row.holdBonus),
+      ...crest(row), kills:row.kills, ...captureFields(row.captures,row.id===match.owner?.id,row.holdBonus),
     });
     if(kind==="result" && match.holder && match.holder!==row?.id){
       const defender=match.rows.find(r=>r.id===match.holder);
@@ -256,12 +258,25 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     if(old&&(old.look.job!==job||JSON.stringify(old.build)!==JSON.stringify(build)))return {error:"locked",build:old.build,job:old.look.job};
     return {user,clean,job,look,build,old};
   }
+  // Only the server-redeemed pass supplies artwork, never a client profile.
+  function refreshEmblem(user) {
+    const row=round.rows.find(r=>r.id===user.guild);
+    if(!row || failed || now()>=round.end)return;
+    const badge=crest(user);
+    if(row.emblem===badge.emblem && row.pixels===badge.pixels)return;
+    delete row.pixels;
+    Object.assign(row,badge);
+    // The previous winner is an immutable snapshot, even for a repeat owner.
+    if(round.owner?.id===row.id)round.owner=identity(row);
+    revision++;
+    dirty=true;
+  }
   function admit({user,clean,job,look,build,old},at,corner,slot) {
     let row=round.rows.find(r=>r.id===user.guild);
     if(!row){
-      row={id:user.guild,name:user.name,emblem:user.emblem,captures:0,kills:0,reached:0};
+      row={id:user.guild,name:user.name,...crest(user),captures:0,kills:0,reached:0};
       round.rows.push(row);
-    }
+    }else refreshEmblem(user);
     let p=old;
     if(!p||p.waiting) {
       const stats=warStats(job,build);
@@ -558,7 +573,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     return [...players.values(),...monsters.values()].map(p=>p.id>0?
       {id:p.id,name:p.name,guild:p.guild,look:p.look,mhp:p.mhp}:{id:p.id,kind:p.kind,mhp:p.mhp,elite:p.elite});
   }
-  return {join,joinParty,leave,control,collect,pickChest,status,tick,save,roster,rank,subscribe,history,
+  return {join,joinParty,refreshEmblem,leave,control,collect,pickChest,status,tick,save,roster,rank,subscribe,history,
     close(){try{save();}finally{history.close();}},
     get start(){return round.start;},get epoch(){return round.sequence;}};
 }

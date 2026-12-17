@@ -7,11 +7,21 @@ import {townRealtimeFixture} from "./fixtures/town-realtime.mjs";
 import {createPartyServer} from "../server/party-server.mjs";
 
 import {createGuildWar} from "../server/guild-war.mjs";
+import {encodeGuildPixels} from "../ro-survivors-frontend-2026-12-02/standalone-guild-emblem-editor.js";
 let warSeed=193,warOffset=0;
 const warEpoch=Date.now();
+// The green diamond's fallback is red. A green flag proves custom pixels
+// reached the shared texture for both players.
+const crest=new Uint8Array(24*24*4);
+for(let y=0;y<24;y++)for(let x=0;x<24;x++){
+  const d=Math.abs(x-12)+Math.abs(y-12);
+  if(d<=11)crest.set(d>9?[29,55,112,255]:d<=4?[255,228,100,255]:[10,170,95,255],4*(y*24+x));
+}
+const pixels=encodeGuildPixels(crest);
 const war = process.argv.includes("--war") ? {
+  pixels,
   arena:createGuildWar({
-    owner:{id:"prior",name:"守城旅團",emblem:10},
+    owner:{id:"prior",name:"守城旅團",emblem:5,pixels},
     now:()=>600000+Date.now()-warEpoch+warOffset,random:()=>war.potionFixture?0:((warSeed=warSeed*16807%2147483647)/2147483647),
   }),
   redeem(token){
@@ -502,7 +512,7 @@ try {
   if (process.argv.includes("--guilds")) {
     const {guildDatabase} = await import("./fixtures/guild-db.mjs");
     const {verifyGuilds} = await import("./guild-browser-steps.mjs");
-    guildDB = guildDatabase(accounts,channels);
+    guildDB = guildDatabase(accounts,channels,bob);
     await guildDB.raceLastSeat();
     await verifyGuilds({url,device,alice,bob,novice,newcomer,recruit,town,room,war,guildDB});
     assert.deepEqual(errors,[]);

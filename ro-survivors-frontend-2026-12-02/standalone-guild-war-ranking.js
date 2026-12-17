@@ -35,7 +35,7 @@ export function warRanking(rows, emblem) {
       crown.textContent = "👑";
       guild.append(crown);
     }
-    guild.append(emblem(row.emblem), " " + row.name);
+    guild.append(emblem(row.emblem,row.pixels), " " + row.name);
     tr.insertCell().textContent = captures;
     tr.insertCell().textContent = row.kills;
     if (settled) {

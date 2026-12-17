@@ -9,10 +9,42 @@ const colors = [
   ["翡翠","#167457","#e3ffcb"], ["紫羅蘭","#7641a1","#ffe4fd"], ["琥珀","#86511f","#ffe479"],
 ];
 
-// The South Gate flags and UI badges share one built-in 24 × 24 design.
-// Only the catalogue index ever comes from the network.
-export function guildEmblemArt(index) {
+// 15 RGB colours + 24 × 24 four-bit pixels. Palette index zero is transparent.
+// This is fixed-size data, never an image URL or SVG from another player.
+export function validGuildPixels(value) {
+  return typeof value==="string" && value.length===444 &&
+    !/[^A-Za-z0-9+/]/.test(value) && value.slice(60)!=="A".repeat(384);
+}
+
+function pixelArt(value) {
+  const bytes=atob(value);
+  const paths=Array(16).fill("");
+  for(let y=0;y<24;y++){
+    const colour=x=>{
+      const n=bytes.charCodeAt(45+y*12+(x>>1));
+      return x%2 ? n&15 : n>>4;
+    };
+    for(let x=0;x<24;){
+      const slot=colour(x);
+      let end=x+1;
+      while(end<24 && colour(end)===slot)end++;
+      if(slot)paths[slot]+="M"+x+" "+y+"H"+end+"v1H"+x+"Z";
+      x=end;
+    }
+  }
+  const layers=[];
+  for(let i=1;i<=15;i++){
+    if(!paths[i])continue;
+    const hex=Array.from(bytes.slice(3*i-3,3*i),c=>c.charCodeAt(0).toString(16).padStart(2,"0")).join("");
+    layers.push(["#"+hex,paths[i]]);
+  }
+  return {label:"自訂會徽",custom:true,layers};
+}
+
+// The South Gate flags and UI badges share one 24 × 24 design.
+export function guildEmblemArt(index,pixels) {
   if (!Number.isInteger(index) || index < 0 || index >= colors.length * shapes.length) return null;
+  if(validGuildPixels(pixels))return pixelArt(pixels);
   const [shape, path] = shapes[index % shapes.length];
   const [color, base, ink] = colors[Math.floor(index / shapes.length)];
   return {
@@ -25,13 +57,14 @@ export function guildEmblemArt(index) {
   };
 }
 
-export function emblem(index) {
+export function emblem(index,pixels) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   svg.setAttribute("viewBox", "0 0 24 24");
   svg.setAttribute("role", "img");
   svg.classList.add("guild-crest");
-  const art = guildEmblemArt(index);
+  const art = guildEmblemArt(index,pixels);
   if (art) {
+    if(art.custom)svg.classList.add("guild-custom");
     svg.setAttribute("aria-label", art.label);
     for (const [color, path] of art.layers) {
       const layer = document.createElementNS(svg.namespaceURI, "path");

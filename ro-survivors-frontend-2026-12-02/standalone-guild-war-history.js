@@ -21,7 +21,7 @@ function action(label,run,cls) {
 }
 function guild(g) {
   const node=make("span","gh-guild");
-  if(g)node.append(emblem(g.emblem),make("b","",g.name));
+  if(g)node.append(emblem(g.emblem,g.pixels),make("b","",g.name));
   else node.textContent="無城主";
   return node;
 }

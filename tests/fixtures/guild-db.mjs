@@ -6,7 +6,7 @@ import {mkdtempSync,rmSync} from "node:fs";
 import {randomUUID} from "node:crypto";
 import assert from "node:assert/strict";
 
-export function guildDatabase(accounts,channels) {
+export function guildDatabase(accounts,channels,reviewer) {
   const folder = mkdtempSync("/tmp/ro-guild-test-");
   const run = (name,args,input) => execFileSync(name,args,{encoding:"utf8",input});
   const options = ["-XqAt","-v","ON_ERROR_STOP=1","-h",folder,"-U","postgres","-d","postgres"];
@@ -27,7 +27,7 @@ export function guildDatabase(accounts,channels) {
     ctl("-o","-k "+folder+" -h ''","-l",folder+"/pg.log","start");
     started=true;
     pg("", "-f","tests/fixtures/guild-auth.sql");
-    for(const name of ["cloud-save","player-profiles","friends","cloud-save-protection","cloud-handoff","game-security","town-friends","guilds","guild-war"]) {
+    for(const name of ["cloud-save","player-profiles","friends","cloud-save-protection","cloud-handoff","game-security","town-friends","guilds","guild-war","guild-emblems"]) {
       pg("","-f","server/"+name+".sql");
     }
     pg("","-f","tests/guilds.sql");
@@ -36,6 +36,7 @@ export function guildDatabase(accounts,channels) {
       pg("insert into auth.users(id) values (:'id');","-v","id="+a.id);
       if (a.handle) setHandle(a,a.handle);
     }
+    if(reviewer)pg("insert into ro_guard.guild_emblem_reviewers values(:'id');","-v","id="+reviewer.id);
   } catch(error) { close(); throw error; }
   const calls = {
     ro_cloud_claim:"ro_cloud_claim((j->>'p_device')::uuid)",
@@ -44,6 +45,7 @@ export function guildDatabase(accounts,channels) {
     ro_guild_action:"ro_guild_action(j->>'p_action',j->'p_data')",
     ro_guild_war_pass:"ro_guild_war_pass()",
     ro_guild_snapshot:"ro_guild_snapshot()",
+    ro_guild_emblems:"ro_guild_emblems(array(select jsonb_array_elements_text(j->'p_ids')::uuid))",
   };
   function rpc(name,account,args) {
     assert.ok(Object.hasOwn(calls,name));

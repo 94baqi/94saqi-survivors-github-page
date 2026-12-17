@@ -78,3 +78,42 @@
 }
 /* In the compact plaza dock the guild shortcut lives in Friends. */
 .phone-ui body #lobby-actions #lobby-guild { display:none; }
+
+#guild-content .guild-custom-choice { margin:10px 0;gap:8px; }
+#guild-content .guild-custom-choice [aria-pressed=true] { background:#d0e3ff;box-shadow:inset 0 0 0 2px #36599c; }
+#guild-content .guild-custom-choice .guild-crest { margin-right:6px; }
+#guild-content .guild-custom-choice small { flex:1;min-width:120px; }
+#guild-content .guild-custom-choice [role=alert] { color:#a23125;flex-basis:100%; }
+.guild-crop {
+  width:min(358px,calc(100vw - 20px));padding:0;max-height:calc(100dvh - 24px);
+  overflow:auto;box-sizing:border-box;color:var(--ro-text);font-size:15px;
+}
+.guild-crop::backdrop { background:rgb(12 20 44 / 62%); }
+.guild-crop .ro-title { margin:0;background:linear-gradient(#3c5d9b,#2a4483); }
+.guild-crop-body { display:grid;gap:12px;padding:14px; }
+.guild-crop-images { display:flex;gap:12px;align-items:center;justify-content:space-evenly;text-align:center;font-weight:700; }
+.guild-crop-images canvas,.guild-crop-large,.guild-crop-icon {
+  background:repeating-conic-gradient(#e2e8f3 0 25%,#fff 0 50%) 0 0 / 16px 16px;
+  box-shadow:0 0 0 1px #95a9c5;border-radius:3px;
+}
+.guild-crop-images canvas { width:min(48vw,168px);height:auto;cursor:grab;touch-action:none; }
+.guild-crop-images canvas:active { cursor:grabbing; }
+.guild-crop-images canvas:focus-visible { outline:2px solid #2361b4;outline-offset:2px; }
+.guild-crop-large,.guild-crop-icon { margin:6px auto; }
+.guild-crop-icon { width:24px;height:24px; }
+.guild-crop-large,.guild-crop-large .guild-crest { width:72px;height:72px; }
+.guild-crop input { flex:1;min-width:0;accent-color:#305795; }
+.guild-crop button:first-child { margin-right:auto !important; }
+.guild-review {
+  display:grid;gap:6px;padding:12px;border:1px solid #b7c9e1;border-radius:8px;background:#e7eefb;
+}
+.guild-review-images {
+  display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;
+  padding:12px 0;margin-block:4px;background:#f6f9ff;border:1px solid #c6d4ed;border-radius:6px;
+}
+.guild-review-images > div { display:grid;place-items:center;grid-template-rows:72px auto;gap:6px; }
+.guild-review-images > div:not(:last-child) .guild-crest { width:72px;height:72px; }
+.guild-review-images .guild-crest {
+  background:repeating-conic-gradient(#e2e8f3 0 25%,#fff 0 50%) 0 0 / 16px 16px;
+}
+.guild-review .guild-row:last-child button { flex:1; }

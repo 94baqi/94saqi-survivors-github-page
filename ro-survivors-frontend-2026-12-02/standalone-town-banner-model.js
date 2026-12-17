@@ -160,13 +160,15 @@ function paintLinen(canvas, art) {
       for (const [color, d] of layers) fill(d, color);
       c.restore();
     };
-    const shield = art.layers[0][1];
-    for (const [width, color] of [
-      [65, "#956232"],
-      [63, "#ffdf8d"],
-      [61, "#724522"],
-    ]) {
-      draw(width, 36, [[color, shield]]);
+    if (!art.custom) {
+      const shield = art.layers[0][1];
+      for (const [width, color] of [
+        [65, "#956232"],
+        [63, "#ffdf8d"],
+        [61, "#724522"],
+      ]) {
+        draw(width, 36, [[color, shield]]);
+      }
     }
     draw(60, 37, art.layers);
   }
