@@ -25,6 +25,7 @@ const saves = new Map();
 const room = "friends-isolated-test";
 const channels = new Map();
 const activity = new Map();
+let guildDB;
 
 function notify(from, to, kind) {
   const visit = contacts.get(to);
@@ -43,10 +44,19 @@ function stateFor(account) {
 }
 
 function answerRpc(name, account, args) {
+  if (guildDB && (name.startsWith("ro_guild_") || name === "ro_town_contact" || name === "ro_town_friend")) {
+    return guildDB.rpc(name, account, args);
+  }
   const peer = account === alice ? bob : alice;
   const handle = args.player_handle?.toLowerCase();
   const status = stateFor(account);
   if (name === "ro_cloud_claim") {
+    if (guildDB) {
+      // The simulated save commit below owns the revision, even on renewals.
+      const claim = guildDB.rpc(name, account, args);
+      leases.set(account,claim.lease_id);
+      return {...claim, head: saves.get(account)?.head ?? null};
+    }
     if (!leases.has(account)) leases.set(account, randomUUID());
     return {lease_id: leases.get(account), head: saves.get(account)?.head ?? null};
   }
@@ -144,7 +154,7 @@ async function device(url, viewport) {
   await page.route("**/fixture-town.js", route => route.fulfill({contentType: "text/javascript", body: town.vendorSource}));
   await page.route("**/cloud-save-config.json", route => route.fulfill({json: {
     supabaseUrl: new URL("friend-api/", url).href, publishableKey: "sb_publishable_test",
-    friendsEnabled: true, saveProtection: true, townFriendsEnabled: true,
+    friendsEnabled: true, saveProtection: true, townFriendsEnabled: true, guildsEnabled: !!guildDB,
   }}));
   // The game reuses the authenticated device channel for private notifications.
   await page.routeWebSocket("**/realtime/v1/websocket*", ws => {
@@ -445,6 +455,27 @@ try {
   });
   await verifyGuestHeading(url);
   await verifyPlayerIdSetup(url);
+  if (process.argv.includes("--guilds")) {
+    const {guildDatabase} = await import("./fixtures/guild-db.mjs");
+    const {verifyGuilds} = await import("./guild-browser-steps.mjs");
+    guildDB = guildDatabase([alice,bob],channels);
+    await guildDB.raceLastSeat();
+    await verifyGuilds({url,device,signIn,alice,bob,town,room});
+    assert.deepEqual(errors,[]);
+  } else await verifyFriends(url);
+} finally {
+  try {
+    if (browser) await Promise.all(browser.contexts().map(context => context.close()));
+  } finally {
+    guildDB?.close();
+    server.kill();
+    await town.close();
+    await battle.close();
+    await browser?.close();
+  }
+}
+
+async function verifyFriends(url) {
   const source = await device(url, {width: 1280, height: 900});
   const a = await signIn(source, alice);
   await search(a, "BOB_HERO");
@@ -486,9 +517,4 @@ try {
   await verifyTownFriends(source, recipient);
   assert.deepEqual(errors, []);
   console.log("Game friends passed inline player ID setup from selection, plaza and town, guest sign-in, exact player ID, request, decline, accept, reload and removal in two browser contexts.");
-} finally {
-  await browser?.close();
-  server.kill();
-  await town.close();
-  await battle.close();
 }
