@@ -14,7 +14,8 @@ const chrome = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Conte
 const alice = {id: randomUUID(), handle: "alice_hero", email: "alice@example.test", token: "friend-test-alice"};
 const bob = {id: randomUUID(), handle: "bob_hero", email: "bob@example.test", token: "friend-test-bob"};
 const newcomer = {id: randomUUID(), handle: null, email: "new@example.test", token: "friend-test-new"};
-const accounts = [alice, bob, newcomer];
+const novice = {id: randomUUID(), handle: null, email: "novice@example.test", token: "guild-test-novice"};
+const accounts = [alice, bob, newcomer, novice];
 const errors = [];
 let browser;
 let relationship;
@@ -199,6 +200,7 @@ async function device(url, viewport) {
         if (account.handle || accounts.some(player => player.handle === data.handle)) {
           return route.fulfill({status: 409, json: {code: "23505", message: "Duplicate handle"}});
         }
+        guildDB?.setHandle(account,data.handle);
         account.handle = data.handle;
         return route.fulfill({status: 201, json: {handle: account.handle}});
       }
@@ -458,9 +460,9 @@ try {
   if (process.argv.includes("--guilds")) {
     const {guildDatabase} = await import("./fixtures/guild-db.mjs");
     const {verifyGuilds} = await import("./guild-browser-steps.mjs");
-    guildDB = guildDatabase([alice,bob],channels);
+    guildDB = guildDatabase([alice,bob,novice,newcomer],channels);
     await guildDB.raceLastSeat();
-    await verifyGuilds({url,device,signIn,alice,bob,town,room});
+    await verifyGuilds({url,device,alice,bob,novice,newcomer,town,room});
     assert.deepEqual(errors,[]);
   } else await verifyFriends(url);
 } finally {
