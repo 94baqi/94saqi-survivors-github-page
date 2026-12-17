@@ -4,7 +4,7 @@ import {existsSync,readFileSync,writeFileSync,renameSync} from "node:fs";
 import {CENTER,HOUR,METAL_HP,PVP_RATIO,RESPAWN,CELL,HALL,WAR_MAP,WAR_PROTOCOL,WAR_MONSTERS,WAR_WEAPONS,warAppearance,warBuild,warStats,
   freshBuild,gearOptions,skillFits,equipWeapon,warSkillSelection}
   from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
-import {validatePartyProfile} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
+import {PARTY_LIMIT,validatePartyProfile} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
 import {validDuelCast} from "../ro-survivors-frontend-2026-12-02/standalone-duel-protocol.js";
 import {createGuildWarHistory} from "./guild-war-history.mjs";
@@ -28,8 +28,9 @@ function moved(unit,x,y,limit) {
   unit.x=x;unit.y=y;
   return true;
 }
-const cells=[[63,43],[70,43],[77,43],[77,50],[77,57],[70,57],[63,57],[63,50]];
-const spawnPoints=cells.map(([x,y])=>({x:(x+.5)*CELL,y:(y+.5)*CELL}));
+// In the south wings the foreground roof starts hiding players at row 78.
+// Row 76 keeps the whole party and their HP bars visible in both corners.
+const corners=[[53,18],[86,18],[53,76],[86,76]];
 const gates=[[70,32],[70,63],[55,35],[85,35],[64,37],[76,37]].map(([x,y])=>({x:(x+.5)*CELL,y:(y+.5)*CELL}));
 const kinds=Object.keys(WAR_MONSTERS);
 // A previous deployment allowed unlearned skills. Keep the seat, point
@@ -219,9 +220,10 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     return {protocol:WAR_PROTOCOL,now:at,start:round.start,end:round.end,owner:round.owner,holder:round.holder,holdPoints:FINAL_HOLD_POINTS,
       epoch:round.sequence,metal:round.hp,maxMetal:METAL_HP,rows:rank(),previous:round.previous,paused:failed};
   }
-  function assignSpawnPoint(p) {
-    const index=(Math.floor(random()*spawnPoints.length)+p.id)%spawnPoints.length;
-    Object.assign(p,spawnPoints[index]);
+  const drawCorner=()=>corners[Math.floor(random()*corners.length)];
+  function assignSpawnPoint(p,[x,y]=drawCorner(),slot=0) {
+    p.x=(x+.5+[0,-1,1][slot])*CELL;
+    p.y=(y+.5)*CELL;
   }
   // A downed seat cannot move. Its last accepted position is also its
   // revival position, even if the player reconnects after the countdown.
@@ -230,10 +232,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     p.attack=0;p.lastMove=at;
     dirty=true;
   }
-  function join(user,rawProfile,loadout,start) {
-    const at=now();boundary(at);
-    if(failed)return {error:"unavailable"};
-    if(start!==round.start)return {error:"ended"};
+  function prepare({user,profile:rawProfile,build:loadout}) {
     const clean=validatePartyProfile(rawProfile);
     const job=clean?.look.promotion??clean?.look.job;
     const build=clean&&warBuild(job,loadout,clean.look.gender);
@@ -243,6 +242,9 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     const old=seats.get(user.seat);
     if(old&&old.guild!==user.guild)return {error:"switched"};
     if(old&&(old.look.job!==job||JSON.stringify(old.build)!==JSON.stringify(build)))return {error:"locked",build:old.build,job:old.look.job};
+    return {user,clean,job,look,build,old};
+  }
+  function admit({user,clean,job,look,build,old},at,corner,slot) {
     let row=round.rows.find(r=>r.id===user.guild);
     if(!row){
       row={id:user.guild,name:user.name,emblem:user.emblem,captures:0,kills:0,reached:0};
@@ -253,10 +255,10 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
       const stats=warStats(job,build);
       p={id:++serial,name:clean.name,guild:user.guild,build,stats,mhp:stats.mhp,
         revive:stats.revives||0};
-      assignSpawnPoint(p);
       beginLife(p,at);
       seats.set(user.seat,p);
     }
+    if(corner)assignSpawnPoint(p,corner,slot);
     // A visit can refresh the display without resetting the locked kit or HP.
     p.look=look;
     p.skills=warSkillSelection(job,build,clean.look.gender).equipped;
@@ -266,6 +268,30 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     players.set(p.id,p);revision++;
     dirty=true;
     return {id:p.id,spawn:pose(p),profile:{name:p.name,look:p.look}};
+  }
+  // A party has a single admission boundary. Validate every seat before
+  // touching the roster, the ranking or anyone's hourly loadout lock.
+  function joinParty(entries,start,reconnect=false){
+    const at=now();boundary(at);
+    if(failed)return {error:"unavailable"};
+    if(start!==round.start)return {error:"ended"};
+    if(!entries.length||entries.length>PARTY_LIMIT||
+       new Set(entries.map(e=>e.user.seat)).size!==entries.length)return {error:"party"};
+    if(entries.some(e=>!e.user.seat||!e.user.guild||e.user.guild!==entries[0].user.guild))
+      return {error:"party_guild"};
+    const seatsToJoin=entries.map(prepare);
+    for(const [index,seat] of seatsToJoin.entries()){
+      if(seat.error)return {...seat,index};
+      if(entries.length>1&&seat.old?.respawn>at)return {error:"respawning"};
+    }
+    const old=seatsToJoin[0].old;
+    const resume=entries.length===1&&old&&(reconnect||old.respawn);
+    const corner=resume?null:drawCorner();
+    return {joined:seatsToJoin.map((seat,i)=>admit(seat,at,corner,i))};
+  }
+  function join(user,profile,build,start,reconnect=false){
+    const result=joinParty([{user,profile,build}],start,reconnect);
+    return result.joined?.[0]??result;
   }
   function leave(id){
     const p=players.get(id);
@@ -461,7 +487,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     return [...players.values(),...monsters.values()].map(p=>p.id>0?
       {id:p.id,name:p.name,guild:p.guild,look:p.look,mhp:p.mhp}:{id:p.id,kind:p.kind,mhp:p.mhp,elite:p.elite});
   }
-  return {join,leave,control,status,tick,save,roster,rank,subscribe,history,
+  return {join,joinParty,leave,control,status,tick,save,roster,rank,subscribe,history,
     close(){try{save();}finally{history.close();}},
     get start(){return round.start;}};
 }
