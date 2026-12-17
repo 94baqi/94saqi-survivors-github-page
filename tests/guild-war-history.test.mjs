@@ -8,7 +8,7 @@ import {createGuildWar, newRound, standings} from "../server/guild-war.mjs";
 import {createGuildWarHistory} from "../server/guild-war-history.mjs";
 import {createPartyServer} from "../server/party-server.mjs";
 import {warNoticeText} from "../ro-survivors-frontend-2026-12-02/standalone-town-war-news.js";
-import {HOUR} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
+import {HOUR,METAL_HP} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 
 const guild=(id,name=id,emblem=0)=>({id,name,emblem});
 const home=guild("private-home","原城",1),first=guild("private-first","先鋒",5),last=guild("private-last","後衛",10);
@@ -24,7 +24,7 @@ test("only the last defender gets five points on settlement; never re-score arch
   const file=journal(t);
   const previous={start:0,end:HOUR,winner:home,rows:tied.map((r,i)=>({...r,openingOwner:i===0,score:1}))};
   const round={...newRound(HOUR,home,previous),rows:tied,sequence:2,holder:last.id};
-  writeFileSync(file,JSON.stringify({v:2,round,seats:[],serial:0}));
+  writeFileSync(file,JSON.stringify({v:3,maxMetal:METAL_HP,round,seats:[],serial:0}));
   let at=HOUR+10;
   let arena=createGuildWar({file,now:()=>at});
   const posted=[];
@@ -81,7 +81,7 @@ test("the last defender keeps its five points even if another guild wins",t=>{
   // counterattack by a third guild. The defending bonus cannot erase a six-point lead.
   const round={...newRound(0,home),holder:last.id,sequence:15,
     rows:[row(home,8,1,14),row(first,6,0,11),row(last,2,0,15)]};
-  writeFileSync(file,JSON.stringify({v:2,round,seats:[],serial:0}));
+  writeFileSync(file,JSON.stringify({v:3,maxMetal:METAL_HP,round,seats:[],serial:0}));
   const arena=createGuildWar({file,now:()=>HOUR});
   const events=[];
   arena.subscribe(event=>events.push(event));
