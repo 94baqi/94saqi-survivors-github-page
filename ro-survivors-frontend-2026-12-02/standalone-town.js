@@ -180,6 +180,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   lobby.nameLabel.classList.remove("guest");
   document.body.classList.add("in-south-gate-town");
   const chatUI = createNativeTownChat({ lobby, createChat, getNetwork: () => network, name, formatEmote,
+    guild: guildService, getParty: () => partyUI,
     roomCommand: text => guildService?.command(text) || rooms?.command(text) || false });
   lobby.chat = chatUI.chat;
   const ui = createUI(lobby, area, onExit, () => { partyUI?.editingCharacter(); onCharacter(); }, () => void boot(), chatUI);
@@ -196,8 +197,10 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   const detachGuild = guildService?.attachTown({
     contact: townFriends.presence, root: ui.root,
     busy: () => !!(partyUI?.room || partyUI?.working || quickParty?.seeking || pvpChallenges?.busy),
+    syncGuild: chatUI.syncGuild, readingGuild: () => chatUI.chat.currentChannel === "guild",
     refresh() {
       paintGuildBadge(lobby.nameLabel, guildService.badge());
+      lobby.menu?.updateGuild?.();
       void network?.refresh?.();
     },
     stop() { lobby.keys.clear(); lobby.movePath = null; },
@@ -221,7 +224,7 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   // instead of staying together like a party the players built themselves.
   const quickEnded = !!party?.resume && isQuickPartyClient(party.resume);
   if (quickEnded) party.resume.close();
-  const partyReady = party ? mountStandaloneParty({...party,onBattleCount:ui.battleCount,resume:quickEnded?null:party.resume,beforeQuickPvp:()=>quickParty?.cancel(false),interactionBlocked,actions:ui.root.querySelector(".town-actions"),onChange:state=>{if(state.challenging||state.room?.quickQueue||state.room?.mode==="pvp")quickParty?.cancel(false);partyWindow?.update(state);syncQuickEntry();refreshPartyPresence();},
+  const partyReady = party ? mountStandaloneParty({...party,onChat:chatUI.partyMessage,onBattleCount:ui.battleCount,resume:quickEnded?null:party.resume,beforeQuickPvp:()=>quickParty?.cancel(false),interactionBlocked,actions:ui.root.querySelector(".town-actions"),onChange:state=>{if(state.challenging||state.room?.quickQueue||state.room?.mode==="pvp")quickParty?.cancel(false);partyWindow?.update(state);chatUI.syncParty(state);syncQuickEntry();refreshPartyPresence();},
     onStart:(client,room)=>{if(quickParty?.owns(room))markQuickPartyClient(client);party.onStart(client,room);}}).then(controller => {
     if (disposed) controller?.destroy(); else partyUI = controller;
     if (!disposed && quickEnded) chatUI.system("快速組隊的戰鬥結束，隊伍已解散。想再出發可以再次快速組隊。");
@@ -242,7 +245,10 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
   };
   const metadata = () => {
     const seeking = quickParty?.presence();
-    return { v: TOWN_VERSION, map: TOWN_MAP, id, name, friendContact: townFriends.presence(), guild: guildService?.badge(), look: currentLook, lookSeq, motion: makeMotion(), ...(pvpChallenges&&partyUI?{pvpChallenges:1,...DUEL_UI_ENABLED?{pvpDuels:1}:{},pvpBusy:pvpChallenges.busy?1:0,pvpParty:pvpChallenges.presence()}:{}), ...(seeking ? { quick: seeking } : {}) };
+    const friendContact = townFriends.presence();
+    return { v: TOWN_VERSION, map: TOWN_MAP, id, name, friendContact, guild: guildService?.badge(),
+      ...(friendContact && guildService?.canReceiveInvites() ? {guildInvites: 1} : {}),
+      look: currentLook, lookSeq, motion: makeMotion(), ...(pvpChallenges&&partyUI?{pvpChallenges:1,...DUEL_UI_ENABLED?{pvpDuels:1}:{},pvpBusy:pvpChallenges.busy?1:0,pvpParty:pvpChallenges.presence()}:{}), ...(seeking ? { quick: seeking } : {}) };
   };
   const nativeSetAvatar = lobby.setAvatar;
   lobby.setAvatar = (parts, nextLook, profile) => {
@@ -315,7 +321,10 @@ export async function mountSouthGateTown({ lobby, area, camera, tileSize, name, 
       chatUI.source(config.room);
       const next = await createTownNetwork({ config, id, metadata, area, jobs, equipment, whisperIdentity, partyInvites: !!partyUI, onParty: message => {if(message.data?.type?.startsWith("pvp-"))void pvpChallenges?.receive(message);else partyInvites?.receive(message);}, onInspect: message => inspector?.receive(message), onRelayStatus:chatUI.relayStatus, onPeer: addPeer, onMotion: setMotion, onLeave: leave,
         onContact: townFriends.updateMenu,
-        onGuild: (peerId, badge) => paintGuildBadge(lobby.others.get(peerId)?.label, badge),
+        onGuild: (peerId, badge) => {
+          paintGuildBadge(lobby.others.get(peerId)?.label, badge);
+          if (lobby.menu?.id === peerId) lobby.menu.updateGuild?.();
+        },
         onLook: (peerId, nextLook) => { if (!disposed) lobby.others.get(peerId)?.setLook(nextLook); },
         onStatus: value => { if (!disposed && generation === bootGeneration) ui.status(value); },
         onCount: number => { if (!disposed && generation === bootGeneration) ui.count(number); },

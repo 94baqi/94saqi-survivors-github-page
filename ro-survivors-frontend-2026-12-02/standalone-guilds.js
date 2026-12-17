@@ -1,5 +1,5 @@
 // Guild data lives in the signed-in account service, never the local save.
-// Town sees only an optional cosmetic badge and an opaque contact for invites.
+// Town advertises invite availability separately from the guild nameplate.
 export let guildService;
 
 const shapes = [
@@ -20,7 +20,7 @@ const errors = {
   profile_required:"請先設定玩家 ID。", metal_required:"請先至南門領取華麗金屬。",
   town_required:"請在南門連線後再領取。", transfer_required:"請先移交會長職位。",
 };
-const tabs = {info:"情報", members:"成員", roles:"職位", chat:"公會頻道"};
+const tabs = {info:"情報", members:"成員", roles:"職位", notice:"公告"};
 const permissions = {invite:"招募及審核",edit:"編輯公告",kick:"移除下級"};
 function el(tag, text, cls) {
   const node = document.createElement(tag);
@@ -74,14 +74,25 @@ function emblem(index) {
     '<path fill="' + ink + '" d="' + path + '"/>';
   return svg;
 }
+export function appendGuildLabel(node, badge) {
+  node.append(el("span", badge.name, "guild-name"));
+  if (badge.title) node.append(` [${badge.title}]`);
+}
 export function paintGuildBadge(label, badge) {
   if (!label) return;
   label.querySelector(".guild-tag")?.remove();
+  label.removeAttribute("aria-description");
   if (!badge) return;
   const tag = el("span", null, "guild-tag");
-  tag.title = badge.name;
-  tag.append(emblem(badge.emblem));
-  label.prepend(tag);
+  // Fit the built-in shield's painted bounds to the 20px nameplate slot.
+  const crest = emblem(badge.emblem);
+  crest.setAttribute("viewBox", "1 2 22 20");
+  crest.setAttribute("preserveAspectRatio", "none");
+  tag.append(crest);
+  appendGuildLabel(tag, badge);
+  tag.title = tag.textContent;
+  label.append(tag);
+  label.setAttribute("aria-description", tag.textContent);
 }
 export function guildCommand(text) {
   const match = /^\/guild(?:\s+"([^"]*)")?$/i.exec(text.trim());
@@ -96,21 +107,21 @@ export function installGuilds({getClient, getOwner, ready, openAccount, game}) {
   const refresh = dialog.querySelector("#guild-refresh");
   let war, openingWar=false;
   let data, town, version = 0, reading = 0, writing = false, pending = false;
-  let tab = "info", proposed = "", draft = "", unread = false, timer, poll;
+  let tab = "info", proposed = "", unread = false, timer;
   const guild = () => data?.guild;
   const rights = () => guild()?.roles[guild().rank];
-  const badge = () => guild()?.display ? {name:guild().name, emblem:guild().emblem} : undefined;
+  // Existing accounts may still have display=false. Membership alone controls the nameplate.
+  const badge = () => guild() ? {name:guild().name, emblem:guild().emblem, title:rights().title} : undefined;
+  // Wait for confirmed non-membership before accepting invitations.
+  const canReceiveInvites = () => data?.guild === null && ready();
 
   function message(text = "", error = false) {
     status.textContent = text;
     status.toggleAttribute("data-error", error);
   }
   function indicators() {
-    const attention = !!data?.requests.some(r => r.application === !!guild()) || unread;
+    const attention = !!data?.requests.some(r => r.application === !!guild());
     for (const node of document.querySelectorAll("[data-open-guild]")) node.toggleAttribute("data-unread", attention);
-    town?.channel.classList.toggle("new",unread);
-    if (town) town.channel.hidden=!guild();
-    nav.querySelector('[data-page="chat"]')?.toggleAttribute("data-unread", unread);
     nav.querySelector('[data-page="members"]')?.toggleAttribute("data-unread", !!data?.requests.some(r => r.application));
   }
   function reset() {
@@ -122,7 +133,8 @@ export function installGuilds({getClient, getOwner, ready, openAccount, game}) {
     content.inert = nav.inert = refresh.disabled = false;
     data = undefined;
     pending = writing = unread = false;
-    proposed = draft = "";
+    proposed = "";
+    town?.syncGuild(null);
     if (dialog.open) dialog.close();
     content.replaceChildren();
     nav.replaceChildren();
@@ -150,20 +162,22 @@ export function installGuilds({getClient, getOwner, ready, openAccount, game}) {
       if (reading !== read || !ready()) return;
       const switched = guild()?.member_id !== next.guild?.member_id;
       const oldBadge = badge();
+      const wasRecruitable = canReceiveInvites(), couldInvite = rights()?.invite;
       const changed = JSON.stringify(data) !== JSON.stringify(next);
       if (switched) {
         war?.close();
         tab = "info";
-        draft = "";
         unread = false;
       }
       data = next;
-      if (JSON.stringify(oldBadge) !== JSON.stringify(badge())) town?.refresh();
+      if (town) {
+        town.syncGuild(guild(), data.player_id, unread);
+        unread = false;
+      }
+      if (wasRecruitable !== canReceiveInvites() || couldInvite !== rights()?.invite ||
+          JSON.stringify(oldBadge) !== JSON.stringify(badge())) town?.refresh();
       if (dialog.open && (force || switched || changed)) {
-        if (!switched && content.querySelector(".guild-confirm") && !force) return;
-        if (!force && !switched && tab === "chat" && content.querySelector("#guild-log")) {
-          renderLog();
-        } else if (force || switched || !content.contains(document.activeElement) && !content.querySelector("[data-dirty]")) {
+        if (force || switched || !content.contains(document.activeElement) && !content.querySelector("[data-dirty]")) {
           render();
         }
       }
@@ -178,12 +192,9 @@ export function installGuilds({getClient, getOwner, ready, openAccount, game}) {
     }
   }
   function receive(kind) {
-    if (kind === "chat") {
-      if (!dialog.open || tab !== "chat") {
-        unread = true;
-        indicators();
-        return;
-      }
+    if (kind === "chat" && !town) {
+      unread = true;
+      return;
     }
     if (timer) return;
     timer = setTimeout(() => { timer = null; void load(); }, 250);
@@ -210,17 +221,13 @@ export function installGuilds({getClient, getOwner, ready, openAccount, game}) {
       writing = false;
       await load(true);
     } catch (error) {
-      if (started === version) {
-        if (action==="display") render();
-        message(failure(error), true);
-      }
+      if (started === version) message(failure(error), true);
     } finally {
       if (started === version) {
         writing = false;
         content.inert = nav.inert = false;
         refresh.disabled = false;
         if (pending) { pending = false; receive("refresh"); }
-        if (dialog.open && action === "chat") content.querySelector("#guild-message")?.focus();
       }
     }
   }
@@ -333,23 +340,12 @@ export function installGuilds({getClient, getOwner, ready, openAccount, game}) {
       el("small","我的職位　"+rights().title+"　·　在線 "+g.members.filter(m => m.online).length+" 人"));
     const heading = row(emblem(g.emblem),info);
     heading.classList.add("guild-heading");
-    const display = el("input");
-    display.type = "checkbox";
-    display.checked = g.display;
-    display.onchange = () => {
-      const show = display.checked;
-      void act("display",{display:show},show ? "南門已顯示會徽。" : "已隱藏會徽。");
-    };
-    const label = el("label");
-    label.append(display,"在南門名牌顯示會徽與公會名稱");
-    content.append(heading,label,el("h3","公會公告"),el("p",g.notice || "尚無公告。","guild-notice"));
+    content.append(heading);
     if (game?.war) {
       const entry=button("公會戰 · 普隆德拉",openWar,true);
       entry.id="guild-war-open";
       heading.after(entry);
     }
-    if (rights().edit) content.append(submitForm(field("公告內容（最多 120 字）",120,g.notice),
-      "儲存公告",value => act("notice",{value},"公告已更新。")));
     if (g.rank===0) {
       const change = el("details");
       change.append(el("summary","更換會徽"),picker(g.emblem, selected => button("儲存會徽",
@@ -424,33 +420,10 @@ export function installGuilds({getClient, getOwner, ready, openAccount, game}) {
       content.append(box);
     }
   }
-  function renderLog() {
-    const log = content.querySelector("#guild-log");
-    const bottom = !log.children.length || log.scrollHeight-log.scrollTop-log.clientHeight < 30;
-    log.replaceChildren();
-    const items = guild().messages;
-    if (!items.length) log.append(el("p","還沒有訊息，和會友打聲招呼吧。"));
-    for (const item of items) {
-      const p = el("p");
-      const time = new Date(item.at).toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit",hour12:false});
-      p.append(el("small",time+" "),el("b",item.sender+"　"),item.body);
-      if (item.sender===data.player_id) p.className="guild-self";
-      log.append(p);
-    }
-    if (bottom) log.scrollTop=log.scrollHeight;
-    unread=false;
-  }
-  function renderChat() {
-    const log = el("div");
-    log.id="guild-log";
-    log.setAttribute("role","log");
-    const input = field("傳給公會成員…",160,draft);
-    input.id="guild-message";
-    input.required=true;
-    input.oninput=()=>{draft=input.value;};
-    content.append(el("small","僅會內可見，保留入會後最近 50 則訊息。"),log,
-      submitForm(input,"傳送",value=>act("chat",{value},"",()=>{draft="";})));
-    renderLog();
+  function renderNotice(g) {
+    content.append(el("h3","公會公告"),el("p",g.notice || "尚無公告。","guild-notice"));
+    if (rights().edit) content.append(submitForm(field("公告內容（最多 120 字）",120,g.notice),
+      "儲存公告",value => act("notice",{value},"公告已更新。")));
   }
   function render() {
     nav.replaceChildren();
@@ -478,13 +451,12 @@ export function installGuilds({getClient, getOwner, ready, openAccount, game}) {
         pick.setAttribute("aria-pressed",String(key===tab));
         nav.append(pick);
       }
-      ({info:renderInfo,members:renderMembers,roles:renderRoles,chat:renderChat})[tab](guild());
+      ({info:renderInfo,members:renderMembers,roles:renderRoles,notice:renderNotice})[tab](guild());
     }
     indicators();
   }
   function open(name = "") {
     if (dialog.open || war?.inBattle) return;
-    clearInterval(poll);
     town?.stop();
     document.getElementById("game-friends").close();
     proposed = name;
@@ -494,17 +466,16 @@ export function installGuilds({getClient, getOwner, ready, openAccount, game}) {
     render();
     if (getOwner() && !ready()) message("請等待雲端同步完成。");
     else void load(!data);
-    // Recover missed notifications and update online counts while visible.
-    poll = setInterval(()=>{ if (!document.hidden) void load(); },15000);
+    watch();
   }
   dialog.addEventListener("keydown",event=>event.stopPropagation());
   dialog.addEventListener("input",event=>{
-    if (event.target.id!=="guild-message") event.target.dataset.dirty="";
+    event.target.dataset.dirty="";
   });
   dialog.addEventListener("close",()=>{
     if (dialog.open) return;
-    clearInterval(poll);
     if(!war?.inBattle)war?.close();
+    watch();
     nav.replaceChildren();
     content.replaceChildren();
   });
@@ -523,8 +494,33 @@ export function installGuilds({getClient, getOwner, ready, openAccount, game}) {
     event.stopImmediatePropagation();
     open();
   },true);
+  // Only poll while someone is looking at the roster or reading guild chat.
+  let poll;
+  function watch() {
+    clearInterval(poll);
+    if (dialog.open || town?.readingGuild()) {
+      poll = setInterval(() => { if (!document.hidden) void load(); }, 15000);
+    }
+  }
   guildService = {
-    reset, receive, badge,
+    readingChanged() {
+      watch();
+      if (town?.readingGuild()) void load();
+    },
+    async sendChat(member, value) {
+      if (!ready() || !member || member !== guild()?.member_id) return errors.changed;
+      const started = version;
+      try {
+        const result = await rpc("ro_guild_action", {p_action:"chat", p_data:{member_id:member, value}});
+        if (started !== version) return errors.changed;
+        if (["ok","changed","denied"].includes(result)) await load();
+        return result === "ok" ? null : errors[result] ?? "公會訊息未送出。";
+      } catch (error) {
+        if (started === version && error?.code === "42501") reset();
+        return failure(error);
+      }
+    },
+    reset, receive, badge, canReceiveInvites,
     leaseChanged() {
       if (!ready()) reset();
       else { message(); void load(true); }
@@ -544,26 +540,10 @@ export function installGuilds({getClient, getOwner, ready, openAccount, game}) {
       return true;
     },
     attachTown(options) {
-      // The native chat rebuilds its tab buttons on each channel change.
-      // This shortcut opens an independent input so a guild draft can never
-      // be submitted to the public town feed during a reconnect.
-      const channel=el("button","公會","chat-tab");
-      channel.type="button";
-      channel.id="town-guild-chat";
-      channel.onclick=()=>{
-        open();
-        if (guild()) {
-          tab="chat";
-          render();
-          content.querySelector("#guild-message").focus();
-        }
-      };
-      const tabs=document.getElementById("chat-tabs");
-      const mount=()=>{if (!channel.isConnected) tabs.append(channel);};
-      const observer=new MutationObserver(mount);
-      observer.observe(tabs,{childList:true});
-      mount();
-      town={...options,channel};
+      town = options;
+      town.syncGuild(guild(), data?.player_id, unread);
+      if (unread) void load();
+      unread = false;
       const entry=button("公會",()=>open());
       entry.id="town-guild";
       entry.dataset.openGuild="";
@@ -571,10 +551,11 @@ export function installGuilds({getClient, getOwner, ready, openAccount, game}) {
       indicators();
       options.refresh();
       return ()=>{
-        if(!war?.inBattle)war?.close();
-        observer.disconnect();
-        channel.remove();
-        if (town?.channel===channel) town=undefined;
+        if (town === options) {
+          if(!war?.inBattle)war?.close();
+          town = undefined;
+          watch();
+        }
       };
     },
   };
