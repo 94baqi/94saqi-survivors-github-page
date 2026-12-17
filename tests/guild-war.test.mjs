@@ -48,6 +48,51 @@ test("unavailable browser storage falls back to a copy in the current tab",()=>{
   assert.deepEqual(memory().read(),{start:123,build:build()});
 });
 
+test("five guild war records keep independent builds without copying the hourly lock or changing the draft",async()=>{
+  const data=new Map(),storage=()=>({getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key)});
+  const saved=warLoadout("one","hunter",storage,"m");
+  const kit=freshBuild("hunter");
+  kit.spec=0;
+  kit.talents={"archer.0.owls_eye":5,"hunter.0.blitz":1};
+  kit.skills=["double_strafe","arrow_shower","arrow_rain","fire_arrow","blitz_beat"];
+  kit.cards=[4625,4291,4010];
+  saved.save(kit,3600000);
+  const before=saved.read();
+  assert.ok(before?.start);
+  for(let i=1;i<=5;i++){
+    kit.talents["archer.0.owls_eye"]=i;
+    saved.saveRecord(i,"  測試"+i+"  ",kit);
+  }
+  const {warLoadout:reload}=await import("../ro-survivors-frontend-2026-12-02/standalone-guild-war-loadout.js?records");
+  const memory=reload("one","hunter",storage,"m");
+  for(let i=1;i<=5;i++){
+    const entry=memory.readRecord(i);
+    assert.equal(entry.name,"測試"+i);
+    assert.equal(entry.start,undefined);
+    assert.deepEqual(entry.build,{...kit,talents:{...kit.talents,"archer.0.owls_eye":i}});
+    entry.build.cards.length=0;
+    assert.equal(memory.readRecord(i).build.cards.length,3);
+  }
+  assert.equal(reload("two","hunter",storage,"m").readRecord(1),null);
+  assert.equal(reload("one","archer",storage,"m").readRecord(1),null);
+  for(const i of [0,-1,1.5,6,"1"])assert.throws(()=>memory.saveRecord(i,"bad",kit),RangeError);
+  assert.throws(()=>memory.saveRecord(1,"bad",{...kit,level:20}));
+  assert.equal(memory.readRecord(1).name,"測試1");
+  memory.saveRecord(2,"",freshBuild("hunter"));
+  assert.equal(memory.readRecord(2).name,"配置 2");
+  assert.equal(memory.readRecord(2).build.skills.length,1);
+  memory.deleteRecord(5);
+  assert.equal(memory.readRecord(5),null);
+  assert.deepEqual(memory.read(),before);
+  data.set([...data.keys()].find(k=>k.endsWith(".record.3")),"broken");
+  assert.equal(memory.readRecord(3).invalid,true);
+  assert.equal(memory.readRecord(4).name,"測試4");
+  const blocked=warLoadout("one","hunter",()=>{throw Error("blocked");},"m");
+  assert.throws(()=>blocked.saveRecord(1,"",kit),/儲存失敗/);
+  assert.throws(()=>blocked.readRecord(1),/無法讀取/);
+  assert.throws(()=>blocked.deleteRecord(1),/刪除失敗/);
+});
+
 test("castle sprites carry the same visible layers for self and peers without importing personal gear",()=>{
   const arena=createGuildWar({now:()=>1000});
   const job="hunter";
