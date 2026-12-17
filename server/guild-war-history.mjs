@@ -1,6 +1,7 @@
 // This sidecar contains only public, completed results. Keep the order and
 // winner declared at settlement even when a later release changes the rules.
 import {createRequire} from "node:module";
+import {validGuildPixels} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-emblem.js";
 import {warStanding} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-ranking.js";
 import {HOUR} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 
@@ -9,7 +10,8 @@ const count = value => Number.isSafeInteger(value) && value >= 0;
 function publicRound(row) {
   return {
     start:row.start, end:row.ends, guilds:row.guilds,
-    winner:row.winnerName===null ? null : {name:row.winnerName,emblem:row.winnerEmblem},
+    winner:row.winnerName===null ? null : {name:row.winnerName,emblem:row.winnerEmblem,
+      ...(validGuildPixels(row.winnerPixels)?{pixels:row.winnerPixels}:{})},
   };
 }
 
@@ -25,18 +27,23 @@ export function createGuildWarHistory(file) {
     CREATE TABLE IF NOT EXISTS standings (
       start INTEGER NOT NULL REFERENCES rounds(start), place INTEGER NOT NULL,
       name TEXT NOT NULL, emblem INTEGER NOT NULL, captures INTEGER NOT NULL, kills INTEGER NOT NULL,
-      openingOwner INTEGER NOT NULL, winner INTEGER NOT NULL, holdBonus INTEGER, PRIMARY KEY(start,place)
+      openingOwner INTEGER NOT NULL, winner INTEGER NOT NULL, holdBonus INTEGER, pixels TEXT, PRIMARY KEY(start,place)
     );
   `);
   // NULL distinguishes pre-bonus rounds from guilds that received zero.
-  if(!db.prepare("PRAGMA table_info(standings)").all().some(col=>col.name==="holdBonus")){
+  const columns=db.prepare("PRAGMA table_info(standings)").all().map(col=>col.name);
+  if(!columns.includes("pixels"))db.exec("ALTER TABLE standings ADD COLUMN pixels TEXT");
+  if(!columns.includes("holdBonus")){
     db.exec("ALTER TABLE standings ADD COLUMN holdBonus INTEGER");
   }
   const saveRound=db.prepare("INSERT INTO rounds VALUES(?,?,?,?,?) ON CONFLICT(start) DO NOTHING");
-  const saveGuild=db.prepare("INSERT INTO standings VALUES(?,?,?,?,?,?,?,?,?)");
+  const saveGuild=db.prepare(`INSERT INTO standings
+    (start,place,name,emblem,captures,kills,openingOwner,winner,holdBonus,pixels) VALUES(?,?,?,?,?,?,?,?,?,?)`);
   const total=db.prepare("SELECT count(*) AS n FROM rounds");
-  const list=db.prepare("SELECT * FROM rounds ORDER BY start DESC LIMIT ? OFFSET ?");
-  const find=db.prepare("SELECT * FROM rounds WHERE start=?");
+  const summary=`SELECT r.*, (SELECT pixels FROM standings WHERE start=r.start AND winner=1)
+    AS winnerPixels FROM rounds r`;
+  const list=db.prepare(summary+" ORDER BY r.start DESC LIMIT ? OFFSET ?");
+  const find=db.prepare(summary+" WHERE r.start=?");
   const ranking=db.prepare("SELECT * FROM standings WHERE start=? ORDER BY place LIMIT ? OFFSET ?");
 
   function archive(result) {
@@ -56,7 +63,7 @@ export function createGuildWarHistory(file) {
           throw Error("Invalid guild standing");
         }
         saveGuild.run(start,index+1,row.name,row.emblem,captures,row.kills,
-          Number(openingOwner),Number(row.id===winner?.id),row.holdBonus??null);
+          Number(openingOwner),Number(row.id===winner?.id),row.holdBonus??null,validGuildPixels(row.pixels)?row.pixels:null);
       });
       db.exec("COMMIT");
       return changes>0;
@@ -76,6 +83,7 @@ export function createGuildWarHistory(file) {
       if(!round)return null;
       const rows=ranking.all(start,limit,offset).map(row=>({
         place:row.place,name:row.name,emblem:row.emblem,captures:row.captures,kills:row.kills,
+        ...(validGuildPixels(row.pixels)?{pixels:row.pixels}:{}),
         ...(row.holdBonus===null?{}:{holdBonus:row.holdBonus,score:row.captures+row.holdBonus}),
         openingOwner:!!row.openingOwner,winner:!!row.winner,
       }));

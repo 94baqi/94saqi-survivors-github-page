@@ -11,6 +11,13 @@ export function guildWarFromEnv(env){
     throw Error("Configure guild war with the HTTPS account service, publishable key and a persistent journal.");
   return {
     arena:createGuildWar({file:env.GUILD_WAR_FILE,log:console.error}),
+    async removals(){
+      const endpoint=new URL("ro_guild_emblem_removals",url);
+      const response=await fetch(endpoint,{method:"POST",redirect:"error",signal:AbortSignal.timeout(5000),
+        headers:{"content-type":"application/json",apikey:key},body:"{}"});
+      if(!response.ok)throw Error("Emblem moderation service unavailable");
+      return response.json();
+    },
     async redeem(token){
       const response=await fetch(url,{method:"POST",redirect:"error",signal:AbortSignal.timeout(5000),
         headers:{"content-type":"application/json",apikey:key},body:JSON.stringify({p_token:token})});
@@ -22,8 +29,21 @@ export function guildWarFromEnv(env){
 
 // All members of all guilds join the same arena. Only accept an opaque,
 // single-use token from the game client, never a client-supplied guild ID.
-export function mountGuildWar({arena,redeem},{allowedOrigin,limited,clientAddress,rateNow,warRoom,warWaiting}){
+export function mountGuildWar({arena,redeem,removals},{allowedOrigin,limited,clientAddress,rateNow,warRoom,warWaiting}){
   const sockets=new WebSocketServer({noServer:true,maxPayload:16384,perMessageDeflate:false});
+  let closed=false,failedSync=false;
+  async function refreshRemovals(){
+    try {
+      const values=await removals();
+      if (!closed) arena.setEmblemRemovals(values);
+      failedSync=false;
+    } catch {
+      if(!failedSync && !closed)console.warn("Guild emblem sync unavailable. Retrying in 30 seconds.");
+      failedSync=true;
+    }
+  }
+  const moderation=removals && setInterval(refreshRemovals,30000);
+  if(moderation){moderation.unref();void refreshRemovals();}
   const connections=new Map();
   const waiting=new Map();
   function upgrade(request,socket,head){
@@ -161,7 +181,7 @@ export function mountGuildWar({arena,redeem},{allowedOrigin,limited,clientAddres
           return dismiss(ws,"membership");
         ws.checked=rateNow();
         ws.until=ws.checked+35000;
-        if(ws.id)return;
+        if(ws.id)return arena.refreshEmblem(user);
         if(ws.group){
           ws.entry={user,profile:msg.profile,build:msg.build};
           return admitParty(ws.group);
@@ -175,7 +195,7 @@ export function mountGuildWar({arena,redeem},{allowedOrigin,limited,clientAddres
       finally{ws.pending=false;}
     });
   });
-  let lastRevision=-1,metadata;
+  let lastRevision=-1,metadata,compact,designs=new Map();
   const tick=setInterval(()=>{
     const state=arena.tick();
     if(!sockets.clients.size)return;
@@ -187,7 +207,14 @@ export function mountGuildWar({arena,redeem},{allowedOrigin,limited,clientAddres
     }
     const frame=JSON.stringify({t:"frame",...state});
     if(lastRevision!==state.revision||state.events.some(e=>e.kind==="capture"||e.kind==="kill")){
-      metadata=JSON.stringify({t:"roster",entities:arena.roster(),rows:arena.rank()});
+      // Monster spawns change the roster frequently. Send WebP bytes only
+      // on the first roster for this connection or when a crest changes.
+      const rows=arena.rank(), entities=arena.roster();
+      const art=new Map(rows.filter(r=>r.pixels).map(r=>[r.id,r.pixels]));
+      if (art.size!==designs.size || rows.some(r=>designs.get(r.id)!==r.pixels)) designs=art;
+      metadata={t:"roster",entities,rows};
+      compact=art.size ? JSON.stringify({...metadata,reuseEmblems:true,
+        rows:rows.map(({pixels,...row})=>row)}) : null;
       lastRevision=state.revision;
       for(const ws of connections.values())ws.updated=false;
     }
@@ -210,17 +237,27 @@ export function mountGuildWar({arena,redeem},{allowedOrigin,limited,clientAddres
           ws.lastCountdown=seconds;
           if(!captured){
             const holder=arena.rank().find(row=>row.id===state.holder);
-            captured=JSON.stringify({t:"captured",seconds,guild:holder.name,emblem:holder.emblem});
+            captured=JSON.stringify({t:"captured",seconds,guild:holder.name,emblem:holder.emblem,pixels:holder.pixels});
           }
           ws.send(captured);
         }
       }
-      if(!ws.updated){ws.send(metadata);ws.updated=true;}
+      if(!ws.updated){
+        if(compact && ws.designs===designs)ws.send(compact);
+        else {
+          if(typeof metadata!=="string")metadata=JSON.stringify(metadata);
+          ws.send(metadata);
+          ws.designs=designs;
+        }
+        ws.updated=true;
+      }
       ws.send(frame);
     }
   },100);
   tick.unref();
   return {upgrade,status:arena.status,history:arena.history,close(){
+    closed=true;
+    clearInterval(moderation);
     clearInterval(tick);
     for(const ws of sockets.clients){detach(ws);ws.terminate();}
     sockets.close();

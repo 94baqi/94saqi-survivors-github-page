@@ -24,6 +24,7 @@ async function checkSockets(dialog,ids,capacity=9){
 async function checkRanking(table, rows) {
   await table.waitFor();
   const rendered=await table.evaluate(node=>({
+    custom:node.querySelectorAll(".guild-custom").length,
     columns:[...node.querySelectorAll("th")].map(cell=>cell.textContent),
     rows:[...node.tBodies[0].rows].map(tr=>[
       tr.cells[0].textContent.replace("👑","").trim(),
@@ -33,6 +34,7 @@ async function checkRanking(table, rows) {
     ]),
   }));
   const settled=rows.some(r=>r.holdBonus!=null);
+  assert.equal(rendered.custom,rows.filter(r=>r.pixels).length);
   assert.deepEqual(rendered.columns,["公會","攻佔次數","擊殺",...settled?["結算分數"]:[]]);
   assert.deepEqual(rendered.rows,rows.map(r=>[r.name,r.openingOwner,String(r.captures),String(r.kills),
     settled?String(r.score):null,r.holdBonus?"守城 +5":null]));
@@ -42,7 +44,7 @@ async function checkRanking(table, rows) {
 // Advance only the disposable arena clock between hits, never the browser's.
 function attack(war, target, epoch, hits, guild="other") {
   const {id} = war.arena.join(
-    {seat:"attacker-"+guild, guild, name:guild==="other"?"遠征騎士團":"攻城旅團", emblem:5},
+    {seat:"attacker-"+guild, guild, name:guild==="other"?"遠征騎士團":"攻城旅團", emblem:5,pixels:war.pixels},
     {name:"騎士", look:{job:"swordsman", gender:"m"}},
     {...freshBuild("swordsman"), skills:["magnum","sword_dance","shield_bash","endure"]},
     war.arena.start);
@@ -740,10 +742,12 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
   }
   attack(war,0,0,Math.ceil(METAL_HP/3000));
   await b.locator('.town-war-news[data-kind="capture"]').getByText("遠征騎士團 攻佔華麗金屬").waitFor({timeout:10000});
+  await b.locator('.town-war-news[data-kind="capture"] .guild-custom').waitFor();
   assert.equal(await b.locator(".town-war-news span").textContent(),"攻佔 1 次 · 擊殺 0 人");
   if(process.env.GUILD_SCREENSHOTS)await b.screenshot({path:process.env.GUILD_SCREENSHOTS+"/capture.png"});
   war.nextHour();
   await b.locator('.town-war-news[data-kind="result"]').getByText("遠征騎士團 佔領普隆德拉").waitFor({timeout:10000});
+  await b.locator('.town-war-news[data-kind="result"] .guild-custom').waitFor();
   assert.equal(await b.locator(".town-war-news strong").textContent(),"遠征騎士團 佔領普隆德拉");
   assert.equal(await b.locator(".town-war-news span").textContent(),"攻佔 1 次 · 擊殺 0 人 · 守城 +5 · 結算 6 分");
   assert.equal(await b.locator("#chat-log").getByText(/遠征騎士團 攻佔華麗金屬/).count(),1);

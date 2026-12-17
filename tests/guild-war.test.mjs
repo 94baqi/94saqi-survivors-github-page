@@ -1267,6 +1267,38 @@ test("party sockets bind each live slot and reject mixed, incomplete or stale gr
   assert.equal(arena.roster().length,0);
 });
 
+test("WebP rosters reuse unchanged images and replace or remove them on a verified refresh",{timeout:10000},async t=>{
+  const {createPartyServer}=await import("../server/party-server.mjs");
+  const {WebSocket}=await import("ws");
+  const {randomUUID}=await import("node:crypto");
+  const {on,once}=await import("node:events");
+  const pixels="webp:UklGRiQAAABXRUJQVlA4TBcAAAAvP8APAAdQlbK2pv8BICH8f69F9D/1AwA=";
+  const next="webp:UklGRiQAAABXRUJQVlA4TBcAAAAvP8APEAfQvW61roEBICH8f69F9D/1AwA=";
+  const arena=createGuildWar({now:()=>1});
+  const app=createPartyServer({guildWar:{arena,redeem:()=>({...user("home"),pixels})}});
+  t.after(()=>app.close());
+  const ws=new WebSocket((await app.listen()).replace("http:","ws:")+"/guild-war/socket",{origin:"http://localhost:8214"});
+  const stream=on(ws,"message",{signal:t.signal});
+  const roster=async()=>{
+    for(;;){
+      const packet=JSON.parse((await stream.next()).value[0].toString());
+      if(packet.t==="roster")return packet;
+    }
+  };
+  await once(ws,"open");
+  ws.send(JSON.stringify({t:"join",v:WAR_PROTOCOL,start:0,profile:hero,build:build(),token:randomUUID()}));
+  assert.equal((await roster()).rows[0].pixels,pixels);
+  arena.join({...user("another","home"),pixels},hero,build(),0);
+  const same=await roster();
+  assert.ok(same.reuseEmblems);
+  assert.ok(!JSON.stringify(same).includes(pixels));
+  arena.refreshEmblem({...user("home"),pixels:next});
+  assert.equal((await roster()).rows[0].pixels,next);
+  arena.refreshEmblem(user("home"));
+  const cleared=await roster();
+  assert.ok(!cleared.reuseEmblems && !cleared.rows[0].pixels);
+});
+
 test("both sides including the last hitter return to preparation, with stale reconnects fenced out",{timeout:10000},async t=>{
   const {createPartyServer}=await import("../server/party-server.mjs");
   const {WebSocket}=await import("ws");

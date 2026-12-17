@@ -49,6 +49,7 @@ const routes = {
   ro_cloud_history: ["history", 30], ro_cloud_saves: ["read", 60],
   ro_player_profiles: ["profile", 36],
   ro_guild_war_pass: ["war-pass", 12], ro_redeem_guild_war_pass: ["war-check", 360],
+  ro_emblem_admin_list: ["emblem-admin-read", 60], ro_emblem_admin_action: ["emblem-admin-write", 40],
   ro_guild_snapshot: ["guild-read", 120], ro_guild_action: ["guild-write", 60],
 };
 
@@ -70,7 +71,9 @@ async function jsonBody(req) {
   return data;
 }
 
-export function createGuard({key, secret, request = fetch, limit = limiter()}) {
+export function createGuard({key, secret, request = fetch, limit = limiter(), adminOrigin=""}) {
+  if (adminOrigin && (!adminOrigin.startsWith("https://") || new URL(adminOrigin).origin!==adminOrigin))
+    throw Error("RO_ADMIN_ORIGIN must be one HTTPS origin");
   if (!key?.startsWith("sb_publishable_") || !secret) throw new Error("Missing game configuration");
   let pending = 0;
   function charge(...args) {
@@ -84,7 +87,10 @@ export function createGuard({key, secret, request = fetch, limit = limiter()}) {
     const net = network(ip);
     const url = new URL(req.url, "http://guard");
     const origin = req.headers.origin;
-    if (hosts.some(host => origin === "https://" + host)) {
+    // The optional dashboard origin only needs password login and refresh.
+    const allowedOrigin = hosts.some(host => origin === "https://" + host) ||
+      (adminOrigin && origin === adminOrigin && /^\/auth\/v1\/token\/?$/.test(url.pathname));
+    if (allowedOrigin) {
       res.setHeader("Access-Control-Allow-Origin", origin);
       res.setHeader("Access-Control-Expose-Headers", "Retry-After, X-SB-Error-Code");
       res.setHeader("Vary", "Origin");
@@ -101,7 +107,7 @@ export function createGuard({key, secret, request = fetch, limit = limiter()}) {
       return;
     }
     res.setHeader("Cache-Control", "no-store");
-    if (origin && !hosts.some(host => origin === "https://" + host)) reject(403, "invalid_origin");
+    if (origin && !allowedOrigin) reject(403, "invalid_origin");
     const path = url.pathname.match(/^\/auth\/v1\/(signup|resend|otp|token|verify|user)\/?$/)?.[1];
     if (!path || req.method !== (path === "user" ? "PUT" : "POST")) reject(400, "unsupported_request");
     const query = new URLSearchParams();
@@ -192,5 +198,5 @@ export function createGuard({key, secret, request = fetch, limit = limiter()}) {
 }
 
 if (import.meta.main) {
-  createGuard({key: process.env.GAME_KEY, secret: process.env.TURNSTILE_SECRET}).listen(8791);
+  createGuard({key: process.env.GAME_KEY, secret: process.env.TURNSTILE_SECRET, adminOrigin:process.env.RO_ADMIN_ORIGIN}).listen(8791);
 }

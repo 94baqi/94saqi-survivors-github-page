@@ -1,3 +1,4 @@
+import {PNG} from "pngjs";
 import assert from "node:assert/strict";
 
 async function submitLogin(page,account) {
@@ -162,11 +163,97 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
     }
     await screen(a,"nameplate");
     await screen(b,"nameplate-mobile");
+    // Exercise the picker at phone width, including a real decode, cropping,
+    // a local draft, server round trip and another player's presence update.
+    const viewport=a.viewportSize();
+    await a.setViewportSize({width:390,height:740});
+    await a.locator("#town-guild").click();
+    await guild(a).getByText("更換會徽").click();
+    const upload=guild(a).locator('input[type="file"]');
+    const put=buffer=>upload.setInputFiles({name:"crest.png",mimeType:"image/png",buffer});
+    await put(Buffer.from("<svg/>"));
+    await guild(a).getByRole("alert").filter({hasText:"PNG"}).waitFor();
+    const png=new PNG({width:128,height:64});
+    png.data.fill(0);
+    const crop=guild(a).locator(".guild-crop");
+    await put(PNG.sync.write(png));
+    await crop.getByText(/全透明/).waitFor();
+    assert.ok(await crop.getByText("套用").isDisabled());
+    await click(a,"取消");
+    for(let y=0;y<64;y++)for(let x=0;x<128;x++){
+      const d=Math.abs(x-64)+Math.abs(y-32);
+      if(d<=31) png.data.set(d===31?[50,80,100,128]:d>27?[29,55,112,255]:
+        d<=11?[255,244-3*d,120-2*d,255]:[20+y,180-y,120+x,255],4*(y*128+x));
+    }
+    await put(PNG.sync.write(png));
+    const preview=crop.locator(".guild-crop-icon .guild-custom");
+    await preview.waitFor();
+    const original=await preview.getAttribute("src");
+    assert.match(original,/^data:image\/webp;base64,/);
+    assert.deepEqual(await preview.evaluate(async img=>{
+      await img.decode();
+      const canvas=document.createElement("canvas");
+      canvas.width=canvas.height=64;
+      const ctx=canvas.getContext("2d");
+      ctx.drawImage(img,0,0);
+      const data=ctx.getImageData(0,0,64,64).data;
+      return [img.naturalWidth,img.naturalHeight,img.width,img.height,
+        new Set(new Uint32Array(data.buffer)).size>256,data[4*(32*64+1)+3]];
+    }),[64,64,20,20,true,128]);
+    assert.equal(await crop.locator(".guild-crop-large img").evaluate(img=>img.width),64);
+    await crop.locator("canvas").press("ArrowLeft");
+    assert.notEqual(await preview.getAttribute("src"),original);
+    await crop.locator("input").press("ArrowRight");
+    await click(a,"重置");
+    assert.equal(await preview.getAttribute("src"),original);
+    assert.ok(await crop.evaluate(n=>n.scrollWidth<=n.clientWidth+1));
+    await screen(a,"crop-mobile");
+    await click(a,"套用");
+    await guild(a).locator('.guild-custom-choice [aria-pressed=true]').waitFor();
+    assert.equal(await guild(a).locator(".guild-heading .guild-custom").count(),0);
+    await screen(a,"custom-mobile");
+    assert.equal(await guild(a).getByText("會徽審核",{exact:true}).count(),0);
+    await click(a,"送出審核");
+    await guild(a).getByText("會徽審核中",{exact:true}).waitFor();
+    assert.equal(await b.locator(".town-player-name .guild-custom").count(),0);
+    await screen(a,"pending-mobile");
+    // Even a reviewer sees no moderation queue in the game. Use the same
+    // separate admin RPCs that the independent browser suite exercises.
+    await b.locator("#town-guild").click();
+    await click(b,"重新整理");
+    assert.equal(await guild(b).getByText("會徽審核",{exact:true}).count(),0);
+    assert.equal(guildDB.rpc("ro_guild_snapshot",bob).emblem_reviews,undefined);
+    const decide=(action,reason="")=>{
+      const {items}=guildDB.rpc("ro_emblem_admin_list",bob,{p_view:"pending",p_search:"",p_page:1});
+      assert.equal(items[0].pixels,"webp:"+original.split(",")[1]);
+      assert.equal(guildDB.rpc("ro_emblem_admin_action",bob,{p_action:action,p_id:items[0].id,p_reason:reason}),"ok");
+    };
+    decide("reject","請調整圖案後再送審");
+    await guild(a).getByText("請調整圖案後再送審").waitFor();
+    assert.equal(await guild(a).locator(".guild-heading .guild-custom").count(),0);
+    await guild(a).getByText("更換會徽").click();
+    await put(PNG.sync.write(png));
+    await click(a,"套用");
+    await click(a,"送出審核");
+    await guild(a).getByText("會徽審核中",{exact:true}).waitFor();
+    decide("approve");
+    await click(b,"關閉");
+    await guild(a).locator(".guild-heading .guild-custom").waitFor();
+    await a.locator(".lobby-name.self .guild-custom").waitFor();
+    await b.locator(".town-player-name .guild-custom").waitFor();
+    assert.equal(await b.locator(".town-player-name .guild-custom").getAttribute("src"),original);
+    assert.deepEqual(await b.locator(".town-player-name .guild-custom").evaluate(img=>[img.width,img.height]),[20,20]);
+    await screen(b,"custom-peer");
+    await a.setViewportSize(viewport);
+    await click(a,"關閉");
+    console.log("Custom emblem crop, preview, private review, rejection, resubmission, approval and peer badge passed.");
     // A background tab can return with an expired play lease while its
     // independent South Gate connection is still publishing Presence.
     const peerId=await b.locator(".town-player-name").getAttribute("data-peer-id");
     const presenceOfLeader=()=>town.presence(room).find(p=>p.id===peerId);
     const originalBadge=presenceOfLeader().guild;
+    assert.ok(originalBadge.emblemId);
+    assert.equal(originalBadge.pixels,undefined);
     assert.ok(presenceOfLeader().friendContact);
     await a.evaluate(()=>{
       const now=Date.now;
@@ -201,12 +288,15 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
     await click(a,"送出邀請");
     await b.locator("#town-guild[data-unread]").waitFor();
     await b.locator("#town-guild").click();
+    await guild(b).locator(".guild-row .guild-custom").waitFor();
     await screen(b,"invite");
     await click(a,"關閉");
     await a.locator(".town-player-name").click();
     await invite(a).waitFor();
     await click(b,"接受");
     await guild(b).getByText("星光旅團",{exact:true}).waitFor();
+    await guild(b).locator(".guild-heading .guild-custom").waitFor();
+    assert.equal(await guild(b).locator('input[type="file"]').count(),0);
     await screen(b,"member");
     await invite(a).waitFor({state:"detached"});
     assert.ok(await a.locator("#player-menu").isVisible(),"joining updates an open menu");
@@ -218,6 +308,11 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
     await closeMenu(a);
     await a.locator("#town-guild").click();
     await click(b,"關閉");
+    await guild(a).getByText("更換會徽").click();
+    await click(a,"緋紅王冠");
+    await click(a,"儲存會徽");
+    await guild(a).locator('.guild-heading [aria-label="緋紅王冠"]').waitFor();
+    await b.locator('.town-player-name [aria-label="緋紅王冠"]').waitFor();
     const c=await enter(recruit);
     await b.locator(".town-player-name").filter({hasText:"FreeHero"}).press("Enter");
     await b.locator("#player-menu").waitFor();

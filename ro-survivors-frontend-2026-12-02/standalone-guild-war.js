@@ -158,14 +158,14 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       void loadStatus(true);
     }
   }
-  function showCapture({guild:name,emblem:crest,seconds}){
+  function showCapture({guild:name,emblem:crest,pixels,seconds}){
     if(!victory){
       rememberWait(0);
       victory=text("div");
       victory.id="guild-war-capture";
       victory.innerHTML='<strong></strong><span role="timer"><b></b> 秒後返回戰前準備</span><i aria-hidden="true"></i>';
       victory.querySelector("strong").textContent=occupied(name);
-      victory.prepend(emblem(crest));
+      victory.prepend(emblem(crest,pixels));
       arena?.captured(victory);
     }
     victory.querySelector("b").textContent=seconds;
@@ -826,7 +826,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     if(next.start!==scene.start)return leave("finish",next.previous);
     if(!next.restartAt)return restarted(next);
     const owner=next.rows.find(row=>row.id===next.holder);
-    showCapture({guild:owner.name,emblem:owner.emblem,seconds:Math.ceil((next.restartAt-next.now)/1000)});
+    showCapture({guild:owner.name,emblem:owner.emblem,pixels:owner.pixels,seconds:Math.ceil((next.restartAt-next.now)/1000)});
     retry=setTimeout(recoverCapture,Math.min(1000,next.restartAt-next.now));
   }
   // A disconnected player stays suspended, keeping the native scene and its

@@ -291,7 +291,11 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     openAccount: () => openers.find(button => button.getClientRects().length)?.click(),
   }) : null;
 
+  let guestEmblems;
   const guilds = config.guildsEnabled ? installGuilds({
+    getPublicClient: () => client ?? (guestEmblems ??= createAccountClient({
+      storageKey:storageKey+"-emblems",persistSession:false,autoRefreshToken:false,
+    })),
     getClient: () => client,
     getOwner: () => user?.id,
     ready: () => play.valid() && !play.transferring(),

@@ -66,6 +66,8 @@
 
 公會會籍、華麗金屬、申請與訊息都存在 `ro_guard`。客戶端透過 `ro_guild_snapshot` 與 `ro_guild_action` 讀寫，須有有效登入及遊玩權限。公會使用現有的帳號私人頻道傳送變更提示，收到後重新核對會籍再讀資料。開啟公會時會刷新，視窗可見期間每 15 秒補查。成員的在線狀態依雲端遊玩權限估計，離線後最久約一分鐘才過期。南門名牌依會籍自動顯示會徽、公會名與職稱，僅供辨識。新版前端忽略舊版的 `display` 設定，無須遷移資料。邀請仍須核對本次南門造訪識別。
 
+自訂會徽需先完成公會及公會戰設定，再依序執行 [guild-emblems.sql](../server/guild-emblems.sql)、[guild-emblems-webp.sql](../server/guild-emblems-webp.sql) 和 [guild-emblem-admin.sql](../server/guild-emblem-admin.sql)。已套用的遷移不用重跑。審核及下架僅在[獨立管理後台](../admin/README.md)操作。未設定審核員時只能選擇內建圖樣。原圖留在本機，`pixels` 欄位以 `webp:` 加上 Base64 儲存裁切後的單張 64 × 64 無損 WebP，允許全彩與半透明。編碼後的檔案上限為 20 KiB。資料庫核對容器類型、尺寸與長度。審核頁必須能解碼圖片且有可見像素，才會啟用「通過」。舊版 24 × 24 資料與歷史戰績依原格式顯示。會徽會另存一個內建編號供舊版顯示。南門玩家只交換會徽識別碼，訪客透過 `ro_guild_emblems` 批次讀取伺服器上仍公開的圖案。公會戰服務及戰績部署見 [伺服器說明](../server/README.md)。
+
 可在裝有 PostgreSQL 16 工具、Node 及 Chrome 的開發機執行 `npm ci` 和 `npm run test:guilds`。測試會建立獨立的本機 PostgreSQL，在模擬 Auth 及 Realtime 環境套用實際遷移，驗證 [SQL 權限與會籍](../tests/guilds.sql)、最後一席的併發處理和雙人瀏覽器操作。測試結束會關閉並移除測試資料庫。
 
 ## 本機驗證
