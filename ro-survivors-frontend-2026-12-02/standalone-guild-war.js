@@ -1,7 +1,7 @@
 import { warRanking } from "./standalone-guild-war-ranking.js";
 import { mountWarHistory } from "./standalone-guild-war-history.js";
 import {partyServerURL} from "./standalone-party-client.js";
-import {WAR_JOBS,WAR_CARDS,STANDARD,WAR_STAGE,WAR_MONSTERS,WAR_WEAPONS,WAR_PROTOCOL,WAR_RESTART_MS,METAL_PROTECTION_MS,PVP_RATIO,freshBuild,warBuild,warStats,
+import {WAR_JOBS,WAR_CARDS,STANDARD,WAR_STAGE,WAR_MONSTERS,WAR_WEAPONS,WAR_PROTOCOL,WAR_RESTART_MS,METAL_REGEN,METAL_PROTECTION_MS,PVP_RATIO,freshBuild,warBuild,warStats,
   warAppearance,gearOptions,warSlots,warSkillSelection,equipWeapon,validWarTalents,guaranteedChests,chestLimit} from "./standalone-guild-war-rules.js";
 import {mountNativeWar,metalWaitText} from "./standalone-guild-war-view.js";
 import {warLoadout,WAR_RECORD_SLOTS} from "./standalone-guild-war-loadout.js";
@@ -20,7 +20,7 @@ const labels={
   party_guild:"組隊進場須全員加入同一個公會，隊伍尚未進場。",
   party_cancelled:"隊友取消或未通過檢查，請全員重新按「組隊進場」。",
   party_timeout:"等候逾時，請確認全員同公會並一起按「組隊進場」。",
-  respawning:"有隊員正在復活，請在倒數結束後再一起進場。",
+  respawning:"請等復活倒數結束後再進場。",
   expired:"連線已過期，請重新進場。",rate:"操作太頻繁，請稍後重試。",
 };
 const text=(tag,copy,cls)=>{
@@ -42,6 +42,8 @@ function timeOf(ms) {
   return new Date(ms).toLocaleTimeString("zh-TW",{timeZone:"Asia/Taipei",hour12:false,hour:"2-digit",minute:"2-digit"});
 }
 
+// Retain the display when leaving for town. Only the server can admit a seat.
+const respawnWaits=new Map();
 export function openGuildWar({profile,guild,member,native,current,emblem,ticket,onClose,suspend,resume,getParty=()=>undefined,takeParty}){
   const {gender}=profile.look, job=profile.look.promotion??profile.look.job, def=WAR_JOBS[job];
   if(!def)throw Error("job");
@@ -111,9 +113,31 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
   const phase=get(".war-phase");
   const occupied=name=>name+(name.endsWith("公會")?"":"公會")+"已佔領";
   let phaseTimer,receivedAt=0,victory;
+  let wait=respawnWaits.get(member),waitTimer;
+  function rememberWait(ms,epoch,grouped=false){
+    wait=ms>0?{until:performance.now()+ms,start:round.start,epoch,grouped}:null;
+    // A teammate's longer wait only applies to this group attempt.
+    if(!wait)respawnWaits.delete(member);
+    else if(!grouped)respawnWaits.set(member,wait);
+  }
+  function updateWait(){
+    clearTimeout(waitTimer);
+    const enter=get("#war-enter");
+    if(scene||disposed||!enter)return;
+    const left=wait?wait.until-performance.now():0;
+    const seconds=Math.ceil(left/1000);
+    enter.disabled=seconds>0||!!round?.restartAt&&!phase.hidden;
+    enter.textContent=seconds>0?(wait.grouped?"隊員復活 ":"復活倒數 ")+seconds+" 秒":enter.dataset.label;
+    if(seconds>0){
+      waitTimer=setTimeout(updateWait,left-(seconds-1)*1000+5);
+      // A capture can release an offline player before the original deadline.
+      if(!connecting&&round&&performance.now()-receivedAt>=2000)void loadStatus(true);
+    }else if(wait)rememberWait(0);
+  }
   function setRound(next){
     round=next;
     receivedAt=performance.now();
+    if(wait&&(wait.start!==next.start||wait.epoch!==next.epoch))rememberWait(0);
     updatePhase();
   }
   // Use server time, including time spent loading the town between sieges.
@@ -122,9 +146,8 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     const owner=round.rows.find(row=>row.id===round.holder);
     const left=(round.restartAt||round.metalProtectedUntil)-round.now-(performance.now()-receivedAt);
     const seconds=Math.ceil(left/1000);
-    const enter=get("#war-enter");
-    if(enter)enter.disabled=!!round.restartAt&&seconds>0;
     phase.hidden=!(seconds>0);
+    updateWait();
     if(seconds>0){
       phase.textContent=round.restartAt
         ? occupied(owner.name)+"，"+seconds+" 秒後重新開始。"
@@ -137,17 +160,13 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
   }
   function showCapture({guild:name,emblem:crest,seconds}){
     if(!victory){
-      clearInterval(renew);
-      arena?.captured();
-      victory=text("dialog");
+      rememberWait(0);
+      victory=text("div");
       victory.id="guild-war-capture";
-      victory.setAttribute("aria-label","城池攻佔");
-      victory.innerHTML='<strong></strong><div role="timer"><b></b> 秒後重新開始。</div><i aria-hidden="true"></i>';
-      victory.querySelector("strong").append(emblem(crest),text("span",occupied(name)));
-      victory.oncancel=e=>e.preventDefault();
-      victory.onkeydown=e=>e.stopPropagation();
-      document.body.append(victory);
-      victory.showModal();
+      victory.innerHTML='<strong></strong><span role="timer"><b></b> 秒後返回戰前準備</span><i aria-hidden="true"></i>';
+      victory.querySelector("strong").textContent=occupied(name);
+      victory.prepend(emblem(crest));
+      arena?.captured(victory);
     }
     victory.querySelector("b").textContent=seconds;
     victory.style.setProperty("--remaining",seconds*1000/WAR_RESTART_MS);
@@ -242,7 +261,8 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     }else if(page==="records"){
       renderRecords();
     }else{
-      content.append(text("p",`華麗金屬被擊破後，最後一擊的公會改為防守。倒數 ${WAR_RESTART_MS/1000} 秒後，全員回到戰前準備。金屬重生時回滿血，全場共用 ${METAL_PROTECTION_MS/1000} 秒無敵時間。來自敵方玩家的傷害降至原本的 ${PVP_RATIO*100}%，同公會免傷。`),
+      content.append(text("p",`華麗金屬被擊破後，最後一擊的公會改為防守。${WAR_RESTART_MS/1000} 秒內可繼續戰鬥或主動離場，倒數結束後場內玩家回到戰前準備。金屬重生時回滿血，全場共用 ${METAL_PROTECTION_MS/1000} 秒無敵時間。來自敵方玩家的傷害降至原本的 ${PVP_RATIO*100}%，同公會免傷。`),
+        text("p",`華麗金屬連續 ${METAL_REGEN.delayMs/1000} 秒未受傷後，每 ${METAL_REGEN.intervalMs/1000} 秒恢復最大生命值的 ${METAL_REGEN.percent}%。再次受傷會中斷恢復並重新計時。`),
         text("p",round?.holdPoints
           ? `👑 原城主開場已有 1 次攻佔。每次攻佔得 1 分，整點時的守方另得 ${round.holdPoints} 分。最高分獲勝，同分依序看原城主、擊殺數、先達成者。`
           : "👑 原城主開場已有 1 次攻佔。攻佔最多者獲勝，並列時原城主優先，其餘先比擊殺數，再比達成順序。"));
@@ -354,8 +374,9 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     },true);
     if(grouped)notify("全隊 "+party.mids.length+" 人須同公會。各自確認後一起出現在同一角。");
     enter.id="war-enter";
-    enter.disabled=!!round?.restartAt&&!phase.hidden;
+    enter.dataset.label=enter.textContent;
     tools.append(enter);
+    updateWait();
   }
   const cardCapacity=slots=>Object.values(slots).reduce((n,[,count])=>n+count,0);
   function renderRecords(){
@@ -539,7 +560,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     }));
     summary.append(renderSockets(slots));
     content.append(summary);
-    notify(locked?"本場配置已鎖定，可直接重新進場。":"出戰配置已就緒，可直接進場。");
+    notify(locked?"本場配置已鎖定。":"出戰配置已就緒。");
     enterButton();
   }
   function renderCards(){
@@ -702,7 +723,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       header();
       if(!connecting){
         if(page==="score"||wasLocked!==locked)step(page==="summary"?readyPage():page);
-        else if(page==="summary"&&locked&&!(getParty()?.mids.length>1))notify("本場配置已鎖定，可直接重新進場。");
+        else if(page==="summary"&&locked&&!(getParty()?.mids.length>1))notify("本場配置已鎖定。");
       }
       return next;
     }catch{
@@ -722,7 +743,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
   function dispose(){
     records?.destroy();
     if(disposed)return;
-    clearTimeout(phaseTimer);victory?.remove();
+    clearTimeout(phaseTimer);clearTimeout(waitTimer);victory?.remove();
     disposed=true;closeTalents?.();stop();root.remove();onClose();
   }
   async function leave(mode,detail){
@@ -742,7 +763,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     if(mode==="close"){dispose();return;}
     if(!root.open)root.showModal();
     if(mode==="finish")finish(detail);
-    else{header();step(readyPage());notify(detail);}
+    else{header();step(readyPage());if(detail)notify(detail);}
   }
   function fail(reason){void leave("error",reason);}
   function launch(packet) {
@@ -776,7 +797,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     root.close();suspend();
     const runtime=native.launch({session:packet,build:kit,quit,takeParty,active:()=>!returning&&!disposed,
       create(game,adapters){
-        arena=mountNativeWar({game,session:packet,build:kit,native:adapters,emblem,send,quit});
+        arena=mountNativeWar({game,session:packet,build:kit,native:adapters,emblem,send,quit,onRespawn:rememberWait});
         return arena;
       }});
     scene=runtime;scene.start=packet.start;
@@ -784,7 +805,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     runtime.loading.then(()=>{
       if(scene!==runtime||returning||disposed)return;
       runtime.buffer=null;
-      if(victory)return arena.captured();
+      if(victory)arena.captured(victory);
       if(roster)arena.receive(roster);
       if(frame)arena.receive(frame);
     }).catch(error=>{
@@ -808,6 +829,16 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     showCapture({guild:owner.name,emblem:owner.emblem,seconds:Math.ceil((next.restartAt-next.now)/1000)});
     retry=setTimeout(recoverCapture,Math.min(1000,next.restartAt-next.now));
   }
+  // A disconnected player stays suspended, keeping the native scene and its
+  // progress. Poll only the public match status until a new ticket can be used.
+  function resumeAfterDeath(){
+    if(disposed||returning||!arena)return;
+    const left=wait?wait.until-performance.now():0;
+    arena.respawn(left);
+    if(left<=0)return connect(true);
+    retry=setTimeout(resumeAfterDeath,Math.min(left,1000));
+    if(performance.now()-receivedAt>=2000)void loadStatus(true);
+  }
   async function connect(rejoin=false,party){
     if(disposed||returning||connecting)return;
     if(!warBuild(job,build,gender))return report(labels.build);
@@ -816,7 +847,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     connecting=true;
     tools.inert=nav.inert=content.inert=true;
     report(rejoin?"連線中斷，正在重新加入…":"正在確認公會資格…");
-    const start=round?.start,wasLocked=locked;
+    const start=rejoin?scene.start:round?.start,wasLocked=locked;
     try{
       // A pass is single-use. Only request it on entry, in parallel with
       // status if that lookup is still running or needs refreshing.
@@ -863,6 +894,11 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
           return;
         }
         if(packet.t==="error"){
+          if(packet.error==="respawning"&&packet.retryAfterMs>0){
+            rememberWait(packet.retryAfterMs,packet.epoch,grouped);
+            if(rejoin&&arena){stop();return resumeAfterDeath();}
+            return leave("error");
+          }
           if(packet.error==="restarting"){
             if(scene){stop();return recoverCapture();}
             void loadStatus(true);
@@ -878,6 +914,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
         if(packet.t==="restart")return restarted(packet);
         if(packet.t==="welcome"){
           clearTimeout(timeout);
+          rememberWait(0);
           connecting=false;retries=0;locked=true;entryEpoch=packet.epoch;
           memory.save(build,packet.start);
           // Older v2 battle nodes omit the cosmetic layers in their welcome.
@@ -889,7 +926,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
           renew=setInterval(async()=>{
             try{
               const token=await ticket();
-              if(ws!==socket||victory)return;
+              if(ws!==socket)return;
               if(token)ws.send(JSON.stringify({t:"renew",token}));
               else fail(labels.membership);
             }catch{if(socket===ws)ws.close();}
@@ -899,10 +936,11 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       ws.onclose=()=>{
         if(disposed||socket!==ws)return;
         stop();
-        if(victory)return recoverCapture();
+        if(victory){arena?.suspend();return recoverCapture();}
         if(!arena||++retries>3)return fail("戰場連線中斷，請重新加入。");
         arena.suspend();
         report("連線中斷，正在重新加入…");
+        if(wait)return resumeAfterDeath();
         retry=setTimeout(()=>connect(true),1200*retries);
       };
     }catch{if(!disposed)fail("無法驗證會籍，請重新開啟公會戰。");}
