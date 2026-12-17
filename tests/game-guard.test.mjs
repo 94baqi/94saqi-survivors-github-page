@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {once} from "node:events";
 import {readFile} from "node:fs/promises";
-import {createGuard, domainCheck, limiter, mailLimits, resolveMailDomain} from "../server/game-guard/guard.mjs";
+import {createGuard, domainCheck, limiter, mailBlockStats, mailLimits, resolveMailDomain} from "../server/game-guard/guard.mjs";
 
 const origin = "https://irons163.github.io";
 const dest = "https://xaidating.com/auth/callback?client=ro-survivors";
@@ -13,9 +13,11 @@ const proof = {gotrue_meta_security:{captcha_token:"proof"}};
 async function fixture(t, separateMail = false, options = {}) {
   const calls = [];
   let time = 0;
+  const lines = [];
+  const stats = mailBlockStats({now:()=>time, write:line=>lines.push(line)});
   let outcome = {success:true, hostname:"irons163.github.io", action:"signup"};
   const server = createGuard({secret:"test-only", key:"sb_publishable_fixture", separateMail,
-    checkDomain:async () => {}, limit:limiter(()=>time), quotas:mailLimits(()=>time), ...options,
+    checkDomain:async () => {}, limit:limiter(()=>time), quotas:mailLimits(()=>time), stats, ...options,
     request: async (target, init) => {
     if (target.startsWith("https://challenges.cloudflare.com/")) {
       assert.equal(init.body.get("secret"), "test-only");
@@ -37,8 +39,72 @@ async function fixture(t, separateMail = false, options = {}) {
     method: !body ? "GET" : path==="user" ? "PUT" : "POST", body:JSON.stringify(body),
     headers: {origin, "x-ro-client-ip":"127.0.0.1", authorization:"Bearer fixture", ...headers},
   });
-  return {send, calls, result:value=>{outcome=value;}, advance:seconds=>{time += seconds*1000;}};
+  return {send, calls, stats, lines, result:value=>{outcome=value;}, advance:seconds=>{time += seconds*1000;}};
 }
+
+test("mail statistics emit one anonymous summary per active minute, including on shutdown",()=>{
+  let time=1000;
+  const lines=[];
+  const stats=mailBlockStats({now:()=>time,write:line=>lines.push(line)});
+  stats.record(200,"ok");
+  stats.record(429,"mail_challenge_required");
+  stats.record(422,"weak_password");
+  stats.record(503,"guard_unavailable");
+  stats.flush();
+  assert.deepEqual(lines,[]);
+  for(let i=0;i<10000;i++)stats.record(429,"upstream-input@example.test");
+  stats.record(503,"mail_dns_busy");
+  assert.equal(lines.length,0);
+  time=60000;
+  stats.record(422,"mail_domain_invalid");
+  assert.equal(lines.length,1);
+  stats.record(403,"captcha_failed");
+  stats.flush();
+  stats.flush();
+  assert.deepEqual(lines.map(line=>JSON.parse(line)),[
+    {event:"ro_mail_blocks",minute:"1970-01-01T00:00:00.000Z",invalid_domain:0,rate_limited:10000,turnstile_failed:0,dns_error:1},
+    {event:"ro_mail_blocks",minute:"1970-01-01T00:01:00.000Z",invalid_domain:1,rate_limited:0,turnstile_failed:1,dns_error:0},
+  ]);
+});
+
+test("only blocked game mail is counted, without identifiers, request fields, DNS or upstream error details",async t=>{
+  const {send,result,calls,stats,lines}=await fixture(t,true,{
+    checkDomain:domainCheck(async domain=>{
+      if(domain==="busy.test")throw Error("DNS timeout for private@busy.test");
+      return domain!=="typo.test";
+    }),
+  });
+  const base={success:true,hostname:"irons163.github.io",action:"signup"};
+  const post=email=>send(url("signup"),{...user,...proof,email});
+  assert.equal((await post("private@typo.test")).status,422);
+  assert.equal((await post("private@busy.test")).status,503);
+  assert.equal((await send(url("otp"),user)).status,403);
+  result(null);
+  assert.equal((await post(user.email)).status,503);
+  assert.equal(calls.length,0);
+  result(base);
+  assert.equal((await post(user.email)).status,200);
+  result({...base,action:"resend"});
+  assert.equal((await send(url("resend"),{...user,...proof})).status,429);
+  result({...base,action:"otp",status:429,response:{message:"hidden@example.test"}});
+  assert.equal((await send(url("otp"),{...user,...proof,email:"other@example.test"})).status,429);
+  assert.equal((await send("token?grant_type=password",user)).status,429);
+  assert.equal((await send("verify",{email:user.email,type:"signup",token:"123456"})).status,429);
+  stats.flush();
+  assert.deepEqual(lines.map(line=>JSON.parse(line)),[
+    {event:"ro_mail_blocks",minute:"1970-01-01T00:00:00.000Z",invalid_domain:1,rate_limited:2,turnstile_failed:2,dns_error:1},
+  ]);
+});
+
+test("early network limits count for email only, excluding game data and non-mail auth",async t=>{
+  const {send,stats,lines}=await fixture(t,true,{limit:()=>30});
+  for(const action of ["signup","resend","otp"])assert.equal((await send(url(action),user)).status,429);
+  assert.equal((await send("limit",undefined,{"x-ro-path":"/rest/v1/ro_cloud_saves"})).status,429);
+  assert.equal((await send("token?grant_type=password",user)).status,429);
+  stats.flush();
+  assert.equal(lines.length,1);
+  assert.equal(JSON.parse(lines[0]).rate_limited,3);
+});
 
 test("mail requires a fresh proof bound to the allowed host and action, fails closed", async t => {
   const {send, calls, result, advance} = await fixture(t);
@@ -243,7 +309,7 @@ test("duplicate signups and rejected upstream requests leave room for recovery",
 });
 
 test("after 20 messages on one network a separate host/action-bound proof is required for any mail",async t=>{
-  const {send,calls,advance,result}=await fixture(t,true);
+  const {send,calls,advance,result,stats,lines}=await fixture(t,true);
   const post=(i,extra)=>send(url("signup"),{...user,email:"p"+i+"@example.test",
     gotrue_meta_security:{captcha_token:"proof",extra_captcha_token:extra}},
     {"x-ro-client-ip":"2001:db8::"+(i+1)});
@@ -266,6 +332,10 @@ test("after 20 messages on one network a separate host/action-bound proof is req
   advance(3600);
   result({success:true,hostname:"irons163.github.io",action:"signup"});
   assert.equal((await post(21)).status,200);
+  stats.flush();
+  assert.equal(lines.length,1);
+  assert.equal(JSON.parse(lines[0]).turnstile_failed,2);
+  assert.equal(JSON.parse(lines[0]).rate_limited,0);
 });
 
 test("limiter has a hard memory bound and reclaims expired entries",()=>{

@@ -26,6 +26,27 @@ Only the shared API site's game requests should reach this container. No admin k
 
 可執行 `node --test tests/game-guard.test.mjs` 和 `node tests/cloud-save-browser.mjs`，測試使用模擬的 DNS、驗證與寄信回應，不會寄出驗證信。
 
+### 查詢寄信攔截統計
+
+在遊戲防護服務的主機上，從部署目錄執行 [mail-stats.py](mail-stats.py)。只需 Python 3 和讀取該 Docker 容器日誌的權限。
+
+```sh
+./mail-stats.py --today
+./mail-stats.py --hours 1
+./mail-stats.py
+```
+
+預設查最近 24 小時，`--today` 從台灣時間日界起算。只統計已結束的分鐘，最新一分鐘可能還在記憶體中。數字代表被拒絕的寄信請求次數，同一人多次提交會分別計算。前端自行改正的信箱不會送往伺服器。
+
+| 類別 | 計入的請求 |
+| --- | --- |
+| 無效網域 | 網域格式不合法、網域不存在或明確無法收信 |
+| 寄信限流 | 寄信冷卻、信箱或來源超額、上游寄信服務回傳 429。單純要求額外驗證不列入 |
+| Turnstile 驗證失敗 | 未附憑證、驗證未通過、驗證服務無法使用或逾時 |
+| DNS 查詢異常 | 查詢暫時失敗、逾時或已達併發上限 |
+
+遊戲防護服務只在有攔截時寫入 `ro_mail_blocks`，每分鐘合併為一行 UTC 時間與四個計數，正常停止時也會寫出尚未送出的統計。不記錄信箱、網域、IP、識別碼或驗證內容。不新增常駐程序或資料庫寫入。Docker 的 `local` 日誌每檔上限 2 MiB，含現用檔最多 2 檔。查詢只涵蓋現有容器保留的紀錄，超出輪替範圍或啟用前的資料無法回溯。
+
 ## 存檔警告與拒絕紀錄
 
 先套用新版 [game-security.sql](../game-security.sql)，再執行 [save-rejections.sql](../save-rejections.sql)。若重新套用遊戲驗證函式，請再次套用這個遷移。遷移會把原先執行存檔寫入的函式移到非公開的 `ro_guard`，遊戲仍呼叫同名的公開函式。管理員可在資料庫主機執行 [list-save-rejections.sh](list-save-rejections.sh)。

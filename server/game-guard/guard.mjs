@@ -61,6 +61,40 @@ function reject(status, code, wait = 0) {
   throw Object.assign(new Error(code), {status, wait});
 }
 
+// One fixed-size aggregate per active minute. Never serialize request or error
+// objects, even for upstream failures. Docker rotates this service's stdout.
+export function mailBlockStats({now = Date.now, write = line => console.log(line)} = {}) {
+  let start, counts, timer;
+  function flush() {
+    if (!counts) return;
+    clearTimeout(timer);
+    const line = JSON.stringify({event: "ro_mail_blocks", minute: new Date(start).toISOString(), ...counts});
+    counts = undefined;
+    write(line);
+  }
+  function record(status, code) {
+    let reason;
+    if (status === 422 && code === "mail_domain_invalid") reason = "invalid_domain";
+    // The extra Turnstile round trip is a challenge, not a blocked send.
+    else if (status === 429 && code !== "mail_challenge_required") reason = "rate_limited";
+    else if ((status === 403 && code === "captcha_failed") ||
+             (status === 503 && code === "captcha_unavailable")) reason = "turnstile_failed";
+    else if (status === 503 && code === "mail_dns_busy") reason = "dns_error";
+    else return;
+    const time = now();
+    const bucket = Math.floor(time / minute) * minute;
+    if (counts && start !== bucket) flush();
+    if (!counts) {
+      start = bucket;
+      counts = {invalid_domain: 0, rate_limited: 0, turnstile_failed: 0, dns_error: 0};
+      timer = setTimeout(flush, start + minute - time);
+      timer.unref();
+    }
+    counts[reason]++;
+  }
+  return {record, flush};
+}
+
 function mailAddress(address) {
   const [local, name, extra] = address.split("@");
   if (!local || !name || extra !== undefined || /[\s\x00-\x1f\x7f]/u.test(address)) reject(400, "invalid_email");
@@ -193,7 +227,7 @@ async function jsonBody(req) {
 }
 
 export function createGuard({key, secret, separateMail = false, request = fetch, limit = limiter(),
-  checkDomain = domainCheck(), quotas = mailLimits()}) {
+  checkDomain = domainCheck(), quotas = mailLimits(), stats = mailBlockStats()}) {
   if (!key?.startsWith("sb_publishable_") || !secret) throw new Error("Missing game configuration");
   let pending = 0;
   function charge(...args) {
@@ -203,12 +237,17 @@ export function createGuard({key, secret, separateMail = false, request = fetch,
 
   async function verifyCaptcha(response, action, ip, origin) {
     if (typeof response !== "string" || !response || response.length > 2048) reject(403, "captcha_failed");
-    const result = await request(siteverify, {
-      method: "POST", body: new URLSearchParams({secret, response, remoteip: ip}),
-      signal: AbortSignal.timeout(4000), redirect: "error",
-    });
-    if (!result.ok) reject(503, "captcha_unavailable");
-    const proof = await result.json();
+    let proof;
+    try {
+      const result = await request(siteverify, {
+        method: "POST", body: new URLSearchParams({secret, response, remoteip: ip}),
+        signal: AbortSignal.timeout(4000), redirect: "error",
+      });
+      if (result.ok) proof = await result.json();
+    } catch {
+      // Timeouts and malformed responses belong to Turnstile, not mail DNS.
+    }
+    if (!proof) reject(503, "captcha_unavailable");
     if (proof.success !== true || !hosts.includes(proof.hostname) || proof.action !== action ||
         (origin && origin !== "https://" + proof.hostname)) reject(403, "captcha_failed");
     return proof.hostname;
@@ -242,6 +281,10 @@ export function createGuard({key, secret, separateMail = false, request = fetch,
     if (!path || req.method !== (path === "user" ? "PUT" : "POST")) reject(400, "unsupported_request");
     const query = new URLSearchParams();
     const mail = ["signup", "resend", "otp"].includes(path);
+    if (mail) {
+      // Include early IP throttling and upstream 429s, once per completed response.
+      res.once("finish", () => stats.record(res.statusCode, res.getHeader("x-sb-error-code")));
+    }
     const grant = url.searchParams.get("grant_type");
     const refresh = path === "token" && grant === "refresh_token";
     const group = mail ? "mail" : refresh ? "refresh" : path;
@@ -342,12 +385,19 @@ export function createGuard({key, secret, separateMail = false, request = fetch,
       res.writeHead(error.status || 503, {"Content-Type": "application/json", "X-SB-Error-Code": code});
       res.end(JSON.stringify({code, error_code: code, message: code, msg: code}));
     });
-  });
+  }).once("close", stats.flush);
 }
 
 if (import.meta.main) {
-  createGuard({
+  const stats = mailBlockStats();
+  const server = createGuard({
     key: process.env.GAME_KEY, secret: process.env.TURNSTILE_SECRET,
-    separateMail: process.env.RO_SEPARATE_MAIL_AUTH === "true",
+    separateMail: process.env.RO_SEPARATE_MAIL_AUTH === "true", stats,
   }).listen(8791);
+  function shutdown() {
+    stats.flush();
+    server.close();
+  }
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
 }
