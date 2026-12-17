@@ -2,7 +2,7 @@
 // Only this ledger resolves HP, eliminations, ownership and the hourly winner.
 import {existsSync,readFileSync,writeFileSync,renameSync} from "node:fs";
 import {randomInt} from "node:crypto";
-import {CENTER,HOUR,METAL_HP,METAL_PROTECTION_MS,WAR_RESTART_MS,PVP_RATIO,warRespawnMs,CELL,HALL,WAR_MAP,WAR_PROTOCOL,WAR_MONSTERS,WAR_WEAPONS,warAppearance,warBuild,warStats,
+import {CENTER,HOUR,METAL_HP,METAL_REGEN,METAL_PROTECTION_MS,WAR_RESTART_MS,PVP_RATIO,warRespawnMs,CELL,HALL,WAR_MAP,WAR_PROTOCOL,WAR_MONSTERS,WAR_WEAPONS,warAppearance,warBuild,warStats,
   freshBuild,gearOptions,skillFits,equipWeapon,warSkillSelection,warXpNext,guaranteedChests,chestLimit}
   from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 import {PARTY_LIMIT,validatePartyProfile} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
@@ -62,6 +62,8 @@ function pose(a){
   return row;
 }
 const MAX_HIT=3000;
+const FIRST_REGEN_MS=METAL_REGEN.delayMs+METAL_REGEN.intervalMs;
+const REGEN_HP=METAL_HP*METAL_REGEN.percent/100;
 const FINAL_HOLD_POINTS=5;
 
 function captureFields(captures, openingOwner, holdBonus) {
@@ -83,7 +85,7 @@ export function newRound(now,owner=null,previous=null) {
   const start=Math.floor(now/HOUR)*HOUR;
   // The opening credit is not a strike: the first real break still uses epoch 0.
   const rows=owner?[{...identity(owner),captures:1,kills:0,reached:0}]:[];
-  return {start,end:start+HOUR,owner,holder:owner?.id??null,hp:METAL_HP,sequence:0,restartAt:0,metalProtectedUntil:0,rows,previous,
+  return {start,end:start+HOUR,owner,holder:owner?.id??null,hp:METAL_HP,sequence:0,restartAt:0,metalProtectedUntil:0,metalRegenAt:0,rows,previous,
     level:1,exp:0};
 }
 
@@ -106,6 +108,7 @@ export function creditCapture(round,row,at) {
   round.holder=row.id;
   // The holder changes immediately, but combat continues until restartAt.
   round.hp=0;
+  round.metalRegenAt=0;
   round.restartAt=at+WAR_RESTART_MS;
   round.metalProtectedUntil=round.restartAt+METAL_PROTECTION_MS;
   return true;
@@ -132,6 +135,8 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     round=saved.round;
     round.restartAt??=0;
     round.metalProtectedUntil??=0;
+    round.metalRegenAt??=0;
+    if(!Number.isSafeInteger(round.metalRegenAt)||round.metalRegenAt<0)throw Error("Invalid metal regeneration time");
     // Older v3 journals can contain a ten-second victory countdown.
     const validHealth=round.restartAt
       ? round.hp===0&&round.restartAt>round.start&&round.restartAt<=round.end+10000&&
@@ -146,6 +151,11 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
       throw Error("Invalid guild war progress");
     if(savedMax!==METAL_HP){
       round.hp=round.hp/savedMax*METAL_HP;
+      dirty=true;
+    }
+    // Old journals contain HP but no timestamp for the last hit.
+    if(round.hp>0&&round.hp<METAL_HP&&!round.metalRegenAt){
+      round.metalRegenAt=last+FIRST_REGEN_MS;
       dirty=true;
     }
     if(saved.v===1){
@@ -218,13 +228,23 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     }
     for (const send of town) send(notice);
   }
+  function regenerateMetal(at){
+    const next=round.metalRegenAt;
+    if(!next||at<next||round.restartAt||at<round.metalProtectedUntil)return;
+    // Advance from the scheduled time so late frames and restarts neither
+    // skip a heal nor shift the next one.
+    const ticks=1+Math.floor((at-next)/METAL_REGEN.intervalMs);
+    round.hp=Math.min(METAL_HP,round.hp+ticks*REGEN_HP);
+    round.metalRegenAt=round.hp===METAL_HP?0:next+ticks*METAL_REGEN.intervalMs;
+    dirty=true;
+  }
   const battleEnded=at=>at>=round.end||round.restartAt>0&&at>=round.restartAt;
   function boundary(at) {
     if(failed){
       if(at-lastSave>1000){lastSave=at;persist();}
       if(failed)return;
     }
-    if(!battleEnded(at))return;
+    if(!battleEnded(at))return regenerateMetal(at);
     // Count attacks that reached the server before the cutoff even when the
     // defense response is still in flight. Never apply these to the next round.
     const cutoff=Math.min(round.restartAt||round.end,round.end);
@@ -428,6 +448,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
   function restartBattle(){
     round.restartAt=0;
     round.hp=METAL_HP;
+    round.metalRegenAt=0;
     round.level=1;round.exp=0;
     // Any remaining death timer began after the capture, during live combat.
     for(const [key,{id,life,deaths,respawn,name,guild,look,build,stats,mhp}] of seats){
@@ -453,8 +474,12 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     if(!dealt)return;
     p.protect=0;dirty=true;
     if(id===0){
+      // An accepted hit may arrive before the next server frame.
+      regenerateMetal(at);
       round.hp=Math.max(0,round.hp-dealt);
-      if(round.hp===0){
+      if(round.hp>0){
+        round.metalRegenAt=at+FIRST_REGEN_MS;
+      }else{
         const row=round.rows.find(r=>r.id===p.guild);
         creditCapture(round,row,at);
         for(const seat of seats.values())if(seat.respawn)beginLife(seat,at);

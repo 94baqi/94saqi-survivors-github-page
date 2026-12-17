@@ -42,7 +42,7 @@ async function checkRanking(table, rows) {
 // Advance only the disposable arena clock between hits, never the browser's.
 function attack(war, target, epoch, hits, guild="other") {
   const {id} = war.arena.join(
-    {seat:"attacker", guild, name:guild==="other"?"遠征騎士團":"攻城旅團", emblem:5},
+    {seat:"attacker-"+guild, guild, name:guild==="other"?"遠征騎士團":"攻城旅團", emblem:5},
     {name:"騎士", look:{job:"swordsman", gender:"m"}},
     {...freshBuild("swordsman"), skills:["magnum","sword_dance","shield_bash","endure"]},
     war.arena.start);
@@ -701,6 +701,15 @@ async function verifyWarParty({a,b,alice,bob,guildDB,war,click,guild,screen}){
     assert.ok(await p.locator(".war-metal-wait").isHidden());
   }
   console.log("Capture returned the party to preparation, reset growth and protected the new Emperium.");
+  const bothSeeMetal=hp=>Promise.all([a,b].map(p=>p.waitForFunction(expected=>
+    Number(document.querySelector("#guild-war-hud")?.dataset.hp)===expected,hp,{timeout:5000})));
+  attack(war,0,1,1);
+  await bothSeeMetal(METAL_HP-3000);
+  war.advance(13000);
+  await bothSeeMetal(METAL_HP-3000+1420);
+  war.advance(6000);
+  await bothSeeMetal(METAL_HP);
+  console.log("Both clients received the first Emperium heal and the full HP cap.");
   for(const p of [a,b]){
     await p.locator(".war-leave").click();
     await p.locator("#guild-war-open").waitFor({timeout:50000});

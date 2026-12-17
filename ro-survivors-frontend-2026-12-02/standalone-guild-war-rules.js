@@ -13,6 +13,7 @@ export const HALL = Object.freeze({x0:50*CELL,x1:90*CELL-1,y0:15*CELL,y1:100*CEL
 export const WAR_PROTOCOL = 5;
 export const targetNid = id => id<0 ? -2*id : id*2+1;
 export const METAL_HP = 142000;
+export const METAL_REGEN = Object.freeze({delayMs:10000,intervalMs:3000,percent:1});
 export const METAL_PROTECTION_MS = 30000;
 export const WAR_RESTART_MS = 5000;
 export const PVP_RATIO = 0.10;

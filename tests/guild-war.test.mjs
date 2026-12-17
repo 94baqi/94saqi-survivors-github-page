@@ -650,6 +650,87 @@ for(const v of [2,3])test("v"+v+" siege health converts once and the next captur
   assert.equal(createGuildWar(opts).status().metal,142000);
 });
 
+test("the Emperium waits 10s, heals 1% every 3s and caps at full even in an empty castle",()=>{
+  let at=0;
+  const arena=createGuildWar({now:()=>at,random:()=>0});
+  const {id}=arena.join(user("a"),hero,build(),0);
+  arena.control(id,{t:"native",life:1,seq:1,hits:[[0,3000,0]]});
+  at=2000;
+  arena.control(id,{t:"native",life:1,seq:2,hits:[[0,3000,0]]});
+  arena.leave(id);
+  for(const [elapsed,missing] of [[10000,6000],[12999,6000],[13000,4580],[15999,4580],
+    [16000,3160],[22999,320],[24999,320],[25000,0],[90000,0]]){
+    at=2000+elapsed;
+    assert.equal(arena.tick().hp,METAL_HP-missing,"elapsed "+elapsed);
+    assert.equal(arena.status().metal,METAL_HP-missing,"reading status cannot duplicate a heal");
+  }
+  assert.equal(arena.roster().length,0);
+});
+
+test("only accepted damage restarts the shared timer, including hits between frames",()=>{
+  let at=0;
+  const arena=createGuildWar({now:()=>at,random:()=>0,owner:team("home",0)});
+  const hitBy=name=>{
+    const {id}=arena.join(user(name),hero,build(),0);
+    let seq=0;
+    return (amount,epoch=0)=>arena.control(id,{t:"native",life:1,seq:++seq,hits:[[0,amount,epoch]]});
+  };
+  const a=hitBy("a"),b=hitBy("b"),defend=hitBy("home");
+  a(3000);
+  at=12999;
+  b(2000);
+  at=13000;
+  assert.equal(arena.status().metal,METAL_HP-5000);
+  at=25999;
+  assert.equal(arena.status().metal,METAL_HP-3580);
+  at=26000;
+  a(2000);
+  at=38000;
+  defend(1000);b(1000,1);b(0);
+  assert.equal(arena.tick().hp,METAL_HP-5580);
+  at=39000;
+  assert.equal(arena.status().metal,METAL_HP-4160);
+  // No frame at the next deadline. Settle that pulse before the new hit.
+  at=42001;
+  b(2000);
+  assert.equal(arena.tick().hp,METAL_HP-4740);
+  at+=12999;
+  assert.equal(arena.tick().hp,METAL_HP-4740);
+  at++;
+  assert.equal(arena.tick().hp,METAL_HP-3320);
+});
+
+test("metal recovery survives service restarts, then resets with the hour",t=>{
+  const dir=mkdtempSync(join(tmpdir(),"war-regen-"));
+  let at=0;
+  const opts={now:()=>at,random:()=>0,file:join(dir,"war.json")};
+  let arena=createGuildWar(opts);
+  t.after(()=>{arena.close();rmSync(dir,{recursive:true,force:true});});
+  const hit=()=>{
+    const {id,spawn}=arena.join(user("a"),hero,build(),arena.start);
+    arena.control(id,{t:"native",seq:1,life:spawn[6],hits:[[0,3000,0]]});
+  };
+  hit();
+  at=2000;hit();
+  at=14000;arena.close();
+  arena=createGuildWar(opts);
+  assert.equal(arena.status().metal,METAL_HP-6000);
+  at=15000;
+  assert.equal(arena.tick().hp,METAL_HP-4580);
+  arena.close();
+  at=21999;
+  arena=createGuildWar(opts);
+  assert.equal(arena.status().metal,METAL_HP-1740);
+  at=24000;
+  assert.equal(arena.tick().hp,METAL_HP-320);
+  at=HOUR-1000;hit();
+  at=HOUR;
+  assert.equal(arena.tick().hp,METAL_HP);
+  hit();
+  at=HOUR+12000;
+  assert.equal(arena.tick().hp,METAL_HP-3000);
+});
+
 test("a break closes admission for 5s then starts 30s protection across restart and late entry",t=>{
   const dir=mkdtempSync(join(tmpdir(),"war-protection-"));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
