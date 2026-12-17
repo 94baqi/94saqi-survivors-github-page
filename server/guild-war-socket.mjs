@@ -43,7 +43,9 @@ export function mountGuildWar({arena,redeem},{allowedOrigin,limited,clientAddres
     ws.seat=user.seat;ws.guild=user.guild;ws.round=start;ws.id=joined.id;
     connections.set(user.seat,ws);
     if(old)dismiss(old,"replaced");
-    ws.send(JSON.stringify({t:"welcome",me:ws.id,spawn:joined.spawn,profile:joined.profile,...status}));
+    // The round is shared, but the chest history belongs to this seat alone.
+    ws.send(JSON.stringify({t:"welcome",me:ws.id,spawn:joined.spawn,profile:joined.profile,
+      rollSeed:joined.rollSeed,picks:joined.picks,...status}));
   }
   function release(group){
     waiting.delete(group.room);
@@ -119,6 +121,22 @@ export function mountGuildWar({arena,redeem},{allowedOrigin,limited,clientAddres
       if(ws.id&&msg.t==="native"){
         if(limited("war:move:"+ws.seat,1,50,1000))return dismiss(ws,"rate");
         if(ws.round===arena.start && connections.get(ws.seat)===ws)arena.control(ws.id,msg);
+        return;
+      }
+      if(ws.id&&(msg.t==="gems"||msg.t==="chest")){
+        if(ws.round!==arena.start||connections.get(ws.seat)!==ws)return;
+        if(limited("war:loot:"+ws.seat,1,30,1000))return dismiss(ws,"rate");
+        if(msg.t==="gems"){
+          if(arena.collect(ws.id,msg.ids))ws.send(JSON.stringify({t:"gems",ids:msg.ids}));
+        }else{
+          const choice=arena.pickChest(ws.id,msg.index,msg.choice,msg.box);
+          if(choice===null){
+            const status=arena.status();
+            if(status.paused||status.start!==ws.round)return;
+            return dismiss(ws,"build");
+          }
+          ws.send(JSON.stringify({t:"chest",index:msg.index,choice}));
+        }
         return;
       }
       if(!ws.id&&msg.v!==WAR_PROTOCOL)return dismiss(ws,"upgrade");

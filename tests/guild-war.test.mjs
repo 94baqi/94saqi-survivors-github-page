@@ -942,6 +942,12 @@ test("party sockets bind each live slot and reject mixed, incomplete or stale gr
   assert.equal(arena.rank().length,0);
   const welcomes=await attempt(user("z","same"));
   assert.ok(welcomes.every(p=>p.t==="welcome"&&p.spawn[1]>84*CELL&&p.spawn[2]===76.5*CELL));
+  for(const welcome of welcomes){
+    assert.equal(welcome.level,1);
+    assert.equal(welcome.exp,0);
+    assert.ok(Number.isSafeInteger(welcome.rollSeed));
+    assert.deepEqual(welcome.picks,[]);
+  }
   assert.equal(new Set(welcomes.map(p=>p.me)).size,3);
   assert.deepEqual(arena.rank().map(row=>row.id),["same"]);
   const waiting=await queue(b);
