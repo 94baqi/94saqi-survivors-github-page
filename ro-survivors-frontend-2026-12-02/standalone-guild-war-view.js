@@ -1,41 +1,21 @@
-import {CENTER,HALL,CELL,targetNid} from "./standalone-guild-war-rules.js";
+import { warRanking } from "./standalone-guild-war-ranking.js";
+import {warProgress} from "./standalone-guild-war-progress.js";
+import {CENTER,HALL,CELL,RESPAWN,targetNid,warXpNext,MAX_PERSONAL_LEVELS} from "./standalone-guild-war-rules.js";
 
-// This objective lives in the same Three scene and depth buffer as the castle.
-// Its footprint and target use the same world coordinates as walk/pathfinding.
-function emperium(game,{Geometry,Attribute,Material,Mesh,DoubleSide}){
-  const vertices=[],colors=[];
-  const point=(n,h,r)=>[Math.cos(n*Math.PI/4)*r,h,Math.sin(n*Math.PI/4)*r];
-  function face(a,b,c,shade){
-    vertices.push(...a,...b,...c);
-    for(const k of [1,.86,.98])colors.push(shade*k,shade*k*.8,shade*k*.33);
-  }
-  for(let i=0;i<8;i++){
-    const a=point(i,54,32),b=point(i+1,54,32),c=point(i,90,20),d=point(i+1,90,20);
-    const light=i%2?.97:1.45;
-    face([0,3,0],a,b,light*.74);face(a,c,b,light);face(b,c,d,light*.88);face(c,[0,109,0],d,light*1.42);
-  }
-  const geometry=new Geometry();
-  geometry.setAttribute("position",new Attribute(new Float32Array(vertices),3));
-  geometry.setAttribute("tint",new Attribute(new Float32Array(colors),3));
-  const material=new Material({
-    uniforms:{flash:{value:0}},
-    vertexShader:"attribute vec3 tint;varying vec3 v;void main(){v=tint;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-    fragmentShader:"uniform float flash;varying vec3 v;void main(){gl_FragColor=vec4(v+vec3(flash),1.);}",
-    side:DoubleSide,
-  });
-  const mesh=new Mesh(geometry,material);
-  const ground=game.world3d.heightAt(CENTER.x,CENTER.y);
-  mesh.position.set(CENTER.x,ground,CENTER.y);
-  game.world3d.scene.add(mesh);
-  let last=0;
+// The castle renderer owns the model, its depth testing and its disposal.
+function emperium(game,assets){
+  const model=game.world3d.addSceneryModels(assets,[0],CENTER.x,CENTER.y);
+  model.name="guild-war-emperium";
+  const ground=model.position.y;
+  const light=model.children[0].material.uniforms.ambient.value;
+  let lastHit=-Infinity;
   return {
-    update(hit){
-      if(hit)last=game.time;
-      mesh.rotation.y=game.time*.65;
-      mesh.position.y=ground+7+Math.sin(game.time*2)*5;
-      material.uniforms.flash.value=Math.max(0,.55-(game.time-last)*3);
+    hit(){lastHit=game.time;},
+    update(){
+      model.rotation.y=game.time*.65;
+      model.position.y=ground+7+Math.sin(game.time*2)*5;
+      light.setScalar(.55+Math.max(0,.45-(game.time-lastHit)*2.5));
     },
-    destroy(){game.world3d.scene.remove(mesh);material.dispose();geometry.dispose();},
   };
 }
 
@@ -45,28 +25,51 @@ function makeHud(game,session,emblem,quit){
   group.id="guild-war-hud";
   group.innerHTML='<button type="button" class="ro-btn small war-focus">鎖定金屬</button>'+
     '<button type="button" class="ro-btn small war-ranks" aria-expanded="false">戰況</button>'+
-    '<button type="button" class="ro-btn small war-leave">離場</button><div class="war-list ro-window" hidden></div>';
+    '<button type="button" class="ro-btn small war-leave">離場</button>'+
+    '<div class="war-progress"></div><div class="war-list ro-window" hidden></div>';
+  const progress=group.querySelector(".war-progress"),cost=document.getElementById("chest-cost");
   const list=group.querySelector(".war-list"),button=group.querySelector(".war-ranks");
+  const details=document.createElement("div");
+  details.className="war-progress-details";
   const focus=group.querySelector(".war-focus");
   group.querySelector(".war-leave").onclick=quit;
   button.onclick=()=>{list.hidden=!list.hidden;button.setAttribute("aria-expanded",String(!list.hidden));};
-  hud.append(group);
+  const countdown=document.createElement("div");
+  countdown.id="guild-war-respawn";
+  countdown.hidden=true;
+  countdown.setAttribute("role","status");
+  countdown.innerHTML='<span>已陣亡</span><strong>復活倒數 <b></b> 秒</strong><i aria-hidden="true"></i>';
+  const seconds=countdown.querySelector("b");
+  hud.append(group,countdown);
   const objective={def:{boss:"mvp",name:"華麗金屬",id:"emperium"},maxHp:session.maxMetal,hp:session.metal};
   const bar=document.getElementById("boss-bar");
   let rows=session.rows;
   const name=id=>rows.find(r=>r.id===id)?.name??"無";
   function rank(next){
     rows=next;
-    list.replaceChildren();
-    for(const row of rows){
-      const line=document.createElement("div");
-      line.append(emblem(row.emblem),row.name+" · "+row.score+" 分　攻佔 "+row.captures+(row.bonus?" +1":"")+"　擊殺 "+row.kills);
-      list.append(line);
+    list.replaceChildren(details,warRanking(rows,emblem));
+    if(session.holdPoints){
+      const note=document.createElement("small");
+      note.textContent="整點時的守方另得 "+session.holdPoints+" 分，尚未計入。";
+      list.append(note);
     }
   }
   rank(rows);
   return {focus,rank,name,
-    status(packet,defense,locked,respawn){
+    growth({base,bonus,limit,floor,personalXP}){
+      const used=game.chestsOpened,free=Math.max(0,floor-used);
+      const message="戰場 Lv."+base+"　個人 +"+bonus+"　寶箱 "+used+"/"+limit;
+      const price=free?"保底 "+free+" 箱":used>=limit?"寶箱已滿":"寶箱 "+game.chestCost()+" z";
+      if(progress.textContent!==message)progress.textContent=message;
+      if(!list.hidden){
+        const personal=bonus===MAX_PERSONAL_LEVELS?"已達上限":Math.floor(personalXP)+" / "+warXpNext(game.level);
+        const info="全場經驗 "+game.exp+" / "+game.expNext+"　個人經驗 "+personal+
+          "\n保底 "+floor+" 箱　已開 "+used+" / "+limit+" 箱";
+        if(details.textContent!==info)details.textContent=info;
+      }
+      if(cost.textContent!==price)cost.textContent=price;
+    },
+    status(packet,defense,locked,respawnMs,metalWait){
       objective.hp=packet.hp;
       game.events.onBosses([objective]);
       const title=bar.querySelector(".boss-name span:last-child");
@@ -75,19 +78,26 @@ function makeHud(game,session,emblem,quit){
       group.dataset.hp=Math.ceil(packet.hp);
       button.textContent=(title?"戰況":"金屬 "+Math.ceil(packet.hp))+" · "+name(packet.holder);
       button.title="華麗金屬 "+hp+"　防守 "+name(packet.holder);
-      focus.disabled=defense||!!respawn;
-      focus.textContent=respawn?"復活 "+respawn+" 秒":defense?"防守金屬":locked?"解除鎖定":"鎖定金屬";
+      countdown.hidden=respawnMs<=0;
+      if(respawnMs>0){
+        const left=String(Math.ceil(respawnMs/1000));
+        if(seconds.textContent!==left)seconds.textContent=left;
+        countdown.style.setProperty("--remaining",Math.min(1,respawnMs/RESPAWN));
+      }
+      focus.disabled=defense||respawnMs>0||metalWait>0;
+      focus.textContent=metalWait>0?"金屬無敵 "+metalWait+" 秒":defense?"防守金屬":locked?"解除鎖定":"鎖定金屬";
+      focus.title=metalWait>0?"華麗金屬無敵中，剩餘 "+metalWait+" 秒":defense?"守方不能攻擊華麗金屬":"";
     },
-    destroy(){game.events.onBosses([]);group.remove();},
+    destroy(){game.events.onBosses([]);group.remove();countdown.remove();},
   };
 }
 
 export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
   const me=session.me, people=new Map(),targets=new Map(),byNid=new Map(),hits=new Map(),attacks=new Map();
-  const metal=emperium(g,native.three);
+  const metal=emperium(g,native.emperium);
   const hud=makeHud(g,session,emblem,quit);
   let epoch=session.epoch,life=session.spawn[6],host=false,active=true,loaded=false;
-  let world,received=performance.now(),lastSend=-Infinity,seq=0,healing=0,selected=null,casts=[],receipts=[];
+  let world,nextRoster,received=performance.now(),lastSend=-Infinity,seq=0,healing=0,selected=null,casts=[],receipts=[];
   let myGuild,oldHp=session.metal,support=[],pendingLabel;
   const mates=new Map();
   const notify=copy=>g.events.onAnnounce(copy);
@@ -99,12 +109,30 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
     g.releaseKeys();g.walk.updateFlow(row[1],row[2]);g.updateCamera();
   };
   resetPos(session.spawn);
+  // Keep the server's issued HP as the unit for the entire seat. Levels and
+  // chest items change effective HP only in this scene. All incoming health
+  // and outgoing receipts/heals cross the same conversion boundary.
+  const baseHp=g.stats.maxHp,issuedHp=build.mhp;
+  const hpScale=()=>g.stats.maxHp/issuedHp;
+  const recompute=g.recomputeStats.bind(g);
+  g.recomputeStats=()=>{
+    const ratio=g.hp/g.stats.maxHp;
+    recompute();
+    g.stats.maxHp=Math.max(1,Math.round(issuedHp*g.stats.maxHp/baseHp));
+    g.hp=ratio*g.stats.maxHp;
+  };
+  g.stats.maxHp=issuedHp;
   g.hp=session.spawn[3];
   Object.assign(g,{bounds:{...HALL},openingDue:false,closeAt:-1,lootUntil:-1,mvpUntil:-1,
     autoPick:false,autoDeity:false,autoChest:false});
-  // There are no permanent rewards, pickers or character-save writes in a war.
-  g.spawn=()=>{};g.dropPickup=()=>{};g.gainExp=()=>{};g.askSkillDeity=()=>false;
-  g.needsSkillDeity=()=>false;g.perksMax=g.perksLeft={revive:0,banish:0,banish_up:0,reroll:0,reroll_card:0,focus:0};
+  // The server spawns monsters. Only pickups owned by this run are allowed.
+  g.spawn=()=>{};
+  const drop=g.dropPickup.bind(g);
+  // The shared ledger rolls the chest drop; the native engine rolls the rest.
+  const allowed=new Set(["gem_blue","gem_yellow","gem_red","zeny","magnet","meat"]);
+  const growth=warProgress(g,session,native,send);
+  g.dropPickup=(kind,...args)=>{if(allowed.has(kind))drop(kind,...args);};
+  g.perksMax=g.perksLeft={revive:0,banish:0,banish_up:0,reroll:0,reroll_card:0,focus:0};
   g.revivesUsed=Number.MAX_SAFE_INTEGER;
   const nativeDeath=g.killEnemy.bind(g);
   g.killEnemy=(enemy,...args)=>{
@@ -131,10 +159,19 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
   };
   function focus(id){
     selected=selected===id?null:id;
-    if(selected===0)moveTo(CENTER.x,CENTER.y+52);
+    if(selected!==0)return;
+    const x=CENTER.x,y=CENTER.y+52;
+    moveTo(x,y);
+    // The shortest path from the wings hugs the walls. The native guide
+    // route leaves space for turns between server movement samples.
+    if(g.movePath?.length>1){
+      const legs=g.walk.route(g.player.x,g.player.y,x,y);
+      if(legs?.length===1&&legs[0].every(p=>g.walk.walkable(p.x,p.y)))g.movePath=legs[0];
+    }
   }
   hud.focus.onclick=()=>focus(0);
   g.moveTo=(x,y)=>{
+    if(g.player.dead)return;
     const target=[...targets.values()].find(e=>Math.hypot(e.x-x,e.y-y)<(e.warId===0?62:24));
     if(target)selected=target.warId;
     moveTo(x,y);
@@ -142,17 +179,17 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
   const onCast=g.onSkillCast.bind(g);
   g.onSkillCast=weapon=>{
     onCast(weapon);
-    if(active&&casts.length<8)casts.push(native.cast(g,weapon));
+    if(active&&!g.player.dead&&casts.length<8)casts.push(native.cast(g,weapon));
   };
   for(const method of ["healPlayer","trickleHeal"]){
     const run=g[method].bind(g);
     g[method]=(...args)=>{
       const before=g.hp;
       run(...args);
-      if(g.hp>before){healing+=g.hp-before;g.hp=before;}
+      if(g.hp>before){healing+=(g.hp-before)/hpScale();g.hp=before;}
     };
   }
-  g.shareParty=effect=>{if(support.length<8)support.push(effect);};
+  g.shareParty=effect=>{if(!g.player.dead&&support.length<8)support.push(effect);};
   const number=g.addNumber.bind(g);
   g.addNumber=(amount,x,y,...rest)=>{
     // Suppress the preliminary full hit on a player. The server delivers the
@@ -167,7 +204,7 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
     if(hit.life!==life||g.player.dead)return;
     const before=g.hp;
     g.hurtPlayer(hit.amount,targets.get(hit.from));
-    const loss=Math.max(0,before-g.hp);
+    const loss=Math.max(0,before-g.hp)/hpScale();
     g.hp=before;
     receipts.push([hit.id,loss]);
   }
@@ -200,13 +237,21 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
     target.hp=hp;
     return target;
   }
-  function roster(packet){
+  function roster(packet,events){
     hud.rank(packet.rows);
     const present=new Set();
     for(const row of packet.entities){
       present.add(row.id);
       if(row.id===me){myGuild=row.guild;continue;}
-      if(people.has(row.id))continue;
+      const current=people.get(row.id);
+      if(current){
+        // A short leave keeps the same seat, even after a wardrobe change.
+        if(current.avatar && JSON.stringify(current.look)!==JSON.stringify(row.look)){
+          current.look=row.look;
+          current.avatar.setLook(row.look);
+        }
+        continue;
+      }
       const other={...row};
       if(row.id>0){
         const label=document.createElement("div");
@@ -219,32 +264,52 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
       }
       people.set(row.id,other);
     }
+    // Each roster precedes its matching frame. Credit a disappearing monster
+    // once, before its native instance (including position and elite flag) goes.
+    for(const event of events){
+      if(event.kind!=="slain"||event.by!==me||!(event.id<0)||present.has(event.id))continue;
+      const enemy=targets.get(event.id);
+      if(!enemy||enemy.netPaid)continue;
+      enemy.netPaid=true;
+      g.kills++;
+      g.killsBy.set(enemy.def.id,(g.killsBy.get(enemy.def.id)??0)+1);
+      growth.reward(enemy,event);
+    }
     for(const [id,record] of people)if(!present.has(id)){
       remove(id);record.avatar?.destroy();people.delete(id);mates.delete(id);
     }
   }
   function receive(packet){
-    if(packet.t==="roster"){roster(packet);return;}
+    if(growth.receive(packet))return;
+    if(packet.t==="roster"){nextRoster=packet;return;}
     if(packet.t!=="frame"||packet.start!==session.start)return;
     world=packet;received=performance.now();
     if(!loaded)return;
     const own=packet.entities.find(row=>row[0]===me);
     if(!own)return;
-    if(life!==own[6]){
+    if(nextRoster){roster(nextRoster,packet.events);nextRoster=null;}
+    const picking=g.state==="levelup";
+    // Rejoining after a death can already have the new life number. The
+    // authoritative HP still needs to restore the local character in that case.
+    if(life!==own[6] || (own[3]>0 && g.player.dead)){
       life=own[6];hits.clear();receipts=[];healing=0;
-      if(g.player.dead)g.perkRevive();
+      if(own[3]>0 && g.player.dead)g.perkRevive();
       resetPos(own);
     }
     if(!own[3]&&!g.player.dead){
-      g.player.die();g.deathTimer=Infinity;g.releaseKeys();g.movePath=null;
-      casts=[];hits.clear();healing=0;selected=null;
+      // Resolve any movement still in flight before displaying the countdown.
+      resetPos(own);
+      g.player.die();
+      casts=[];support=[];hits.clear();healing=0;selected=null;
     }
     if(Math.hypot(g.player.x-own[1],g.player.y-own[2])>170)resetPos(own);
-    g.hp=own[3];
+    g.hp=own[3]/issuedHp*g.stats.maxHp;
     host=packet.host===me;
     const defense=packet.holder===myGuild;
     if(epoch!==packet.epoch){epoch=packet.epoch;remove(0);native.capture(g,CENTER);}
-    if(defense)remove(0);
+    // Keep the scenery visible without exposing an auto-attack or AoE target.
+    const metalWait=Math.max(0,Math.ceil(((packet.metalProtectedUntil??0)-packet.at)/1000));
+    if(defense||metalWait)remove(0);
     else ensure(0,null,CENTER.x,CENTER.y,packet.hp,session.maxMetal);
     for(const [id,x,y,hp,face,,spawn,attack,ready] of packet.entities){
       if(id===me)continue;
@@ -295,17 +360,22 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
           other.avatar.cast(event.cast,byNid,me);
         }
       }
-      if(event.kind==="slain"&&event.by===me)g.kills++;
-      if(event.kind==="capture")notify(event.guild+" 攻佔華麗金屬 · "+event.by);
+      if(event.kind==="capture")notify(event.guild+" 攻佔華麗金屬"+(event.captures ? " · 累計 "+event.captures+" 次" : "")+" · "+event.by);
       if(event.kind==="kill")g.events.onLoot(event.by+" 擊倒 "+event.victim);
       if(event.kind==="revive"&&event.to===me)native.capture(g,g.player);
     }
-    metal.update(packet.hp<oldHp);oldHp=packet.hp;
-    hud.status(packet,defense,selected===0,Math.max(0,Math.ceil((own[5]-packet.at)/1000)));
-    g.state=packet.paused?"partywait":"playing";
+    if(packet.hp<oldHp)metal.hit();
+    oldHp=packet.hp;
+    hud.status(packet,defense,selected===0,Math.max(0,own[5]-packet.at),metalWait);
+    g.guildWar.waiting=packet.paused;
+    g.state=picking?"levelup":packet.paused?"partywait":"playing";
+    growth.sync(packet);
   }
   function update(dt){
     if(!active||!loaded)return;
+    metal.update();
+    growth.update();
+    hud.growth(growth);
     for(const [id,other] of people){
       if(!other.avatar||!other.positioned)continue;
       const a=other.avatar;
@@ -339,11 +409,11 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
     if(!active)return;
     active=false;
     for(const p of people.values())p.avatar?.destroy();
-    people.clear();targets.clear();metal.destroy();hud.destroy();
+    people.clear();targets.clear();hud.destroy();
   }
   g.state="partywait";
   g.pvp={remaining,destroy};
-  g.guildWar={strike,quit,update,me,mates,
+  g.guildWar={strike,quit,update,me,mates,growth,
     drawMinimap(ctx,project,scale,size){
       // The castle minimap image only covers the story's outdoor section.
       // Fill the palace using the native walk mask and native zoom projection.
@@ -376,9 +446,13 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit}){
   return {receive,notify,destroy,
     start(){loaded=true;update(0);},
     reconnect(next){
+      growth.reconnect(next);
       seq=0;life=next.spawn[6];hits.clear();casts=[];receipts=[];attacks.clear();support=[];healing=0;
       resetPos(next.spawn);update(0);
     },
-    suspend(){g.releaseKeys();g.movePath=null;g.state="partywait";},
+    suspend(){
+      g.releaseKeys();g.movePath=null;g.guildWar.waiting=true;
+      if(g.state!=="levelup")g.state="partywait";
+    },
   };
 }

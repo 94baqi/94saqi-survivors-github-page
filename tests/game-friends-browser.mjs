@@ -12,9 +12,14 @@ const warEpoch=Date.now();
 const war = process.argv.includes("--war") ? {
   arena:createGuildWar({
     owner:{id:"prior",name:"守城旅團",emblem:10},
-    now:()=>600000+Date.now()-warEpoch+warOffset,random:()=>((warSeed=warSeed*16807%2147483647)/2147483647),
+    now:()=>600000+Date.now()-warEpoch+warOffset,random:()=>war.potionFixture?0:((warSeed=warSeed*16807%2147483647)/2147483647),
   }),
-  redeem:token=>guildDB.redeem(token),
+  redeem(token){
+    const user=guildDB.redeem(token);
+    // Keep distinct redeemed seats but group the two clients for the healing round.
+    return user&&war.potionFixture?{...user,guild:"potion-fixture",name:"同會測試",emblem:1}:user;
+  },
+  advance(ms){warOffset+=ms;},
   nextHour(){warOffset+=3600000;}
 } : null;
 const battle = createPartyServer({guildWar:war});
@@ -145,8 +150,8 @@ function answerRpc(name, account, args) {
   return false;
 }
 
-async function device(url, viewport) {
-  const context = await browser.newContext({viewport, locale: "zh-TW", reducedMotion: "reduce", serviceWorkers: "block"});
+async function device(url, viewport, hasTouch=false) {
+  const context = await browser.newContext({viewport, hasTouch, locale: "zh-TW", reducedMotion: "reduce", serviceWorkers: "block"});
   const page = await context.newPage();
   page.on("pageerror", error => errors.push(error.message));
   await context.grantPermissions(["local-network-access"]);
@@ -229,7 +234,28 @@ async function device(url, viewport) {
   });
   if(war)await page.route("**/build/main-*.js",async route=>{
     const response=await route.fetch();
-    await route.fulfill({response,body:(await response.text())+"\nwindow.__warGame=()=>W;window.__warTown=()=>ce;"});
+    // The last round borrows a promoted character without mutating either save.
+    const main=(await response.text()).replace("scene:friendScene, appearance:friendAppearance",
+      "scene:()=>window.__warFixture?{...friendScene(),read:()=>window.__warFixture}:friendScene(), appearance:friendAppearance");
+    await route.fulfill({response,body:main+`
+      window.__warGame=()=>W;
+      window.__warHero=()=>Ht;
+      window.__warTown=()=>ce;
+      window.__warDress=hat=>{
+        jE([hat,1718]);VP(pc,"head_top",hat);VP(pc,"weapon",1718);
+        return Qs(st(pc)).headTop;
+      };
+      window.__warPortraitMatches=()=>{
+        const canvas=document.createElement("canvas");
+        jC(canvas,W.player.sprite.sheets);
+        return canvas.toDataURL()===document.getElementById("hud-portrait").src;
+      };
+      const originalLook=KA.prototype.setLook;
+      window.__warPeers=new Map();
+      KA.prototype.setLook=function(look){
+        if(W?.guildWar)window.__warPeers.set(this.id,this);
+        return originalLook.call(this,look);
+      };`});
   });
   await page.goto(url, {waitUntil: "domcontentloaded"});
   await page.locator('#sp-login-tab[aria-selected="true"]').waitFor();
