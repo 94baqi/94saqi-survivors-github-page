@@ -561,7 +561,9 @@ try {
   };
   const victory = await page.evaluate(() => window.glastTest.world().snapshot());
   assertRewards(victory);
-  await page.waitForFunction(() => window.glastTest.world()?.glastStory?.sayDone, null, { timeout: 5000 });
+  // Loading the throne room is asynchronous. The immediate transition to
+  // the ending was checked above using the game's own clock.
+  await waitForSpeech();
 
   // A save from the old 15-second loot window should start the ending as soon
   // as it is resumed, with the original pickups still credited once.
