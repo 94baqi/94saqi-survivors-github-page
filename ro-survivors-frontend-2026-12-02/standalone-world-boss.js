@@ -1,7 +1,7 @@
 // World boss client: the player's id, status requests, and a run that batches
 // hunt points to the battle service while the player fights their own Maya.
 // The service is the party battle service (standalone-party-config.json).
-import { WORLD_BOSS_REPORT_SECS, WORLD_BOSS_RANK_LIMIT, WORLD_BOSS_MAX_POINTS_PER_SEC, WORLD_BOSS_RESERVE, WORLD_BOSS_MAX_BURROWS, WORLD_BOSS_NOTICE_MINUTES, WORLD_BOSS_RESULT_MINUTES, MAYA_CARD, MAYA_LAST_HIT_GEAR, worldBossShare, worldBossPhase } from "./standalone-world-boss-protocol.js";
+import { WORLD_BOSS_REPORT_SECS, WORLD_BOSS_RANK_LIMIT, WORLD_BOSS_MAX_BURROWS, WORLD_BOSS_NOTICE_MINUTES, WORLD_BOSS_RESULT_MINUTES, MAYA_CARD, MAYA_LAST_HIT_GEAR, worldBossShare, worldBossPhase, worldBossWholePoints } from "./standalone-world-boss-protocol.js";
 import { MAYA_WORLD_LOOT, WORLD_BOSS_BURROW_LOOT_CHANCE, MAYA_WORLD_LOOT_TIER, MAYA_RELIC_QUALITY } from "./standalone-ant-hell.js";
 
 const PLAYER_KEY = "ro-survivors.world-boss.v1";
@@ -73,7 +73,7 @@ export function createWorldBossRun({ endpoint, pid, name, job, view = null, fetc
     // Set by the battle: seconds left in this run, and how it ended ("time",
     // "escaped", "defeated", "dead"), for the HUD and the result screen.
     left: null, ended: null, lastHitReward: null, participation: null, rankReward: null,
-    error: null, retryAt: 0, deferred: 0,
+    error: null, retryAt: 0,
     get outstanding() { return pending + (batch?.points ?? 0); },
     joined: !!view?.active && !!view.event && !view.event.result, finished: false,
     // The event this run belongs to; points never go to a later one.
@@ -95,10 +95,8 @@ export function createWorldBossRun({ endpoint, pid, name, job, view = null, fetc
         // another hit. Bind this run once, without adding points or requests.
         const returning = seq === 0 && run.state?.me?.rank;
         if (!batch && (pending > 0 || returning) && run.open() && !run.replaced) {
-          const points = Math.min(pending, WORLD_BOSS_RESERVE);
-          batch = { eventId: run.eventId, seq: ++seq, points, ...burrows ? { burrows } : {} };
-          pending -= points; burrows = 0;
-          run.deferred = pending;
+          batch = { eventId: run.eventId, seq: ++seq, points: pending, ...burrows ? { burrows } : {} };
+          pending = 0; burrows = 0;
         }
         const who = { kind: "anon", id: pid, name, job };
         const body = batch ? { ...who, run: run.id, ...batch } : who;
@@ -119,16 +117,9 @@ export function createWorldBossRun({ endpoint, pid, name, job, view = null, fetc
           const { reason, accepted, previousAccepted } = answer.report;
           const credited = reason === "duplicate" ? previousAccepted : accepted;
           run.replaced ||= reason === "replaced";
-          // Never infer an acknowledgement from the event total (other runs
-          // share it). Old servers lack receipts: don't replay an unknown delta.
-          if (credited != null) {
-            run.sent += credited;
-            if (run.open() && !run.replaced && (reason === "capped" || reason === "duplicate")) {
-              const remainder = Math.max(0, batch.points - credited);
-              pending += remainder;
-              run.deferred += remainder;
-            }
-          }
+          // A cap is a final receipt. Only unacknowledged batches can be
+          // retried, with the original sequence number and original damage.
+          if (credited != null) run.sent += credited;
           batch = null;
           // Only a winning report or its retry carries a private receipt.
           const reward = answer.report?.lastHitReward;
@@ -152,12 +143,9 @@ export function createWorldBossRun({ endpoint, pid, name, job, view = null, fetc
           await busy;
           let retries = 0;
           while (!run.over() && !run.closed && !run.finished && !run.replaced) {
-            // Wait for the HTTP window or enough new point credit. Do not
-            // spin on an empty bucket, or keep a battle open indefinitely.
-            const refill = !batch && run.deferred > 0
-              ? Math.min(interval, Math.max(100, Math.ceil(pending * 1000 / WORLD_BOSS_MAX_POINTS_PER_SEC))) : 0;
-            const wait = Math.max(run.receivedAt + refill, run.retryAt) - Date.now();
-            if (Date.now() + wait >= deadline) return;
+            // Respect HTTP Retry-After without waiting for future point credit.
+            const wait = run.retryAt - Date.now();
+            if (run.retryAt >= deadline) return;
             if (wait > 0) await sleep(wait);
             await run.flush();
             if (run.error === "rejected") return;
@@ -215,7 +203,7 @@ export function closeWorldBossRun() {
   return run?.close();
 }
 
-const format = n => Math.floor(n).toLocaleString("en-US");
+const format = n => worldBossWholePoints(n).toLocaleString("en-US");
 const clock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
 
 export function worldBossRewardName(id, text) {
@@ -496,7 +484,7 @@ export function worldBossResultHtml(run, text) {
   const rank = me?.rank ? `#${me.rank}${event?.players ? ` / ${format(event.players)}` : ""}` : "—";
   const counted = run.failures ? text("Confirmados", "Confirmed", "已確認", "Confirmados", "確認済み")
     : text("Contados", "Counted", "實際計入", "Contados", "計上");
-  const capped = Math.floor(run.sent) < Math.floor(run.earned) && !run.replaced
+  const capped = worldBossWholePoints(run.sent) < worldBossWholePoints(run.earned) && !run.replaced
     ? `<small>${counted} ${format(run.sent)}</small>` : "";
   return `<h3>${text("Caza de Maya", "Maya hunt", "世界王討伐", "Caçada à Maya", "マヤー討伐")}</h3>`
     + (why ? `<p class="wb-why">${why}</p>` : "")
