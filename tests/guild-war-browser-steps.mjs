@@ -1017,7 +1017,7 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
     assert.match(health,/華麗金屬.*\/ 142000/);
     assert.deepEqual(details.slots,skills);
     assert.equal(await page.locator("#battle-controls [data-battle-control=speed]:visible").count(),0);
-    assert.equal(await page.locator("#battle-controls [data-battle-control]").count(),3);
+    assert.equal(await page.locator("#battle-controls [data-battle-control]").count(),4);
     assert.ok(await page.evaluate(()=>window.__warGame().stats.ext.mayaCounter>0));
     assert.equal(details.weapon,desktop?"atk_spear":"atk_rod");
     const equip=await page.evaluate(()=>window.__warGame().look.equip);
