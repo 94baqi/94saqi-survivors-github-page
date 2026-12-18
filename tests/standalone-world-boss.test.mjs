@@ -96,11 +96,16 @@ test("a fresh world boss starts at 90,000 points unless explicitly configured", 
   assert.equal(createWorldBoss({ now, firstPool: 75000 }).view().event.max, 75000);
 });
 
-test("victories through five real minutes add 25%, then every later victory takes 20% off", () => {
+test("victories before 4:30 add 25%, 4:30 through 5:00 preserve HP, and later victories take 20% off", () => {
   const defeated = (minutes, pool = 100000) => nextWorldBossPool(pool, { result: "defeated", minutes, share: 0 });
   assert.equal(defeated(4), 125000);
-  assert.equal(defeated(5), 125000);
-  assert.equal(defeated(5 + 1 / 60000), 80000);
+  assert.equal(defeated(269999 / 60000), 125000);
+  assert.equal(defeated(270000 / 60000), 100000);
+  assert.equal(defeated(270001 / 60000), 100000);
+  assert.equal(defeated(4.75, 100037), 100037);
+  assert.equal(defeated(299999 / 60000), 100000);
+  assert.equal(defeated(300000 / 60000), 100000);
+  assert.equal(defeated(300001 / 60000), 80000);
   assert.equal(defeated(351175 / 60000, 715600), 572500);
   assert.equal(defeated(6), 80000);
   assert.equal(defeated(7), 80000);
@@ -257,6 +262,19 @@ test("a solo hunter can clear the default pool across three five-minute runs", (
   assert.equal(boss.view().event.result, "defeated");
   assert.equal(boss.view().event.players, 1);
   assert.equal(boss.pool, 72000);
+});
+
+test("a kill at 4:30 from event opening carries exact HP into the next hunt even with a late arrival", () => {
+  let at = NOON + 20000;
+  const boss = createWorldBoss({ now: () => at, firstPool: 50123 });
+  for (let seq = 1; seq <= 126; seq++) {
+    boss.report(report(PID, "run-stable", seq, 400));
+    at += 2000;
+  }
+  assert.equal(boss.view().event.result, "defeated");
+  assert.equal(boss.view().event.endedAt, NOON + 270000);
+  at = NOON + 36e5;
+  assert.equal(boss.view().event.max, 50123);
 });
 
 test("the next hour uses real time since opening even with late arrivals and a custom hunt window", () => {
