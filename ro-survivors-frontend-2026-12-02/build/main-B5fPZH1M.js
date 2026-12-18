@@ -1648,7 +1648,7 @@ function worldBossQueen(game,boss){
   else game.events.onAnnounce(party?S("Jefe mundial: cada uno suma el daño que hace a la Maya de todos","World boss: everyone's own damage counts towards everyone's Maya","世界王討伐：隊伍裡每個人的傷害各自計入全服蟻后","Chefe mundial: o dano de cada um conta para a Maya de todos","ワールドボス：各自のダメージが全員のマヤーに加算される"):S("Jefe mundial: tu daño cuenta para la Maya de todos","World boss: your damage counts towards everyone's Maya","世界王討伐：你的傷害會計入全服蟻后","Chefe mundial: seu dano conta para a Maya de todos","ワールドボス：あなたのダメージが全員のマヤーに加算される"));
   run.flush();
   // A member's own damage, as it goes to the host (sendHits).
-  boss.wbOwn=dealt=>{ended||run.add(worldBossPoints(dealt,boss.maxHp))};
+  boss.wbOwn=dealt=>{ended||run.add(worldBossPoints(dealt,boss.maxHp),dealt)};
   const burrowSays=n=>game.events.onAnnounce(S("¡Maya se esconde en el nido! +{n} puntos","Maya burrows into the nest! +{n} points","蟻后鑽回地底！+{n} 討伐點","Maya se esconde no ninho! +{n} pontos","マヤーが巣に潜った！ +{n} ポイント").replace("{n}",Math.round(n)));
   // Every burrow drops a chest for the run and, by chance, an item from her world
   // table. The host drops them, as for any kill. They are tier 4 gear (MAYA_WORLD_LOOT_TIER, picked up
@@ -1733,7 +1733,7 @@ function worldBossQueen(game,boss){
       game.mvpUntil=endAt+.5;
       // Her HP drop this frame, less what the members' hits took (netHit).
       const own=Math.max(0,last-boss.hp-boss.wbNet);
-      if(!ended&&own>0)run.add(worldBossPoints(own,boss.maxHp));
+      if(!ended&&own>0)run.add(worldBossPoints(own,boss.maxHp),own);
       if(!ended&&boss.hp<=boss.hpFloor&&boss.hiddenUntil<=game.time){
         const bonus=WORLD_BOSS_BURROW_BONUS/mates();
         run.add(bonus);run.burrow();boss.hp=boss.maxHp;boss.hiddenUntil=game.time+2;N2(game,boss,450);H.play("hammerfall",.35,2);
