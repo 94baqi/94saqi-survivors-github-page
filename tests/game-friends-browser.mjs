@@ -73,7 +73,7 @@ function stateFor(account) {
 }
 
 function answerRpc(name, account, args) {
-  if (guildDB && (name.startsWith("ro_guild_") || name === "ro_town_contact" || name === "ro_town_friend")) {
+  if (guildDB && (name.startsWith("ro_guild_") || name === "ro_friend_presence" || name === "ro_town_contact" || name === "ro_town_friend")) {
     return guildDB.rpc(name, account, args);
   }
   const peer = account === alice ? bob : alice;

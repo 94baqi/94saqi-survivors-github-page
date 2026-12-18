@@ -306,6 +306,7 @@ export function installGameFriends({translate, getClient, getOwner, getPlayerId,
     const task = import("./standalone-friend-network.js").then(async module => {
       const next = await module.createFriendNetwork({
         game, lease:getLease, request, onMessage:addMessage, onParty,
+        onGuildWhisper:(peer,text)=>guildService?.receiveWhisper(peer,text),
         show: display => {
           if (!dialog.open || owner !== getOwner()) return;
           dialog.close();
@@ -739,8 +740,12 @@ export function installGameFriends({translate, getClient, getOwner, getPlayerId,
   render();
   return {
     open, refreshTown() { void town?.register(); void connect(); },
+    async whisperGuild(self,member,text) {
+      await connect();
+      return connection?.whisperGuild(self,member,text);
+    },
     receiveTown(event) {
-      if (event?.kind === "packet") {
+      if (event?.kind === "packet" || event?.kind === "guild_whisper") {
         void connection?.receive(event);
         return;
       }
