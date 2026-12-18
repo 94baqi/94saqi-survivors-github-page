@@ -118,6 +118,15 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const living=p=>p.hp>0;
 const crest=({emblem,pixels})=>({emblem,...(validGuildPixels(pixels)?{pixels}:{})});
 const identity=g=>({id:g.id,name:g.name,...crest(g)});
+// Explicit public allowlist. A scheduled shutdown has no playable hours.
+function timetable({enabled,schedule,duration,startMinute,interval,days,rightMinute,rightDuration}){
+  if(!enabled)return {enabled:false};
+  const base={enabled,schedule,duration};
+  if(schedule==="manual")return base;
+  if(schedule==="repeat")return {...base,startMinute,interval};
+  if(schedule==="weekly")return {...base,days,startMinute};
+  return {...base,days,startMinute,rightMinute,rightDuration};
+}
 export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=null,log=()=>{},initial=defaults,reportProgress}={}) {
   if(!validRules(initial))throw Error("Invalid initial siege rules");
   let rules={...initial},cursor=0,activeId=0,queue=[],cancelledStart=null;
@@ -302,12 +311,17 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
   // Keep the crest and opening credit attached to the flag even after a time
   // edit. A completed slot cannot be replayed later on the same Taipei day.
   const battleDay=at=>Math.floor((at+8*HOUR)/(24*HOUR));
-  const alreadyPlayed=slot=>slot!=null && rules.schedule==="dual" &&
-    played[castleAt(rules,slot)]===battleDay(slot);
-  function nextOpening(at){
-    let slot=nextSlot(rules,at);
-    while(alreadyPlayed(slot))slot=nextSlot(rules,slot+1);
+  const alreadyPlayed=(slot,settings=rules,completed=played)=>slot!=null && settings.schedule==="dual" &&
+    completed[castleAt(settings,slot)]===battleDay(slot);
+  function nextOpening(at,settings=rules,completed=played){
+    let slot=nextSlot(settings,at);
+    while(alreadyPlayed(slot,settings,completed))slot=nextSlot(settings,slot+1);
     return slot;
+  }
+  function revisedEnd(old,settings,at,end){
+    const duration=durationFor(settings,round.castle);
+    if((settings.schedule==="dual")!==!!round.castle || durationFor(old,round.castle)===duration)return end;
+    return Math.max(at,round.start+duration*60000);
   }
   function begin(at,owner,previous,{manual=false,earliest=at,midSlot=false}={}){
     if(rules.schedule==="dual"&&!castles){
@@ -342,10 +356,8 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
       if(old.hp!==rules.hp)round.hp=round.hp/old.hp*rules.hp;
       const incumbent=round.rows.find(r=>r.id===round.owner?.id);
       if(incumbent)incumbent.captures+=rules.opening-old.opening;
-      const duration=durationFor(rules,round.castle);
       // Switching the schedule never reassigns a match already in progress.
-      if((rules.schedule==="dual")===!!round.castle && durationFor(old,round.castle)!==duration)
-        round.end=Math.max(at,round.start+duration*60000);
+      round.end=revisedEnd(old,rules,at,round.end);
       if(round.hp>0&&round.hp<rules.hp&&
         (old.regenDelay!==rules.regenDelay||old.regenInterval!==rules.regenInterval||old.regenPercent!==rules.regenPercent)){
         round.metalRegenAt=rules.regenPercent?at+(rules.regenDelay+rules.regenInterval)*1000:0;
@@ -426,11 +438,59 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     boundary(change.at);accept(change);
   }
   const version=()=>[cursor,activeId,round.start,!!round.idle].join("/");
+  // Forecast the first playable slot without applying commands, changing the
+  // ledger, or exposing the private command queue. A "next" command follows
+  // the current cutoff (or next opening) even if another command moves it.
+  function previewSchedule(){
+    const scheduleChanges=[], completed={...played};
+    let settings=rules,end=round.idle?null:round.end;
+    if(round.castle)completed[round.castle]=round.battleDay;
+    let nextStart=round.idle?round.nextStart:nextOpening(end,settings,completed);
+    let nextCastle=castleAt(settings,nextStart);
+    const pending=queue.slice();
+    while(pending.length){
+      const when=job=>job.mode==="next"?(end??nextStart??Infinity):job.due;
+      pending.sort((a,b)=>when(a)-when(b)||a.id-b.id);
+      const job=pending.shift(), at=when(job), old=settings;
+      settings=job.rules;
+      const change=timetable(settings);
+      if(JSON.stringify(change)!==JSON.stringify(timetable(old)) ||
+         (change.enabled && change.schedule==="manual" && end==null)){
+        scheduleChanges.push({mode:job.mode,effectiveAt:Number.isFinite(at)?at:null,
+          ...(!old.enabled && change.enabled?{reopens:true}:{}),...change});
+      }
+      if(!Number.isFinite(at) || (nextStart!=null && nextStart<at))continue;
+      const settling=end===at;
+      if(end!=null && end<=at)end=null;
+      if(!settings.enabled){
+        if(end!=null && round.castle)delete completed[round.castle];
+        end=nextStart=nextCastle=null;
+      }else if(end!=null){
+        end=revisedEnd(old,settings,at,end);
+        nextStart=nextOpening(end,settings,completed);
+        nextCastle=castleAt(settings,nextStart);
+      }else{
+        const slot=settings.schedule==="manual"?at:currentSlot(settings,at);
+        const opens=slot!=null && (!settling||slot===at) && !alreadyPlayed(slot,settings,completed);
+        nextStart=opens?at:nextOpening(at,settings,completed);
+        nextCastle=castleAt(settings,opens?slot:nextStart);
+      }
+    }
+    return {nextStart,nextCastle,scheduleChanges};
+  }
   function scheduleStatus(admin=false){
-    const nextStart=round.idle?round.nextStart:nextOpening(round.end);
-    if(!castles || (!round.castle && rules.schedule!=="dual"))return {nextStart};
-    return {nextStart,castle:round.castle??null,nextCastle:castleAt(rules,nextStart),
-      castles:admin?{left:castles.left?.name??null,right:castles.right?.name??null}:castles};
+    const projected=!admin && queue.length ? previewSchedule():null;
+    const nextStart=projected?projected.nextStart:round.idle?round.nextStart:nextOpening(round.end,rules,
+      round.castle?{...played,[round.castle]:round.battleDay}:played);
+    const info={nextStart};
+    if(!admin)info.scheduleChanges=projected?.scheduleChanges??[];
+    if(projected)info.nextCastle=projected.nextCastle;
+    if(castles && (round.castle || rules.schedule==="dual")){
+      info.castle=round.castle??null;
+      if(!projected)info.nextCastle=castleAt(rules,nextStart);
+      info.castles=admin?{left:castles.left?.name??null,right:castles.right?.name??null}:castles;
+    }
+    return info;
   }
   function manage(actor,request={}){
     const at=now();boundary(at);

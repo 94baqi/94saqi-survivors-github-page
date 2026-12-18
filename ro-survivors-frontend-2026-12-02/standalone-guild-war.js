@@ -43,6 +43,19 @@ function picture(source) {
 function timeOf(ms) {
   return new Date(ms).toLocaleTimeString("zh-TW",{timeZone:"Asia/Taipei",hour12:false,hour:"2-digit",minute:"2-digit"});
 }
+const warDate=new Intl.DateTimeFormat("zh-TW",{timeZone:"Asia/Taipei",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+const hhmm=n=>String(Math.floor(n/60)%24).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
+const slotText=(start,duration)=>hhmm(start)+"–"+(start+duration>=1440?"隔日 ":"")+hhmm(start+duration);
+function changeText(change){
+  const when=change.effectiveAt!=null?warDate.format(change.effectiveAt):"下一場";
+  const prefix=when+" 起　"+(change.reopens?"恢復開放，":"");
+  if(!change.enabled)return prefix+"關閉公會戰";
+  const {schedule,duration,startMinute,interval,days,rightMinute,rightDuration}=change;
+  if(schedule==="manual")return prefix+"手動開戰，每場 "+duration+" 分鐘";
+  if(schedule==="repeat")return prefix+"以 "+hhmm(startMinute)+" 為基準，每 "+interval+" 分鐘開戰，每場 "+duration+" 分鐘";
+  const week=days===127?"每天":"每週"+"日一二三四五六".split("").filter((_,i)=>days&(1<<i)).join("、");
+  return prefix+week+" "+(schedule==="dual"?"左旗 "+slotText(startMinute,duration)+"、右旗 "+slotText(rightMinute,rightDuration):slotText(startMinute,duration));
+}
 
 // Retain the display when leaving for town. Only the server can admit a seat.
 const respawnWaits=new Map();
@@ -52,10 +65,14 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
   const root=text("dialog",null,"ro-window");
   root.id="guild-war";root.setAttribute("aria-label","公會戰");
   root.innerHTML='<div class="ro-title"><strong>公會戰 · 普隆德拉</strong><button type="button" class="ro-btn small">返回公會</button></div>'+
-    '<div class="war-sheet"><div class="war-round"></div><div class="war-phase" role="timer" hidden></div><nav></nav><section></section>'+
+    '<div class="war-sheet"><div class="war-round"></div>'+
+    '<div class="war-availability" aria-label="開戰狀態"><div class="war-current" aria-live="polite" aria-atomic="true"><b></b><span></span></div><div class="war-upcoming" hidden></div></div>'+
+    '<div class="war-phase" role="timer" hidden></div><nav></nav><section></section>'+
     '<div class="war-bottom"><span role="status"></span></div></div>';
   const get=key=>root.querySelector(key), content=get("section"), status=get('[role="status"]');
   const tools=get(".war-bottom"),head=get(".war-round"),nav=get("nav");
+  const availability=get(".war-availability"),upcoming=get(".war-upcoming");
+  let settled=false,unavailable=false,upcomingKey;
   const close=()=>scene?void leave("close"):root.close();
   get(".ro-title button").onclick=close;
   document.body.append(root);
@@ -128,8 +145,8 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     if(scene||disposed||!enter)return;
     const left=wait?wait.until-performance.now():0;
     const seconds=Math.ceil(left/1000);
-    enter.disabled=round?.open===false||seconds>0||!!round?.restartAt&&!phase.hidden;
-    enter.textContent=round?.open===false?"尚未開放":seconds>0?(wait.grouped?"隊員復活 ":"復活倒數 ")+seconds+" 秒":enter.dataset.label;
+    enter.disabled=unavailable||round?.paused||round?.open===false||seconds>0||!!round?.restartAt&&!phase.hidden;
+    enter.textContent=unavailable||round?.paused?"暫停進場":round?.rules?.enabled===false?"已關閉":round?.open===false?"尚未開放":seconds>0?(wait.grouped?"隊員復活 ":"復活倒數 ")+seconds+" 秒":enter.dataset.label;
     if(seconds>0){
       waitTimer=setTimeout(updateWait,left-(seconds-1)*1000+5);
       // A capture can release an offline player before the original deadline.
@@ -138,6 +155,8 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
   }
   function setRound(next){
     round=next;
+    unavailable=false;
+    renderAvailability();
     receivedAt=performance.now();
     if(wait&&(wait.start!==next.start||wait.epoch!==next.epoch))rememberWait(0);
     updatePhase();
@@ -173,18 +192,52 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     victory.querySelector("b").textContent=seconds;
     victory.style.setProperty("--remaining",seconds*1000/WAR_RESTART_MS);
   }
-  const hours=state=>state?.end%3600000===0;
+  const hours=state=>state?.end>0 && state.end%3600000===0;
   const flagLabel=side=>side==="left"?"左旗　":side==="right"?"右旗　":"";
+  function renderAvailability(){
+    let kind="loading",label="讀取中",info="正在確認戰場狀態";
+    if(unavailable || round?.paused){
+      kind="paused";label="暫停進場";info=unavailable?"暫時無法取得戰況，正在重新連線":"戰場暫停中";
+    }else if(round?.rules?.enabled===false){
+      kind="closed";label="已關閉";info="目前停止開放，城主維持不變";
+    }else if(round?.open===false){
+      kind="waiting";label="等待開戰";
+      info=round.nextStart?"下場　"+flagLabel(round.nextCastle)+warDate.format(round.nextStart)+"（台灣時間）":"尚未安排下一場";
+    }else if(round){
+      kind="live";label="戰鬥中";
+      info=flagLabel(round.castle)+timeOf(round.start)+"–"+(round.end-round.start>=86400000||timeOf(round.end)<timeOf(round.start)?"隔日 ":"")+timeOf(round.end)+"（台灣時間）";
+    }
+    availability.dataset.state=kind;
+    const badge=get(".war-current b"),detail=get(".war-current span");
+    if(badge.textContent!==label)badge.textContent=label;
+    if(detail.textContent!==info)detail.textContent=info;
+    const lines=unavailable?[]:(round?.scheduleChanges??[]).map(changeText);
+    if(lines.length && !(kind==="live" || kind==="waiting"&&round.nextStart))lines[0]+="（台灣時間）";
+    const key=lines.join("\n");
+    if(upcomingKey===key)return;
+    upcomingKey=key;
+    upcoming.hidden=!lines.length;
+    upcoming.replaceChildren();
+    if(!lines.length)return;
+    const first=text("div");
+    first.append(text("b","排程預告"),text("span",lines[0]));
+    upcoming.append(first);
+    if(lines.length>1){
+      const more=text("details");
+      more.append(text("summary","另有 "+(lines.length-1)+" 筆變更"));
+      for(const line of lines.slice(1))more.append(text("div",line));
+      upcoming.append(more);
+    }
+  }
   function closedText(state){
-    if(!state.nextStart)return labels.closed;
-    return "尚未開放　下次開戰 "+flagLabel(state.nextCastle)+new Date(state.nextStart).toLocaleString("zh-TW",{
-      timeZone:"Asia/Taipei",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23",
-    })+"（台灣時間）";
+    if(state.rules?.enabled===false||!state.nextStart)return labels.closed;
+    return "尚未開放　下次開戰 "+flagLabel(state.nextCastle)+warDate.format(state.nextStart)+"（台灣時間）";
   }
   function header(){
+    renderAvailability();
     head.replaceChildren(
       text("b",guild+"　·　"+profile.name+"（"+native.jobName(job,gender)+"）"),
-      text("span",round?.open===false?closedText(round):round?flagLabel(round.castle)+timeOf(round.start)+"–"+timeOf(round.end)+"　戰場 Lv."+round.level+"　原城主　"+(round.owner?.name??"無"):"正在讀取戰場時間…"));
+      text("span",round && round.open!==false && !unavailable?"戰場 Lv."+round.level+"　原城主　"+(round.owner?.name??"無"):""));
   }
   function restoreLocked(kit){
     build=structuredClone(kit);
@@ -282,16 +335,16 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
           : `👑 原城主開場已有 ${opening} 次攻佔。攻佔最多者獲勝，並列時原城主優先，其餘先比擊殺數，再比達成順序。`));
       if(rule)content.append(text("p",`復活等待 ${rule.respawn} 秒，每次陣亡再增加 ${rule.respawnStep} 秒，最多 ${rule.respawnMax} 秒。`));
       if(round?.castles){
-        const hhmm=n=>String(Math.floor(n/60)%24).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
+        if(rule.enabled && rule.schedule==="dual" && round.scheduleChanges?.length)
+          content.append(text("h3","現行時段與城主"));
         for(const side of ["left","right"]){
           const start=side==="left"?rule.startMinute:rule.rightMinute;
           const duration=side==="left"?rule.duration:rule.rightDuration;
-          const slot=rule.schedule==="dual"?hhmm(start)+"–"+hhmm(start+duration)+"　":"";
+          const slot=rule.enabled && rule.schedule==="dual"?slotText(start,duration)+"　":"";
           content.append(text("p",flagLabel(side)+slot+"城主　"+(round.castles[side]?.name??"無")));
         }
       }
       if(round?.open===false){
-        content.append(text("h3",closedText(round)));
         if(!round.castles)content.append(text("p","城主　"+(round.owner?.name??"無")));
       }else if(round){
         content.append(text("h3","戰場 Lv."+round.level+"　保底 "+guaranteedChests(round.level)+" 箱，最多 "+chestLimit(round.level)+" 箱"),
@@ -746,15 +799,22 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       if(wasLocked&&!locked)applyCharacterTalents();
       setRound(next);
       validUntil=began+Math.min(5000,next.end-next.now-1000);
-      if(records)return next;
+      if(records||settled)return next;
       header();
       if(!connecting){
-        if(page==="score"||wasLocked!==locked)step(page==="summary"?readyPage():page);
+        if(page==="score"||wasLocked!==locked){
+          const scroll=content.scrollTop;
+          step(page==="summary"?readyPage():page);
+          if(page==="score")content.scrollTop=scroll;
+        }
         else if(page==="summary"&&locked&&!(getParty()?.mids.length>1))notify("本場配置已鎖定。");
       }
       return next;
     }catch{
-      if(!disposed)notify("公會戰服務尚未開放或無法連線。");
+      if(!disposed){
+        unavailable=true;
+        renderAvailability();updateWait();
+      }
       return null;
     }
   }
@@ -771,6 +831,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     records?.destroy();
     if(disposed)return;
     clearInterval(settingsPoll);clearTimeout(phaseTimer);clearTimeout(waitTimer);victory?.remove();
+    document.removeEventListener("visibilitychange",refreshStatus);
     disposed=true;closeTalents?.();stop();root.remove();onClose();
   }
   async function leave(mode,detail){
@@ -982,6 +1043,8 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     }catch{if(!disposed)fail("無法驗證會籍，請重新開啟公會戰。");}
   }
   function finish(result){
+    settled=true;
+    void loadStatus(true);
     nav.replaceChildren();
     head.replaceChildren(text("b",flagLabel(result?.castle)+(hours(result)?"整點結算":"本場結算")+"　·　"+(result?.winner ? result.winner.name+" 取得城池" : "本場無人取得城池")));
     content.replaceChildren(warRanking(result?.rows??[],emblem));
@@ -991,7 +1054,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     content.scrollTop=0;
     tools.replaceChildren(historyButton(()=>finish(result)),button("下一場",()=>{
       clearTimeout(phaseTimer);phase.hidden=true;
-      locked=false;round=null;
+      settled=false;locked=false;round=null;
       applyCharacterTalents();
       header();step(readyPage());void loadStatus();
     },true));
@@ -1000,10 +1063,11 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     if(!scene&&!root.open)dispose();
   });
   root.addEventListener("keydown",e=>e.stopPropagation());
-  const settingsPoll=setInterval(()=>{
-    if(!disposed && !scene && !connecting && root.open && !document.hidden &&
-       (round?.open===false || page==="score" || page==="summary" || round?.end<=round?.now+performance.now()-receivedAt))void loadStatus(true);
-  },5000);
+  function refreshStatus(){
+    if(!disposed && !scene && !connecting && root.open && !document.hidden)void loadStatus(true);
+  }
+  const settingsPoll=setInterval(refreshStatus,5000);
+  document.addEventListener("visibilitychange",refreshStatus);
   root.showModal();
   applyCharacterTalents();
   void loadStatus();header();step(readyPage());

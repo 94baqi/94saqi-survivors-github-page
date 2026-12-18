@@ -14,8 +14,30 @@
 #guild-war:not(.panel-window) :is(button,input,select) { font:inherit; }
 #guild-war :is(button,input,select):focus-visible { outline:3px solid #2386c6;outline-offset:1px; }
 #guild-war :is(.war-round,.war-bottom,nav) { display:flex;align-items:center;flex-wrap:wrap;gap:7px; }
-#guild-war .war-round { padding:12px 16px;background:#e2ebfa;border-bottom:1px solid #bacce4;overflow-wrap:anywhere; }
+#guild-war .war-round { padding:7px 16px;background:#e2ebfa;overflow-wrap:anywhere; }
 #guild-war .war-round span { margin-left:auto;font-size:13px; }
+#guild-war .war-availability {
+  flex:none;overflow:auto;max-height:min(145px,22dvh);overscroll-behavior:contain;
+  background:#f0f5ff;border-block:1px solid #bacce4;
+  font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums;
+}
+#guild-war .war-current {
+  --tone:#405571;--tint:#e1e9f5;--lamp:#7389aa;
+  display:flex;align-items:center;gap:10px;padding:6px 16px;font-weight:600;
+}
+#guild-war [data-state="live"] .war-current { --tone:#115734;--tint:#d9f4e5;--lamp:#159853 }
+#guild-war [data-state="waiting"] .war-current { --tone:#754507;--tint:#fff0c4;--lamp:#e1980a }
+#guild-war [data-state="closed"] .war-current { --tone:#902735;--tint:#ffe4e9;--lamp:#d8384f }
+#guild-war .war-current b {
+  flex:none;display:inline-flex;align-items:center;gap:6px;color:var(--tone);background:var(--tint);
+  padding:3px 9px;border-radius:15px;box-shadow:inset 0 0 0 1px #243d621c;
+}
+#guild-war .war-current b::before { content:"";width:9px;height:9px;border-radius:50%;background:var(--lamp);box-shadow:inset 0 -2px 2px #0002; }
+#guild-war .war-upcoming:not([hidden]) { padding:6px 16px;border-top:1px dashed #b6c7e0;color:#274674; }
+#guild-war .war-upcoming > div { display:flex;gap:10px;align-items:baseline; }
+#guild-war .war-upcoming b { flex:none;color:#30558c; }
+#guild-war .war-upcoming summary { cursor:pointer;font-weight:bold;padding-top:3px; }
+#guild-war .war-upcoming details div { border-top:1px solid #cfdaeb;margin-top:4px;padding-top:4px; }
 #guild-war nav { padding:12px 16px 6px; }
 #guild-war nav button { flex:auto; }
 #guild-war section { flex:1;min-height:0;overflow:auto;overscroll-behavior:contain; }
@@ -230,6 +252,8 @@
   #guild-war:not(.panel-window) { width:100%;height:100dvh;font-size:14px; }
   #guild-war :is(nav,.war-round,.war-bottom,section) { padding-inline:9px; }
   #guild-war .war-round { padding-block:6px; }
+  #guild-war .war-current,#guild-war .war-upcoming:not([hidden]) { padding:5px 9px;gap:6px;font-size:12px; }
+  #guild-war .war-current b { padding:3px 7px;gap:4px; }
   #guild-war nav { padding-top:6px;gap:4px; }
   #guild-war nav button { padding-inline:3px;min-height:38px;font-size:12px; }
   #guild-war .war-gear { flex-wrap:wrap;gap:4px; }
@@ -262,6 +286,8 @@
 }
 @media(max-height:465px) {
   #guild-war .war-round { display:none; }
+  #guild-war .war-availability { max-height:18dvh; }
+  #guild-war .war-current,#guild-war .war-upcoming:not([hidden]) { padding-block:3px; }
   #guild-war .war-bottom { padding-block:4px; }
   #guild-war nav { padding-block:3px; }
 }

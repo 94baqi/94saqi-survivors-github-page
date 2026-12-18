@@ -125,3 +125,76 @@ test("takedown updates both flags between battles, keeps the archived emblem",t=
   assert.equal(game.arena.history.detail(at(21)).winner.pixels,pixels);
   assert.equal(game.go(23).owner.pixels,undefined);
 });
+
+test("public timetable follows queued changes without leaking staff, IDs, combat rules or stale openings",t=>{
+  const game=battle(t);
+  const war=game.arena;
+  const hidden={...dual,hp:866000,opening:4};
+  change(war,hidden,"at",at(20,15));
+  assert.deepEqual(war.status().scheduleChanges,[]);
+  const move={...hidden,startMinute:1290,rightMinute:1395};
+  change(war,move,"at",at(20,30));
+  const stop=change(war,{...move,enabled:false},"at",at(21));
+  const before=war.status();
+  assert.equal(before.nextStart,null);
+  assert.equal(before.nextCastle,null);
+  assert.deepEqual(before.scheduleChanges,[
+    {mode:"at",effectiveAt:at(20,30),enabled:true,schedule:"dual",days:127,startMinute:1290,duration:30,rightMinute:1395,rightDuration:30},
+    {mode:"at",effectiveAt:at(21),enabled:false},
+  ]);
+  assert.ok(!/operator|866000|queue|cursor|activeId|effectiveRules/.test(JSON.stringify(before)));
+  const removed=war.manage("operator",{mode:"cancel",version:stop.version,target:stop.queue.at(-1).id});
+  assert.equal(removed.queue.length,2);
+  assert.equal(war.status().nextStart,at(21,30));
+  assert.equal(war.status().nextCastle,"left");
+  assert.equal(game.restart().scheduleChanges.length,1);
+  assert.equal(game.go(20,30).scheduleChanges.length,0);
+  assert.equal(game.go(21,30).open,true);
+});
+
+test("a shutdown can be announced while playing and re-opening is visible while closed",t=>{
+  const game=battle(t);
+  game.go(21);
+  change(game.arena,{...dual,enabled:false},"next");
+  assert.deepEqual(game.arena.status().scheduleChanges,[{enabled:false,mode:"next",effectiveAt:at(21,30)}]);
+  assert.equal(game.arena.status().nextStart,null);
+  const stopped=game.go(21,30);
+  assert.equal(stopped.rules.enabled,false);
+  assert.deepEqual(stopped.scheduleChanges,[]);
+  change(game.arena,dual,"at",at(22,15));
+  const pending=game.arena.status();
+  assert.equal(pending.scheduleChanges[0].reopens,true);
+  assert.equal(pending.nextStart,at(23));
+  assert.equal(pending.nextCastle,"right");
+  assert.equal(game.go(22,15).rules.enabled,true);
+  assert.equal(game.go(23).castle,"right");
+});
+
+test("next-opening preview follows earlier timed changes and retains completed flag ownership",t=>{
+  const game=battle(t);
+  const moved={...dual,startMinute:1305};
+  change(game.arena,{...moved,rightMinute:1400},"next");
+  change(game.arena,moved,"at",at(20,40));
+  const status=game.arena.status();
+  assert.deepEqual(status.scheduleChanges.map(q=>q.effectiveAt),[at(20,40),at(21,45)]);
+  assert.equal(status.nextStart,at(21,45));
+  assert.equal(game.go(21,45).castle,"left");
+  change(game.arena,{...moved,startMinute:1350},"next");
+  assert.equal(game.arena.status().nextStart,at(23));
+  assert.equal(game.go(22,15).nextStart,at(23));
+});
+
+test("manual, repeat and weekly schedules only publish the applicable fields",t=>{
+  const game=battle(t);
+  const manual={...defaults,schedule:"manual",duration:15};
+  change(game.arena,manual,"at",at(20,20));
+  change(game.arena,defaults,"at",at(22));
+  change(game.arena,{...defaults,schedule:"weekly",days:1},"at",at(23));
+  assert.deepEqual(game.arena.status().scheduleChanges,[
+    {mode:"at",effectiveAt:at(20,20),enabled:true,schedule:"manual",duration:15},
+    {mode:"at",effectiveAt:at(22),enabled:true,schedule:"repeat",duration:60,startMinute:0,interval:60},
+    {mode:"at",effectiveAt:at(23),enabled:true,schedule:"weekly",duration:60,days:1,startMinute:0},
+  ]);
+  assert.equal(game.arena.status().nextStart,at(20,20));
+  assert.equal(game.go(20,20).open,true);
+});
