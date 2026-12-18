@@ -49,7 +49,7 @@ function makeHud(game,session,emblem,quit){
   countdown.innerHTML='<span>已陣亡</span><strong>復活倒數 <b></b> 秒</strong><i aria-hidden="true"></i>';
   const seconds=countdown.querySelector("b"),deathLabel=countdown.querySelector("span");
   let deaths;
-  function respawn(ms,count=deaths){
+  function respawn(ms,count=deaths,duration){
     countdown.hidden=ms<=0;
     if(ms<=0){
       deaths=undefined;
@@ -61,7 +61,7 @@ function makeHud(game,session,emblem,quit){
     }
     const left=String(Math.ceil(ms/1000));
     if(seconds.textContent!==left)seconds.textContent=left;
-    countdown.style.setProperty("--remaining",Math.min(1,ms/warRespawnMs(count)));
+    countdown.style.setProperty("--remaining",Math.min(1,ms/(duration||warRespawnMs(count))));
   }
   hud.append(group,countdown);
   const objective={def:{boss:"mvp",name:"華麗金屬",id:"emperium"},maxHp:session.maxMetal,hp:session.metal};
@@ -77,7 +77,7 @@ function makeHud(game,session,emblem,quit){
     list.replaceChildren(details,warRanking(rows,emblem));
     if(session.holdPoints){
       const note=document.createElement("small");
-      note.textContent="整點時的守方另得 "+session.holdPoints+" 分，尚未計入。";
+      note.textContent=(session.end%3600000===0?"整點":"結算")+"時的守方另得 "+session.holdPoints+" 分，尚未計入。";
       list.append(note);
     }
   }
@@ -111,6 +111,7 @@ function makeHud(game,session,emblem,quit){
         button.title=name(packet.holder)+" 已佔領";
         return;
       }
+      objective.maxHp=session.maxMetal;
       objective.hp=packet.hp;
       game.events.onBosses([objective]);
       const title=bar.querySelector(".boss-name span:last-child");
@@ -320,6 +321,9 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit,onR
     if(growth.receive(packet))return;
     if(packet.t==="roster"){nextRoster=packet;return;}
     if(packet.t!=="frame"||packet.start!==session.start)return;
+    session.end=packet.end??session.end;
+    session.maxMetal=packet.maxMetal??session.maxMetal;
+    session.holdPoints=packet.holdPoints??session.holdPoints;
     world=packet;received=performance.now();
     if(!loaded)return;
     const own=packet.entities.find(row=>row[0]===me);
@@ -405,7 +409,7 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit,onR
     if(packet.hp<oldHp)metal.hit();
     oldHp=packet.hp;
     const wait=Math.max(0,own[5]-packet.at);
-    hud.respawn(wait,own[9]);
+    hud.respawn(wait,own[9],own[10]);
     if(respawnAt!==own[5]){
       respawnAt=own[5];
       onRespawn?.(wait,packet.epoch);

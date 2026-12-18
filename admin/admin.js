@@ -1,3 +1,4 @@
+import {warDashboard} from "./war.js";
 import {createClient} from "./supabase-client.js";
 import {emblem,validGuildPixels} from "./standalone-guild-war-emblem.js";
 
@@ -11,7 +12,34 @@ const stamp=new Intl.DateTimeFormat("zh-TW",{timeZone:"Asia/Taipei",year:"numeri
 const clock=new Intl.DateTimeFormat("zh-TW",{timeZone:"Asia/Taipei",hour:"2-digit",minute:"2-digit",
   second:"2-digit",hourCycle:"h23"});
 let client, view="pending", page=1, rows=[], selected, decision, generation=0;
-let searchTimer, busy=false, signedIn=false;
+let searchTimer, busy=false, signedIn=false, warUrl;
+const war=warDashboard({rpc,denied:()=>logout("公會戰管理權限已變更，請重新登入。")});
+function section(isWar) {
+  clearTimeout(searchTimer);
+  generation++;
+  setBusy(false);
+  byId("emblems-page").setAttribute("aria-pressed",String(!isWar));
+  byId("war-page").setAttribute("aria-pressed",String(isWar));
+  desk.hidden=isWar;
+  byId("war").hidden=!isWar;
+  if(isWar)war.open(warUrl);
+  else {war.close();void refresh();}
+}
+byId("emblems-page").onclick=()=>section(false);
+byId("war-page").onclick=()=>section(true);
+async function enterAdmin(){
+  const identity=await rpc("ro_war_admin_identity",{});
+  if (!identity?.war && !identity?.emblems) return logout("此帳號沒有會徽審核權限或公會戰管理權限。");
+  signedIn=true;
+  login.reset();
+  entry.hidden=true;
+  byId("account").hidden=false;
+  byId("handle").textContent=identity.handle;
+  byId("sections").hidden=!identity.war;
+  byId("emblems-page").hidden=!identity.emblems;
+  byId("war-page").hidden=!identity.war;
+  section(!identity.emblems);
+}
 const storageKey="ro-emblem-admin-v1";
 const status=(text="",error=false)=>{
   byId("result").textContent=text;
@@ -21,6 +49,8 @@ const status=(text="",error=false)=>{
 function reset(message="") {
   generation++;
   signedIn=false;
+  war.close();
+  byId("sections").hidden=byId("war").hidden=true;
   clearTimeout(searchTimer);
   dialog.close();
   byId("decision").reset();
@@ -182,7 +212,7 @@ function render(data) {
 }
 
 async function refresh({result="",error=false}={}) {
-  if (!signedIn || dialog.open) return;
+  if (!signedIn || dialog.open || !byId("war").hidden) return;
   const current=++generation;
   const filter=search.value.trim();
   setBusy(true);
@@ -301,8 +331,7 @@ login.onsubmit=async event=>{
     });
     byId("password").value="";
     if(error) throw error;
-    signedIn=true;
-    await refresh();
+    await enterAdmin();
   } catch (e) {
     reset(e.status===400 || e.status===422?"電子郵件或密碼不正確。":describe(e));
   }
@@ -310,7 +339,9 @@ login.onsubmit=async event=>{
 
 async function init(){
   try {
-    const {supabaseUrl,publishableKey}=await (await fetch("./config.json",{cache:"no-store"})).json();
+    const config=await (await fetch("./config.json",{cache:"no-store"})).json();
+    const {supabaseUrl,publishableKey}=config;
+    warUrl=config.warUrl;
     client=createClient(supabaseUrl,publishableKey,{
       auth:{storage:sessionStorage,storageKey,persistSession:true,detectSessionInUrl:false,autoRefreshToken:true},
       global:{fetch:(url,options)=>fetch(url,{...options,cache:"no-store",signal:AbortSignal.timeout(15000)})},
@@ -319,7 +350,7 @@ async function init(){
       if (event==="SIGNED_OUT" && signedIn) reset("登入已過期，請重新登入。");
     });
     const {data:{session}}=await client.auth.getSession();
-    if (session) {signedIn=true;await refresh();}
+    if (session) await enterAdmin();
     else reset();
   } catch {reset("無法載入帳號服務，請重新整理。");}
 }

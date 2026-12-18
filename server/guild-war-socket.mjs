@@ -11,6 +11,15 @@ export function guildWarFromEnv(env){
     throw Error("Configure guild war with the HTTPS account service, publishable key and a persistent journal.");
   return {
     arena:createGuildWar({file:env.GUILD_WAR_FILE,log:console.error}),
+    adminOrigin:env.RO_ADMIN_ORIGIN,
+    async redeemAdmin(token){
+      const response=await fetch(new URL("ro_redeem_war_admin_pass",url),{
+        method:"POST",redirect:"error",signal:AbortSignal.timeout(5000),
+        headers:{"content-type":"application/json",apikey:key},body:JSON.stringify({p_token:token}),
+      });
+      if(!response.ok)throw Error("War administration unavailable");
+      return response.status===204?null:response.json();
+    },
     async removals(){
       const endpoint=new URL("ro_guild_emblem_removals",url);
       const response=await fetch(endpoint,{method:"POST",redirect:"error",signal:AbortSignal.timeout(5000),
@@ -94,7 +103,9 @@ export function mountGuildWar({arena,redeem,removals},{allowedOrigin,limited,cli
     const room=warRoom?.(msg.party);
     if(!room)return dismiss(ws,"party");
     if(msg.start!==arena.start)return dismiss(ws,"ended");
-    if(arena.status().restartAt)return dismiss(ws,"restarting");
+    const status=arena.status();
+    if(!status.open)return dismiss(ws,"closed");
+    if(status.restartAt)return dismiss(ws,"restarting");
     let group=waiting.get(room);
     if(group&&!validGroup(group)){cancel(group,"party");return dismiss(ws,"party");}
     if(!group){
@@ -200,7 +211,7 @@ export function mountGuildWar({arena,redeem,removals},{allowedOrigin,limited,cli
     const state=arena.tick();
     if(!sockets.clients.size)return;
     for(const group of waiting.values()){
-      if(group.start!==state.start)cancel(group,"ended");
+      if(state.idle || group.start!==state.start)cancel(group,state.idle?"closed":"ended");
       else if(group.epoch!==state.epoch)cancel(group,state.restartAt?"restarting":"restarted");
       else if(group.until<=rateNow())cancel(group,"party_timeout");
       else if(!validGroup(group))cancel(group,"party");
@@ -221,8 +232,11 @@ export function mountGuildWar({arena,redeem,removals},{allowedOrigin,limited,cli
     let restart,captured;
     for(const ws of sockets.clients){
       if(ws.readyState!==WebSocket.OPEN||ws.group)continue;
-      if(ws.id&&state.start!==ws.round){
-        ws.send(JSON.stringify({t:"result",...arena.status().previous}));ws.close(1000,"ended");continue;
+      if(ws.id&&(state.idle||state.start!==ws.round)){
+        const next=arena.status();
+        const done=next.previous?.start===ws.round && next.cancelledStart!==ws.round;
+        ws.send(JSON.stringify(done?{t:"result",...next.previous}:{t:"cancelled"}));
+        ws.close(1000,done?"ended":"cancelled");continue;
       }
       if(ws.id&&arena.battleEpoch!==ws.epoch){
         restart??=JSON.stringify({t:"restart",...arena.status()});

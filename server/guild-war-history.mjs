@@ -48,7 +48,7 @@ export function createGuildWarHistory(file) {
 
   function archive(result) {
     const {start,end,winner,rows}=result;
-    if(!count(start)||start%HOUR!==0||end!==start+HOUR||!Array.isArray(rows)||
+    if(!count(start)||!count(end)||end<=start||end-start>24*HOUR||!Array.isArray(rows)||
         (winner!==null && (!winner?.id||!rows.some(row=>row.id===winner.id)))) {
       throw Error("Invalid completed guild war");
     }
