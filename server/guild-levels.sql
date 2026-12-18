@@ -13,7 +13,9 @@ create table ro_guard.guild_checkins (
 );
 create table ro_guard.guild_win_totals (
   owner_id uuid primary key references auth.users(id) on delete cascade,
-  wins bigint not null
+  wins bigint not null,
+  credited_day date,
+  credited_today smallint not null default 0 check(credited_today between 0 and 5)
 );
 create table ro_guard.guild_war_totals (
   guild_id uuid references ro_guard.guilds on delete cascade,
@@ -52,6 +54,8 @@ declare
   current_stats jsonb:=new.save#>'{data,ro-survivors.achievements.v1}';
   prior_stats jsonb:=old.save#>'{data,ro-survivors.achievements.v1}';
   current_wins bigint; prior_wins bigint; best bigint; gained bigint; verified bigint; gid uuid;
+  today date:=(statement_timestamp() at time zone 'Asia/Taipei')::date;
+  used integer; points integer;
 begin
   if current_stats->'wins' is not distinct from prior_stats->'wins' then return null; end if;
   if coalesce(current_stats->>'wins','0')!~'^[0-9]{1,10}$'
@@ -60,9 +64,12 @@ begin
   prior_wins:=coalesce((prior_stats->>'wins')::bigint,0);
   select wins into best from ro_guard.guild_win_totals where owner_id=new.owner_id;
   gained:=current_wins-greatest(prior_wins,best);
+  -- Always advance the lifetime baseline, even after the daily cap. Surplus
+  -- wins cannot be replayed tomorrow or credited to another guild.
   insert into ro_guard.guild_win_totals(owner_id,wins) values(new.owner_id,greatest(current_wins,prior_wins))
-    on conflict(owner_id) do update set wins=greatest(guild_win_totals.wins,excluded.wins);
-  if tg_op='INSERT' or gained<=0 or current_setting('ro_guard.save_operation',true)='restore'
+    on conflict(owner_id) do update set wins=greatest(guild_win_totals.wins,excluded.wins)
+    returning case when credited_day=today then credited_today when credited_day>today then 5 else 0 end into used;
+  if tg_op='INSERT' or gained<=0 or used>=5 or current_setting('ro_guard.save_operation',true)='restore'
      or exists(select from ro_guard.replacements where owner_id=new.owner_id and revision=old.revision)
      or exists(select from public.ro_cloud_history where owner_id=new.owner_id and save->'data'=new.save->'data')
      then return null; end if;
@@ -85,10 +92,12 @@ begin
     then greatest(0,least(wins::bigint-old_wins::bigint,runs::bigint-old_runs::bigint))
     else 0 end),0) into verified from records;
   if verified<gained then return null; end if;
-  select g.id into gid from ro_guard.guilds g join ro_guard.guild_members m on m.guild_id=g.id
-    where m.owner_id=new.owner_id for update of g;
+  select g.id,least(gained,5-used,250-g.xp)::integer into gid,points
+    from ro_guard.guilds g join ro_guard.guild_members m on m.guild_id=g.id
+    where m.owner_id=new.owner_id and g.xp<250 for update of g;
   if gid is not null and exists(select from ro_guard.guild_members where owner_id=new.owner_id and guild_id=gid) then
-    perform ro_guard.add_guild_xp(gid,least(gained,25)::integer*10);
+    update ro_guard.guild_win_totals set credited_day=today,credited_today=used+points where owner_id=new.owner_id;
+    perform ro_guard.add_guild_xp(gid,points);
   end if;
   return null;
 end;
@@ -174,11 +183,13 @@ declare
   member jsonb:=snapshot->'guild';
   progress jsonb;
   requests jsonb;
+  today date:=(statement_timestamp() at time zone 'Asia/Taipei')::date;
 begin
-  select jsonb_build_object('level',g.level,'xp',g.xp,'checked_in',coalesce(
-    c.day=(statement_timestamp() at time zone 'Asia/Taipei')::date,false))
+  select jsonb_build_object('level',g.level,'xp',g.xp,'checked_in',coalesce(c.day=today,false),
+    'expeditions_today',case when w.credited_day=today then w.credited_today else 0 end)
     into progress from ro_guard.guild_members m join ro_guard.guilds g on g.id=m.guild_id
     left join ro_guard.guild_checkins c on c.owner_id=m.owner_id
+    left join ro_guard.guild_win_totals w on w.owner_id=m.owner_id
     where m.member_id=(member->>'member_id')::uuid;
   if progress is not null then
     if (progress->>'level')::int<2 then

@@ -138,6 +138,16 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
     await guild(a).getByText("公會 Lv.1",{exact:true}).waitFor();
     assert.equal(await guild(a).locator('input[type="file"]').count(),0);
     await screen(a,"guild");
+    const help=guild(a).getByRole("button",{name:"公會經驗來源",exact:true});
+    const sources=guild(a).locator("#guild-xp-sources");
+    assert.equal(await help.getAttribute("aria-expanded"),"false");
+    assert.ok(await sources.isHidden());
+    await help.press("Enter");
+    assert.ok(await sources.isVisible());
+    assert.deepEqual(await sources.locator("dd").allTextContents(),["+5","+1","+10","+1"]);
+    await help.press("Escape");
+    assert.ok(await sources.isHidden());
+    assert.ok(await guild(a).isVisible());
     if(war) {
       const {verifyWar}=await import("./guild-war-browser-steps.mjs");
       return await verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen});
@@ -175,6 +185,14 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
     await click(a,"簽到 +5");
     await guild(a).getByText("5 / 50 EXP",{exact:true}).waitFor();
     assert.ok(await guild(a).getByRole("button",{name:"今日已簽到"}).isDisabled());
+    assert.ok(await sources.isHidden());
+    await screen(a,"guild-xp-closed");
+    await help.click();
+    assert.equal(await help.getAttribute("aria-expanded"),"true");
+    await sources.getByText("今日 0 / 5 次").waitFor();
+    await screen(a,"guild-xp-open");
+    await help.click();
+    assert.ok(await sources.isHidden());
     await guild(a).getByText("更換會徽").click();
     assert.equal(await guild(a).locator('input[type="file"]').count(),0);
     assert.equal(await guild(a).locator(".guild-choices button").count(),20);

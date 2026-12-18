@@ -417,7 +417,9 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
     const box=el("div",null,"guild-progress");
     const max=g.level>=6;
     const current=max?50:g.xp%50;
-    const label=row(el("strong","公會 Lv."+g.level),el("span",max?"已達最高等級":current+" / 50 EXP"));
+    const level=el("div",null,"guild-level");
+    level.append(el("b","公會 Lv."+g.level));
+    const label=row(level,el("span",max?"已達最高等級":current+" / 50 EXP"));
     const bar=el("progress");
     bar.max=50;
     bar.value=current;
@@ -437,8 +439,30 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
     tip.className="guild-unlock";
     box.append(tip);
     if (!max) {
-      const sources=el("small","每日簽到 +5　遠征通關 +10");
-      sources.append(el("br"),"公會戰每次攻佔 +10　擊殺敵方玩家 +1");
+      const sources=el("dl");
+      sources.id="guild-xp-sources";
+      sources.hidden=true;
+      const expedition=el("dt","遠征通關");
+      expedition.append(el("small","今日 "+(g.expeditions_today??0)+" / 5 次"));
+      sources.append(el("dt","每日簽到"),el("dd","+5"),expedition,el("dd","+1"),
+        el("dt","公會戰每次攻佔"),el("dd","+10"),el("dt","擊殺敵方玩家"),el("dd","+1"));
+      const help=el("button","!","guild-xp-help");
+      help.type="button";
+      help.title="公會經驗來源";
+      help.setAttribute("aria-label",help.title);
+      help.setAttribute("aria-controls",sources.id);
+      help.setAttribute("aria-expanded","false");
+      help.onclick=()=>{
+        sources.hidden=!sources.hidden;
+        help.setAttribute("aria-expanded",String(!sources.hidden));
+      };
+      help.onkeydown=event=>{
+        if (event.key==="Escape" && !sources.hidden) {
+          event.preventDefault();
+          help.click();
+        }
+      };
+      level.append(help);
       box.append(sources);
     }
     return box;

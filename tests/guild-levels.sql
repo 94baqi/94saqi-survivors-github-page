@@ -14,6 +14,7 @@ declare
   doc jsonb:='{"format":"ro-survivors-save","version":1,"data":{"ro-survivors.characters.v1":[{"id":"test","slot":0,"level":3,"jobLevel":2,"look":{},"equipped":{},"record":{"wins":10,"runs":20},"stagesCleared":[]}],"ro-survivors.achievements.v1":{"runs":20,"wins":10}}}';
   won jsonb:=jsonb_set(jsonb_set(doc,'{data,ro-survivors.achievements.v1}','{"runs":21,"wins":11}'),
     '{data,ro-survivors.characters.v1,0,record}','{"runs":21,"wins":11}');
+  batch jsonb; other_guild uuid:=gen_random_uuid();
 begin
   insert into auth.users(id) values(a),(b);
   insert into public.ro_player_profiles(owner_id,handle) values(a,'warlead'),(b,'warmate');
@@ -58,11 +59,42 @@ begin
   insert into public.ro_cloud_saves(owner_id,save) values(b,doc);
   assert (select xp from ro_guard.guilds where id=gid)=10;
   update public.ro_cloud_saves set save=won where owner_id=b;
-  assert (select xp from ro_guard.guilds where id=gid)=20;
+  assert (select xp from ro_guard.guilds where id=gid)=11;
   update public.ro_cloud_saves set save=doc where owner_id=b;
   update public.ro_cloud_saves set save=won where owner_id=b;
-  update public.ro_cloud_saves set save=jsonb_set(won,'{data,ro-survivors.achievements.v1}','{"runs":50,"wins":40}') where owner_id=b;
-  assert (select xp from ro_guard.guilds where id=gid)=20,'replay paid twice';
+  assert (select xp from ro_guard.guilds where id=gid)=11,'replay paid twice';
+  -- Five more victories from another character arrive together. Only four
+  -- slots are left on this account today, so the sixth victory earns nothing.
+  batch:=jsonb_set(jsonb_set(won,'{data,ro-survivors.achievements.v1}','{"runs":26,"wins":16}'),
+    '{data,ro-survivors.characters.v1,1}',(doc#>'{data,ro-survivors.characters.v1,0}')||
+    '{"id":"second","slot":1,"record":{"wins":5,"runs":5}}');
+  update public.ro_cloud_saves set save=batch where owner_id=b;
+  assert (select xp from ro_guard.guilds where id=gid)=15;
+  assert ro_guild_snapshot()#>>'{guild,expeditions_today}'='5';
+  insert into ro_guard.guilds(id,name,emblem) values(other_guild,'轉會測試',0);
+  insert into ro_guard.guild_roles values(other_guild,3,'成員',false,false,false);
+  update ro_guard.guild_members set guild_id=other_guild where owner_id=b;
+  batch:=jsonb_set(jsonb_set(batch,'{data,ro-survivors.achievements.v1}','{"runs":27,"wins":17}'),
+    '{data,ro-survivors.characters.v1,1,record}','{"wins":6,"runs":6}');
+  update public.ro_cloud_saves set save=batch where owner_id=b;
+  assert (select xp from ro_guard.guilds where id=other_guild)=0,'switching guild bypassed daily cap';
+  update ro_guard.guild_members set guild_id=gid where owner_id=b;
+  insert into public.ro_cloud_saves(owner_id,save) values(a,doc);
+  update public.ro_cloud_saves set save=won where owner_id=a;
+  assert (select xp from ro_guard.guilds where id=gid)=16,'different members must have separate allowances';
+  assert (select credited_day from ro_guard.guild_win_totals where owner_id=b)
+    =(statement_timestamp() at time zone 'Asia/Taipei')::date;
+  update ro_guard.guild_win_totals set credited_day=credited_day-1 where owner_id=b;
+  assert ro_guild_snapshot()#>>'{guild,expeditions_today}'='0';
+  update public.ro_cloud_saves set save=won where owner_id=b;
+  update public.ro_cloud_saves set save=batch where owner_id=b;
+  assert (select xp from ro_guard.guilds where id=gid)=16,'surplus wins carried over';
+  batch:=jsonb_set(jsonb_set(batch,'{data,ro-survivors.achievements.v1}','{"runs":31,"wins":21}'),
+    '{data,ro-survivors.characters.v1,1,record}','{"wins":10,"runs":10}');
+  update public.ro_cloud_saves set save=batch where owner_id=b;
+  assert ro_guild_snapshot()#>>'{guild,expeditions_today}'='4';
+  update public.ro_cloud_saves set save=jsonb_set(batch,'{data,ro-survivors.achievements.v1}','{"runs":50,"wins":40}') where owner_id=b;
+  assert (select xp from ro_guard.guilds where id=gid)=20,'unverified account totals awarded XP';
   set local role anon;
   assert ro_guild_war_progress(key,gid,0,2,9)='ok';
   assert ro_guild_war_progress(key,gid,0,2,9)='ok';
