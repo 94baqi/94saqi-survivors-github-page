@@ -1,9 +1,9 @@
 import {bossWindow,initialBossRules,manualBoss,validBossRules} from "./world-boss-settings.mjs";
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
 import {
-  WORLD_BOSS_FIRST_POOL, WORLD_BOSS_POOL_SCALE, WORLD_BOSS_MAX_POINTS_PER_SEC, WORLD_BOSS_RESERVE, WORLD_BOSS_DEFAULT_TIMES,
+  WORLD_BOSS_FIRST_POOL, WORLD_BOSS_POOL_SCALE, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_DEFAULT_TIMES,
   WORLD_BOSS_DEFAULT_MINUTES, WORLD_BOSS_NOTICE_MINUTES, WORLD_BOSS_NOTICES, WORLD_BOSS_FEED_KEEP, WORLD_BOSS_FEED_SHOWN, WORLD_BOSS_LOW_SHARE, WORLD_BOSS_BURROW_BONUS,
-  worldBossShare, worldBossPhase, worldBossWindow, nextWorldBossPool, worldBossLastHitItem, WORLD_BOSS_RANK_LIMIT, mayaWorldGear,
+  worldBossShare, worldBossPhase, worldBossPointLimit, worldBossWholePoints, worldBossWindow, nextWorldBossPool, worldBossLastHitItem, WORLD_BOSS_RANK_LIMIT, mayaWorldGear,
 } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
 
 // The world boss: one shared pool of hunt points per scheduled event. Players
@@ -14,7 +14,7 @@ import {
 // Players are keyed by "kind:id" ("anon:…" now, "account:…" once accounts exist;
 // the HTTP layer decides which key a request may use). Limits are per player, not
 // per run, so extra tabs do not add speed:
-// - a rate bucket of WORLD_BOSS_MAX_POINTS_PER_SEC with a WORLD_BOSS_RESERVE;
+// - non-overlapping reports at the event rate, with no carryover;
 // - one counting run at a time: a newer run takes over, the older one is "replaced".
 //
 // The event keeps a short feed of what happens in it: a player joins, someone
@@ -56,10 +56,13 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
       }
       if ((saved.v ?? 1) < 3) dirty = true;
       for (const [from, to] of saved.aliases ?? []) aliases.set(from, to);
-      if (saved.event?.id) event = { ...saved.event, players: new Map(saved.event.players.map(player => {
+      if (saved.event?.id) event = { ...saved.event, players: new Map(saved.event.players.map(({ tokens, refilledAt, ...player }) => {
         const key = player.key ?? `anon:${player.pid}`;
-        return [key, { pooled: 0, tokens: WORLD_BOSS_RESERVE, refilledAt: saved.event.startsAt, active: null, ids: [key],
-          ...player, key, runs: new Map(player.runs ?? []) }];
+        // Migrate legacy snapshots without carrying over any saved credit.
+        if (tokens !== undefined || refilledAt !== undefined) dirty = true;
+        const lastReportAt = player.lastReportAt ?? refilledAt ?? player.firstAt ?? saved.event.startsAt;
+        return [key, { pooled: 0, active: null, ids: [key],
+          ...player, key, lastReportAt, runs: new Map(player.runs ?? []) }];
       })) };
     } catch (error) {
       if(error.message==="Invalid boss settings")throw error;
@@ -289,10 +292,10 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
     return { ...base,
       event: { id: event.id, ...(event.cancelled?{cancelled:true}:{}), startsAt: event.startsAt, endsAt: event.endsAt, max: event.max, left: Math.round(event.left),
         share, phase: worldBossPhase(share), result: event.result, endedAt: event.endedAt, lastHit: event.lastHit,
-        players: ranked.length, top: ranked.slice(0, 10).map(({ name, job, points }) => ({ name, job, points: Math.floor(points) })),
+        players: ranked.length, top: ranked.slice(0, 10).map(({ name, job, points }) => ({ name, job, points: worldBossWholePoints(points) })),
         feed: (event.feed ?? []).slice(-WORLD_BOSS_FEED_SHOWN).map(({ key: who, ...entry }) =>
           key && who !== undefined ? { ...entry, mine: who === resolve(key) } : entry) },
-      me: !key ? null : own ? { points: Math.floor(own.points), pooled: Math.floor(own.pooled), rank: ranked.indexOf(own) + 1 || null }
+      me: !key ? null : own ? { points: worldBossWholePoints(own.points), pooled: worldBossWholePoints(own.pooled), rank: ranked.indexOf(own) + 1 || null }
         : { points: 0, pooled: 0, rank: null } };
   }
 
@@ -319,7 +322,7 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
     if (!player) {
       if (event.players.size >= 100000) return { accepted: 0, pooled: 0, reason: "full" };
       player = { key, ids: [key], name, job, points: 0, pooled: 0, firstAt: at,
-        tokens: WORLD_BOSS_RESERVE, refilledAt: at, active: null, runs: new Map() };
+        lastReportAt: event.startsAt, active: null, runs: new Map() };
       event.players.set(key, player);
       player.name = name; player.job = job;
       say("join", at, player);
@@ -335,14 +338,16 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
     if (seq <= run.seq) return { accepted: 0, pooled: 0, reason: "duplicate" };
     run.seq = seq;
     dirty = true;
-    player.tokens = Math.min(WORLD_BOSS_RESERVE, player.tokens + (at - player.refilledAt) / 1000 * WORLD_BOSS_MAX_POINTS_PER_SEC);
-    player.refilledAt = at;
-    const accepted = Math.max(0, Math.min(points, player.tokens));
+    // Idle clients only poll for status. Never credit more than the latest
+    // report interval or reuse any part of a previous report across runs.
+    const from = Math.max(player.lastReportAt, at - WORLD_BOSS_REPORT_SECS * 1000);
+    const limit = worldBossPointLimit(from - event.startsAt, at - event.startsAt);
+    player.lastReportAt = Math.max(player.lastReportAt, at);
+    const accepted = Math.max(0, Math.min(points, limit));
     run.lastAccepted = accepted;
     // Every accepted point deals one damage. Only overkill counts toward rank alone.
     const pooled = Math.min(accepted, event.left);
     const phase = worldBossPhase(worldBossShare(event.left, event.max));
-    player.tokens -= accepted;
     run.points += accepted; player.points += accepted; player.pooled += pooled; event.left -= pooled;
     const burrowed = accepted >= WORLD_BOSS_BURROW_BONUS ? burrows : 0;
     if (burrowed > 0) say("burrow", at, player, { count: burrowed });
@@ -402,7 +407,7 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
       else {
         into.points += from.points; into.pooled += from.pooled; into.firstAt = Math.min(into.firstAt, from.firstAt);
         into.ids = [...new Set([...into.ids, ...from.ids])];
-        into.tokens = Math.min(into.tokens, from.tokens);
+        into.lastReportAt = Math.max(into.lastReportAt, from.lastReportAt);
         for (const [id, run] of from.runs) into.runs.set(id, run);
       }
     }
