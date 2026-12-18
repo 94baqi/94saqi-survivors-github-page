@@ -54,7 +54,11 @@ try {
     db.rpc("ro_cloud_claim",who,{p_device:randomUUID()});
     const contact=db.rpc("ro_town_contact",who,{p_peer:randomUUID()});
     act(who,"claim",{contact});
-    act(who,"create",{value:names[i],emblem:4+i,pixels:sample(i)});
+    act(who,"create",{value:names[i],emblem:4+i});
+    db.warProgress(who,5,0);
+    const {member_id,level}=db.rpc("ro_guild_snapshot",who).guild;
+    assert.equal(level,2);
+    act(who,"emblem",{member_id,emblem:4+i,pixels:sample(i)});
   }
   assert.equal(decide("approve",list().items.at(-1).id),"ok");
   const snapshot=()=>db.rpc("ro_guild_snapshot",leader).guild;

@@ -56,6 +56,37 @@
 #guild-content .guild-heading .guild-crest { width:56px;height:56px; }
 #guild-content .guild-heading h3 { margin:0;font-size:19px; }
 #guild-content .guild-heading div { flex:1;min-width:0; }
+#guild-content .guild-progress {
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;align-items:center;
+  background:#f4f8ff;padding:10px 12px;border:1px solid #b7c9e1;border-radius:6px;
+}
+#guild-content .guild-progress .guild-row { justify-content:space-between;gap:2px 5px; }
+#guild-content .guild-level { display:flex;align-items:center;gap:5px;color:#24477f;white-space:nowrap; }
+#guild-content .guild-xp-help {
+  display:grid;place-items:center;box-sizing:border-box;width:26px;height:26px;
+  margin:0;padding:0;border:1px solid #91acd7;border-radius:50%;cursor:pointer;
+  background:linear-gradient(#fff,#dae7fc);color:#284f92;font:bold 17px/1 sans-serif;
+}
+#guild-content .guild-xp-help:is(:hover,[aria-expanded=true]) { background:#345995;color:white; }
+#guild-content .guild-xp-help:focus-visible { outline:2px solid #2361b4;outline-offset:2px; }
+#guild-xp-sources:not([hidden]) {
+  grid-column:1 / -1;display:grid;grid-template-columns:1fr auto;gap:4px 12px;
+  margin:3px 0 0;padding:8px 0 0;border-top:1px solid #c5d4ee;
+  font-size:14px;font-variant-numeric:tabular-nums;
+}
+#guild-xp-sources dd { margin:0;text-align:right;font-weight:bold;color:#24477f; }
+#guild-xp-sources dt small { display:inline-block;margin-left:8px; }
+#guild-content .guild-progress span { font-size:13px;font-variant-numeric:tabular-nums; }
+#guild-content .guild-progress progress {
+  display:block;appearance:none;width:100%;height:9px;margin-top:4px;
+  border:1px solid #b0bfda;border-radius:6px;background:#e1e9f6;overflow:hidden;accent-color:#267bba;
+}
+#guild-content .guild-progress progress::-webkit-progress-bar { background:#e1e9f6; }
+#guild-content .guild-progress progress::-webkit-progress-value { background:linear-gradient(#56b7ea,#2675b8); }
+#guild-content .guild-progress progress::-moz-progress-bar { background:#2675b8; }
+#guild-content .guild-progress small { grid-column:1 / -1; }
+#guild-content .guild-progress .guild-unlock { color:#24477f;font-weight:bold; }
+#guild-content .guild-progress button:disabled { opacity:1;filter:none;background:#e3ebf6;color:#48617f;box-shadow:none; }
 #guild-content :is(details,.guild-member,.guild-role) { border-top:1px solid #c2cfe2;padding:8px 0 0; }
 #guild-content summary { cursor:pointer;color:#284e89;font-weight:700; }
 #guild-content .guild-member details { padding:0;border:0; }

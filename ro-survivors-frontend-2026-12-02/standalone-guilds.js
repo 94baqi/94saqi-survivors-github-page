@@ -11,6 +11,8 @@ const errors = {
   full:"公會已滿 12 人。", name_taken:"這個公會名稱已有人使用，華麗金屬已保留。",
   profile_required:"請先設定玩家 ID。", metal_required:"請先至南門領取華麗金屬。",
   town_required:"請在南門連線後再領取。", transfer_required:"請先移交會長職位。",
+  checked_in:"今天已簽到，明天再來吧。", level_max:"公會已達最高等級。",
+  level_required:"公會達到 Lv.2 後，會長才能上傳自訂會徽。",
 };
 const tabs = {info:"情報", members:"成員", roles:"職位", notice:"公告"};
 const permissions = {invite:"招募及審核",edit:"編輯公告",kick:"移除下級"};
@@ -248,7 +250,7 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
         message(success);
       } else {
         message(errors[result] ?? "操作未完成，請重新整理。", true);
-        if (!["changed","denied","already_joined"].includes(result)) return;
+        if (!["changed","denied","already_joined","checked_in","level_max","level_required"].includes(result)) return;
       }
       writing = false;
       await load(true);
@@ -274,6 +276,8 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
   }
   function picker(initial, save, pixels) {
     const box = el("div", null, "guild-picker");
+    const unlocked=guild()?.level>=2;
+    if (!unlocked) pixels=undefined;
     let selected = initial, custom = !!pixels;
     const preview = button("", () => { custom=true; box.dataset.dirty=""; update(); });
     preview.setAttribute("aria-label","自訂會徽");
@@ -299,7 +303,7 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
       choices.append(pick);
     }
     update();
-    if (data.custom_emblems) {
+    if (unlocked && data.custom_emblems) {
       const input=el("input"), hint=el("small","PNG、JPG、WebP 或 BMP，最大 5 MB。");
       const upload=button("上傳圖片",()=>input.click());
       const error=el("small");
@@ -329,9 +333,8 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
       source.classList.add("guild-custom-choice");
       box.append(source);
     }
-    if (data.custom_emblems) box.append(el("small", guild()
-      ? "自訂圖通過審核後才會公開。儲存內建圖會立即換圖並取消送審。"
-      : "自訂圖通過審核前，先顯示選定的內建會徽。"));
+    if (!unlocked) box.append(el("small","可選用內建會徽。公會達到 Lv.2 後可上傳自訂會徽。"));
+    else if (data.custom_emblems) box.append(el("small","自訂圖通過審核後才會公開。儲存內建圖會立即換圖並取消送審。"));
     box.append(choices,submit);
     return box;
   }
@@ -372,9 +375,9 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
     content.append(el("p","挑選會徽並輸入公會名稱。創會後全帳號共用會籍。"));
     content.append(picker(0, selected => submitForm(name, "建立公會", value => {
       if (value.length<2) return message(errors.invalid,true);
-      const crest = selected();
+      const {emblem}=selected();
       confirmAction("消耗一枚華麗金屬，創立「"+value+"」？名稱確定後無法修改。", "確認創立",
-        () => act("create",{value,...crest},crest.pixels ? "公會成立！自訂會徽已送審。" : "公會成立！",() => { proposed=""; }));
+        () => act("create",{value,emblem},"公會成立！",() => { proposed=""; }));
     })));
   }
   async function openWar() {
@@ -410,6 +413,60 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
     finally { openingWar=false; }
   }
 
+  function guildProgress(g) {
+    const box=el("div",null,"guild-progress");
+    const max=g.level>=6;
+    const current=max?50:g.xp%50;
+    const level=el("div",null,"guild-level");
+    level.append(el("b","公會 Lv."+g.level));
+    const label=row(level,el("span",max?"已達最高等級":current+" / 50 EXP"));
+    const bar=el("progress");
+    bar.max=50;
+    bar.value=current;
+    bar.setAttribute("aria-label","公會升級進度");
+    const meter=el("div");
+    meter.append(label,bar);
+    box.append(meter);
+    if (!max) {
+      const check=button(g.checked_in?"今日已簽到":"簽到 +5",()=>act("check_in",{},"簽到成功，已增加公會經驗。"),!g.checked_in);
+      check.disabled=g.checked_in;
+      check.title="每個帳號每天可簽到一次，台灣時間午夜重置。";
+      box.append(check);
+    }
+    const tip=el("small",g.level<2
+      ? "再 "+(50-current)+" EXP 解鎖自訂會徽"+(g.saved_emblem?"，升級後自動恢復原圖。":g.saved_submission?"，已保留送審紀錄。":"。")
+      : data.custom_emblems ? "已解鎖自訂會徽，會長可上傳圖片送審。" : "已達自訂會徽等級，暫未開放審核。");
+    tip.className="guild-unlock";
+    box.append(tip);
+    if (!max) {
+      const sources=el("dl");
+      sources.id="guild-xp-sources";
+      sources.hidden=true;
+      const expedition=el("dt","遠征通關");
+      expedition.append(el("small","今日 "+(g.expeditions_today??0)+" / 5 次"));
+      sources.append(el("dt","每日簽到"),el("dd","+5"),expedition,el("dd","+1"),
+        el("dt","公會戰每次攻佔"),el("dd","+10"),el("dt","擊殺敵方玩家"),el("dd","+1"));
+      const help=el("button","!","guild-xp-help");
+      help.type="button";
+      help.title="公會經驗來源";
+      help.setAttribute("aria-label",help.title);
+      help.setAttribute("aria-controls",sources.id);
+      help.setAttribute("aria-expanded","false");
+      help.onclick=()=>{
+        sources.hidden=!sources.hidden;
+        help.setAttribute("aria-expanded",String(!sources.hidden));
+      };
+      help.onkeydown=event=>{
+        if (event.key==="Escape" && !sources.hidden) {
+          event.preventDefault();
+          help.click();
+        }
+      };
+      level.append(help);
+      box.append(sources);
+    }
+    return box;
+  }
   function renderInfo(g) {
     const info = el("div");
     const leader = g.members.find(m => m.rank===0);
@@ -418,6 +475,7 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
     const heading = row(emblem(g.emblem,g.pixels),info);
     heading.classList.add("guild-heading");
     content.append(heading);
+    if (g.level) content.append(guildProgress(g));
     if (game?.war) {
       // Warm the dialog modules while the player reads guild info.
       void import("./standalone-guild-war.js").catch(()=>{});

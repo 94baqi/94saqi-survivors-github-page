@@ -7,10 +7,20 @@ export function guildWarFromEnv(env){
   if(env.GUILD_WAR!=="on")return null;
   const url=new URL("/rest/v1/rpc/ro_redeem_guild_war_pass",env.GUILD_WAR_SUPABASE_URL);
   const key=env.GUILD_WAR_PUBLIC_KEY;
+  const secret=env.GUILD_WAR_XP_SECRET;
+  if(secret&&!/^[0-9a-f]{64}$/.test(secret))throw Error("Invalid guild war XP secret format.");
   if(url.protocol!=="https:" || !key?.startsWith("sb_publishable_") || !env.GUILD_WAR_FILE)
     throw Error("Configure guild war with the HTTPS account service, publishable key and a persistent journal.");
   return {
-    arena:createGuildWar({file:env.GUILD_WAR_FILE,log:console.error}),
+    arena:createGuildWar({file:env.GUILD_WAR_FILE,log:console.error,
+      reportProgress:secret?async({guild,start,captures,kills})=>{
+        const response=await fetch(new URL("ro_guild_war_progress",url),{
+          method:"POST",redirect:"error",signal:AbortSignal.timeout(5000),
+          headers:{"content-type":"application/json",apikey:key},
+          body:JSON.stringify({p_secret:secret,p_guild:guild,p_start:start,p_captures:captures,p_kills:kills}),
+        });
+        if(!response.ok||await response.json()!=="ok")throw Error("Guild XP report not accepted");
+      }:undefined}),
     adminOrigin:env.RO_ADMIN_ORIGIN,
     async redeemAdmin(token){
       const response=await fetch(new URL("ro_redeem_war_admin_pass",url),{
@@ -52,6 +62,8 @@ export function mountGuildWar({arena,redeem,removals},{allowedOrigin,limited,cli
     }
   }
   const moderation=removals && setInterval(refreshRemovals,30000);
+  const progress=setInterval(()=>void arena.flushProgress(),5000);
+  progress.unref();
   if(moderation){moderation.unref();void refreshRemovals();}
   const connections=new Map();
   const waiting=new Map();
@@ -272,6 +284,7 @@ export function mountGuildWar({arena,redeem,removals},{allowedOrigin,limited,cli
   return {upgrade,status:arena.status,history:arena.history,close(){
     closed=true;
     clearInterval(moderation);
+    clearInterval(progress);
     clearInterval(tick);
     for(const ws of sockets.clients){detach(ws);ws.terminate();}
     sockets.close();
