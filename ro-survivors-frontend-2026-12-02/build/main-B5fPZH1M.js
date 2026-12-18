@@ -30,7 +30,7 @@ import { createNativePartyChat } from "../standalone-party-chat.js";
 import { loadStandaloneReleaseNotes, standaloneReleaseNotes, standaloneLatestRelease, renderSplashRelease } from "../standalone-news.js";
 import { capturePyramidPlayer, restorePyramidPlayer, restorePyramidDeityChoice, finishPyramidDeityChoice } from "../standalone-pyramid-player.js";
 import { MAYA_CARD, WORLD_BOSS_BURROW_BONUS, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE, worldBossPoints } from "../standalone-world-boss-protocol.js";
-import { worldBossPlayerId, worldBossServer, askWorldBoss, createWorldBossRun, armWorldBossRun, disarmWorldBossRun, claimWorldBossRun, closeWorldBossRun, currentWorldBossRun, worldBossRunArmed, mountWorldBossHud, mountWorldBossResult, worldBossPanelHtml, mayaPrizesHtml, saveMayaRewards } from "../standalone-world-boss.js";
+import { worldBossPlayerId, worldBossServer, askWorldBoss, createWorldBossRun, armWorldBossRun, disarmWorldBossRun, claimWorldBossRun, closeWorldBossRun, currentWorldBossRun, worldBossRunArmed, mountWorldBossHud, mountWorldBossResult, worldBossAvailability, worldBossPanelHtml, mayaPrizesHtml, saveMayaRewards } from "../standalone-world-boss.js";
 import { ANT_NEST_STAGE, ANT_NEST_WORLD_LAYOUT, ANT_HELL_TRAITS, MAYA_ENRAGED_SPRITE, MAYA_PHASES, MAYA_ENRAGE, MAYA_EGGS, MAYA_PET, mayaWorldGear, mayaPhase, mayaEggSpots, mayaBurrowItem, WORLD_BOSS_BURROW_LOOT_CHANCE, MAYA_WORLD_LOOT_TIER, MAYA_WORLD_LOOT_LEVEL, MAYA_RELIC_QUALITY } from "../standalone-ant-hell.js";
 import { usesSweptMovement, canPyramidMeleeHit, canPyramidStep, pyramidClearance, keepPyramidPlayerOnSide, pyramidSummonId, pyramidChargeDistance, pyramidLootProtected, capturePyramidResource, restorePyramidResource, pyramidMoveDistance, updatePyramidPartyFlow, pyramidPartyChaseTarget } from "../standalone-pyramid.js";
 import { capturePyramidCombat, restorePyramidCombat, capturePyramidModifiers, restorePyramidModifiers } from "../standalone-stage-state.js";
@@ -9133,7 +9133,6 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
   const antTitle=d("Nido de hormigas"), goButton=g("sd-go");
   const checking=S("Consultando…","Checking…","查詢中…","Consultando…","確認中…");
   const gateOnly=S("Puerta Sur","South Gate","南門限定","Portão Sul","南門限定");
-  const unavailable=S("Inactivo","Closed","未開放","Fechado","開催前");
   const nestCard=g("sd-list").querySelector(`[data-stage="${ANT_NEST_STAGE}"]`);
   const setNestState=(label,open)=>{
     const badge=nestCard.querySelector(".stg-state"), banner=g("sd-detail").querySelector(".stg-banner-state");
@@ -9145,7 +9144,10 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
     goButton.disabled=!open;
   };
   let refreshTimer,requestId=0;
-  const cancelNest=()=>{clearTimeout(refreshTimer);requestId++};
+  const visibleNest=()=>{
+    if(!document.hidden&&chosen===ANT_NEST_STAGE&&!g("special-dungeons").classList.contains("hidden"))void queryNest();
+  };
+  const cancelNest=()=>{clearTimeout(refreshTimer);document.removeEventListener("visibilitychange",visibleNest);requestId++};
   // Ignore late replies after switching dungeons, closing or reopening the panel.
   // Recheck on departure, since the shared pool can run out while reading the rules.
   async function queryNest(depart=false){
@@ -9158,9 +9160,14 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
     const who={kind:"anon",id:nestPid,name:c.name,job:c.promotion??c.job};
     const view=await askWorldBoss(nestEndpoint,who);
     if(id!==requestId||!box.isConnected||g("special-dungeons").classList.contains("hidden"))return;
-    const open=!!view?.active&&!view.event.result&&view.event.endsAt>view.now;
+    const {state:availability,label}=worldBossAvailability(view,S),open=availability==="live";
+    const expanded=box.querySelector(".wb-upcoming details")?.open;
+    const focused=box.querySelector(".wb-upcoming summary")===document.activeElement;
     box.innerHTML=worldBossPanelHtml(view,{text:S,escape:jo,jobName:key=>{try{return d(_e(key).name)}catch{return key}}});
-    setNestState(open?d("Disponible"):unavailable,open);
+    const details=box.querySelector(".wb-upcoming details");
+    if(details && expanded)details.open=true;
+    if(details && focused)details.querySelector("summary").focus({preventScroll:true});
+    setNestState(label,open);
     if(depart&&open){
       const team=partyRoom();
       if(team)return setHuntTrip(team);
@@ -9169,9 +9176,13 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
       close();
       return go(a,ANT_NEST_STAGE);
     }
-    const next=(open?view.event.endsAt:view?.next)-view?.now;
-    const delay=view.error==="rate"?view.retryAfter*1000:next>0?Math.min(next+250,15000):15000;
-    refreshTimer=setTimeout(()=>{
+    const boundary=Math.min((open?view.event.endsAt:view.next)??Infinity,view.scheduleChanges?.[0]?.effectiveAt??Infinity);
+    const next=boundary-view.now;
+    const delay=view.error==="rate"?view.retryAfter*1000:next>0?Math.min(next+250,5000):5000;
+    if(view.error!=="rate"){
+      document.addEventListener("visibilitychange",visibleNest);
+      refreshTimer=setTimeout(visibleNest,delay);
+    }else refreshTimer=setTimeout(()=>{
       if(box.isConnected&&!g("special-dungeons").classList.contains("hidden"))void queryNest();
     },delay);
   }

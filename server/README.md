@@ -338,3 +338,9 @@ node scripts/import-guild-war-history.mjs /data/guild-war.json /backup/war-1.jso
 `GET /guild-war` 的 `rules.enabled` 表示活動是否開放，`open` 表示目前是否在對戰。玩家端依序判斷服務暫停、活動關閉、等待開戰與戰鬥中。關閉時保留兩旗城主，不顯示舊時段。公會戰視窗在前景每五秒刷新，從背景返回時也重新取得狀態。
 
 `nextStart` 與 `nextCastle` 會考慮已排定的開關與時段調整。`scheduleChanges` 依生效順序只列出開放狀態及時間相關的變更，包含生效方式 `mode`、生效時間 `effectiveAt` 和該模式需要的時段欄位。若下場時間尚未確定，生效時間為 `null`。取消或生效後即移除預告。管理員身分、日誌、原始排程及尚未生效的戰鬥參數不會出現在預告內。
+
+### 世界王玩家端狀態
+
+世界王公開查詢與個人查詢使用相同的 `active`、`disabled`、`next` 和 `scheduleChanges`。開放期間另傳 `timetable`，只包括目前模式使用的時間欄位。預告依生效順序列出 `mode`、`effectiveAt`、`enabled` 和適用的時段，重新開放時另有 `reopens`。公開資料不包括操作人、原始排程、管理日誌和未生效的血量參數。南門串流只傳最近一筆預告 `change`。
+
+討伐視窗在前景約每五秒刷新，遇到場次或排程切換會提早查詢。休戰期間關閉活動後，舊時段和上一場血條會隱藏。南門沿用原本的提前通知時間，只顯示即將生效的變更。更新戰鬥服務和遊戲前端即可，不需新增資料庫欄位。

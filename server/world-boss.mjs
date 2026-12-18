@@ -150,21 +150,48 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
     const after=active()?Math.max(at,event.endsAt-1):at;
     return windowAt(after).next;
   }
-  // Suppress stale advance notices when a queued change closes the event
-  // or moves the next time slot. Do not leak future settings in public views.
-  function forecast(at){
+  // Only publish the applicable clock fields. Neither the command journal
+  // nor HP overrides belong in the player-facing schedule.
+  function timetable({enabled,schedule,duration,days,times,interval,startMinute}){
+    if(!enabled)return {enabled:false};
+    const base={enabled,schedule,duration};
+    if(schedule==="manual")return base;
+    if(schedule==="weekly")return {...base,days,times:[...times].sort()};
+    return {...base,interval,startMinute};
+  }
+  // Both the south gate and the dungeon must predict the same first playable
+  // hunt. A timed closure can cancel a hunt before the old cutoff, and a
+  // duration edit can move a pending "next" change to a different cutoff.
+  function forecast(at,changes){
     let next=nextSlot(at);
-    for(const job of ctl.queue){
-      const due=effective(job);
-      if(next && next.startsAt<due)break;
-      const r=job.rules;
-      if(!r.enabled){next=null;continue;}
-      const earliest=active()&&due<event.endsAt?event.endsAt:due;
+    if(!ctl.queue.length)return next;
+    let end=active()?event.endsAt:null, previous=ctl.rules;
+    const pending=ctl.queue.slice();
+    const when=job=>job.mode==="next" && end!=null && job.after===event?.id?end:job.due;
+    while(pending.length){
+      pending.sort((a,b)=>when(a)-when(b)||a.id-b.id);
+      const job=pending.shift(),due=when(job),r=job.rules,old=previous;
+      previous=r;
+      if(changes){
+        const slot=timetable(r);
+        if(JSON.stringify(slot)!==JSON.stringify(timetable(old)) ||
+            (r.enabled && r.schedule==="manual" && (end==null || due>=end))){
+          changes.push({mode:job.mode,effectiveAt:due,...(!old.enabled&&r.enabled?{reopens:true}:{}),...slot});
+        }
+      }
+      if(next && next.startsAt<due){
+        if(!changes)break;
+        continue;
+      }
+      if(!r.enabled){end=null;next=null;continue;}
+      if(end!=null && end<=due)end=null;
+      if(end!=null && r.duration!==old.duration)end=Math.max(due,event.startsAt+r.duration*60000);
+      const earliest=end??due;
       if(r.schedule==="manual"){
-        next=earliest===due?manualBoss(due,r):null;
+        next=end==null?manualBoss(due,r):null;
       }else{
         const slots=bossWindow(earliest,r);
-        next=slots.current && slots.current.startsAt===earliest?slots.current:slots.next;
+        next=slots.current?.startsAt===earliest?slots.current:slots.next;
       }
     }
     return next;
@@ -192,7 +219,7 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
     }
     if(changed)save();
     const next=forecast(at);
-    if(next && !active() && next.startsAt-at<=WORLD_BOSS_NOTICE_MINUTES*60000 &&
+    if(next && ctl.rules.enabled && !active() && next.startsAt-at<=WORLD_BOSS_NOTICE_MINUTES*60000 &&
         noticed!==next.id && next.id!==event?.id){
       noticed=next.id;
       notify("soon",{event:next.id,startsAt:next.startsAt});
@@ -253,8 +280,9 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
 
   function view(key = null, at = now()) {
     tick(at);
-    const next=forecast(at);
-    const base = { now: at, ...(!ctl.rules.enabled?{disabled:true}:{}), active: !!event && !event.result && at >= event.startsAt && at < event.endsAt, next: next?.startsAt ?? null };
+    const scheduleChanges=[],next=forecast(at,scheduleChanges);
+    const base = { now: at, scheduleChanges, ...(ctl.rules.enabled?{timetable:timetable(ctl.rules)}:{disabled:true}),
+      active: !!event && !event.result && at >= event.startsAt && at < event.endsAt, next: next?.startsAt ?? null };
     if (!event) return { ...base, event: null, me: null };
     const ranked = ranking(), share = worldBossShare(event.left, event.max);
     const own = key ? event.players.get(resolve(key)) : null;
