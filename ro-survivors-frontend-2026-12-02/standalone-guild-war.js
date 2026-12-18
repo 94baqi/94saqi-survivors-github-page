@@ -174,16 +174,17 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     victory.style.setProperty("--remaining",seconds*1000/WAR_RESTART_MS);
   }
   const hours=state=>state?.end%3600000===0;
+  const flagLabel=side=>side==="left"?"左旗　":side==="right"?"右旗　":"";
   function closedText(state){
     if(!state.nextStart)return labels.closed;
-    return "尚未開放　下次開戰 "+new Date(state.nextStart).toLocaleString("zh-TW",{
+    return "尚未開放　下次開戰 "+flagLabel(state.nextCastle)+new Date(state.nextStart).toLocaleString("zh-TW",{
       timeZone:"Asia/Taipei",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23",
     })+"（台灣時間）";
   }
   function header(){
     head.replaceChildren(
       text("b",guild+"　·　"+profile.name+"（"+native.jobName(job,gender)+"）"),
-      text("span",round?.open===false?closedText(round):round?timeOf(round.start)+"–"+timeOf(round.end)+"　戰場 Lv."+round.level+"　原城主　"+(round.owner?.name??"無"):"正在讀取戰場時間…"));
+      text("span",round?.open===false?closedText(round):round?flagLabel(round.castle)+timeOf(round.start)+"–"+timeOf(round.end)+"　戰場 Lv."+round.level+"　原城主　"+(round.owner?.name??"無"):"正在讀取戰場時間…"));
   }
   function restoreLocked(kit){
     build=structuredClone(kit);
@@ -280,8 +281,18 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
           ? `👑 原城主開場已有 ${opening} 次攻佔。每次攻佔得 1 分，${endLabel}時的守方另得 ${round.holdPoints} 分。最高分獲勝，同分依序看原城主、擊殺數、先達成者。`
           : `👑 原城主開場已有 ${opening} 次攻佔。攻佔最多者獲勝，並列時原城主優先，其餘先比擊殺數，再比達成順序。`));
       if(rule)content.append(text("p",`復活等待 ${rule.respawn} 秒，每次陣亡再增加 ${rule.respawnStep} 秒，最多 ${rule.respawnMax} 秒。`));
+      if(round?.castles){
+        const hhmm=n=>String(Math.floor(n/60)%24).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
+        for(const side of ["left","right"]){
+          const start=side==="left"?rule.startMinute:rule.rightMinute;
+          const duration=side==="left"?rule.duration:rule.rightDuration;
+          const slot=rule.schedule==="dual"?hhmm(start)+"–"+hhmm(start+duration)+"　":"";
+          content.append(text("p",flagLabel(side)+slot+"城主　"+(round.castles[side]?.name??"無")));
+        }
+      }
       if(round?.open===false){
-        content.append(text("h3",closedText(round)),text("p","城主　"+(round.owner?.name??"無")));
+        content.append(text("h3",closedText(round)));
+        if(!round.castles)content.append(text("p","城主　"+(round.owner?.name??"無")));
       }else if(round){
         content.append(text("h3","戰場 Lv."+round.level+"　保底 "+guaranteedChests(round.level)+" 箱，最多 "+chestLimit(round.level)+" 箱"),
           text("p","全場共享經驗，個人打怪最多領先 5 級。每 5 級補足一次免費開箱，另可花 Zeny 提前開 2 箱。每次攻佔後，戰場從 Lv.1 開始，寶箱和場內成長重算。"));
@@ -291,7 +302,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
         content.append(defense);
         if(round.rows.length)content.append(warRanking(round.rows,emblem));
         if(round.previous){
-          content.append(text("h3","上一場城主　"+(round.previous.winner?.name??"無人攻佔")),warRanking(round.previous.rows,emblem));
+          content.append(text("h3","上一場"+flagLabel(round.previous.castle)+"城主　"+(round.previous.winner?.name??"無人攻佔")),warRanking(round.previous.rows,emblem));
         }
       }
       tools.append(historyButton(()=>{header();step("score");void loadStatus(true);}),
@@ -972,7 +983,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
   }
   function finish(result){
     nav.replaceChildren();
-    head.replaceChildren(text("b",(hours(result)?"整點結算":"本場結算")+"　·　"+(result?.winner ? result.winner.name+" 取得城池" : "本場無人取得城池")));
+    head.replaceChildren(text("b",flagLabel(result?.castle)+(hours(result)?"整點結算":"本場結算")+"　·　"+(result?.winner ? result.winner.name+" 取得城池" : "本場無人取得城池")));
     content.replaceChildren(warRanking(result?.rows??[],emblem));
     const defender=result?.rows?.find(row=>row.holdBonus);
     if(defender)content.append(text("p",defender.name+" 守到最後，結算分數已含守城獎勵 "+defender.holdBonus+" 分。"));

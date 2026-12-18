@@ -6,7 +6,7 @@ const dateFormat=new Intl.DateTimeFormat("zh-TW",{
 const timeFormat=new Intl.DateTimeFormat("zh-TW",{
   timeZone:"Asia/Taipei",hour:"2-digit",minute:"2-digit",hourCycle:"h23",
 });
-const span=round=>timeFormat.format(round.start)+" – "+timeFormat.format(round.end);
+const span=round=>(round.castle==="left"?"左旗　":round.castle==="right"?"右旗　":"")+timeFormat.format(round.start)+" – "+timeFormat.format(round.end);
 const make=(tag,cls,text)=>{
   const element=document.createElement(tag);
   if(cls)element.className=cls;

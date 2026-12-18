@@ -19,6 +19,7 @@
 #war input:is([type=radio],[type=checkbox]) { padding:0; margin:0; width:18px; height:18px; accent-color:var(--teal); cursor:pointer }
 #war-days { border:0; grid-column:1/-1; padding:0; display:flex; flex-wrap:wrap; gap:8px 15px; margin:14px 0 3px }
 #war-days legend { font-size:.91rem; font-weight:650 }
+#war-dual { grid-column:1/-1 }
 #war-days label { margin:6px 0 }
 #war .hint,#war-queue,#war-history,#war-impact { color:var(--sub); font-size:.89rem; margin-top:12px }
 #war-apply>label:not([hidden]) { min-height:32px }

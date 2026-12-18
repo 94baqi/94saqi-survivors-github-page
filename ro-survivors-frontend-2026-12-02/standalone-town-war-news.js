@@ -4,6 +4,13 @@ import { emblem, guildEmblemArt } from "./standalone-guilds.js";
 const count = n => Number.isSafeInteger(n) && n >= 0;
 
 export function warNoticeText(notice) {
+  const message = describeNotice(notice);
+  const flag = notice?.castle === "left" ? "左旗" : notice?.castle === "right" ? "右旗" : "";
+  if (message && flag) message.detail = flag + " · " + message.detail;
+  return message;
+}
+
+function describeNotice(notice) {
   if (!count(notice?.start) || !count(notice.sequence)) return null;
   const { kind, guild, kills } = notice;
   if (kind === "cancel" && guild === null) return {title:"公會戰取消",detail:"本場取消，不計分，城主維持不變。"};

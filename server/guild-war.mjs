@@ -1,5 +1,5 @@
 // The native engine reports movement and hits, as in cooperative battles.
-// Only this ledger resolves HP, eliminations, ownership and the hourly winner.
+// Only this ledger resolves HP, eliminations, ownership and the winner.
 import {existsSync,readFileSync,writeFileSync,renameSync} from "node:fs";
 import {validGuildPixels} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-emblem.js";
 import {createHash,randomInt} from "node:crypto";
@@ -9,7 +9,7 @@ import {CENTER,HOUR,WAR_RESTART_MS,CELL,HALL,WAR_MAP,WAR_PROTOCOL,WAR_MONSTERS,W
 import {PARTY_LIMIT,validatePartyProfile} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
 import {validDuelCast} from "../ro-survivors-frontend-2026-12-02/standalone-duel-protocol.js";
-import {defaults,validRules,currentSlot,nextSlot,openCommands} from "./guild-war-settings.mjs";
+import {defaults,validRules,currentSlot,nextSlot,castleAt,durationFor,openCommands} from "./guild-war-settings.mjs";
 import {createGuildWarHistory} from "./guild-war-history.mjs";
 
 // Same mask as the native map. The server never accepts a location in the
@@ -121,6 +121,7 @@ const identity=g=>({id:g.id,name:g.name,...crest(g)});
 export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=null,log=()=>{},initial=defaults,reportProgress}={}) {
   if(!validRules(initial))throw Error("Invalid initial siege rules");
   let rules={...initial},cursor=0,activeId=0,queue=[],cancelledStart=null;
+  let castles=null,played={};
   let round=newRound(now(),owner,null,rules),last=now(),lastSave=last,dirty=false,failed=false;
   let seats=new Map(),serial=0,revision=0,events=[],mobSerial=0,nextSpawn=0;
   const players=new Map(),monsters=new Map(),pending=new Map(),budgets=new Map();
@@ -154,7 +155,8 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
   }
   let host=null,nextReceipt=0;
   const eligible=p=>p?.ready&&!p.offline&&living(p)&&now()-p.lastPacket<=2200;
-  if(file&&existsSync(file)){
+  const resuming=file&&existsSync(file);
+  if(resuming){
     // Fail closed rather than silently replacing a corrupt impact ledger.
     const saved=JSON.parse(readFileSync(file,"utf8"));
     // Pre-v3 journals used 18,000 HP and did not store the maximum. Preserve
@@ -172,6 +174,17 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
         : saved.round.end!==saved.round.start+HOUR)||
        !Number.isSafeInteger(savedMax)||savedMax<=0||!Number.isFinite(saved.round.hp))throw Error("Invalid guild war journal");
     round=saved.round;
+    if(saved.castles){
+      castles=saved.castles;
+      played=saved.played??{};
+      for(const side of ["left","right"]){
+        const g=castles[side];
+        if((g!==null&&(!g?.id||typeof g.name!=="string"||!Number.isInteger(g.emblem)))||
+           (played[side]!=null&&!Number.isSafeInteger(played[side])))throw Error("Invalid castle ledger");
+      }
+    }
+    if(round.castle && (!["left","right"].includes(round.castle)||!castles||!Number.isSafeInteger(round.battleDay)||
+       round.owner?.id!==castles[round.castle]?.id))throw Error("Invalid active castle");
     for(const report of saved.progress??[])progress.set(reportKey(report),report);
     round.restartAt??=0;
     round.metalProtectedUntil??=0;
@@ -231,7 +244,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
   function save() {
     if(file) {
       const body=JSON.stringify({v:3,maxMetal:rules.hp,control:{rules,cursor,activeId,queue,cancelledStart},round,seats:[...seats],serial,mobSerial,
-        ...(progress.size?{progress:[...progress.values()]}:{})});
+        ...(castles?{castles,played}:{}),...(progress.size?{progress:[...progress.values()]}:{})});
       writeFileSync(file+".tmp",body,{mode:0o600,flush:true});
       renameSync(file+".tmp",file);
     }
@@ -260,7 +273,8 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
   }
   function announce(kind, match, row) {
     if (failed || !town.size) return;
-    const notice = {kind, start:match.start, sequence:match.sequence, guild:row?.name ?? null};
+    const notice = {kind, start:match.start, sequence:match.sequence, guild:row?.name ?? null,
+      ...(match.castle?{castle:match.castle}:{})};
     if (row) Object.assign(notice, {
       ...crest(row), kills:row.kills, ...captureFields(row.captures,row.id===match.owner?.id,row.holdBonus),
     });
@@ -285,15 +299,30 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     players.clear();monsters.clear();seats.clear();events=[];pending.clear();budgets.clear();host=null;
     revision++;serial=0;mobSerial=0;nextSpawn=0;last=at;
   }
+  // Keep the crest and opening credit attached to the flag even after a time
+  // edit. A completed slot cannot be replayed later on the same Taipei day.
+  const battleDay=at=>Math.floor((at+8*HOUR)/(24*HOUR));
+  const alreadyPlayed=slot=>slot!=null && rules.schedule==="dual" &&
+    played[castleAt(rules,slot)]===battleDay(slot);
+  function nextOpening(at){
+    let slot=nextSlot(rules,at);
+    while(alreadyPlayed(slot))slot=nextSlot(rules,slot+1);
+    return slot;
+  }
   function begin(at,owner,previous,{manual=false,earliest=at,midSlot=false}={}){
+    if(rules.schedule==="dual"&&!castles){
+      castles={left:owner&&identity(owner),right:owner&&identity(owner)};
+    }
     const slot=manual?at:currentSlot(rules,at);
-    const open=rules.enabled && slot!==null && (midSlot || slot>=earliest);
+    const open=rules.enabled && slot!==null && !alreadyPlayed(slot) && (midSlot || slot>=earliest);
     const start=open ? Math.max(slot,earliest) : 0;
-    round=newRound(start,owner,previous,rules,start);
+    const castle=open?castleAt(rules,slot):null;
+    round=newRound(start,castle?castles[castle]:owner,previous,rules,start);
+    if(castle){round.castle=castle;round.battleDay=battleDay(slot);}
     if(!open){
       round.idle=true;round.end=0;round.rows=[];
-      round.nextStart=nextSlot(rules,Math.max(at,earliest));
-    }else round.end=slot+rules.duration*60000;
+      round.nextStart=nextOpening(Math.max(at,earliest));
+    }else round.end=slot+durationFor(rules,castle)*60000;
     clearBattle(at);
   }
   function applyRules(job,at){
@@ -302,7 +331,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     if(!rules.enabled){
       if(!round.idle){
         cancelledStart=round.start;
-        for(const send of town)send({kind:"cancel",start:round.start,sequence:round.sequence,guild:null});
+        announce("cancel",round,null);
       }
       begin(at,round.owner,round.previous);
     }else if(round.idle){
@@ -313,7 +342,10 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
       if(old.hp!==rules.hp)round.hp=round.hp/old.hp*rules.hp;
       const incumbent=round.rows.find(r=>r.id===round.owner?.id);
       if(incumbent)incumbent.captures+=rules.opening-old.opening;
-      if(old.duration!==rules.duration)round.end=Math.max(at,round.start+rules.duration*60000);
+      const duration=durationFor(rules,round.castle);
+      // Switching the schedule never reassigns a match already in progress.
+      if((rules.schedule==="dual")===!!round.castle && durationFor(old,round.castle)!==duration)
+        round.end=Math.max(at,round.start+duration*60000);
       if(round.hp>0&&round.hp<rules.hp&&
         (old.regenDelay!==rules.regenDelay||old.regenInterval!==rules.regenInterval||old.regenPercent!==rules.regenPercent)){
         round.metalRegenAt=rules.regenPercent?at+(rules.regenDelay+rules.regenInterval)*1000:0;
@@ -331,6 +363,11 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     const top=rows[0];
     const winner=top && (top.score>0 || top.kills>(rows[1]?.kills??0) || top.openingOwner) ? identity(top) : null;
     const result={start:round.start,end:round.end,winner,rows};
+    if(finished.castle){
+      result.castle=finished.castle;
+      castles[finished.castle]=winner;
+      played[finished.castle]=finished.battleDay;
+    }
     // Always settle with the old scoring rules before installing a next-round
     // change, even when a scheduled job coincides with the exact cutoff.
     let switched=false;
@@ -378,6 +415,10 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     order();
     persist();
   }
+  if(!resuming && initial!==defaults){
+    begin(last,owner,null,{earliest:last-24*HOUR});
+    dirty=true;
+  }
   // A committed command survives a crash between the SQLite commit and
   // journal rename. No untrusted input is applied directly to the arena.
   for(const change of commands.since(cursor)){
@@ -385,6 +426,12 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     boundary(change.at);accept(change);
   }
   const version=()=>[cursor,activeId,round.start,!!round.idle].join("/");
+  function scheduleStatus(admin=false){
+    const nextStart=round.idle?round.nextStart:nextOpening(round.end);
+    if(!castles || (!round.castle && rules.schedule!=="dual"))return {nextStart};
+    return {nextStart,castle:round.castle??null,nextCastle:castleAt(rules,nextStart),
+      castles:admin?{left:castles.left?.name??null,right:castles.right?.name??null}:castles};
+  }
   function manage(actor,request={}){
     const at=now();boundary(at);
     if(!actor)return {error:"denied"};
@@ -411,14 +458,14 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
       if(failed)return {error:"unavailable"};
     }
     return {version:version(),activeId,rules,now:at,start:round.start,end:round.end,open:!round.idle,
-      nextStart:round.idle?round.nextStart:nextSlot(rules,round.end),hp:round.hp,
+      ...scheduleStatus(true),hp:round.hp,
       players:[...players.values()].filter(p=>!p.offline).length,owner:round.owner?.name??null,
       queue:queue.map(q=>({...q,effectiveAt:Number.isFinite(due(q))?due(q):null})),history:commands.recent()};
   }
   function status() {
     const at=now();boundary(at);
     return {protocol:WAR_PROTOCOL,now:at,start:round.start,end:round.end,owner:round.owner,holder:round.holder,
-      open:!round.idle,cancelledStart,nextStart:round.idle?round.nextStart:nextSlot(rules,round.end),rules,holdPoints:rules.hold,
+      open:!round.idle,cancelledStart,...scheduleStatus(),rules,holdPoints:rules.hold,
       epoch:round.sequence,restartAt:round.restartAt,metalProtectedUntil:round.metalProtectedUntil,metal:round.hp,maxMetal:rules.hp,rows:rank(),previous:round.previous,paused:failed,
       level:round.level,exp:round.exp};
   }
@@ -456,15 +503,24 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     boundary(now());
     const removed=new Set(values);
     let changed=false;
-    for(const row of round.rows){
-      if(!row.pixels)continue;
+    function strip(row){
+      if(!row?.pixels)return row;
       const key=createHash("sha256").update(row.id+"\x1f"+row.pixels).digest("hex");
-      if(!removed.has(key))continue;
-      delete row.pixels;
-      if(round.owner?.id===row.id)round.owner=identity(row);
+      if(!removed.has(key))return row;
       changed=true;
+      const {pixels,...clean}=row;
+      return clean;
     }
+    round.rows=round.rows.map(strip);
+    round.owner=strip(round.owner);
+    if(castles)for(const side of ["left","right"])castles[side]=strip(castles[side]);
     if(changed){revision++;dirty=true;persist();}
+  }
+  function updateCastleEmblem(row){
+    if(!castles)return;
+    for(const side of ["left","right"]){
+      if(castles[side]?.id===row.id)castles[side]=identity(row);
+    }
   }
   // Only the server-redeemed pass supplies artwork, never a client profile.
   function refreshEmblem(user) {
@@ -476,6 +532,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     Object.assign(row,badge);
     // The previous winner is an immutable snapshot, even for a repeat owner.
     if(round.owner?.id===row.id)round.owner=identity(row);
+    updateCastleEmblem(row);
     revision++;
     dirty=true;
   }
@@ -484,6 +541,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     if(!row){
       row={id:user.guild,name:user.name,...crest(user),captures:0,kills:0,reached:0};
       round.rows.push(row);
+      updateCastleEmblem(row);
     }else refreshEmblem(user);
     let p=old;
     if(!p||p.waiting) {

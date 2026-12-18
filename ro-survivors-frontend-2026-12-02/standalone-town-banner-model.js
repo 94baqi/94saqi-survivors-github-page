@@ -296,13 +296,16 @@ function clothGeometry() {
 
 export function createBannerPair(world, three, centerX, z, cellSize) {
   const { Geometry, Attribute, Material, Mesh, DoubleSide, Texture } = three;
-  const canvas = document.createElement("canvas");
-  canvas.width = 114;
-  canvas.height = 156;
-  const texture = new Texture(canvas);
-  texture.magFilter = 1003; // NearestFilter preserves the pixel-art crest at close range.
-  const meshes = [],
-    resources = [texture];
+  const meshes = [], resources = [];
+  const cloth = [-1, 1].map(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 114;
+    canvas.height = 156;
+    const texture = new Texture(canvas);
+    texture.magFilter = 1003; // Preserve the pixel-art crest at close range.
+    resources.push(texture);
+    return { canvas, texture };
+  });
 
   function pair(name, { indices, ...attributes }, vertex, fragment, options = {}) {
     const geometry = new Geometry();
@@ -311,16 +314,20 @@ export function createBannerPair(world, three, centerX, z, cellSize) {
       geometry.setAttribute(key, new Attribute(new Float32Array(data), size));
     }
     if (indices) geometry.setIndex(indices);
-    const material = new Material({
-      side: DoubleSide,
-      vertexShader: vertex,
-      fragmentShader: fragment,
-      ...options,
-    });
-    resources.push(material);
+    function makeMaterial(extra) {
+      const material = new Material({
+        side: DoubleSide,
+        vertexShader: vertex,
+        fragmentShader: fragment,
+        ...extra,
+      });
+      resources.push(material);
+      return material;
+    }
+    const shared = typeof options === "function" ? null : makeMaterial(options);
     for (const side of [-1, 1]) {
       const x = centerX + side * (90 / 32) * cellSize;
-      const mesh = new Mesh(geometry, material);
+      const mesh = new Mesh(geometry, shared ?? makeMaterial(options(side)));
       mesh.name = "guild-banner-" + name;
       mesh.position.set(x, world.heightAt(x, z) + 0.8, z);
       mesh.rotation.y = -side * 0.28;
@@ -367,7 +374,7 @@ export function createBannerPair(world, three, centerX, z, cellSize) {
          if (t.a < .46) discard;
          gl_FragColor = vec4(t.rgb, 1.);
        }`,
-      { uniforms: { skin: { value: texture } } },
+      side => ({ uniforms: { skin: { value: cloth[side < 0 ? 0 : 1].texture } } }),
     );
   } catch (error) {
     destroy();
@@ -375,7 +382,8 @@ export function createBannerPair(world, three, centerX, z, cellSize) {
   }
 
   return {
-    paint(art) {
+    paint(art, index) {
+      const { canvas, texture } = cloth[index];
       paintLinen(canvas, art);
       texture.needsUpdate = true;
     },

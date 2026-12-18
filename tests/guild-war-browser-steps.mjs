@@ -738,8 +738,22 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
         green: g > r && g > b, flanking: flags[0].position.x < player.x && flags[1].position.x > player.x,
       };
     });
-    assert.deepEqual(state, {count:2, textures:1, green:true, flanking:true});
+    assert.deepEqual(state, {count:2, textures:2, green:true, flanking:true});
   }
+  // A guildless spectator must see different textures on the actual 3D cloth.
+  const beforeFlags=war.arena.status();
+  await b.route("**/guild-war",route=>route.fulfill({json:{...beforeFlags,
+    castles:{left:beforeFlags.owner,right:{id:"east",name:"東城旅團",emblem:3}}}}),{times:1});
+  await b.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+  await b.locator('.town-minimap[aria-description*="右旗 東城旅團"]').waitFor({state:"attached",timeout:10000});
+  assert.ok(await b.evaluate(()=>{
+    const flags=window.__warTown().world3d.scene.children.filter(m=>m.name==="guild-banner-cloth");
+    const [left,right]=flags.map(m=>m.material.uniforms.skin.value.image.toDataURL());
+    return left!==right;
+  }));
+  if(process.env.GUILD_SCREENSHOTS)await b.screenshot({path:process.env.GUILD_SCREENSHOTS+"/dual.png"});
+  await b.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+  await b.locator('.town-minimap:not([aria-description*="東城旅團"])').waitFor({state:"attached",timeout:10000});
   attack(war,0,0,Math.ceil(METAL_HP/3000));
   await b.locator('.town-war-news[data-kind="capture"]').getByText("遠征騎士團 攻佔華麗金屬").waitFor({timeout:10000});
   await b.locator('.town-war-news[data-kind="capture"] .guild-custom').waitFor();
