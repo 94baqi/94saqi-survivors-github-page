@@ -633,14 +633,16 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
       name.append(el("bdi",member.display_name || member.handle));
       if (self) name.append("（你）");
       if (member.display_name) name.append(el("small","ID · "+member.handle,"fr-handle"));
+      line.append(el("i",null,"fr-dot"),name,el("span",title,"guild-rank"));
+      content.append(line);
+      if (self) continue;
       const live = member.presence;
       const last = member.last_character ? "上次遊玩 · "+member.last_character : "尚無遊玩紀錄";
       const state = member.online
         ? ["在線",live?.name,places[live?.place],!live?.name && member.last_character && last]
         : ["離線","last_character" in member && last];
-      line.append(el("i",null,"fr-dot"),name,el("span",title,"guild-rank"),
-        el("small",state.filter(Boolean).join(" · "),"fr-where"));
-      if (!self && ("presence" in member || threads.has(target))) {
+      line.append(el("small",state.filter(Boolean).join(" · "),"fr-where"));
+      if ("presence" in member || threads.has(target)) {
         const talk=button(!live && threads.has(target) ? "查看密語" : "密語",()=>startWhisper(target));
         talk.dataset.whisper=target;
         talk.disabled=!live && !threads.has(target);
@@ -662,7 +664,6 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
           ()=>act("kick",{target},"已移除成員。"))));
         line.append(menu);
       }
-      content.append(line);
     }
   }
   function renderRoles(g) {

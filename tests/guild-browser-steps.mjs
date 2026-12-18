@@ -356,7 +356,11 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
     if (!war) {
       await person.getByText(/在線.*SameHero.*普隆德拉南門/).waitFor();
       await person.getByText(bob.display_name,{exact:true}).waitFor();
-      assert.equal(await guild(a).locator(".guild-member").filter({hasText:alice.handle}).locator("[data-whisper]").count(),0);
+      const self=guild(a).locator(".guild-member").filter({hasText:alice.handle});
+      await self.getByText(/（你）/).waitFor();
+      assert.ok(await self.locator(".fr-dot").isVisible());
+      assert.equal(await self.locator(".guild-rank").textContent(),"會長");
+      assert.equal(await self.locator(".fr-where, [data-whisper]").count(),0);
       await a.setViewportSize({width:390,height:740});
       await screen(a,"member-list");
       await person.getByRole("button",{name:"密語",exact:true}).click();
