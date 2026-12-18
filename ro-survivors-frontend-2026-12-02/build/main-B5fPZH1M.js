@@ -2406,7 +2406,7 @@ addBuff(e,t,s,n,o){
 }addChargeBuff(e,t,s,n=t,o){this.buffs.set(e,{value:t,until:1/0,total:n,skill:s,charges:!0,stacks:o})}
 activeBuffs(){
   const groups = new Map();
-  for (const [effect, buff] of visibleBuffs(this)) {
+  for (const [effect, buff, best] of visibleBuffs(this)) {
     const info = d7[effect], key = buff.charges ? `${buff.skill}-charges` : buff.skill;
     let group = groups.get(key);
     if (!group) {
@@ -2417,8 +2417,20 @@ activeBuffs(){
     group.stacks = Math.max(group.stacks, buff.stacks ?? 0);
     group.left = Math.max(group.left, buff.charges ? buff.value : buff.until - this.time);
     group.total = Math.max(group.total, buff.total);
+    if (effect === "enchant_poison") {
+      group.text.push(glastText("Physical attacks inflict poison.", "物理攻擊附毒。"));
+    }
     if (!info) continue;
     let label = info.text(buff.value);
+    if (buff !== best && buff.skill !== "weapon_perfection") {
+      const value = ca(best.value);
+      label += buff.value === best.value
+        ? glastText(" (does not stack)", "（同值不累加）")
+        : glastText(` (+${value} applies instead)`, `（取較高的 +${value}）`);
+    }
+    if (buff.skill === "cloaking" || buff.skill === "enchant_poison") {
+      label += ` (${d("quedan {n} s", {n:Math.ceil(buff.until - this.time)})})`;
+    }
     // The icon counts down the full skill. Shorter talents show their own time in the tooltip.
     if (buff.skill === "weapon_perfection" && buff.until < this.buffs.get("weaponPerfectionDamage")?.until) {
       if (effect === "damage") label = It["blacksmith.1.s1bf"].name + " " + label;
