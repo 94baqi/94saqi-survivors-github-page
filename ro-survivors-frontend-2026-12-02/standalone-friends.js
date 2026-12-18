@@ -154,12 +154,20 @@ export function installGameFriends({translate, getClient, getOwner, getPlayerId,
       row.append(confirm);
       return;
     }
+    const tools = document.createElement("div");
+    tools.className = "fr-tools";
+    if (guildService?.canInvite()) {
+      const invite = button("invite", () => guildService.invitePlayer(contact.handle,{value:contact.handle}));
+      invite.textContent = "邀請入會";
+      tools.append(invite);
+    }
     const remove = button("remove", () => { removing = id; render(); });
     remove.title = remove.textContent;
     remove.setAttribute("aria-label",remove.title);
     remove.textContent = "×";
     remove.classList.add("fr-remove");
-    row.append(remove);
+    tools.append(remove);
+    row.append(tools);
     const actions = document.createElement("div");
     actions.className = "fr-acts";
     if (presence || messages.has(id)) {
@@ -177,11 +185,6 @@ export function installGameFriends({translate, getClient, getOwner, getPlayerId,
       }
     }
     if (presence?.name) actions.append(button("inspect", () => interact(contact,"inspect")));
-    if (guildService?.canInvite()) {
-      const invite = button("invite", () => guildService.invitePlayer(contact.handle,{value:contact.handle}));
-      invite.textContent = "邀請入會";
-      actions.append(invite);
-    }
     if (actions.childElementCount) row.append(actions);
   }
 
