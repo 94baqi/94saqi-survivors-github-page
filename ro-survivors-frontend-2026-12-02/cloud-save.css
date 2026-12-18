@@ -326,6 +326,45 @@ body:not(.ro-game-friends-enabled) #town-friends {
   display: none;
 }
 
+#friends-profile:not([hidden]) {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+#friends-profile > div {
+  min-width: 0;
+}
+
+#friends-owner-name {
+  font-weight: 800;
+  color: var(--ro-blue-3);
+}
+
+#friends-name-line:not([hidden]) + #friends-owner-id,
+#game-friends .fr-handle {
+  font-size: var(--fs-md);
+  color: var(--ro-muted);
+  font-weight: 600;
+}
+
+#game-friends .fr-handle {
+  display: inline-block;
+  max-width: calc(100% - 0.6em);
+  margin-inline-start: 0.6em;
+}
+
+#friends-rename,
+#friends-name-form button {
+  margin: 0;
+}
+
+#friends-rename {
+  flex: none;
+}
+
 #game-friends form:not([hidden]) {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -333,6 +372,21 @@ body:not(.ro-game-friends-enabled) #town-friends {
 
 #game-friends form > label {
   grid-column: 1 / -1;
+}
+
+#game-friends #friends-name-form:not([hidden]) {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+@media (max-width: 420px) {
+  #game-friends #friends-name-form:not([hidden]) {
+    grid-template-columns: 1fr 1fr;
+  }
+  #friends-player-name {
+    grid-column: 1 / -1;
+  }
 }
 
 #game-friends #friends-lookup,
