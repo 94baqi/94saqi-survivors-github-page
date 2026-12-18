@@ -5,9 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="__ADMIN_CSP__">
-  <title>公會會徽管理 · RO Survivors</title>
+  <title>管理後台 · RO Survivors</title>
   <link rel="icon" href="./favicon-ro-64.png">
   <link rel="stylesheet" href="./admin.css">
+  <link rel="stylesheet" href="./war.css">
   <script type="module" src="./admin.js"></script>
 </head>
 <body>
@@ -26,7 +27,7 @@
     <div class="shell">
       <form id="login">
         <h1>管理員登入</h1>
-        <p>請使用已取得會徽審核權限的遊戲帳號。</p>
+        <p>請使用已取得管理權限的遊戲帳號。</p>
         <label for="email">電子郵件</label>
         <input type="email" name="email" id="email" required autocomplete="username" maxlength="320" placeholder="name@example.com">
         <label for="password">密碼</label>
@@ -40,6 +41,74 @@
         <noscript>請開啟 JavaScript 後重新整理。</noscript>
       </form>
     </div>
+  </main>
+  <nav id="sections" class="shell" aria-label="管理功能" hidden>
+    <button id="emblems-page" aria-pressed="true">會徽管理</button>
+    <button id="war-page" aria-pressed="false">公會戰管理</button>
+  </nav>
+  <main id="war" class="shell" hidden>
+    <div class="title">
+      <h1>公會戰管理</h1>
+      <div class="tools"><span id="war-synced"></span><button id="war-refresh">重新整理</button></div>
+    </div>
+    <section class="war-live" aria-label="目前戰況">
+      <strong id="war-open">讀取中…</strong>
+      <span id="war-round"></span><span id="war-owner"></span><span id="war-hp"></span>
+    </section>
+    <p id="war-status" role="status"></p>
+    <form id="war-form" hidden>
+      <div class="war-fields">
+        <section>
+          <div class="war-heading">
+            <h2>開戰時間</h2>
+            <label class="war-enabled"><input type="checkbox" name="enabled">開放公會戰</label>
+          </div>
+          <div class="war-grid">
+            <label>排程方式<select name="schedule">
+              <option value="repeat">固定間隔</option>
+              <option value="weekly">指定星期與時間</option>
+              <option value="manual">手動開一場</option>
+            </select></label>
+            <label>每場時間（分鐘）<input type="number" name="duration" min="5" max="1440" required></label>
+            <label id="war-time">開戰時間（台灣時間）<input type="time" name="startTime" required></label>
+            <label id="war-repeat">開戰間隔<select name="interval"></select></label>
+            <fieldset id="war-days" hidden><legend>每週開戰日</legend></fieldset>
+          </div>
+          <p class="hint" id="war-schedule-explanation"></p>
+        </section>
+        <section><h2>華麗金屬</h2><div class="war-grid" id="war-metal"></div>
+          <p class="hint">變更血量上限會保留目前血量比例。回血比例設為 0 可關閉回血，新的無敵時間從下次重生開始。</p>
+        </section>
+        <section><h2>玩家戰鬥</h2><div class="war-grid" id="war-combat"></div>
+          <p class="hint">第一次陣亡使用基礎秒數，之後逐次增加至上限。已開始的復活倒數會照原設定跑完。</p>
+        </section>
+        <section><h2>結算規則</h2><div class="war-grid" id="war-points"></div>
+          <p class="hint">開場加分計入原城主的攻佔次數。結束時持有城池的公會另外取得守城分數。</p>
+        </section>
+      </div>
+      <aside>
+        <section id="war-apply">
+          <h2>套用設定</h2>
+          <label><input type="radio" name="mode" value="now">立即生效</label>
+          <label><input type="radio" name="mode" value="next" checked>下一場生效</label>
+          <label><input type="radio" name="mode" value="at">指定時間生效</label>
+          <label id="war-at" hidden>生效時間（台灣時間）<input type="datetime-local" name="at"></label>
+          <p class="hint" id="war-effect"></p>
+          <button id="war-save" class="primary" type="submit">確認變更</button>
+          <button id="war-reset" type="button">重設為現行設定</button>
+        </section>
+        <section><h2>待生效</h2><div id="war-queue"></div></section>
+        <section><h2>操作紀錄</h2><div id="war-history"></div></section>
+      </aside>
+    </form>
+    <dialog id="war-confirm" aria-labelledby="war-question">
+      <form id="war-confirm-form">
+        <h2 id="war-question"></h2><p id="war-impact"></p><ul id="war-changes"></ul>
+        <div class="dialog-actions">
+          <button type="button" id="war-back">返回修改</button><button type="submit" id="war-commit" class="primary">確認套用</button>
+        </div>
+      </form>
+    </dialog>
   </main>
   <main id="desk" class="shell" hidden>
     <div class="title">

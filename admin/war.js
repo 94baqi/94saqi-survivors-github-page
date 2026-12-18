@@ -1,0 +1,240 @@
+// A one-use capability is sent to the battle host. The player's account token
+// stays on the existing Supabase service and never enters the battle logs.
+const el=id=>document.getElementById("war-"+id);
+const weekdays="日一二三四五六";
+const labels={
+  enabled:"開放公會戰",schedule:"排程",days:"開戰日",startMinute:"開戰時間",interval:"間隔（分）",duration:"每場（分）",
+  hp:"水晶血量",regenDelay:"未受傷等待（秒）",regenInterval:"回血間隔（秒）",regenPercent:"每次回血（%）",
+  protection:"重生無敵（秒）",pvp:"玩家傷害（%）",respawn:"基礎復活（秒）",respawnStep:"每次增加（秒）",respawnMax:"復活上限（秒）",
+  opening:"原城主開場加分",hold:"最後守城加分",
+};
+const modes={now:"立即",next:"下一場",at:"指定時間",cancel:"取消排程"};
+const pad=n=>String(n).padStart(2,"0");
+const time=m=>pad(Math.floor(m/60))+":"+pad(m%60);
+const dayNames=mask=>[...weekdays].filter((_,i)=>mask&(1<<i)).join("、");
+const local=at=>new Date(at+8*3600000).toISOString().slice(0,16);
+const display=at=>local(at).replace("T"," ");
+function format(key,value){
+  if(key==="enabled")return value?"開放":"關閉";
+  if(key==="schedule")return {repeat:"固定間隔",weekly:"指定星期",manual:"手動一場"}[value];
+  if(key==="days")return dayNames(value);
+  if(key==="startMinute")return time(value);
+  return String(value);
+}
+function summary(r){
+  if(!r.enabled)return "關閉公會戰";
+  const slot=r.schedule==="weekly"?"週"+dayNames(r.days)+" "+time(r.startMinute):
+    r.schedule==="repeat"?"每 "+r.interval+" 分鐘開戰":"手動開戰";
+  return slot+"，每場 "+r.duration+" 分鐘";
+}
+const errors={
+  invalid:"設定不符合範圍，請檢查數值。",invalid_time:"請選擇未來一年內未使用的生效時間。",
+  no_next:"沒有可用的下一場，或已有下一場排程。",full:"最多可保留 20 筆排程。",
+  changed:"場次或設定已變更，請重新整理並核對後再送出。",rate:"操作太頻繁，請稍後再試。",
+  confirm_cancel:"請重新確認要取消的場次。",unavailable:"戰鬥服務暫時無法使用，請重新整理確認最新狀態。",
+};
+const make=(tag,text)=>{
+  const node=document.createElement(tag);
+  node.textContent=text;
+  return node;
+};
+function button(text,run){
+  const b=make("button",text);
+  b.type="button";b.onclick=run;
+  return b;
+}
+export function warDashboard({rpc,denied}){
+  const form=el("form"),fields=form.elements,dialog=el("confirm"),week=el("days");
+  const days=[...weekdays].map((day,i)=>{
+    const label=make("label",""),box=document.createElement("input");
+    box.type="checkbox";box.value=String(1<<i);
+    label.append(box,"週"+day);
+    week.append(label);
+    return box;
+  });
+  for(const n of [5,10,15,20,30,45,60,90,120,180,240,360,480,720,1440]){
+    fields.interval.add(new Option(n%60?n+" 分鐘":n/60+" 小時",n));
+  }
+  for(const [group,limits] of Object.entries({
+    metal:{hp:[100,10000000],protection:[0,600],regenDelay:[0,3600],regenInterval:[1,600],regenPercent:[0,100]},
+    combat:{pvp:[0,100],respawn:[1,300],respawnStep:[0,60],respawnMax:[1,600]},
+    points:{opening:[0,100],hold:[0,100]},
+  })){
+    for(const [name,[min,max]] of Object.entries(limits)){
+      const label=make("label",labels[name]), input=document.createElement("input");
+      Object.assign(input,{name,type:"number",min,max,step:1,required:true});
+      label.append(input);
+      el(group).append(label);
+    }
+  }
+  let endpoint,state,version,timer,intent,dirty=false,serial=0,posting=false;
+  function say(text="",error=false){
+    el("status").textContent=text;
+    el("status").toggleAttribute("data-error",error);
+  }
+  function readForm(){
+    const r={};
+    for(const k of Object.keys(labels)){
+      if(k==="enabled")r[k]=fields.enabled.checked;
+      else if(k==="schedule")r[k]=fields.schedule.value;
+      else if(k==="days")r[k]=days.reduce((mask,box)=>mask|(box.checked?Number(box.value):0),0);
+      else if(k==="startMinute"){
+        const [hour,minute]=fields.startTime.value.split(":").map(Number);
+        r[k]=hour*60+minute;
+      }else r[k]=Number(fields[k].value);
+    }
+    return r;
+  }
+  function fill(r){
+    for(const k of Object.keys(labels)){
+      if(k==="enabled")fields.enabled.checked=r[k];
+      else if(k==="days")days.forEach(box=>{box.checked=!!(r.days&Number(box.value));});
+      else if(k==="startMinute")fields.startTime.value=time(r[k]);
+      else fields[k].value=r[k];
+    }
+    version=state.version;
+    fields.mode.value=canNext()?"next":"now";
+    fields.at.value=local(state.now+3600000);
+    hints();
+  }
+  function canNext(){
+    return (state.open||state.nextStart!=null)&&!state.queue.some(job=>job.mode==="next");
+  }
+  function impact(r,mode){
+    if(mode==="next")return "本場依現行規則結算，下個開戰週期改用這份設定。";
+    if(!r.enabled)return mode==="at"?"到指定時間若仍在對戰，將取消該場、不計分並保留原城主。":
+      state.open?"將立即取消本場，不計分、不寫入戰績，保留原城主。":"關閉後停止開戰。";
+    if(state.open&&mode==="now"&&r.duration!==state.rules.duration&&state.start+r.duration*60000<=state.now)
+      return "本場已超過新時長，套用後會立即結算。";
+    if(r.schedule==="manual")return state.open?"現有場次結束後停止自動開戰。":"生效時開一場，結束後停止自動開戰。";
+    return "戰鬥數值在生效時更新。開戰時段從下次排程開始使用，場次長度會套用到進行中的對局。";
+  }
+  function hints(){
+    const r=readForm();
+    const repeat=r.schedule==="repeat",manual=r.schedule==="manual";
+    week.hidden=r.schedule!=="weekly";
+    el("time").hidden=manual;
+    el("repeat").hidden=!repeat;
+    el("schedule-explanation").textContent=manual?"只開一場。結束後可再次套用，手動開戰。":
+      repeat?"以開戰時間為基準全天循環。每場時間不能超過間隔。":"勾選開戰日，每個選定日開一場，可跨午夜。";
+    form.querySelector('[value="next"]').disabled=!canNext();
+    el("at").hidden=fields.mode.value!=="at";
+    fields.at.required=!el("at").hidden;
+    el("effect").textContent=impact(r,fields.mode.value);
+    el("effect").classList.toggle("alert",!r.enabled&&fields.mode.value!=="next");
+    fields.duration.setCustomValidity(repeat&&r.duration>r.interval?"每場時間不能超過開戰間隔。":"");
+    fields.respawnMax.setCustomValidity(r.respawnMax<r.respawn?"上限不能短於基礎復活時間。":"");
+  }
+  function loadDraft(r){
+    fill(r);dirty=true;
+    say("已載入草稿，請選擇生效時間再確認。");
+    el("form").scrollIntoView({block:"start"});
+  }
+  function ask(cmd,title,warning,lines){
+    intent=cmd;
+    el("question").textContent=title;
+    el("impact").textContent=warning;
+    el("changes").replaceChildren(...lines.map(x=>make("li",x)));
+    const danger=cmd.mode==="cancel"||!cmd.rules?.enabled;
+    el("commit").className=danger?"danger":"primary";
+    el("commit").textContent=cmd.mode==="cancel"?"取消排程":danger?"確認關閉":"確認套用";
+    dialog.showModal();el("back").focus();
+  }
+  function showData(data,reset){
+    state=data;
+    el("open").textContent=data.open?"戰鬥中":data.rules.enabled?"等待開戰":"已關閉";
+    el("open").classList.toggle("idle",!data.open);
+    el("synced").textContent="台灣時間 "+display(data.now);
+    el("round").textContent=data.open?display(data.start)+" – "+(local(data.end).slice(0,10)===local(data.start).slice(0,10)?display(data.end).slice(11):display(data.end))+"　"+data.players+" 人":
+      data.nextStart?"下場 "+display(data.nextStart):"尚未安排下一場";
+    el("owner").textContent="城主　"+(data.owner||"無");
+    el("hp").textContent="水晶　"+(data.open?Math.ceil(data.hp).toLocaleString("zh-TW")+" / ":"")+data.rules.hp.toLocaleString("zh-TW");
+    if(reset||!dirty){fill(data.rules);dirty=false;}
+    else if(version!==data.version)say("伺服器已有新狀態。草稿已保留，請重設或重新整理後再修改。",true);
+    form.hidden=false;
+    el("queue").replaceChildren(...data.queue.map(job=>{
+      const item=make("div","");
+      const when=job.mode==="next"?"下一場"+(job.effectiveAt?" · "+display(job.effectiveAt):""):display(job.effectiveAt);
+      item.append(make("strong",when),make("p",summary(job.rules)),
+        button("檢視設定",()=>loadDraft(job.rules)),
+        button("取消排程",()=>ask({mode:"cancel",target:job.id,version:state.version},"取消排程？",when,[summary(job.rules)])));
+      return item;
+    }));
+    if (!data.queue.length)el("queue").append(make("p","目前沒有待生效的設定。"));
+    el("history").replaceChildren(...data.history.map(job=>{
+      const item=make("div","");
+      item.append(make("strong","#"+job.id+"　"+modes[job.mode]+"　"+job.actor),make("p",display(job.at)));
+      if(job.id===data.activeId)item.append(make("strong","現行設定"));
+      if(job.due)item.append(make("p","指定生效 "+display(job.due)));
+      if(job.rules){
+        const details=make("details","");
+        const changed=Object.keys(labels).filter(k=>job.rules[k]!==job.prior[k]);
+        details.append(make("summary",summary(job.rules)));
+        for(const k of changed)details.append(make("p",labels[k]+"　"+format(k,job.prior[k])+" → "+format(k,job.rules[k])));
+        item.append(details,button("還原變更前設定",()=>loadDraft(job.prior)));
+      }else item.append(make("p","已取消 #"+job.target));
+      return item;
+    }));
+    if(!data.history.length)el("history").append(make("p","目前沒有操作紀錄。"));
+  }
+  async function run(cmd,reset=false){
+    if(!endpoint||posting)return;
+    const current=++serial;
+    const write=cmd.mode!=="read";
+    if(write){posting=true;form.inert=true;}
+    el("refresh").disabled=true;
+    try{
+      const pass=await rpc("ro_war_admin_pass",{});
+      if(!pass||serial!==current)return;
+      const res=await fetch(endpoint,{method:"POST",cache:"no-store",credentials:"omit",redirect:"error",
+        headers:{"Content-Type":"application/json"},signal:AbortSignal.timeout(10000),body:JSON.stringify({...cmd,pass})});
+      if(serial!==current)return;
+      const data=await res.json();
+      if(serial!==current)return;
+      if(!res.ok){
+        if(res.status===403)return denied();
+        return say(errors[data.error]??errors.unavailable,true);
+      }
+      showData(data,reset||write);
+      if(write)say(cmd.mode==="now"?"設定已生效。":cmd.mode==="cancel"?"排程已取消。":"已排入待生效清單。");
+      else if(reset)say();
+    }catch(e){
+      if(serial!==current)return;
+      if(e.code==="42501"||e.status===401||e.status===403)return denied();
+      say(errors.unavailable,true);
+    }finally{
+      if(current===serial){posting=false;form.inert=false;el("refresh").disabled=false;}
+    }
+  }
+  form.oninput=()=>{dirty=true;hints();};
+  form.onsubmit=e=>{
+    e.preventDefault();
+    if(!state||posting)return;
+    if(state.version!==version)return say(errors.changed,true);
+    const rules=readForm(),mode=fields.mode.value;
+    if(!rules.days && rules.schedule==="weekly")return say("請至少選擇一個開戰日。",true);
+    if(!rules.days)rules.days=127;
+    const due=mode==="at"?Date.parse(fields.at.value+"+08:00"):null;
+    if(mode==="at"&&(!due||due<=state.now))return say(errors.invalid_time,true);
+    const cmd={mode,version,rules,due};
+    if(!rules.enabled&&mode==="now"&&state.open)cmd.confirmCancel=state.start;
+    const changed=Object.keys(labels).filter(k=>rules[k]!==state.rules[k]).map(k=>
+      labels[k]+"　"+format(k,state.rules[k])+" → "+format(k,rules[k]));
+    ask(cmd,(mode==="at"?display(due)+"（台灣時間）":modes[mode])+"套用？",impact(rules,mode),
+      [summary(rules),...changed,"將套用整份設定，其他已排定的變更仍會執行。"]);
+  };
+  el("confirm-form").onsubmit=e=>{e.preventDefault();dialog.close();void run(intent);};
+  el("back").onclick=()=>dialog.close();
+  el("reset").onclick=()=>{fill(state.rules);dirty=false;say();};
+  el("refresh").onclick=()=>{if(!dirty||confirm("重新整理會捨棄未儲存的修改。確定繼續？"))void run({mode:"read"},true);};
+  function close(){
+    serial++;clearInterval(timer);dialog.close();intent=null;endpoint=null;state=null;
+    dirty=posting=false;form.inert=false;form.hidden=true;form.reset();
+    for(const name of ["status","round","owner","hp","queue","history","changes","impact","question","synced"])el(name).replaceChildren();
+  }
+  return {close,open(url){
+    close();endpoint=url;el("open").textContent="讀取中…";
+    void run({mode:"read"},true);
+    timer=setInterval(()=>{if(!document.hidden&&!posting&&!dialog.open&&!el("refresh").disabled)void run({mode:"read"});},15000);
+  }};
+}

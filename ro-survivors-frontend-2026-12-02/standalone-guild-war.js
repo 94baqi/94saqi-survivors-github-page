@@ -10,6 +10,8 @@ import {warLoadout,WAR_RECORD_SLOTS} from "./standalone-guild-war-loadout.js";
 const gearIcons={headgear:[2299,2211,2275,2234],shield:[2103,2101],armor:[2316,2314,2305,2321],
   garment:[2505,2503],shoes:[2411,2403,2405,2402],accessory:[2605,2610]};
 const labels={
+  closed:"公會戰目前未開放。",
+  cancelled:"管理員已取消本場，不計分，城主維持不變。",
   upgrade:"前端與戰鬥服務版本不同，請重新整理或等候伺服器更新。",
   membership:"會籍已變更，請重新確認。",unavailable:"戰鬥服務暫時無法驗證會籍。",
   build:"請確認職業天賦、技能、裝備與插槽。", ended:"上一場已結束，請重新開啟公會戰。",
@@ -126,8 +128,8 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     if(scene||disposed||!enter)return;
     const left=wait?wait.until-performance.now():0;
     const seconds=Math.ceil(left/1000);
-    enter.disabled=seconds>0||!!round?.restartAt&&!phase.hidden;
-    enter.textContent=seconds>0?(wait.grouped?"隊員復活 ":"復活倒數 ")+seconds+" 秒":enter.dataset.label;
+    enter.disabled=round?.open===false||seconds>0||!!round?.restartAt&&!phase.hidden;
+    enter.textContent=round?.open===false?"尚未開放":seconds>0?(wait.grouped?"隊員復活 ":"復活倒數 ")+seconds+" 秒":enter.dataset.label;
     if(seconds>0){
       waitTimer=setTimeout(updateWait,left-(seconds-1)*1000+5);
       // A capture can release an offline player before the original deadline.
@@ -171,10 +173,17 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     victory.querySelector("b").textContent=seconds;
     victory.style.setProperty("--remaining",seconds*1000/WAR_RESTART_MS);
   }
+  const hours=state=>state?.end%3600000===0;
+  function closedText(state){
+    if(!state.nextStart)return labels.closed;
+    return "尚未開放　下次開戰 "+new Date(state.nextStart).toLocaleString("zh-TW",{
+      timeZone:"Asia/Taipei",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23",
+    })+"（台灣時間）";
+  }
   function header(){
     head.replaceChildren(
       text("b",guild+"　·　"+profile.name+"（"+native.jobName(job,gender)+"）"),
-      text("span",round?timeOf(round.start)+"–"+timeOf(round.end)+"　戰場 Lv."+round.level+"　原城主　"+(round.owner?.name??"無"):"每個整點開戰"));
+      text("span",round?.open===false?closedText(round):round?timeOf(round.start)+"–"+timeOf(round.end)+"　戰場 Lv."+round.level+"　原城主　"+(round.owner?.name??"無"):"正在讀取戰場時間…"));
   }
   function restoreLocked(kit){
     build=structuredClone(kit);
@@ -261,12 +270,19 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     }else if(page==="records"){
       renderRecords();
     }else{
-      content.append(text("p",`華麗金屬被擊破後，最後一擊的公會改為防守。${WAR_RESTART_MS/1000} 秒內可繼續戰鬥或主動離場，倒數結束後場內玩家回到戰前準備。金屬重生時回滿血，全場共用 ${METAL_PROTECTION_MS/1000} 秒無敵時間。來自敵方玩家的傷害降至原本的 ${PVP_RATIO*100}%，同公會免傷。`),
-        text("p",`華麗金屬連續 ${METAL_REGEN.delayMs/1000} 秒未受傷後，每 ${METAL_REGEN.intervalMs/1000} 秒恢復最大生命值的 ${METAL_REGEN.percent}%。再次受傷會中斷恢復並重新計時。`),
+      const rule=round?.rules;
+      const regen=rule?.regenPercent??METAL_REGEN.percent;
+      const opening=rule?.opening??1;
+      const endLabel=hours(round)?"整點":"結算";
+      content.append(text("p",`華麗金屬被擊破後，最後一擊的公會改為防守。${WAR_RESTART_MS/1000} 秒內可繼續戰鬥或主動離場，倒數結束後場內玩家回到戰前準備。金屬重生時回滿血，全場共用 ${rule?.protection??METAL_PROTECTION_MS/1000} 秒無敵時間。來自敵方玩家的傷害降至原本的 ${rule?.pvp??PVP_RATIO*100}%，同公會免傷。`),
+        text("p",regen?`華麗金屬連續 ${rule?.regenDelay??METAL_REGEN.delayMs/1000} 秒未受傷後，每 ${rule?.regenInterval??METAL_REGEN.intervalMs/1000} 秒恢復最大生命值的 ${regen}%。再次受傷會中斷恢復並重新計時。`:"華麗金屬不會自動回血。"),
         text("p",round?.holdPoints
-          ? `👑 原城主開場已有 1 次攻佔。每次攻佔得 1 分，整點時的守方另得 ${round.holdPoints} 分。最高分獲勝，同分依序看原城主、擊殺數、先達成者。`
-          : "👑 原城主開場已有 1 次攻佔。攻佔最多者獲勝，並列時原城主優先，其餘先比擊殺數，再比達成順序。"));
-      if(round){
+          ? `👑 原城主開場已有 ${opening} 次攻佔。每次攻佔得 1 分，${endLabel}時的守方另得 ${round.holdPoints} 分。最高分獲勝，同分依序看原城主、擊殺數、先達成者。`
+          : `👑 原城主開場已有 ${opening} 次攻佔。攻佔最多者獲勝，並列時原城主優先，其餘先比擊殺數，再比達成順序。`));
+      if(rule)content.append(text("p",`復活等待 ${rule.respawn} 秒，每次陣亡再增加 ${rule.respawnStep} 秒，最多 ${rule.respawnMax} 秒。`));
+      if(round?.open===false){
+        content.append(text("h3",closedText(round)),text("p","城主　"+(round.owner?.name??"無")));
+      }else if(round){
         content.append(text("h3","戰場 Lv."+round.level+"　保底 "+guaranteedChests(round.level)+" 箱，最多 "+chestLimit(round.level)+" 箱"),
           text("p","全場共享經驗，個人打怪最多領先 5 級。每 5 級補足一次免費開箱，另可花 Zeny 提前開 2 箱。每次攻佔後，戰場從 Lv.1 開始，寶箱和場內成長重算。"));
         const defense=text("h3",null,"war-defense");
@@ -743,7 +759,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
   function dispose(){
     records?.destroy();
     if(disposed)return;
-    clearTimeout(phaseTimer);clearTimeout(waitTimer);victory?.remove();
+    clearInterval(settingsPoll);clearTimeout(phaseTimer);clearTimeout(waitTimer);victory?.remove();
     disposed=true;closeTalents?.();stop();root.remove();onClose();
   }
   async function leave(mode,detail){
@@ -823,6 +839,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     const next=await loadStatus(true);
     if(disposed||returning||!scene)return;
     if(!next)return fail(labels.unavailable);
+    if(next.cancelledStart===scene.start)return fail(labels.cancelled);
     if(next.start!==scene.start)return leave("finish",next.previous);
     if(!next.restartAt)return restarted(next);
     const owner=next.rows.find(row=>row.id===next.holder);
@@ -854,6 +871,8 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       const [state,pass]=await Promise.all([loadStatus(rejoin),grouped?null:ticket()]);
       if(disposed||returning)return;
       if(!rejoin&&JSON.stringify(party)!==JSON.stringify(getParty()))return fail(labels.party);
+      if(rejoin&&state?.cancelledStart===start)return fail(labels.cancelled);
+      if(state?.open===false)return fail(closedText(state));
       if(!state || state.paused)return fail(status.textContent===labels.upgrade?labels.upgrade:"公會戰服務尚未開放或暫停中。");
       if(start!==undefined&&state.start!==start)return leave("finish",state.previous);
       if(state.restartAt)return rejoin?recoverCapture():fail(labels.restarting);
@@ -909,6 +928,12 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
           }
           return fail(packet.error==="locked"?"請換回本場原職業。":labels[packet.error]??"無法加入公會戰。");
         }
+        if(packet.t==="cancelled"){
+          locked=false;rememberWait(0);validUntil=0;
+          await leave("error",labels.cancelled);
+          if(!disposed)void loadStatus(true);
+          return;
+        }
         if(packet.t==="result")return leave("finish",packet);
         if(packet.t==="captured")return showCapture(packet);
         if(packet.t==="restart")return restarted(packet);
@@ -947,11 +972,11 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
   }
   function finish(result){
     nav.replaceChildren();
-    head.replaceChildren(text("b","整點結算　·　"+(result?.winner ? result.winner.name+" 取得城池" : "本場無人取得城池")));
+    head.replaceChildren(text("b",(hours(result)?"整點結算":"本場結算")+"　·　"+(result?.winner ? result.winner.name+" 取得城池" : "本場無人取得城池")));
     content.replaceChildren(warRanking(result?.rows??[],emblem));
     const defender=result?.rows?.find(row=>row.holdBonus);
-    if(defender)content.append(text("p",defender.name+" 守到整點，結算分數已含守城獎勵 "+defender.holdBonus+" 分。"));
-    if(content.querySelector(".war-crown"))content.append(text("p","👑 原城主開場已計入 1 次攻佔，同分時優先獲勝。"));
+    if(defender)content.append(text("p",defender.name+" 守到最後，結算分數已含守城獎勵 "+defender.holdBonus+" 分。"));
+    if(content.querySelector(".war-crown"))content.append(text("p","👑 攻佔次數已含開場加分，原城主同分時優先。"));
     content.scrollTop=0;
     tools.replaceChildren(historyButton(()=>finish(result)),button("下一場",()=>{
       clearTimeout(phaseTimer);phase.hidden=true;
@@ -964,6 +989,10 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     if(!scene&&!root.open)dispose();
   });
   root.addEventListener("keydown",e=>e.stopPropagation());
+  const settingsPoll=setInterval(()=>{
+    if(!disposed && !scene && !connecting && root.open && !document.hidden &&
+       (round?.open===false || page==="score" || page==="summary" || round?.end<=round?.now+performance.now()-receivedAt))void loadStatus(true);
+  },5000);
   root.showModal();
   applyCharacterTalents();
   void loadStatus();header();step(readyPage());

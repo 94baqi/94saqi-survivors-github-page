@@ -6,6 +6,7 @@ const count = n => Number.isSafeInteger(n) && n >= 0;
 export function warNoticeText(notice) {
   if (!count(notice?.start) || !count(notice.sequence)) return null;
   const { kind, guild, kills } = notice;
+  if (kind === "cancel" && guild === null) return {title:"公會戰取消",detail:"本場取消，不計分，城主維持不變。"};
   if (kind === "result" && guild === null) {
     return { title: "公會戰結算", detail: "本場結束，普隆德拉仍無城主。" };
   }

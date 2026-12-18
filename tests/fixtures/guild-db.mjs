@@ -6,7 +6,7 @@ import {mkdtempSync,rmSync} from "node:fs";
 import {randomUUID} from "node:crypto";
 import assert from "node:assert/strict";
 
-export function guildDatabase(accounts,channels,reviewer) {
+export function guildDatabase(accounts,channels,reviewer,warAdmin) {
   const folder = mkdtempSync("/tmp/ro-guild-test-");
   const run = (name,args,input) => execFileSync(name,args,{encoding:"utf8",input,stdio:"pipe"});
   const options = ["-XqAt","-v","ON_ERROR_STOP=1","-h",folder,"-U","postgres","-d","postgres"];
@@ -27,16 +27,18 @@ export function guildDatabase(accounts,channels,reviewer) {
     ctl("-o","-k "+folder+" -h ''","-l",folder+"/pg.log","start");
     started=true;
     pg("", "-f","tests/fixtures/guild-auth.sql");
-    for(const name of ["cloud-save","player-profiles","friends","cloud-save-protection","cloud-handoff","game-security","town-friends","guilds","guild-war","guild-emblems","guild-emblems-webp","guild-emblem-admin"]) {
+    for(const name of ["cloud-save","player-profiles","friends","cloud-save-protection","cloud-handoff","game-security","town-friends","guilds","guild-war","guild-emblems","guild-emblems-webp","guild-emblem-admin","guild-war-admin"]) {
       pg("","-f","server/"+name+".sql");
     }
     pg("","-f","tests/guilds.sql");
     pg("","-f","tests/guild-emblem-admin.sql");
+    pg("","-f","tests/guild-war-admin.sql");
     for(const a of accounts) {
       sessions.set(a,{sub:a.id,session_id:randomUUID()});
       pg("insert into auth.users(id) values (:'id');","-v","id="+a.id);
       if (a.handle) setHandle(a,a.handle);
     }
+    if(warAdmin)pg("insert into ro_guard.guild_war_admins values(:'id');","-v","id="+warAdmin.id);
     if(reviewer)pg("insert into ro_guard.guild_emblem_reviewers values(:'id');","-v","id="+reviewer.id);
   } catch(error) { close(); throw error; }
   const calls = {
@@ -45,6 +47,8 @@ export function guildDatabase(accounts,channels,reviewer) {
     ro_town_contact:"ro_town_contact((j->>'p_peer')::uuid, coalesce((j->>'p_leave')::boolean,false))",
     ro_guild_action:"ro_guild_action(j->>'p_action',j->'p_data')",
     ro_guild_war_pass:"ro_guild_war_pass()",
+    ro_war_admin_identity:"ro_war_admin_identity()",
+    ro_war_admin_pass:"ro_war_admin_pass()",
     ro_guild_snapshot:"ro_guild_snapshot()",
     ro_emblem_admin_list:"ro_emblem_admin_list(j->>'p_view',j->>'p_search',(j->>'p_page')::int)",
     ro_emblem_admin_action:"ro_emblem_admin_action(j->>'p_action',(j->>'p_id')::uuid,j->>'p_reason')",
@@ -95,5 +99,6 @@ export function guildDatabase(accounts,channels,reviewer) {
     console.log("SQL authorization, history retention and concurrent last-seat checks passed.");
   }
   const redeem=token=>JSON.parse(pg("set role anon;select coalesce(ro_redeem_guild_war_pass(:'token'),'null'::jsonb);","-v","token="+token));
-  return {rpc,close,raceLastSeat,setHandle,redeem};
+  const redeemAdmin=token=>pg("set role anon;select ro_redeem_war_admin_pass(:'token'::uuid);","-v","token="+token);
+  return {rpc,close,raceLastSeat,setHandle,redeem,redeemAdmin};
 }

@@ -8,6 +8,7 @@ import {once} from "node:events";
 import {join,extname} from "node:path";
 import {tmpdir} from "node:os";
 import {chromium} from "playwright";
+import {createGuildWar} from "../server/guild-war.mjs";
 import {guildDatabase} from "./fixtures/guild-db.mjs";
 import {buildEmblemAdmin} from "../scripts/build-emblem-admin.mjs";
 import {loadGuildEncoder,encodeGuildPixels} from "../ro-survivors-frontend-2026-12-02/standalone-guild-emblem-editor.js";
@@ -20,6 +21,7 @@ const accounts=["reviewer","lyra","sol","maple","sora","taro"].map(handle=>({
 const [admin,leader]=accounts;
 const names=["星霜騎士團","晨曦旅團","翡翠之森","月影工坊","風之旅人"];
 let db,browser,server;
+const war=createGuildWar({owner:{id:'initial',name:'原城主',emblem:1}});
 const errors=[],calls=[];
 const list=(view="pending")=>db.rpc("ro_emblem_admin_list",admin,{p_view:view,p_search:"",p_page:1});
 const act=(actor,action,data)=>assert.equal(db.rpc("ro_guild_action",actor,{p_action:action,p_data:data}),"ok");
@@ -47,7 +49,7 @@ try {
     }
     return encodeGuildPixels(data,encoder);
   };
-  db=guildDatabase(accounts,new Map(),admin);
+  db=guildDatabase(accounts,new Map(),admin,admin);
   for (const [i,who] of accounts.slice(1).entries()){
     db.rpc("ro_cloud_claim",who,{p_device:randomUUID()});
     const contact=db.rpc("ro_town_contact",who,{p_peer:randomUUID()});
@@ -61,7 +63,7 @@ try {
     const url=new URL(req.url,"http://127.0.0.1");
     const send=(data,status=200)=>res.writeHead(status,{"Content-Type":"application/json"}).end(JSON.stringify(data));
     try {
-      if(url.pathname==="/config.json")return send({supabaseUrl:"http://"+req.headers.host,publishableKey:"sb_publishable_fixture"});
+      if(url.pathname==="/config.json")return send({supabaseUrl:"http://"+req.headers.host,publishableKey:"sb_publishable_fixture",warUrl:"http://"+req.headers.host+"/guild-war/control"});
       if(url.pathname==="/auth/v1/token"){
         let raw="";for await(const part of req)raw+=part;
         const body=JSON.parse(raw);
@@ -73,10 +75,17 @@ try {
         assert.equal(url.searchParams.get("scope"),"local");
         return res.writeHead(204).end();
       }
+      if(url.pathname==="/guild-war/control"){
+        let raw="";for await(const part of req)raw+=part;
+        const dto=JSON.parse(raw);
+        assert.ok(!req.headers.authorization);
+        const result=war.manage(db.redeemAdmin(dto.pass),dto);
+        return send(result,result.error?422:200);
+      }
       if(url.pathname.startsWith("/rest/v1/rpc/")){
         const method=url.pathname.split("/").at(-1);
         calls.push(method);
-        assert.ok(["ro_emblem_admin_list","ro_emblem_admin_action"].includes(method));
+        assert.ok(["ro_emblem_admin_list","ro_emblem_admin_action","ro_war_admin_identity","ro_war_admin_pass"].includes(method));
         const actor=accounts.find(a=>"Bearer "+a.token===req.headers.authorization);
         assert.ok(actor);
         let raw="";for await(const part of req)raw+=part;
@@ -170,6 +179,39 @@ try {
   await page.getByText(/已由其他人處理或更換/).waitFor();
   assert.ok(!list().items.some(row=>row.id===id));
   assert.ok(list().items.some(row=>row.leader===handle));
+  await click("war-page");
+  await loc("war-form").waitFor();
+  await shot("war-settings");
+  await page.locator('[name="hp"]').fill("212000");
+  await click("war-save");await click("war-commit");
+  await page.getByText("已排入待生效清單。").waitFor();
+  assert.equal(war.status().maxMetal,142000);
+  await loc("war-queue").getByText("取消排程").click();
+  await click("war-commit");await page.getByText("排程已取消。").waitFor();
+  await page.locator('[name="hp"]').fill("212000");
+  await page.locator('[value="now"]').check();
+  await click("war-save");await click("war-commit");
+  await page.getByText("設定已生效。").waitFor();
+  assert.equal(war.status().maxMetal,212000);
+  await loc("war-history").getByText("還原變更前設定").first().click();
+  assert.equal(await page.locator('[name="hp"]').inputValue(),"142000");
+  await page.locator('[name="schedule"]').selectOption("weekly");
+  await page.locator('[value="at"]').check();
+  await click("war-save");await click("war-commit");
+  await page.getByText("已排入待生效清單。").waitFor();
+  assert.equal(war.manage("reviewer",{mode:"read"}).queue.length,1);
+  await page.setViewportSize({width:390,height:844});
+  await page.evaluate(()=>scrollTo(0,0));
+  await shot("war-mobile");
+  await page.locator('[name="enabled"]').uncheck();
+  await page.locator('[value="now"]').check();
+  await click("war-save");await shot("war-cancel");await click("war-back");
+  assert.equal(war.status().open,true);
+  await click("war-save");await click("war-commit");
+  await page.getByText("已關閉",{exact:true}).waitFor();
+  assert.equal(war.status().open,false);
+  assert.equal(war.status().owner.id,"initial");
+  assert.equal(war.history.list().total,0);
   await click("logout");
   await loc("signin").waitFor();
   assert.equal(await loc("items").innerHTML(),"");
@@ -185,5 +227,6 @@ try {
   server?.closeAllConnections();
   server?.close();
   db?.close();
+  war.close();
   await rm(out,{force:true,recursive:true});
 }

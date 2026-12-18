@@ -7,7 +7,7 @@ import { createBannerPair } from "./standalone-town-banner-model.js";
 // visitor's own guild can both differ from the owner, including at first join.
 export function castleBanner(status) {
   if (!Number.isFinite(status?.now) || !Number.isFinite(status?.end) ||
-      status.end <= status.now || status.end - status.now > 3600000) return null;
+      (status.open!==false && (status.end <= status.now || status.end - status.now > (status.rules?86400000:3600000)))) return null;
   const { owner } = status;
   if (owner === null) return { emblem: null, name: null };
   if (typeof owner?.name !== "string" || !owner.name.trim() || !guildEmblemArt(owner.emblem)) return null;
@@ -31,7 +31,7 @@ export function watchCastleOwner(serverUrl, show, doc = document, request = fetc
         const status = await response.json();
         banner = castleBanner(status);
         if (banner) {
-          next = status.end - status.now + 250;
+          next = status.open===false ? 30000 : status.end - status.now + 250;
           if (banner.pixels) next = Math.min(next, 60000);
         }
       } else if (response.status === 404) {

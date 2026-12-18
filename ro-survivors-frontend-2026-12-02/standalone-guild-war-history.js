@@ -154,7 +154,7 @@ export function mountWarHistory(root,endpoint) {
     }
     detail.append(table);
     if(round.guilds>detailLimit)detail.append(pager({offset:round.offset,total:round.guilds},detailLimit,n=>loadDetail(start,n,true)));
-    detail.append(make("p","gh-note","原城主的攻佔次數已包含開場 1 次。城主與排名依當場結算紀錄顯示。"));
+    detail.append(make("p","gh-note","原城主的攻佔次數已包含當場開場加分。城主與排名依當場結算紀錄顯示。"));
     detail.scrollTop=0;
   }
 

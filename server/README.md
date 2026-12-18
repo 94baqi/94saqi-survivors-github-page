@@ -294,3 +294,10 @@ insert into ro_guard.guild_emblem_reviewers(owner_id) values (:'reviewer'::uuid)
 ```sh
 node scripts/import-guild-war-history.mjs /data/guild-war.json /backup/war-1.json /backup/war-2.json
 ```
+
+## 公會戰即時管理
+
+1. 在已套用公會與會徽管理遷移的帳號資料庫執行一次 [guild-war-admin.sql](guild-war-admin.sql)。使用可信任的資料庫管理連線將核對過的帳號 UUID 加入 `ro_guard.guild_war_admins(owner_id)`。移除該列會使尚未使用的授權碼一併失效。權限與審核員名單獨立。
+2. 保留啟用戰鬥服務的 `GUILD_WAR=on` 和原有連線設定。在戰鬥服務與登入防護設定同一個 `RO_ADMIN_ORIGIN`，值為管理後台的 HTTPS 來源，不含路徑。反向代理保留 `POST /guild-war/control` 和 OPTIONS。部署戰鬥服務、遊戲和 [管理後台](../admin/README.md)。後台建置自遊戲的 `standalone-party-config.json` 取得戰鬥網址。
+3. 每筆讀寫都經過 20 秒內單次有效的 `ro_war_admin_pass`，戰鬥服務向帳號服務兌換時再次核對權限。寫入同時核對場次與版本。設定由單一戰鬥節點受理，直接套用或在戰鬥時鐘抵達指定時間時套用，不須重建容器。切勿同時執行兩個讀寫同一戰場資料的節點。
+4. 備份當前戰場快照、`<GUILD_WAR_FILE>.history.sqlite` 與新增的 `<GUILD_WAR_FILE>.settings.sqlite`。最後一份是私有的管理操作日誌。關閉服務後一起備份或使用一致的磁碟快照。舊版每小時的結算仍可閱讀，自訂時間的新場次使用實際起訖時間。撤回設定請從後台載入舊值，不要將含自訂場次的快照交給只支援整點的舊服務。
