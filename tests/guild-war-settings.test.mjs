@@ -58,6 +58,26 @@ test("live edits keep health ratio, build, seat and capture sequence and update 
   assert.equal(arena.join(visitor,hero,build,HOUR,true).id,seat.id);
   assert.equal(arena.tick().maxMetal,state.maxMetal);
 });
+test("a manually scheduled battle pays XP only for real breaks regardless of live opening credits",async t=>{
+  let now=HOUR+12345;
+  const reports=[];
+  const arena=createGuildWar({owner,now:()=>now,reportProgress:r=>reports.push(r)});
+  t.after(()=>arena.close());
+  change(arena,{enabled:false});
+  const start=++now;
+  change(arena,{enabled:true,schedule:"manual",hp:100,opening:4,protection:0});
+  const away=arena.join(visitor,hero,build,start);
+  arena.control(away.id,{t:"native",seq:1,life:1,hits:[[0,100,0]]});
+  await arena.flushProgress();
+  assert.deepEqual(reports,[{guild:"away",start,captures:1,kills:0}]);
+  now+=5000;
+  change(arena,{opening:9});
+  const home=arena.join({...owner,seat:"member",guild:owner.id},hero,build,start);
+  arena.control(home.id,{t:"native",seq:1,life:1,hits:[[0,100,1]]});
+  await arena.flushProgress();
+  assert.equal(arena.rank().find(r=>r.id===owner.id).captures,10);
+  assert.deepEqual(reports[1],{guild:"home",start,captures:1,kills:0});
+});
 test("cancel a live siege without awarding the holder, dropping the previous result or archiving the void round",t=>{
   const file=journal(t,()=>arena);
   let now=HOUR+200;
