@@ -157,7 +157,7 @@ try {
       if(go.disabled)throw Error("Open event blocked");
       state={active:false,event:null,now:2000,next:60000};
       go.click();
-      await waitFor("#sd-detail .wb-head:not(:has(b))");
+      await waitFor('#sd-detail .wb-availability[data-state="waiting"]');
       const expired=go.disabled && !t.armed() && !t.getWorld();
       state="pause";
       select("ant_nest");
@@ -172,6 +172,68 @@ try {
     }
   });
   assert.deepEqual(blocked,{unavailable:true,closed:true,expired:true,pending:true,back:true});
+  // Leave the same panel open while the administrator changes the clock.
+  // Use a separate ledger so these commands cannot affect the fight below.
+  const start=Date.parse("2026-12-18T18:40:00+08:00");
+  let clock=start;
+  const preview=createWorldBoss({now:()=>clock});
+  const configure=(patch,offset=0)=>{
+    const s=preview.manage("fixture",{mode:"read"});
+    const result=preview.manage("fixture",{mode:offset?"at":"now",version:s.version,
+      rules:{...s.rules,...patch},due:start+offset*60000,confirmCancel:s.event?.id});
+    assert.ok(!result.error);
+  };
+  const respond=route=>route.fulfill({json:preview.view()});
+  const size=page.viewportSize();
+  const slot=page.locator("#sd-detail .wb-availability");
+  const go=page.locator("#sd-go");
+  const waitState=async (state,label)=>{
+    await page.locator('#sd-detail .wb-availability[data-state="'+state+'"]').waitFor({timeout:11000});
+    assert.equal(await slot.locator(".wb-current strong").textContent(),label);
+    assert.equal(await page.locator("#sd-detail .stg-banner-state").textContent(),label);
+    assert.equal(await go.isEnabled(),state==="live");
+    assert.ok(await slot.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  };
+  const shot=name=>page.screenshot({path:fileURLToPath(new URL("world-boss-status-"+name+".png",results))});
+  await page.route("**/world-boss",respond);
+  try{
+    configure({schedule:"weekly",times:["12:00","20:00"]});
+    configure({enabled:false},5);
+    configure({enabled:true,times:["19:30","22:30"]},10);
+    configure({enabled:false},180);
+    await page.evaluate(()=>{
+      const t=window.__wbTest;
+      t.openSpecialDungeons(t.st("wb-test").id,undefined,()=>null);
+      document.querySelector('#sd-list [data-stage="ant_nest"]').click();
+    });
+    await waitState("waiting","等待開戰");
+    assert.match(await slot.locator(".wb-head").innerText(),/下次出現.*19:30/);
+    await slot.locator("summary").click();
+    assert.match(await slot.innerText(),/恢復開放.*19:30.*22:30/);
+    await shot("waiting");
+    clock=start+5*60000;
+    await waitState("closed","已關閉");
+    assert.doesNotMatch(await slot.innerText(),/12:00|20:00|現行時段|下次出現/);
+    assert.match(await slot.innerText(),/恢復開放/);
+    assert.ok(await slot.locator("details").evaluate(el=>el.open));
+    await page.setViewportSize({width:390,height:844});
+    await shot("closed-mobile");
+    clock=start+50*60000;
+    await waitState("live","戰鬥中");
+    assert.match(await slot.innerText(),/現行時段.*19:30.*22:30/);
+    assert.doesNotMatch(await slot.innerText(),/恢復開放/);
+    await shot("live-mobile");
+    configure({enabled:false});
+    await waitState("closed","已關閉");
+    assert.match(await slot.innerText(),/討伐已取消/);
+    assert.doesNotMatch(await slot.innerText(),/19:30|22:30|排程預告/);
+    assert.equal(await page.locator("#sd-detail .wb-bar").count(),0);
+  }finally{
+    await page.evaluate(()=>document.querySelector("#sd-close").click());
+    await page.unroute("**/world-boss",respond);
+    await page.setViewportSize(size);
+    preview.history?.close();
+  }
   const entry = await page.evaluate(async () => {
     const t = window.__wbTest, c = t.st("wb-test");
     t.openSpecialDungeons(c.id, undefined, () => null);
