@@ -74,7 +74,15 @@
 
 自訂會徽需先完成公會及公會戰設定，再依序執行 [guild-emblems.sql](../server/guild-emblems.sql)、[guild-emblems-webp.sql](../server/guild-emblems-webp.sql) 和 [guild-emblem-admin.sql](../server/guild-emblem-admin.sql)。已套用的遷移不用重跑。再執行 [guild-levels.sql](../server/guild-levels.sql) 啟用公會等級與 Lv.2 自訂會徽門檻，並依[戰鬥服務說明](../server/README.md#公會經驗)設定戰績回報。審核及下架僅在[獨立管理後台](../admin/README.md)操作。未設定審核員時只能選擇內建圖樣。原圖留在本機，`pixels` 欄位以 `webp:` 加上 Base64 儲存裁切後的單張 64 × 64 無損 WebP，允許全彩與半透明。編碼後的檔案上限為 20 KiB。資料庫核對容器類型、尺寸與長度。審核頁必須能解碼圖片且有可見像素，才會啟用「通過」。舊版 24 × 24 資料與歷史戰績依原格式顯示。會徽會另存一個內建編號供舊版顯示。南門玩家只交換會徽識別碼，訪客透過 `ro_guild_emblems` 批次讀取伺服器上仍公開的圖案。公會戰服務及戰績部署見 [伺服器說明](../server/README.md)。
 
-可在裝有 PostgreSQL 16 工具、Node 及 Chrome 的開發機執行 `npm ci` 和 `npm run test:guilds`。測試會建立獨立的本機 PostgreSQL，在模擬 Auth 及 Realtime 環境套用實際遷移，驗證 [SQL 權限與會籍](../tests/guilds.sql)、最後一席的併發處理和雙人瀏覽器操作。測試結束會關閉並移除測試資料庫。
+### 成員角色與密語
+
+先套用含玩家名稱的 [friend-presence.sql](../server/friend-presence.sql) 與公會等級遷移，再執行 [guild-members.sql](../server/guild-members.sql)。更新前端與遊戲防護服務後，公會密語會使用獨立的流量限制。尚未套用資料庫更新的站台仍可讀取原有名單及管理會員。
+
+公會名單沿用遊玩權限與角色狀態。伺服器保留最近一次進入噴泉廣場、南門或戰鬥的角色名，停在主選單或切換選角不會覆蓋這筆紀錄。升級時只從既有的遊玩狀態補入已知角色，沒有可信紀錄時顯示「尚無遊玩紀錄」。同公會成員可看到在線角色和場景。離線時只提供最後角色名，不提供先前的位置、裝備或密語金鑰。
+
+密語透過帳號私人頻道加密傳送，每次傳送及確認收件時都驗證雙方會籍與本次連線。密語不寫入公會頻道、雲端存檔或聊天歷史資料表。每個對話只在本頁暫存最近 40 則，重新載入、登出、會籍變更或失去遊玩權限時清除。
+
+可在裝有 PostgreSQL 16 工具、Node 及 Chrome 的開發機執行 `npm ci` 和 `npm run test:guilds`。測試會建立獨立的本機 PostgreSQL，在模擬 Auth 及 Realtime 環境套用實際遷移，驗證 [SQL 權限與會籍](../tests/guilds.sql)、[角色紀錄與密語權限](../tests/guild-members.sql)、最後一席的併發處理和雙人瀏覽器操作。測試結束會關閉並移除測試資料庫。
 
 ## 本機驗證
 

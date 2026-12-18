@@ -319,6 +319,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     getClient: () => client,
     getOwner: () => user?.id,
     ready: () => play.valid() && !play.transferring(),
+    sendWhisper: (self, member, text) => friends?.whisperGuild(self, member, text),
     openAccount: openGuildAccount,
     game: friendGame,
   }) : null;

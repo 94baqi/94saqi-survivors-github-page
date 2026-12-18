@@ -15,6 +15,8 @@ const errors = {
   level_required:"公會達到 Lv.2 後，會長才能上傳自訂會徽。",
 };
 const tabs = {info:"情報", members:"成員", roles:"職位", notice:"公告"};
+const places = {select:"角色選擇", menu:"主選單", town:"普隆德拉南門", plaza:"噴泉廣場",
+  battle:"單人遠征", party:"組隊戰鬥", pvp:"對戰中"};
 const permissions = {invite:"招募及審核",edit:"編輯公告",kick:"移除下級"};
 function el(tag, text, cls) {
   const node = document.createElement(tag);
@@ -96,12 +98,17 @@ export function guildCommand(text) {
   return match ? match[1] ?? "" : null;
 }
 
-export function installGuilds({getClient, getPublicClient, getOwner, ready, openAccount, game}) {
+export function installGuilds({getClient, getPublicClient, getOwner, ready, openAccount, sendWhisper, game}) {
   const dialog = document.getElementById("game-guild");
   const content = dialog.querySelector("#guild-content");
   const nav = dialog.querySelector("#guild-tabs");
   const status = dialog.querySelector("#guild-status");
   const refresh = dialog.querySelector("#guild-refresh");
+  const whisper = dialog.querySelector("#guild-whisper");
+  const draft = whisper.querySelector("input");
+  const log = whisper.querySelector('[role="log"]');
+  const threads = new Map(), unseen = new Set();
+  let talking, sending;
   let war, openingWar=false;
   let data, town, version = 0, reading = 0, writing = false, pending = false;
   let tab = "info", proposed = "", unread = false, timer;
@@ -150,11 +157,100 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
     status.toggleAttribute("data-error", error);
   }
   function indicators() {
-    const attention = !!data?.requests.some(r => r.application === !!guild());
+    const attention = unseen.size > 0 || !!data?.requests.some(r => r.application === !!guild());
     for (const node of document.querySelectorAll("[data-open-guild]")) node.toggleAttribute("data-unread", attention);
-    nav.querySelector('[data-page="members"]')?.toggleAttribute("data-unread", !!data?.requests.some(r => r.application));
+    nav.querySelector('[data-page="members"]')?.toggleAttribute("data-unread", attention);
+    for (const node of content.querySelectorAll("[data-whisper]")) {
+      node.toggleAttribute("data-unread", unseen.has(node.dataset.whisper));
+      node.classList.toggle("primary", unseen.has(node.dataset.whisper) || talking===node.dataset.whisper);
+    }
   }
+
+  function closeWhisper() {
+    talking = sending = undefined;
+    draft.value = "";
+    log.replaceChildren();
+    whisper.hidden = true;
+  }
+  function clearWhispers() {
+    closeWhisper();
+    threads.clear();
+    unseen.clear();
+  }
+  function findMember(id) {
+    return guild()?.members.find(m => m.member_id===id);
+  }
+  function updateWhisper() {
+    if (!talking) return;
+    const member = findMember(talking);
+    if (!member || !dialog.open || tab!=="members") return closeWhisper();
+    whisper.hidden = false;
+    const name = member.display_name ? member.display_name+" ("+member.handle+")" : member.handle;
+    whisper.querySelector("label").textContent = "密語 · "+name;
+    draft.disabled = !member.presence;
+    draft.readOnly = !!sending;
+    draft.placeholder = member.presence ? "輸入密語" : member.online ? "暫時無法密語" : "對方已離線";
+    whisper.querySelector('[type="submit"]').disabled = draft.disabled || draft.readOnly;
+  }
+  function showThread() {
+    log.replaceChildren(...(threads.get(talking) ?? []).map(line=>el("div",line)));
+    log.scrollTop = log.scrollHeight;
+  }
+  function startWhisper(id) {
+    if (talking!==id) closeWhisper();
+    talking=id;
+    unseen.delete(id);
+    message();
+    updateWhisper();
+    showThread();
+    indicators();
+    draft.focus();
+  }
+  function addWhisper(member,text,mine=false) {
+    const id=member.member_id;
+    const sender=mine ? "我" : member.display_name || member.handle;
+    threads.set(id,[...(threads.get(id) ?? []).slice(-39),sender+" · "+text]);
+    if (talking===id && dialog.open) showThread();
+    else if (!mine) unseen.add(id);
+    indicators();
+  }
+  async function receiveWhisper(peer,text) {
+    if (!peer || !ready()) return;
+    const started=version;
+    if (guild()?.member_id!==peer.self || !findMember(peer.member)?.presence) await load();
+    if (started!==version || !ready() || guild()?.member_id!==peer.self) return;
+    const member=findMember(peer.member);
+    if (member) addWhisper(member,text);
+  }
+  whisper.querySelector('[type="button"]').onclick=()=>{
+    const trigger=content.querySelector('[data-whisper="'+talking+'"]');
+    closeWhisper();
+    indicators();
+    trigger?.focus();
+  };
+  whisper.onsubmit=async event=>{
+    event.preventDefault();
+    const member=findMember(talking), value=draft.value.trim(), self=guild()?.member_id;
+    if (!value || !member?.presence || sending || !ready()) return;
+    const attempt=sending={};
+    message();
+    updateWhisper();
+    let ok=false;
+    try { ok=await sendWhisper(self,member,value); } catch { /* Keep the draft for retry. */ }
+    if (sending!==attempt || guild()?.member_id!==self) return;
+    sending=undefined;
+    if (ok) {
+      addWhisper(member,value,true);
+      draft.value="";
+    } else {
+      message("密語未送達，請確認對方仍在線並重試。",true);
+      void load();
+    }
+    updateWhisper();
+    draft.focus();
+  };
   function reset({keepTownBadge = false} = {}) {
+    clearWhispers();
     const visible = keepTownBadge && town && getOwner() && badge();
     idleBadge = visible ? {owner:getOwner(), value:visible} : undefined;
     war?.close();
@@ -198,10 +294,15 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
       const changed = JSON.stringify(data) !== JSON.stringify(next);
       if (switched) {
         war?.close();
+        clearWhispers();
         tab = "info";
         unread = false;
       }
       data = next;
+      for (const id of threads.keys()) {
+        if (!findMember(id)) { threads.delete(id); unseen.delete(id); }
+      }
+      updateWhisper();
       // A confirmed snapshot, including no membership, supersedes the badge.
       idleBadge = undefined;
       if (town) {
@@ -521,13 +622,33 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
       content.append(submitForm(id,"邀請入會",value=>act("invite",{value},"已送出公會邀請。")));
       requests();
     }
-    content.append(el("h3","公會成員　"+g.members.length+" / 12"));
+    const online=g.members.filter(m=>m.online).length;
+    content.append(el("h3","公會成員　"+g.members.length+" / 12 · 在線 "+online));
     for (const member of g.members) {
       const target = member.member_id;
       const title = g.roles[member.rank].title;
-      const line = row(el("strong",member.handle+(target===g.member_id?"（你）":"")),
-        el("span",title),el("small",member.online?"在線":"離線",member.online?"guild-online":""));
-      line.classList.add("guild-member");
+      const self = target===g.member_id;
+      const line = el("div",null,"guild-member fr-row"+(member.online?" on":""));
+      const name = el("b");
+      name.append(el("bdi",member.display_name || member.handle));
+      if (self) name.append("（你）");
+      if (member.display_name) name.append(el("small","ID · "+member.handle,"fr-handle"));
+      line.append(el("i",null,"fr-dot"),name,el("span",title,"guild-rank"));
+      content.append(line);
+      if (self) continue;
+      const live = member.presence;
+      const last = member.last_character ? "上次遊玩 · "+member.last_character : "尚無遊玩紀錄";
+      const state = member.online
+        ? ["在線",live?.name,places[live?.place],!live?.name && member.last_character && last]
+        : ["離線","last_character" in member && last];
+      line.append(el("small",state.filter(Boolean).join(" · "),"fr-where"));
+      if ("presence" in member || threads.has(target)) {
+        const talk=button(!live && threads.has(target) ? "查看密語" : "密語",()=>startWhisper(target));
+        talk.dataset.whisper=target;
+        talk.disabled=!live && !threads.has(target);
+        if (talk.disabled) talk.title=member.online?"對方尚未連上密語服務":"對方已離線";
+        line.append(talk);
+      }
       if (member.rank>g.rank && (g.rank===0 || rights().kick)) {
         const menu = el("details");
         menu.append(el("summary","管理"));
@@ -543,7 +664,6 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
           ()=>act("kick",{target},"已移除成員。"))));
         line.append(menu);
       }
-      content.append(line);
     }
   }
   function renderRoles(g) {
@@ -597,7 +717,7 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
     else if (!guild()) renderEntry();
     else {
       for (const [key,text] of Object.entries(tabs)) {
-        const pick = button(text,()=>{tab=key;message();render();},key===tab);
+        const pick = button(text,()=>{if (key!=="members") closeWhisper();tab=key;message();render();},key===tab);
         pick.dataset.page=key;
         pick.setAttribute("aria-pressed",String(key===tab));
         nav.append(pick);
@@ -611,7 +731,7 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
     town?.stop();
     document.getElementById("game-friends").close();
     proposed = name;
-    tab = "info";
+    tab = unseen.size ? "members" : "info";
     message();
     dialog.showModal();
     render();
@@ -625,6 +745,7 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
   });
   dialog.addEventListener("close",()=>{
     if (dialog.open) return;
+    closeWhisper();
     if(!war?.inBattle)war?.close();
     watch();
     nav.replaceChildren();
@@ -671,7 +792,7 @@ export function installGuilds({getClient, getPublicClient, getOwner, ready, open
         return failure(error);
       }
     },
-    reset, receive, badge, publicEmblem, canReceiveInvites,
+    reset, receive, receiveWhisper, badge, publicEmblem, canReceiveInvites,
     leaseChanged() {
       if (!ready()) reset({keepTownBadge:true});
       else { message(); void load(true); }
