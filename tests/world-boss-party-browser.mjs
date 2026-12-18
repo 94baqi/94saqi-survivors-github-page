@@ -20,10 +20,10 @@ import {townRealtimeFixture} from "./fixtures/town-realtime.mjs";
 
 const root=new URL("../",import.meta.url),results=new URL("../test-results/world-boss-party/",import.meta.url);
 await mkdir(results,{recursive:true});
-// 16,000 points: seven outside players take it into phase two while the party waits.
+// 12,000 points: seven outside players take it into phase two while the party waits.
 const start=Date.now();
 let shift=0;
-const boss=createWorldBoss({times:"always",minutes:60,firstPool:16000,random:()=>.05,
+const boss=createWorldBoss({times:"always",minutes:60,firstPool:12000,random:()=>.05,
   now:()=>Date.UTC(2026,11,11,4,5)+(Date.now()-start)+shift});
 const battle=createPartyServer({worldBoss:boss}),battleURL=await battle.listen();
 const server=spawn("python3",["serve_local.py","--no-browser","--port","0","--party-server",battleURL+"/"],{cwd:fileURLToPath(root)});
@@ -206,9 +206,9 @@ try{
   // Bind returning players before the next full reporting interval.
   for(const p of [leader,member])await run(p,()=>window.__wbParty.run().flush());
   shift+=2000;
-  // The two hunters' totals across both runs now exceed each outside player's 800.
+  // The two hunters' totals across both runs now exceed each outside player's 600.
   for(const p of [leader,member])await run(p,async()=>{
-    const r=window.__wbParty.run();r.add(800);await r.flush();
+    const r=window.__wbParty.run();r.add(600);await r.flush();
   });
   for(let i=0;i<25&&boss.view().event.left>100;i++)
     boss.report({key:`anon:finish-${String(i).padStart(16,"0")}`,name:"外部",job:"wizard",run:`run-finish-${i}`,seq:1,points:Math.min(1000,boss.view().event.left-100)});

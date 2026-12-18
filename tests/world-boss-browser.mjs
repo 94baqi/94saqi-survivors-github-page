@@ -20,7 +20,7 @@ await mkdir(results, { recursive: true });
 // One full bar and the burrow bonus reach phase two without ending the hunt.
 // The service's clock can jump to the end of the event.
 let shift = Date.UTC(2026, 11, 11, 4, 5) - Date.now(), rewardRoll = .05;
-const boss = createWorldBoss({ times: "always", minutes: 60, firstPool: 2000, random: () => rewardRoll, now: () => Date.now() + shift });
+const boss = createWorldBoss({ times: "always", minutes: 60, firstPool: 1500, random: () => rewardRoll, now: () => Date.now() + shift });
 function jumpToNextHunt() {
   // Allow one full report at the maximum rate in the new event.
   shift = boss.view().event.endsAt - Date.now() + (300 + 2) * 1000;
@@ -276,14 +276,14 @@ try {
   });
   const after = boss.view();
   // Half a bar (500), the other half and the burrow bonus (700): about 1200 points,
-  // capped to 800 points in one full report at the maximum rate.
+  // capped to 600 points in one full report at the maximum rate.
   if (fight.burrowed.dead || !fight.burrowed.full || !fight.burrowed.hidden) throw Error("Maya did not burrow: " + JSON.stringify(fight));
   const { drops } = fight.burrowed;
   if (drops.chests < 1 || drops.loot.length > 1 || fight.burrowed.gear.length !== drops.loot.length + 1
     || fight.burrowed.gear.some(gear => gear.tier !== 4 || gear.ilvl !== 60 || gear.quality < 3))
     throw Error("The burrow did not drop a chest, or her loot is not tier 4: " + JSON.stringify(fight.burrowed));
   const points = after.event.top[0]?.points ?? 0, taken = after.event.max - after.event.left;
-  if (points !== 800 || after.event.top[0]?.name !== "世界王測試" || Math.abs(taken - points) > 1) throw Error("Service pool: " + JSON.stringify(after.event));
+  if (points !== 600 || after.event.top[0]?.name !== "世界王測試" || Math.abs(taken - points) > 1) throw Error("Service pool: " + JSON.stringify(after.event));
   // Under 66% of the shared pool: phase two, so she lays eggs although her own bar is full.
   if (Math.abs(fight.share - after.event.share) > .05 || fight.share > .66 || fight.eggs < 1) throw Error("Phase did not follow the shared pool: " + JSON.stringify(fight));
   console.log("Fight:", JSON.stringify(fight));
@@ -443,9 +443,9 @@ try {
     const topFive = rank <= 5;
     rewardRoll = roll;
     jumpToNextHunt();
-    boss.report({ ...reportForPool(999, 650), key: "anon:" + pid });
+    boss.report({ ...reportForPool(999, 450), key: "anon:" + pid });
     for (let i = 0; boss.view().event.left > 5 && i < 300; i++)
-      boss.report(reportForPool(i, Math.min(i < rank - 1 ? 800 : 600, boss.view().event.left - 5)));
+      boss.report(reportForPool(i, Math.min(i < rank - 1 ? 600 : 400, boss.view().event.left - 5)));
     assert.equal(boss.view().event.left, 5);
     await page.evaluate(async () => {
       const t = window.__wbTest, c = t.st("wb-test");

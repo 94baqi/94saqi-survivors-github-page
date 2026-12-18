@@ -10,7 +10,7 @@ export const WORLD_BOSS_BURROW_BONUS = 200;
 // Real seconds from the shared event opening. Joining or restarting a run
 // does not reset the rate.
 export const WORLD_BOSS_INITIAL_POINTS_PER_SEC = 220;
-export const WORLD_BOSS_MAX_POINTS_PER_SEC = 400;
+export const WORLD_BOSS_MAX_POINTS_PER_SEC = 300;
 export const WORLD_BOSS_RAMP_SECS = 300;
 // Who reports: an anonymous id per browser profile now; accounts later. The
 // service turns {kind, id} into its player key ("anon:…", "account:…").

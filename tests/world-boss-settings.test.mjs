@@ -28,11 +28,11 @@ test("fixed HP scales the live pool but preserves identity, contribution, report
   const boss=createWorldBoss({now:()=>now,firstPool:100000});
   const eventId=boss.view().event.id;
   const hit={...user,seq:1,eventId,points:1000};
-  assert.equal(boss.report(hit).accepted,800);
+  assert.equal(boss.report(hit).accepted,600);
   set(boss,{auto:false,hp:200000});
   const current=boss.view(user.key);
   assert.equal(current.event.id,eventId);
-  assert.deepEqual([current.event.left,current.event.max,current.me.points,current.me.pooled],[198400,200000,800,800]);
+  assert.deepEqual([current.event.left,current.event.max,current.me.points,current.me.pooled],[198800,200000,600,600]);
   assert.equal(boss.report(hit).reason,"duplicate");
   assert.equal(boss.report({...hit,seq:2}).accepted,0);
   assert.ok(!("history" in current||"rules" in current||"queue" in current));
@@ -186,7 +186,7 @@ test("scheduled reopening waits for a whole slot and never backdates a fight",()
 
 test("a failed settings write keeps the live hunt and its contributions intact",t=>{
   const file=join(fileFor(t),"missing","world-boss.json");
-  const boss=createWorldBoss({now:()=>noon+minute,file});
+  const boss=createWorldBoss({now:()=>noon+2*minute,file});
   boss.report({...user,seq:1,points:500});
   const before=read(boss);
   const close={mode:"now",version:before.version,rules:{...before.rules,enabled:false},confirmCancel:before.event.id};

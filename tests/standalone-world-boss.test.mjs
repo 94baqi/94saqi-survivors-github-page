@@ -131,12 +131,12 @@ test("phases, points and reports follow the design", () => {
 
 test("the rate rises linearly with event time and stops rising at 300 real seconds", () => {
   assert.deepEqual([-1, 0, 75, 150, 225, 300, 600].map(worldBossPointsPerSecond),
-    [220, 220, 265, 310, 355, 400, 400]);
+    [220, 220, 240, 260, 280, 300, 300]);
   assert.equal(worldBossPointLimit(-2000, 0), 0);
-  assert.equal(worldBossPointLimit(149000, 151000), 620);
-  assert.equal(worldBossPointLimit(300000, 302000), 800);
-  assert.ok(Math.abs(worldBossPointLimit(299000, 301000) - 799.7) < 1e-9);
-  assert.equal(worldBossPointLimit(0, 300000), 93000);
+  assert.equal(worldBossPointLimit(149000, 151000), 520);
+  assert.equal(worldBossPointLimit(300000, 302000), 600);
+  assert.ok(Math.abs(worldBossPointLimit(299000, 301000) - (600 - 2 / 15)) < 1e-9);
+  assert.equal(worldBossPointLimit(0, 300000), 78000);
 });
 
 test("full two-second batches agree with the integrated cap on the leaderboard and result screen", async () => {
@@ -148,7 +148,7 @@ test("full two-second batches agree with the integrated cap on the leaderboard a
       const report = boss.report({ ...request, key: KEY });
       return Response.json({ ...boss.view(KEY), report });
     } });
-  const expected = new Map([[60, 14280], [150, 39750], [300, 93000], [450, 153000]]);
+  const expected = new Map([[60, 13680], [150, 36000], [300, 78000], [450, 123000]]);
   for (let secs = 2; secs <= 450; secs += 2) {
     at = NOON + secs * 1000;
     run.add(1200);
@@ -174,14 +174,14 @@ test("only new report intervals count, with no initial reserve or idle credit", 
   assert.equal(send(2, 10).reason, "duplicate");
   at += 500;
   // Only the interval from 1s to 2s, even though the first second was mostly unused.
-  assert.deepEqual(send(3, 1e6), { accepted: 220.9, pooled: 220.9, reason: "capped" });
+  assert.deepEqual(send(3, 1e6), { accepted: 220.4, pooled: 220.4, reason: "capped" });
   assert.equal(send(4, 1e6).accepted, 0);
   at = NOON + 151000;
-  assert.equal(send(5, 1e6).accepted, 620);
-  assert.equal(boss.report(report(OTHER, "run-late", 1, 1e6, "第二")).accepted, 620);
+  assert.equal(send(5, 1e6).accepted, 520);
+  assert.equal(boss.report(report(OTHER, "run-late", 1, 1e6, "第二")).accepted, 520);
   const view = boss.view(KEY);
-  assert.equal(view.event.left, Math.round(50000 - 10 - 220.9 - 620 * 2));
-  assert.deepEqual(view.me, { points: 850, pooled: 850, rank: 1 });
+  assert.equal(view.event.left, Math.round(50000 - 10 - 220.4 - 520 * 2));
+  assert.deepEqual(view.me, { points: 750, pooled: 750, rank: 1 });
   assert.deepEqual(view.event.top.map(row => row.name), ["測試", "第二"]);
   assert.equal(view.event.phase, worldBossPhase(view.event.share));
 });
@@ -189,16 +189,16 @@ test("only new report intervals count, with no initial reserve or idle credit", 
 test("the first report uses only elapsed event time and the next event resets the ramp", () => {
   const boss = createWorldBoss();
   const hit = report(PID, "run-0001", 1, 2000);
-  assert.ok(Math.abs(boss.report(hit, NOON + 1000).accepted - 220.3) < 1e-9);
-  assert.equal(boss.report({...hit, seq: 2}, NOON + 302000).accepted, 800);
-  assert.ok(Math.abs(boss.report(hit, NOON + 36e5 + 2000).accepted - 441.2) < 1e-9);
+  assert.ok(Math.abs(boss.report(hit, NOON + 1000).accepted - (220 + 2 / 15)) < 1e-9);
+  assert.equal(boss.report({...hit, seq: 2}, NOON + 302000).accepted, 600);
+  assert.ok(Math.abs(boss.report(hit, NOON + 36e5 + 2000).accepted - (440 + 8 / 15)) < 1e-9);
 });
 
 test("damage and burrow bonus share the same cap and a normal opening batch can count 200 points", () => {
   const boss = createWorldBoss({now: () => NOON + 2000});
   assert.equal(boss.report({...report(PID, "run-0001", 1, 200), burrows: 1}).accepted, 200);
   const full = boss.report({...report(OTHER, "run-0002", 1, 1200), burrows: 1});
-  assert.ok(Math.abs(full.accepted - 441.2) < 1e-9);
+  assert.ok(Math.abs(full.accepted - (440 + 8 / 15)) < 1e-9);
   assert.equal(full.reason, "capped");
   assert.equal(boss.view().event.feed.filter(entry => entry.type === "burrow").length, 2);
 });
@@ -211,23 +211,23 @@ test("extra tabs share the last report time and a replaced run cannot consume th
   at += 500;
   assert.deepEqual(boss.report(report(PID, "tab-one-01", 2, 100)), { accepted: 0, pooled: 0, reason: "replaced" });
   at += 500;
-  assert.equal(boss.report(report(PID, "tab-two-02", 2, 1000)).accepted, 400);
-  assert.equal(boss.view(KEY).me.points, 800);
+  assert.equal(boss.report(report(PID, "tab-two-02", 2, 1000)).accepted, 300);
+  assert.equal(boss.view(KEY).me.points, 700);
 });
 
 test("players with different earlier contributions get the same cap beyond 10% and on the last hit", () => {
   let at = NOON + 149000;
-  const boss = createWorldBoss({ now: () => at, firstPool: 1850, random: () => 0 });
-  assert.equal(boss.report(report(PID, "run-0001", 1, 600, "甲")).pooled, 600);
+  const boss = createWorldBoss({ now: () => at, firstPool: 1550, random: () => 0 });
+  assert.equal(boss.report(report(PID, "run-0001", 1, 500, "甲")).pooled, 500);
   assert.equal(boss.report(report(OTHER, "run-0002", 1, 50, "乙")).pooled, 50);
   at += 2000;
   for (const [id, run, name] of [[PID, "run-0001", "甲"], [OTHER, "run-0002", "乙"]]) {
     const hit = boss.report(report(id, run, 2, 1200, name));
-    assert.equal(hit.accepted, 620);
+    assert.equal(hit.accepted, 520);
     assert.equal(hit.reason, "capped");
   }
   assert.equal(boss.view().event.lastHit.name, "乙");
-  assert.deepEqual(boss.view(KEY).me, { points: 1220, pooled: 1220, rank: 1 });
+  assert.deepEqual(boss.view(KEY).me, { points: 1020, pooled: 1020, rank: 1 });
 });
 
 test("a steady 220 points/sec is never clipped and a pause cannot bank a larger burst", () => {
@@ -239,7 +239,7 @@ test("a steady 220 points/sec is never clipped and a pause cannot bank a larger 
   }
   assert.equal(boss.view(KEY).me.points, 30360);
   at += 10000;
-  assert.equal(boss.report(report(PID, "run-0001", 70, 2000)).accepted, 616.4);
+  assert.equal(boss.report(report(PID, "run-0001", 70, 2000)).accepted, 518.4);
 });
 
 test("a solo hunter can clear the default pool across three five-minute runs", () => {
@@ -276,10 +276,10 @@ test("the next hour uses real time since opening even with late arrivals and a c
 
 test("a high contributor can land the last hit and only remaining HP is deducted", () => {
   let at = NOON + 302000;
-  const boss = createWorldBoss({ now: () => at, firstPool: 1500, random: () => 0 });
-  boss.report(report(PID, "run-high", 1, 800, "甲"));
+  const boss = createWorldBoss({ now: () => at, firstPool: 1300, random: () => 0 });
+  boss.report(report(PID, "run-high", 1, 600, "甲"));
   boss.report(report(OTHER, "run-other", 1, 550, "乙"));
-  at += 500;
+  at += 1000;
   const hit = report(PID, "run-high", 2, 200, "甲");
   assert.deepEqual(boss.report(hit), { accepted: 200, pooled: 150, reason: "ok", lastHitReward: 4146 });
   assert.equal(boss.report(hit).reason, "duplicate");
@@ -287,7 +287,7 @@ test("a high contributor can land the last hit and only remaining HP is deducted
   const { event, me } = boss.view(KEY);
   assert.equal(event.left, 0);
   assert.equal(event.lastHit.name, "甲");
-  assert.deepEqual(me, { points: 1000, pooled: 950, rank: 1 });
+  assert.deepEqual(me, { points: 800, pooled: 750, rank: 1 });
 });
 
 test("emptying the pool defeats the queen for everyone and records the last hit", () => {
@@ -310,7 +310,7 @@ test("emptying the pool defeats the queen for everyone and records the last hit"
 });
 
 test("an event that runs out of time ends with the queen escaping, and the next one opens fresh", () => {
-  let at = NOON + 6e4;
+  let at = NOON + 12e4;
   const boss = createWorldBoss({ now: () => at, firstPool: 100000 });
   boss.report(report(PID, "run-0001", 1, 500));
   at = NOON + 18e5 + 1000;
@@ -379,14 +379,14 @@ test("an old snapshot retains the last report time but never restores saved cred
     writeFileSync(file, JSON.stringify(old));
     at += 500;
     const resumed = createWorldBoss(opts);
-    assert.equal(resumed.report(report(PID, "run-0001", 2, 1000)).accepted, 200);
+    assert.equal(resumed.report(report(PID, "run-0001", 2, 1000)).accepted, 150);
     resumed.save();
     const saved = JSON.parse(readFileSync(file, "utf8")).event.players[0];
     assert.equal(saved.lastReportAt, at);
     assert.ok(!("tokens" in saved) && !("refilledAt" in saved));
     const again = createWorldBoss(opts);
     assert.equal(again.report(report(PID, "run-0001", 3, 1000)).accepted, 0);
-    assert.equal(again.view(KEY).me.points, 300);
+    assert.equal(again.view(KEY).me.points, 250);
   } finally { rmSync(folder, { recursive: true, force: true }); }
 });
 
@@ -528,7 +528,7 @@ test("the event feed tells everyone who joined, who made her burrow, the phases,
   boss.report({ ...report(OTHER, "run-0002", 2, 800, "乙"), burrows: 1 });
   const types = view => view.event.feed.map(entry => entry.type);
   // Still in phase one until the next report.
-  assert.equal(boss.view().event.left, 2050);
+  assert.equal(boss.view().event.left, 2250);
   assert.deepEqual(types(boss.view()), ["join", "join", "burrow"]);
   const burrow = boss.view(KEY).event.feed.at(-1);
   assert.deepEqual({ name: burrow.name, count: burrow.count, mine: burrow.mine }, { name: "乙", count: 1, mine: false });
@@ -610,14 +610,15 @@ test("a run sends its burrows with its points, settles its last report and shows
   release();
   await settled;
   assert.deepEqual(sent.map(body => [body.seq, body.points, body.burrows]), [[1, 800, 1], [2, 150, undefined]]);
-  assert.equal(run.state.me.points, 950);
+  assert.equal(run.state.me.points, 750);
   assert.equal(boss.view().event.feed.filter(entry => entry.type === "burrow").length, 1);
   run.ended = "time";
   const text = (es, en, zh) => zh;
   const html = worldBossResultHtml(run, text);
   assert.match(html, /本場時間到/);
   assert.match(html, /本場討伐點<\/span><b>950/);
-  assert.match(html, /累積討伐點<\/span><b>950/);
+  assert.match(html, /實際計入 750/);
+  assert.match(html, /累積討伐點<\/span><b>750/);
   assert.match(html, /目前名次<\/span><b>#1 \/ 2/);
   run.ended = "escaped";
   assert.match(worldBossResultHtml(run, text), /討伐時間結束/);
@@ -804,7 +805,7 @@ test("rank claims survive a restart and identity linking, and reset only for a n
     let boss = createWorldBoss(options);
     const eventId = boss.view().event.id;
     boss.report(report(PID,"old-fight",1,200));
-    at += 500;
+    at += 1000;
     boss.report(report(PID,"new-fight",1,200));
     const request = {key:KEY,run:"new-fight",eventId,claimId:claimId(1)};
     assert.equal(boss.claimRankReward({...request,run:"old-fight"}).status,"ineligible");
@@ -965,7 +966,7 @@ test("only the winning batch can recover the same reward after a lost response a
   const folder = mkdtempSync(join(tmpdir(), "world-boss-last-")), file = join(folder, "state.json");
   try {
     let draws = 0, lost = true;
-    const opts = { now: () => NOON + 60000, firstPool: 100, file, random: () => { draws++; return .6; } };
+    const opts = { now: () => NOON + 120000, firstPool: 100, file, random: () => { draws++; return .6; } };
     let boss = createWorldBoss(opts);
     const view = boss.view(KEY), eventId = view.event.id;
     const notices = [];
@@ -1091,11 +1092,11 @@ test("HTTP throttling retries the batch and sends new damage once under the even
   assert.equal(run.error, null);
   for (let i = 0; i < 3; i++) { t.mock.timers.tick(2000); await run.flush(); }
   assert.deepEqual(sent, [[1,300,1], [1,300,1], [2,1600,0]]);
-  // The new batch spans seconds 12–14, averaging 227.8 points/sec.
-  assert.equal(run.sent, 755.6);
+  // The new batch spans seconds 12–14, so the average rate is the rate at 13s.
+  assert.ok(Math.abs(run.sent - (300 + 2 * (220 + 80 * 13 / 300))) < 1e-9);
   assert.equal(run.earned, 1900);
   assert.equal(run.outstanding, 0);
-  assert.equal(boss.view(KEY).me.points, 755);
+  assert.equal(boss.view(KEY).me.points, 746);
   assert.equal(boss.view().event.feed.filter(entry => entry.type === "burrow").length, 1);
 });
 
@@ -1112,26 +1113,26 @@ test("a lost partial receipt survives restart and only fresh damage gets a new s
         sent.push([request.seq,request.points]);
         const report = boss.report({...request,key:KEY});
         if (sent.length === 2) {
-          assert.equal(report.accepted,200);
+          assert.equal(report.accepted,150);
           boss.save(); boss = createWorldBoss(options);
           throw Error("lost response");
         }
         return Response.json({...boss.view(KEY),report});
       }});
-    run.add(800); await run.flush();
+    run.add(600); await run.flush();
     at += 500;
     run.add(500); await run.flush();
     assert.equal(run.error, "network");
     run.add(40);
     at += 4000;
     await run.flush();
-    assert.equal(run.sent, 1000);
+    assert.equal(run.sent, 750);
     assert.equal(run.outstanding, 40);
     await run.flush();
-    assert.deepEqual(sent, [[1,800],[2,500],[2,500],[3,40]]);
-    assert.equal(run.earned, 1340);
-    assert.equal(run.sent, 1040);
-    assert.equal(boss.view().event.left, 90000 - 1040);
+    assert.deepEqual(sent, [[1,600],[2,500],[2,500],[3,40]]);
+    assert.equal(run.earned, 1140);
+    assert.equal(run.sent, 790);
+    assert.equal(boss.view().event.left, 90000 - 790);
     assert.doesNotMatch(JSON.stringify(boss.view()), /lastAccepted|previousAccepted/);
   } finally { rmSync(folder, {recursive:true,force:true}); }
 });
@@ -1163,7 +1164,7 @@ test("settlement respects Retry-After but cannot use future time to cash in capp
   assert.equal(run.error,"rate");
   await step(1000);
   await settling;
-  assert.equal(run.sent,220.3);
+  assert.ok(Math.abs(run.sent - (220 + 2 / 15)) < 1e-9);
   assert.deepEqual(sent, [[1,1240],[1,1240]]);
   const html = worldBossResultHtml(run, (es,en,zh) => zh);
   assert.match(html, /本場討伐點<\/span><b>1,240<\/b><small>實際計入 220/);
@@ -1198,18 +1199,18 @@ test("a zero-credit receipt is final and a replaced run cannot send new points",
       if (request.run) submitted.push([request.seq,request.points,report.reason]);
       return Response.json({...boss.view(KEY), report});
     }});
-  run.add(800); await run.flush();
+  run.add(600); await run.flush();
   run.add(500); await run.flush();
   assert.equal(run.outstanding, 0);
   at += 2000;
   await run.flush();
-  assert.equal(run.sent,800);
+  assert.equal(run.sent,600);
   boss.report(report(PID,"other-tab",1,1));
   at += 3000;
   run.add(60); await run.flush();
   assert.equal(run.replaced,true);
   run.add(250); await run.flush();
   await run.settle();
-  assert.deepEqual(submitted, [[1,800,"ok"],[2,500,"capped"],[3,60,"replaced"]]);
-  assert.equal(boss.view(KEY).me.points,801);
+  assert.deepEqual(submitted, [[1,600,"ok"],[2,500,"capped"],[3,60,"replaced"]]);
+  assert.equal(boss.view(KEY).me.points,601);
 });
