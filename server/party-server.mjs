@@ -226,7 +226,8 @@ export function createPartyServer({guildWar=null,worldBoss=null,worldBossIdentit
       origin==="https://"+request.headers.host;
     // A separate dashboard origin cannot join rooms, play, or redeem game
     // tickets. Each admin read/write consumes a new, short-lived capability.
-    const admin=path==="/guild-war/control" && !!guildWar?.redeemAdmin;
+    const manager=path==="/guild-war/control"?guildWar?.arena:path==="/world-boss/control"?worldBoss:null;
+    const admin=!!manager?.manage && !!guildWar?.redeemAdmin;
     const adminOrigin=admin && (origin===guildWar.adminOrigin && !!origin ||
       allowLocal && allowedOrigin(origin));
     if((admin && !adminOrigin) || (origin && !admin && !localRecordRead && !allowedOrigin(origin))){response.writeHead(403);response.end();return;}
@@ -243,7 +244,7 @@ export function createPartyServer({guildWar=null,worldBoss=null,worldBossIdentit
         if(typeof msg?.pass!=="string" || !/^[0-9a-f-]{36}$/i.test(msg.pass))return json(403,{error:"denied"});
         const actor=await guildWar.redeemAdmin(msg.pass);
         if(typeof actor!=="string" || !actor)return json(403,{error:"denied"});
-        const result=guildWar.arena.manage(actor,msg);
+        const result=manager.manage(actor,msg);
         return json(result.error==="changed"?409:result.error==="unavailable"?503:result.error?422:200,result);
       }catch(e){return json(e.code==="bad_request"?400:503,{error:"unavailable"});}
     }

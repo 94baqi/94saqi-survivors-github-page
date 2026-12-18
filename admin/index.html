@@ -45,10 +45,11 @@
   <nav id="sections" class="shell" aria-label="管理功能" hidden>
     <button id="emblems-page" aria-pressed="true">會徽管理</button>
     <button id="war-page" aria-pressed="false">公會戰管理</button>
+    <button id="boss-page" aria-pressed="false">世界王管理</button>
   </nav>
   <main id="war" class="shell" hidden>
     <div class="title">
-      <h1>公會戰管理</h1>
+      <h1 id="war-title">公會戰管理</h1>
       <div class="tools"><span id="war-synced"></span><button id="war-refresh">重新整理</button></div>
     </div>
     <section class="war-live" aria-label="目前戰況">
@@ -61,7 +62,7 @@
         <section>
           <div class="war-heading">
             <h2>開戰時間</h2>
-            <label class="war-enabled"><input type="checkbox" name="enabled">開放公會戰</label>
+            <label class="war-enabled"><input type="checkbox" name="enabled"><span id="war-enabled">開放公會戰</span></label>
           </div>
           <div class="war-grid">
             <label>排程方式<select name="schedule">
@@ -72,17 +73,33 @@
             <label>每場時間（分鐘）<input type="number" name="duration" min="5" max="1440" required></label>
             <label id="war-time">開戰時間（台灣時間）<input type="time" name="startTime" required></label>
             <label id="war-repeat">開戰間隔<select name="interval"></select></label>
+            <fieldset id="boss-times" hidden>
+              <legend>每日開放時刻（台灣時間）</legend>
+              <div id="boss-slots"></div>
+              <button id="boss-add" type="button">＋ 新增時段</button>
+            </fieldset>
             <fieldset id="war-days" hidden><legend>每週開戰日</legend></fieldset>
           </div>
           <p class="hint" id="war-schedule-explanation"></p>
         </section>
-        <section><h2>華麗金屬</h2><div class="war-grid" id="war-metal"></div>
+        <section id="boss-health" hidden>
+          <h2>世界王血量</h2>
+          <div class="war-grid">
+            <label>血量模式<select name="hpMode">
+              <option value="auto">自動調整</option>
+              <option value="fixed">固定血量</option>
+            </select></label>
+            <label><span id="boss-hp-label">預計下場血量</span><input name="fixedHp" type="number" min="1" max="1000000000" required></label>
+          </div>
+          <p id="boss-health-hint" class="hint"></p>
+        </section>
+        <section class="siege-only"><h2>華麗金屬</h2><div class="war-grid" id="war-metal"></div>
           <p class="hint">變更血量上限會保留目前血量比例。回血比例設為 0 可關閉回血，新的無敵時間從下次重生開始。</p>
         </section>
-        <section><h2>玩家戰鬥</h2><div class="war-grid" id="war-combat"></div>
+        <section class="siege-only"><h2>玩家戰鬥</h2><div class="war-grid" id="war-combat"></div>
           <p class="hint">第一次陣亡使用基礎秒數，之後逐次增加至上限。已開始的復活倒數會照原設定跑完。</p>
         </section>
-        <section><h2>結算規則</h2><div class="war-grid" id="war-points"></div>
+        <section class="siege-only"><h2>結算規則</h2><div class="war-grid" id="war-points"></div>
           <p class="hint">開場加分計入原城主的攻佔次數。結束時持有城池的公會另外取得守城分數。</p>
         </section>
       </div>
