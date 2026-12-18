@@ -7,6 +7,7 @@ const siegeLabels={
   hp:"水晶血量",regenDelay:"未受傷等待（秒）",regenInterval:"回血間隔（秒）",regenPercent:"每次回血（%）",
   protection:"重生無敵（秒）",pvp:"玩家傷害（%）",respawn:"基礎復活（秒）",respawnStep:"每次增加（秒）",respawnMax:"復活上限（秒）",
   opening:"原城主開場加分",hold:"最後守城加分",
+  rightMinute:"右旗開戰時間",rightDuration:"右旗時長（分）",
 };
 const bossLabels={
   enabled:"開放世界王",schedule:"排程",days:"開放日",times:"開放時刻",startMinute:"開戰時間",
@@ -19,16 +20,21 @@ const dayNames=mask=>[...weekdays].filter((_,i)=>mask&(1<<i)).join("、");
 const local=at=>new Date(at+8*3600000).toISOString().slice(0,16);
 const display=at=>local(at).replace("T"," ");
 function format(key,value){
+  if(value==null)return "未設定";
   if(key==="enabled")return value?"開放":"關閉";
-  if(key==="schedule")return {repeat:"固定間隔",weekly:"指定星期",manual:"手動一場"}[value];
+  if(key==="schedule")return {repeat:"固定間隔",weekly:"指定星期",manual:"手動一場",dual:"雙場"}[value];
   if(key==="auto")return value?"自動":"固定";
   if(key==="times")return value.join("、");
   if(key==="days")return dayNames(value);
-  if(key==="startMinute")return time(value);
+  if(key==="startMinute"||key==="rightMinute")return time(value);
   return String(value);
 }
 function summary(r){
   if(!r.enabled)return "關閉"+("auto" in r?"世界王":"公會戰");
+  if(r.schedule==="dual"){
+    const range=(n,d)=>time(n)+"–"+(n+d>=1440?"隔日 ":"")+time((n+d)%1440);
+    return (r.days===127?"每天":"週"+dayNames(r.days))+"　左旗 "+range(r.startMinute,r.duration)+"　右旗 "+range(r.rightMinute,r.rightDuration);
+  }
   const slot=r.schedule==="weekly"?"週"+dayNames(r.days)+" "+(r.times?.join("、")??time(r.startMinute)):
     r.schedule==="repeat"?"每 "+r.interval+" 分鐘開戰":"手動開戰";
   return slot+"，每場 "+r.duration+" 分鐘";
@@ -97,7 +103,9 @@ export function warDashboard({rpc,denied}){
   }
   function readForm(){
     const r={};
+    const dual=fields.schedule.value==="dual"&&!boss;
     for(const k of Object.keys(labels)){
+      if(k==="rightMinute"||k==="rightDuration")continue;
       if(k==="auto")r.auto=fields.hpMode.value==="auto";
       else if(boss&&k==="hp")r.hp=fields.hpMode.value==="auto"?state.rules.hp:Number(fields.fixedHp.value);
       else if(k==="times")r.times=[...slots.querySelectorAll("input")].map(n=>n.value).filter(Boolean).sort();
@@ -109,10 +117,22 @@ export function warDashboard({rpc,denied}){
         r[k]=hour*60+minute;
       }else r[k]=Number(fields[k].value);
     }
+    if(dual){
+      r.startMinute=fields.leftTime.valueAsNumber/60000;
+      r.duration=Number(fields.leftDuration.value);
+      r.rightMinute=fields.rightTime.valueAsNumber/60000;
+      r.rightDuration=Number(fields.rightDuration.value);
+    }
     return r;
   }
   function fill(r){
+    const dual=r.schedule==="dual";
+    fields.leftTime.value=time(dual?r.startMinute:1260);
+    fields.leftDuration.value=dual?r.duration:30;
+    fields.rightTime.value=time(dual?r.rightMinute:1380);
+    fields.rightDuration.value=dual?r.rightDuration:30;
     for(const k of Object.keys(labels)){
+      if(k==="rightMinute"||k==="rightDuration")continue;
       if(k==="times"){
         slots.replaceChildren();
         r.times.forEach(t=>addSlot(t));
@@ -137,7 +157,10 @@ export function warDashboard({rpc,denied}){
       state.open?"立即取消本場，不列入戰績，也不發擊殺獎勵。":"停止後續開場。已完成的戰績與獎勵不受影響。";
     if(!r.enabled)return mode==="at"?"到指定時間若仍在對戰，將取消該場、不計分並保留原城主。":
       state.open?"將立即取消本場，不計分、不寫入戰績，保留原城主。":"關閉後停止開戰。";
-    if(state.open&&mode==="now"&&r.duration!==state.rules.duration&&(boss?state.event.start:state.start)+r.duration*60000<=state.now)
+    if(!boss&&state.open&&mode==="now"&&(r.schedule==="dual")!==!!state.castle)
+      return "本場照原定時間結束，新時段從下一場開始使用。";
+    const duration=v=>state.castle==="right"&&v.schedule==="dual"?v.rightDuration:v.duration;
+    if(state.open&&mode==="now"&&duration(r)!==duration(state.rules)&&(boss?state.event.start:state.start)+duration(r)*60000<=state.now)
       return "本場已超過新時長，套用後會立即結算。";
     if(boss&&r.schedule==="manual"&&mode==="at")return "到指定時間若沒有進行中的討伐，開放一場。進行中的場次不會被新場次覆蓋。";
     if(r.schedule==="manual")return state.open?"現有場次結束後停止自動開戰。":"生效時開一場，結束後停止自動開戰。";
@@ -146,8 +169,12 @@ export function warDashboard({rpc,denied}){
   function hints(){
     const r=readForm();
     const repeat=r.schedule==="repeat",manual=r.schedule==="manual";
-    week.hidden=r.schedule!=="weekly";
-    el("time").hidden=manual || boss&&!repeat;
+    const dual=r.schedule==="dual";
+    el("dual").hidden=!dual;
+    for(const input of el("dual").querySelectorAll("input"))input.disabled=!dual;
+    fields.duration.disabled=el("duration").hidden=dual;
+    week.hidden=r.schedule!=="weekly"&&!dual;
+    el("time").hidden=dual || manual || boss&&!repeat;
     fields.startTime.disabled=el("time").hidden;
     const multiple=boss&&r.schedule==="weekly";
     const timeBox=document.getElementById("boss-times");
@@ -165,6 +192,9 @@ export function warDashboard({rpc,denied}){
     el("schedule-explanation").textContent=manual?"只開一場。結束後可再次套用，手動開戰。":
       repeat?"以開戰時間為基準全天循環。每場時間不能超過間隔。":"勾選開戰日，每個選定日開一場，可跨午夜。";
     if(multiple)el("schedule-explanation").textContent="每個選定日按以上時刻開放，可跨午夜。各場次不能重疊。";
+    if(dual)el("schedule-explanation").textContent="台灣時間，左旗先開戰，右旗可跨午夜。兩場各自繼承原城主與開場加分。";
+    fields.rightTime.setCustomValidity(dual&&r.startMinute+r.duration>r.rightMinute?"右旗開戰時間必須在左旗結束後，兩場不可重疊。":"");
+    fields.rightDuration.setCustomValidity(dual&&r.rightMinute+r.rightDuration>1440+r.startMinute?"右旗不能與隔天的左旗時段重疊。":"");
     form.querySelector('[value="next"]').disabled=!canNext();
     el("at").hidden=fields.mode.value!=="at";
     fields.at.required=!el("at").hidden;
@@ -201,7 +231,9 @@ export function warDashboard({rpc,denied}){
       el("hp").textContent=data.open?"全服血量　"+live.left.toLocaleString("zh-TW")+" / "+live.max.toLocaleString("zh-TW"):
         "預計血量　"+data.pool.toLocaleString("zh-TW");
     }else{
-      el("owner").textContent="城主　"+(data.owner||"無");
+      const side=data.open?data.castle:data.nextCastle;
+      if(side)el("round").textContent=(side==="left"?"左旗　":"右旗　")+el("round").textContent;
+      el("owner").textContent=data.castles?"左旗　"+(data.castles.left||"無")+"　／　右旗　"+(data.castles.right||"無"):"城主　"+(data.owner||"無");
       el("hp").textContent="水晶　"+(data.open?Math.ceil(data.hp).toLocaleString("zh-TW")+" / ":"")+data.rules.hp.toLocaleString("zh-TW");
     }
     if(reset||!dirty){fill(data.rules);dirty=false;}
@@ -267,7 +299,7 @@ export function warDashboard({rpc,denied}){
     if(!state||posting)return;
     if(state.version!==version)return say(errors.changed,true);
     const rules=readForm(),mode=fields.mode.value;
-    if(!rules.days && rules.schedule==="weekly")return say("請至少選擇一個開戰日。",true);
+    if(!rules.days && ["weekly","dual"].includes(rules.schedule))return say("請至少選擇一個開戰日。",true);
     if(!rules.days)rules.days=127;
     if(boss&&rules.schedule==="weekly"&&!rules.times.length)return say("請至少填寫一個開放時刻。",true);
     if(boss&&rules.schedule==="weekly"&&new Set(rules.times).size!==rules.times.length)return say("開放時刻不可重複。",true);
@@ -293,6 +325,8 @@ export function warDashboard({rpc,denied}){
   return {close,open(url,isBoss=false){
     close();
     boss=isBoss;labels=boss?bossLabels:siegeLabels;
+    const dualOption=fields.schedule.querySelector('[value="dual"]');
+    dualOption.disabled=dualOption.hidden=boss;
     for(const section of form.querySelectorAll(".siege-only")){
       section.hidden=boss;
       for(const input of section.querySelectorAll("input"))input.disabled=boss;

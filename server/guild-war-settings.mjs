@@ -18,14 +18,33 @@ export const limits=Object.freeze({
   respawnMax:[1,600],opening:[0,100],hold:[0,100],
 });
 export function validRules(r) {
-  return !!r && Object.keys(r).length===Object.keys(defaults).length &&
-    typeof r.enabled==="boolean" && ["repeat","weekly","manual"].includes(r.schedule) &&
+  if(r?.schedule==="dual"){
+    // Fixed identities: the first daily slot is always the left pennant.
+    if(!Number.isInteger(r.rightMinute)||r.rightMinute>=1440||
+       !Number.isInteger(r.rightDuration)||r.rightDuration<5||
+       r.startMinute+r.duration>r.rightMinute||
+       r.rightMinute+r.rightDuration>1440+r.startMinute)return false;
+  }
+  return !!r && Object.keys(r).length===Object.keys(defaults).length+(r.schedule==="dual"?2:0) &&
+    typeof r.enabled==="boolean" && ["repeat","weekly","manual","dual"].includes(r.schedule) &&
     Object.entries(limits).every(([k,[min,max]])=>Number.isInteger(r[k]) && r[k]>=min && r[k]<=max) &&
     [5,10,15,20,30,45,60,90,120,180,240,360,480,720,1440].includes(r.interval) &&
     r.respawn<=r.respawnMax && (r.schedule!=="repeat" || r.duration<=r.interval);
 }
 
 const day=24*HOUR, shift=8*HOUR;
+export function castleAt(r,start){
+  if(r.schedule!=="dual"||start==null)return null;
+  return (start+shift)%day===r.rightMinute*60000?"right":"left";
+}
+export const durationFor=(r,castle)=>castle==="right"&&r.schedule==="dual"?r.rightDuration:r.duration;
+function weeklySlot(r,at,minute){
+  const offset=minute*60000-shift;
+  const first=Math.ceil((at-offset)/day);
+  for(let i=first;i<first+7;i++){
+    if(r.days & (1<<new Date(i*day).getUTCDay()))return i*day+offset;
+  }
+}
 // A Taiwan day starts at 16:00 UTC. Day bit 0 is Sunday. Repeated slots are
 // anchored at startMinute and wrap around midnight without overlapping.
 export function nextSlot(r,at) {
@@ -35,12 +54,16 @@ export function nextSlot(r,at) {
     const interval=r.interval*60000;
     return offset+Math.ceil((at-offset)/interval)*interval;
   }
-  const first=Math.ceil((at-offset)/day);
-  for(let i=first;i<first+7;i++){
-    if(r.days & (1<<new Date(i*day).getUTCDay()))return i*day+offset;
-  }
+  const left=weeklySlot(r,at,r.startMinute);
+  return r.schedule==="dual"?Math.min(left,weeklySlot(r,at,r.rightMinute)):left;
 }
 export function currentSlot(r,at) {
+  if(r.schedule==="dual" && r.enabled){
+    const left=weeklySlot(r,at-r.duration*60000+1,r.startMinute);
+    if(left<=at)return left;
+    const right=weeklySlot(r,at-r.rightDuration*60000+1,r.rightMinute);
+    return right<=at?right:null;
+  }
   const start=nextSlot(r,at-r.duration*60000+1);
   return start!==null && start<=at ? start : null;
 }

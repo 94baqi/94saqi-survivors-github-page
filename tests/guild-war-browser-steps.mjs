@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import {createGuildWar} from "../server/guild-war.mjs";
+import {defaults} from "../server/guild-war-settings.mjs";
 import {WAR_CARDS, SLOTS, PVP_RATIO, METAL_HP, CENTER, CELL, freshBuild} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 const save=page=>page.evaluate(()=>[localStorage.getItem("ro-survivors.characters.v1"),localStorage.getItem("ro-survivors.account.v1")]);
 // Deliberately interleave the equipment types. Both weapon cards come last.
@@ -720,6 +722,63 @@ async function verifyWarParty({a,b,alice,bob,guildDB,war,click,guild,screen}){
   console.log("Mixed guilds rejected, same-guild party entered adjacent cells and returned together.",[x,y],[u,v]);
 }
 
+async function checkWarAvailability(page,dialog,size){
+  const now=Date.parse("2026-12-18T18:00:00+08:00");
+  const dual={...defaults,schedule:"dual",startMinute:1260,duration:30,rightMinute:1380,rightDuration:30};
+  const arena=createGuildWar({now:()=>now,initial:dual,owner:{name:"守城旅團",id:"castle",emblem:5}});
+  const set=(rules,hours)=>{
+    const version=arena.manage("tester",{mode:"read"}).version;
+    const result=arena.manage("tester",{version,mode:hours?"at":"now",due:now+hours*3600000,rules});
+    assert.ok(!result.error);
+  };
+  const intercept=route=>route.fulfill({json:arena.status()});
+  const view=dialog.locator(".war-availability");
+  const waitFor=label=>view.locator(".war-current").getByText(label,{exact:true}).waitFor({timeout:11000});
+  const shot=async name=>{
+    assert.ok(await view.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    if(process.env.GUILD_SCREENSHOTS)await page.screenshot({path:process.env.GUILD_SCREENSHOTS+"/status-"+name+"-"+size+".png"});
+  };
+  await waitFor("戰鬥中");
+  await page.route("**/guild-war",intercept);
+  try{
+    const moved={...dual,startMinute:1290,rightMinute:1395};
+    set(moved,1);
+    set({...moved,enabled:false},6);
+    await dialog.getByRole("button",{name:"更新戰況"}).click();
+    await waitFor("等待開戰");
+    assert.match(await view.locator(".war-current").innerText(),/左旗.*21:30/);
+    assert.match(await view.innerText(),/19:00.*21:30.*23:15/);
+    await view.locator("summary").click();
+    assert.match(await view.innerText(),/關閉公會戰/);
+    await shot("preview");
+    set({...dual,enabled:false});
+    await waitFor("已關閉");
+    assert.doesNotMatch(await dialog.innerText(),/21:00|23:00/);
+    assert.match(await dialog.innerText(),/恢復開放/);
+    assert.match(await dialog.innerText(),/左旗.*守城旅團/);
+    await shot("closed");
+    for(const job of arena.manage("tester",{mode:"read"}).queue){
+      const version=arena.manage("tester",{mode:"read"}).version;
+      assert.ok(!arena.manage("tester",{version,mode:"cancel",target:job.id}).error);
+    }
+    await dialog.getByRole("button",{name:"更新戰況"}).click();
+    await view.locator(".war-upcoming").waitFor({state:"hidden"});
+    assert.doesNotMatch(await dialog.innerText(),/21:00|23:00|排程預告|整點時/);
+    await dialog.locator('[data-war-tab="gear"]').click();
+    set({...defaults,schedule:"manual",duration:30});
+    await waitFor("戰鬥中");
+    assert.equal(await dialog.locator('[data-war-tab="gear"]').getAttribute("aria-pressed"),"true");
+    await dialog.locator('[data-war-tab="score"]').click();
+  }finally{
+    await page.unroute("**/guild-war",intercept);
+    arena.close();
+  }
+  await dialog.getByRole("button",{name:"更新戰況"}).click();
+  await waitFor("戰鬥中");
+  await dialog.locator(".war-round span").filter({hasText:/遠征騎士團/}).waitFor();
+  assert.ok(await view.locator(".war-upcoming").isHidden());
+}
+
 export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
   assert.equal(guildDB.rpc("ro_guild_war_pass",bob),null);
   // The same castle crest is visible to a guild leader and a guildless visitor.
@@ -738,8 +797,22 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
         green: g > r && g > b, flanking: flags[0].position.x < player.x && flags[1].position.x > player.x,
       };
     });
-    assert.deepEqual(state, {count:2, textures:1, green:true, flanking:true});
+    assert.deepEqual(state, {count:2, textures:2, green:true, flanking:true});
   }
+  // A guildless spectator must see different textures on the actual 3D cloth.
+  const beforeFlags=war.arena.status();
+  await b.route("**/guild-war",route=>route.fulfill({json:{...beforeFlags,
+    castles:{left:beforeFlags.owner,right:{id:"east",name:"東城旅團",emblem:3}}}}),{times:1});
+  await b.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+  await b.locator('.town-minimap[aria-description*="右旗 東城旅團"]').waitFor({state:"attached",timeout:10000});
+  assert.ok(await b.evaluate(()=>{
+    const flags=window.__warTown().world3d.scene.children.filter(m=>m.name==="guild-banner-cloth");
+    const [left,right]=flags.map(m=>m.material.uniforms.skin.value.image.toDataURL());
+    return left!==right;
+  }));
+  if(process.env.GUILD_SCREENSHOTS)await b.screenshot({path:process.env.GUILD_SCREENSHOTS+"/dual.png"});
+  await b.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+  await b.locator('.town-minimap:not([aria-description*="東城旅團"])').waitFor({state:"attached",timeout:10000});
   attack(war,0,0,Math.ceil(METAL_HP/3000));
   await b.locator('.town-war-news[data-kind="capture"]').getByText("遠征騎士團 攻佔華麗金屬").waitFor({timeout:10000});
   await b.locator('.town-war-news[data-kind="capture"] .guild-custom').waitFor();
@@ -786,6 +859,7 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
     assert.match(await dialog.innerText(),/來自敵方玩家的傷害降至原本的 10%/);
     assert.equal(await dialog.getByText(/總分|原城主加分/).count(),0);
     if(process.env.GUILD_SCREENSHOTS)await page.screenshot({path:process.env.GUILD_SCREENSHOTS+"/standings-"+size+".png"});
+    await checkWarAvailability(page,dialog,size);
     await dialog.getByRole("button",{name:"歷史戰績"}).click();
     await dialog.locator(".gh-choice").first().click();
     await dialog.locator(".gh-victor").getByText("遠征騎士團").waitFor();

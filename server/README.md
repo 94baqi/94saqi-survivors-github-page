@@ -326,3 +326,15 @@ node scripts/import-guild-war-history.mjs /data/guild-war.json /backup/war-1.jso
 沿用上面的公會戰管理權限、後台來源及一次性授權碼。已完成公會戰管理設定的站台無須再執行 SQL。保留 `GUILD_WAR=on` 的授權服務與 `WORLD_BOSS=on`，設定可持久寫入的 `WORLD_BOSS_FILE`。反向代理需允許後台使用 `POST /world-boss/control` 及 OPTIONS。部署新版戰鬥服務與[後台](../admin/README.md#世界王管理)後，往後調整場次不須重啟。
 
 首次使用沿用既有環境時段與血量。生效的管理設定優先於環境預設值。設定、最多 20 筆待執行排程、最近 30 筆操作與自動估值，隨世界王快照的 `bossControl` 欄位保存。該檔案包含私有帳號與操作資料，請一併備份並限制存取。公用狀態只回傳戰況與下場時間等資訊。取消時額外回傳 `event.cancelled=true`，搭配舊版客戶端能處理的 `result="escaped"` 引導離場。取消場次須排除於戰績及結算流程。
+
+### 公會戰雙場與南門旗幟
+
+公會戰管理支援雙場排程 `schedule="dual"`。每天兩場的設定為 `days=127`、`startMinute=1260`、`duration=30`、`rightMinute=1380`、`rightDuration=30`。左右旗使用穩定的 `left`、`right` 識別，時段採台灣時間且不重疊。舊版單場設定可繼續使用。首次啟用時兩旗繼承原城主，之後各場結算只更新該旗。
+
+`GET /guild-war` 的 `castles` 提供兩旗的已結算城主，`castle` 和 `nextCastle` 表示本場與下場對應的旗子。快照另存各旗已完成的開戰日，避免當天調整排程重開。歷史庫啟動時自動建立 `castle_rounds`，舊戰績保留原樣。請一起備份快照、設定日誌及歷史庫，更新戰鬥服務、後台與遊戲。後續改時間可直接在後台套用。
+
+### 公開戰況與排程預告
+
+`GET /guild-war` 的 `rules.enabled` 表示活動是否開放，`open` 表示目前是否在對戰。玩家端依序判斷服務暫停、活動關閉、等待開戰與戰鬥中。關閉時保留兩旗城主，不顯示舊時段。公會戰視窗在前景每五秒刷新，從背景返回時也重新取得狀態。
+
+`nextStart` 與 `nextCastle` 會考慮已排定的開關與時段調整。`scheduleChanges` 依生效順序只列出開放狀態及時間相關的變更，包含生效方式 `mode`、生效時間 `effectiveAt` 和該模式需要的時段欄位。若下場時間尚未確定，生效時間為 `null`。取消或生效後即移除預告。管理員身分、日誌、原始排程及尚未生效的戰鬥參數不會出現在預告內。

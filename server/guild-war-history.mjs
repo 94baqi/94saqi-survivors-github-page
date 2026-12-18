@@ -10,6 +10,7 @@ const count = value => Number.isSafeInteger(value) && value >= 0;
 function publicRound(row) {
   return {
     start:row.start, end:row.ends, guilds:row.guilds,
+    ...(row.castle?{castle:row.castle}:{}),
     winner:row.winnerName===null ? null : {name:row.winnerName,emblem:row.winnerEmblem,
       ...(validGuildPixels(row.winnerPixels)?{pixels:row.winnerPixels}:{})},
   };
@@ -24,6 +25,9 @@ export function createGuildWarHistory(file) {
       start INTEGER PRIMARY KEY, ends INTEGER NOT NULL, guilds INTEGER NOT NULL,
       winnerName TEXT, winnerEmblem INTEGER
     );
+    CREATE TABLE IF NOT EXISTS castle_rounds (
+      start INTEGER PRIMARY KEY REFERENCES rounds(start), castle TEXT NOT NULL CHECK(castle IN ('left','right'))
+    );
     CREATE TABLE IF NOT EXISTS standings (
       start INTEGER NOT NULL REFERENCES rounds(start), place INTEGER NOT NULL,
       name TEXT NOT NULL, emblem INTEGER NOT NULL, captures INTEGER NOT NULL, kills INTEGER NOT NULL,
@@ -37,10 +41,12 @@ export function createGuildWarHistory(file) {
     db.exec("ALTER TABLE standings ADD COLUMN holdBonus INTEGER");
   }
   const saveRound=db.prepare("INSERT INTO rounds VALUES(?,?,?,?,?) ON CONFLICT(start) DO NOTHING");
+  const saveCastle=db.prepare("INSERT INTO castle_rounds VALUES(?,?)");
   const saveGuild=db.prepare(`INSERT INTO standings
     (start,place,name,emblem,captures,kills,openingOwner,winner,holdBonus,pixels) VALUES(?,?,?,?,?,?,?,?,?,?)`);
   const total=db.prepare("SELECT count(*) AS n FROM rounds");
-  const summary=`SELECT r.*, (SELECT pixels FROM standings WHERE start=r.start AND winner=1)
+  const summary=`SELECT r.*, (SELECT castle FROM castle_rounds WHERE start=r.start) AS castle,
+    (SELECT pixels FROM standings WHERE start=r.start AND winner=1)
     AS winnerPixels FROM rounds r`;
   const list=db.prepare(summary+" ORDER BY r.start DESC LIMIT ? OFFSET ?");
   const find=db.prepare(summary+" WHERE r.start=?");
@@ -55,6 +61,7 @@ export function createGuildWarHistory(file) {
     db.exec("BEGIN");
     try {
       const {changes}=saveRound.run(start,end,rows.length,winner?.name??null,winner?.emblem??null);
+      if(changes && result.castle!=null)saveCastle.run(start,result.castle);
       if(changes) rows.forEach((row,index)=>{
         const {captures,openingOwner}=warStanding(row);
         if(!row.id||typeof row.name!=="string"||!row.name.trim()||row.name.length>64||

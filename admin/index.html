@@ -66,11 +66,18 @@
           </div>
           <div class="war-grid">
             <label>排程方式<select name="schedule">
+              <option value="dual">雙場（左旗、右旗）</option>
               <option value="repeat">固定間隔</option>
               <option value="weekly">指定星期與時間</option>
               <option value="manual">手動開一場</option>
             </select></label>
-            <label>每場時間（分鐘）<input type="number" name="duration" min="5" max="1440" required></label>
+            <label id="war-duration">每場時間（分鐘）<input type="number" name="duration" min="5" max="1440" required></label>
+            <div id="war-dual" class="war-grid" hidden>
+              <label>左旗開戰時間<input type="time" name="leftTime" required></label>
+              <label>左旗時長（分鐘）<input type="number" name="leftDuration" min="5" max="1435" required></label>
+              <label>右旗開戰時間<input type="time" name="rightTime" required></label>
+              <label>右旗時長（分鐘）<input type="number" name="rightDuration" min="5" max="1435" required></label>
+            </div>
             <label id="war-time">開戰時間（台灣時間）<input type="time" name="startTime" required></label>
             <label id="war-repeat">開戰間隔<select name="interval"></select></label>
             <fieldset id="boss-times" hidden>
