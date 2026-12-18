@@ -149,10 +149,15 @@ export function validWorldBossRequest(value) {
 // Measure real minutes from the event opening, independent of the hunt window.
 export function nextWorldBossPool(pool, { result, minutes, share, players = 1 }) {
   let next = pool;
-  if (result === "defeated" && minutes <= 5) next = pool * 1.25;
-  else if (result === "defeated" && minutes > 5) {
-    // Round up to a hundred so the reduction never exceeds 20%.
-    next = Math.ceil(pool * .8 / 100) * 100;
+  if (result === "defeated") {
+    if (minutes < 4.5) next = pool * 1.25;
+    else if (minutes <= 5) {
+      // Keep the exact pool from 4:30 through 5:00, even for non-round starting HP.
+      return Math.max(WORLD_BOSS_MIN_POOL, pool);
+    } else {
+      // Round up to a hundred so the reduction never exceeds 20%.
+      next = Math.ceil(pool * .8 / 100) * 100;
+    }
   } else if (result === "escaped" && players > 0) next = pool * Math.max(.8, 1 - share);
   return Math.max(WORLD_BOSS_MIN_POOL, Math.round(next / 100) * 100);
 }
