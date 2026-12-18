@@ -27,12 +27,13 @@ export function guildDatabase(accounts,channels,reviewer,warAdmin) {
     ctl("-o","-k "+folder+" -h ''","-l",folder+"/pg.log","start");
     started=true;
     pg("", "-f","tests/fixtures/guild-auth.sql");
-    for(const name of ["cloud-save","player-profiles","friends","cloud-save-protection","cloud-handoff","game-security","town-friends","guilds","guild-war","guild-emblems","guild-emblems-webp","guild-emblem-admin","guild-war-admin"]) {
+    for(const name of ["cloud-save","player-profiles","friends","cloud-save-protection","cloud-handoff","game-security","town-friends","guilds","guild-war","guild-emblems","guild-emblems-webp","guild-emblem-admin","guild-war-admin","guild-levels"]) {
       pg("","-f","server/"+name+".sql");
     }
     pg("","-f","tests/guilds.sql");
     pg("","-f","tests/guild-emblem-admin.sql");
     pg("","-f","tests/guild-war-admin.sql");
+    pg("","-f","tests/guild-levels.sql");
     for(const a of accounts) {
       sessions.set(a,{sub:a.id,session_id:randomUUID()});
       pg("insert into auth.users(id) values (:'id');","-v","id="+a.id);
@@ -100,5 +101,13 @@ export function guildDatabase(accounts,channels,reviewer,warAdmin) {
   }
   const redeem=token=>JSON.parse(pg("set role anon;select coalesce(ro_redeem_guild_war_pass(:'token'),'null'::jsonb);","-v","token="+token));
   const redeemAdmin=token=>pg("set role anon;select ro_redeem_war_admin_pass(:'token'::uuid);","-v","token="+token);
-  return {rpc,close,raceLastSeat,setHandle,redeem,redeemAdmin};
+  function warProgress(account,captures,kills){
+    const key=randomUUID().replaceAll("-","").repeat(2);
+    const out=pg("insert into ro_guard.guild_war_sender(digest) values(sha256(convert_to(:'key','UTF8'))) "+
+      "on conflict(singleton) do update set digest=excluded.digest;"+
+      "select public.ro_guild_war_progress(:'key',guild_id,0,:caps,:kills) from ro_guard.guild_members where owner_id=:'id';",
+      "-v","id="+account.id,"-v","key="+key,"-v","caps="+captures,"-v","kills="+kills);
+    assert.equal(out,"ok");
+  }
+  return {rpc,close,raceLastSeat,setHandle,redeem,redeemAdmin,warProgress};
 }

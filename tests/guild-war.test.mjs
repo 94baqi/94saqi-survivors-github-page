@@ -546,9 +546,10 @@ test("ranking never adds another capture and uses owner, kills, then earliest ca
   assert.equal(standings(r.rows,"a")[0].id,"a");
 });
 
-test("opening credit, eleven alternating breaks and the hourly result all use one count",()=>{
+test("opening credit, eleven alternating breaks and the hourly result all use one count",async()=>{
   let at=0;
-  const arena=createGuildWar({now:()=>at,owner:team("home",0)});
+  const reports=[];
+  const arena=createGuildWar({now:()=>at,owner:team("home",0),reportProgress:report=>reports.push(report)});
   const notices=[];
   arena.subscribe(notice=>notices.push(notice));
   arena.join(user("home"),hero,build(),0);
@@ -558,6 +559,8 @@ test("opening credit, eleven alternating breaks and the hourly result all use on
   assert.equal(arena.status().epoch,0);
   assert.equal(arena.status().metal,METAL_HP);
   assert.deepEqual(notices,[]);
+  await arena.flushProgress();
+  assert.deepEqual(reports,[],"opening ownership does not award XP");
   let seq=0;
   for(let epoch=0;epoch<11;epoch++){
     if(epoch)at+=WAR_RESTART_MS;
@@ -573,12 +576,17 @@ test("opening credit, eleven alternating breaks and the hourly result all use on
     assert.equal(notices[epoch].captures,captures);
     assert.equal(notices[epoch].openingOwner,epoch%2===1);
     assert.equal(warNoticeText(notices[epoch]).detail,"攻佔 "+captures+" 次 · 擊殺 0 人");
+    await arena.flushProgress();
+    assert.equal(reports.length,epoch+1);
+    assert.deepEqual(reports[epoch],{start:0,guild:epoch%2?"home":"away",captures:1+Math.floor(epoch/2),kills:0});
   }
   assert.equal(arena.status().holder,"away");
   assert.deepEqual(counts(arena.rank()),{home:6,away:6});
   at=HOUR;
   const next=arena.status();
   assert.equal(next.previous.winner.id,"away");
+  await arena.flushProgress();
+  assert.equal(reports.length,11,"no extra XP at settlement");
   assert.deepEqual(counts(next.previous.rows),{home:6,away:6});
   assert.deepEqual(next.previous.rows.map(r=>[r.score,r.holdBonus]),[[11,5],[6,0]]);
   assert.deepEqual(counts(next.rows),{away:1});
@@ -998,6 +1006,64 @@ function lethalHits(arena,attacker,victim,advance,seq=0){
   }
   return seq;
 }
+
+test("war XP retries after restart without losing a kill while an older report is in flight",async t=>{
+  const dir=mkdtempSync(join(tmpdir(),"war-xp-"));
+  let at=0;
+  const options={file:join(dir,"war.json"),now:()=>at,random:()=>0};
+  let arena=createGuildWar({...options,reportProgress:async()=>{throw Error("service offline");}});
+  t.after(()=>{arena.close();rmSync(dir,{recursive:true,force:true});});
+  const enter=id=>arena.join(user(id),hero,build(),0);
+  const defeat=()=>{
+    lethalHits(arena,enter("a"),enter("b"),ms=>at+=ms);
+    arena.tick();
+  };
+  defeat();
+  await arena.flushProgress();
+  assert.ok(!("progress" in arena.status()));
+  arena.close();
+  const reports=[];
+  let release;
+  const pending=new Promise(resolve=>{release=resolve;});
+  arena=createGuildWar({...options,reportProgress:async report=>{reports.push(report);await pending;}});
+  const first=arena.flushProgress();
+  at+=7000;
+  defeat();
+  release();
+  await first;
+  at=HOUR;
+  arena.tick();
+  await arena.flushProgress();
+  await arena.flushProgress();
+  assert.deepEqual(reports,[1,2].map(kills=>({guild:"a",start:0,captures:0,kills})));
+});
+
+test("the XP sender reports only actual captures via the account RPC, never via public status",async t=>{
+  const {guildWarFromEnv}=await import("../server/guild-war-socket.mjs");
+  const dir=mkdtempSync(join(tmpdir(),"war-sender-"));
+  const secret="1".repeat(64);
+  const env={GUILD_WAR:"on",GUILD_WAR_FILE:join(dir,"war.json"),GUILD_WAR_XP_SECRET:secret,
+    GUILD_WAR_SUPABASE_URL:"https://accounts.example",GUILD_WAR_PUBLIC_KEY:"sb_publishable_test"};
+  const posts=[];
+  t.mock.method(globalThis,"fetch",async(url,options)=>{
+    posts.push({url:url.href,body:JSON.parse(options.body),redirect:options.redirect});
+    return Response.json("ok");
+  });
+  let at=HOUR+5000;
+  t.mock.method(Date,"now",()=>at);
+  const {arena}=guildWarFromEnv(env);
+  t.after(()=>{arena.close();rmSync(dir,{recursive:true,force:true});});
+  const {id}=arena.join(user("a"),hero,build(),HOUR);
+  for(let seq=1;seq<=Math.ceil(METAL_HP/3000);seq++){
+    at+=2000;
+    arena.control(id,{t:"native",life:1,seq,hits:[[0,3000,0]]});
+  }
+  assert.ok(!JSON.stringify([arena.tick(),arena.status(),arena.roster()]).includes(secret));
+  assert.ok(!readFileSync(env.GUILD_WAR_FILE,"utf8").includes(secret));
+  await arena.flushProgress();
+  assert.deepEqual(posts,[{url:"https://accounts.example/rest/v1/rpc/ro_guild_war_progress",redirect:"error",
+    body:{p_secret:secret,p_start:HOUR,p_guild:"a",p_captures:1,p_kills:0}}]);
+});
 
 test("hourly deaths increase the wait up to 30s and do not reset on exit or server restart",t=>{
   const dir=mkdtempSync(join(tmpdir(),"war-deaths-"));

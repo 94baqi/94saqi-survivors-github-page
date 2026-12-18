@@ -127,12 +127,16 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
     await a.locator("#chat-input").press("Enter");
     await guild(a).getByPlaceholder(/公會名稱（/).waitFor();
     assert.equal(await guild(a).getByPlaceholder(/公會名稱（/).inputValue(),"星光旅團");
+    assert.equal(await guild(a).locator('input[type="file"]').count(),0);
+    await guild(a).getByText(/達到 Lv.2 後可上傳/).waitFor();
     await screen(a,"create");
     await click(a,"緋紅王冠");
     assert.ok(!JSON.stringify(town.packets).includes("/guild"));
     await click(a,"建立公會");
     await click(a,"確認創立");
     await guild(a).getByText("星光旅團",{exact:true}).waitFor();
+    await guild(a).getByText("公會 Lv.1",{exact:true}).waitFor();
+    assert.equal(await guild(a).locator('input[type="file"]').count(),0);
     await screen(a,"guild");
     if(war) {
       const {verifyWar}=await import("./guild-war-browser-steps.mjs");
@@ -168,7 +172,18 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
     const viewport=a.viewportSize();
     await a.setViewportSize({width:390,height:740});
     await a.locator("#town-guild").click();
+    await click(a,"簽到 +5");
+    await guild(a).getByText("5 / 50 EXP",{exact:true}).waitFor();
+    assert.ok(await guild(a).getByRole("button",{name:"今日已簽到"}).isDisabled());
     await guild(a).getByText("更換會徽").click();
+    assert.equal(await guild(a).locator('input[type="file"]').count(),0);
+    assert.equal(await guild(a).locator(".guild-choices button").count(),20);
+    await screen(a,"level-1-mobile");
+    guildDB.warProgress(alice,4,5);
+    await click(a,"重新整理");
+    await guild(a).getByText("公會 Lv.2",{exact:true}).waitFor();
+    await guild(a).getByText("更換會徽").click();
+    await screen(a,"level-2-mobile");
     const upload=guild(a).locator('input[type="file"]');
     const put=buffer=>upload.setInputFiles({name:"crest.png",mimeType:"image/png",buffer});
     await put(Buffer.from("<svg/>"));

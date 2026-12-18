@@ -118,12 +118,40 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const living=p=>p.hp>0;
 const crest=({emblem,pixels})=>({emblem,...(validGuildPixels(pixels)?{pixels}:{})});
 const identity=g=>({id:g.id,name:g.name,...crest(g)});
-export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=null,log=()=>{},initial=defaults}={}) {
+export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=null,log=()=>{},initial=defaults,reportProgress}={}) {
   if(!validRules(initial))throw Error("Invalid initial siege rules");
   let rules={...initial},cursor=0,activeId=0,queue=[],cancelledStart=null;
   let round=newRound(now(),owner,null,rules),last=now(),lastSave=last,dirty=false,failed=false;
   let seats=new Map(),serial=0,revision=0,events=[],mobSerial=0,nextSpawn=0;
   const players=new Map(),monsters=new Map(),pending=new Map(),budgets=new Map();
+  // Keep the latest unsent totals per guild and battle in the private journal.
+  // A later kill can replace an in-flight report without losing the new count.
+  const progress=new Map();
+  let sending=false;
+  const reportKey=row=>row.start+":"+row.guild;
+  function queueProgress(row){
+    if(!reportProgress)return;
+    const report={guild:row.id,start:round.start,kills:row.kills,
+      captures:row.captures-(row.id===round.owner?.id?rules.opening:0)};
+    progress.set(reportKey(report),report);
+  }
+  async function flushProgress(){
+    if(!reportProgress||sending||failed||!progress.size)return;
+    sending=true;
+    try{
+      for(const [key,report] of [...progress].slice(0,20)){
+        try{
+          await reportProgress(report);
+          if(progress.get(key)===report){progress.delete(key);dirty=true;}
+        }catch{
+          // Retry at the back so one bad report cannot block other guilds.
+          if(progress.get(key)===report){progress.delete(key);progress.set(key,report);}
+          log("Guild XP report failed. Retrying from the journal.");
+          break;
+        }
+      }
+    }finally{sending=false;}
+  }
   let host=null,nextReceipt=0;
   const eligible=p=>p?.ready&&!p.offline&&living(p)&&now()-p.lastPacket<=2200;
   if(file&&existsSync(file)){
@@ -144,6 +172,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
         : saved.round.end!==saved.round.start+HOUR)||
        !Number.isSafeInteger(savedMax)||savedMax<=0||!Number.isFinite(saved.round.hp))throw Error("Invalid guild war journal");
     round=saved.round;
+    for(const report of saved.progress??[])progress.set(reportKey(report),report);
     round.restartAt??=0;
     round.metalProtectedUntil??=0;
     round.metalRegenAt??=0;
@@ -201,7 +230,8 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
   try { archivePrevious(); } catch(error) { history.close(); throw error; }
   function save() {
     if(file) {
-      const body=JSON.stringify({v:3,maxMetal:rules.hp,control:{rules,cursor,activeId,queue,cancelledStart},round,seats:[...seats],serial,mobSerial});
+      const body=JSON.stringify({v:3,maxMetal:rules.hp,control:{rules,cursor,activeId,queue,cancelledStart},round,seats:[...seats],serial,mobSerial,
+        ...(progress.size?{progress:[...progress.values()]}:{})});
       writeFileSync(file+".tmp",body,{mode:0o600,flush:true});
       renameSync(file+".tmp",file);
     }
@@ -578,7 +608,9 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
         target.respawnMs=1000*Math.min(rules.respawnMax,rules.respawn+rules.respawnStep*(target.deaths-1));
         target.respawn=at+target.respawnMs;
         if(receipt.guild){
-          round.rows.find(r=>r.id===receipt.guild).kills++;
+          const row=round.rows.find(r=>r.id===receipt.guild);
+          row.kills++;
+          queueProgress(row);
           record("kill",{by:receipt.name,victim:target.name});
         }
       }
@@ -637,6 +669,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
       }else{
         const row=round.rows.find(r=>r.id===p.guild);
         creditCapture(round,row,at,rules);
+        queueProgress(row);
         for(const seat of seats.values())if(seat.respawn)beginLife(seat,at);
         record("capture",{guild:row.name,by:p.name,captures:row.captures});
         persist();
@@ -770,7 +803,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     return [...players.values(),...monsters.values()].map(p=>p.id>0?
       {id:p.id,name:p.name,guild:p.guild,look:p.look,mhp:p.mhp}:{id:p.id,kind:p.kind,mhp:p.mhp,elite:p.elite});
   }
-  return {join,joinParty,refreshEmblem,manage,setEmblemRemovals,leave,control,collect,pickChest,status,tick,save,roster,rank,subscribe,history,
+  return {join,joinParty,refreshEmblem,manage,setEmblemRemovals,leave,control,collect,pickChest,status,tick,save,roster,rank,subscribe,history,flushProgress,
     close(){try{save();}finally{history.close();commands.close();}},
     get start(){return round.start;},get epoch(){return round.sequence;},
     // Existing sockets retain the ending battle until its five seconds elapse.

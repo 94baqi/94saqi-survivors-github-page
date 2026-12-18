@@ -1,4 +1,4 @@
--- Run on a disposable database only, after server/guild-emblems-webp.sql.
+-- Run on a disposable database only, after server/guild-levels.sql.
 begin;
 set local plpgsql.check_asserts = on;
 do $$
@@ -41,16 +41,25 @@ begin
   assert ro_guild_action('claim',jsonb_build_object('contact',ticket))='ok';
   assert ro_guild_action('create','{"value":"南門","emblem":21}')='invalid';
   assert not (ro_guild_snapshot()->>'custom_emblems')::boolean;
-  assert ro_guild_action('create',jsonb_build_object('value','南門','emblem',0,'pixels',art))='denied';
+  assert ro_guild_action('create',jsonb_build_object('value','南門','emblem',0,'pixels',art))='level_required';
   reset role;
   insert into ro_guard.guild_emblem_reviewers values(c);
   set local role authenticated;
+  assert not (ro_guild_snapshot()->>'custom_emblems')::boolean;
+  assert ro_guild_action('create',jsonb_build_object('value','南門','emblem',0,'pixels',art,'level',6))='level_required';
+  assert ro_guild_action('create','{"value":"南門","emblem":0,"xp":250}')='ok';
+  assert ro_guild_snapshot()#>>'{guild,level}'='1';
+  leader:=jsonb_build_object('member_id',ro_guild_snapshot()#>>'{guild,member_id}','emblem',0);
+  assert ro_guild_action('emblem',leader||jsonb_build_object('pixels',art,'level',2))='level_required';
+  reset role;
+  update ro_guard.guilds set xp=50 where name='南門';
+  set local role authenticated;
   assert (ro_guild_snapshot()->>'custom_emblems')::boolean;
-  assert ro_guild_action('create',jsonb_build_object('value','南門','emblem',0,'pixels',repeat('A',444)))='invalid';
-  assert ro_guild_action('create',jsonb_build_object('value','南門','emblem',0,'pixels',repeat('/',444)))='invalid';
-  assert ro_guild_action('create',jsonb_build_object('value','南門','emblem',0,'pixels',replace(art,'P8AP','P4AP')))='invalid';
-  assert ro_guild_action('create',jsonb_build_object('value','南門','emblem',0,'pixels',replace(art,'VlA4TB','VlA4IB')))='invalid';
-  assert ro_guild_action('create',jsonb_build_object('value','南門','emblem',0,'pixels',art))='ok';
+  assert ro_guild_action('emblem',leader||jsonb_build_object('pixels',repeat('A',444)))='invalid';
+  assert ro_guild_action('emblem',leader||jsonb_build_object('pixels',repeat('/',444)))='invalid';
+  assert ro_guild_action('emblem',leader||jsonb_build_object('pixels',replace(art,'P8AP','P4AP')))='invalid';
+  assert ro_guild_action('emblem',leader||jsonb_build_object('pixels',replace(art,'VlA4TB','VlA4IB')))='invalid';
+  assert ro_guild_action('emblem',leader||jsonb_build_object('pixels',art))='ok';
   assert not (ro_guild_snapshot() ? 'emblem_reviews');
   assert ro_guild_snapshot()#>>'{guild,submission,pixels}'=art;
   assert not (ro_guild_snapshot()->'guild' ? 'pixels');

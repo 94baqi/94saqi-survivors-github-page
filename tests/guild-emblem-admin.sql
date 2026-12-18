@@ -22,12 +22,12 @@ begin
   insert into auth.users(id) values(admin_id),(leader_id),(member);
   insert into public.ro_player_profiles(owner_id,handle) values(admin_id,'reviewer'),(leader_id,'master'),(member,'other');
   insert into ro_guard.guild_emblem_reviewers values(admin_id);
-  insert into ro_guard.guilds(id,name,emblem) values(gid,'月光%貓',4);
+  insert into ro_guard.guilds(id,name,emblem,xp) values(gid,'月光%貓',4,50);
   insert into ro_guard.guild_roles values(gid,0,'會長',true,true,true),(gid,3,'成員',false,false,false);
   insert into ro_guard.guild_members(owner_id,guild_id,rank) values(leader_id,gid,0),(member,gid,3);
   insert into ro_guard.guild_emblem_submissions(guild_id,pixels) values(gid,a) returning id into request_id;
-  insert into ro_guard.guilds(name,emblem,emblem_id,pixels)
-    select '其他公會'||n,3,gen_random_uuid(),a from generate_series(1,22) n;
+  insert into ro_guard.guilds(name,emblem,emblem_id,pixels,xp)
+    select '其他公會'||n,3,gen_random_uuid(),a,50 from generate_series(1,22) n;
   assert not has_function_privilege('anon','public.ro_emblem_admin_list(text,text,int)','execute');
   assert not has_function_privilege('anon','public.ro_emblem_admin_action(text,uuid,text)','execute');
   assert not has_table_privilege('authenticated','ro_guard.guild_emblem_removals','select,insert,update,delete');
