@@ -70,7 +70,7 @@ export async function createFriendNetwork({game, lease, request, onMessage, onPa
     const old = peers.get(presence.id);
     const name = cleanText(presence.name,24) || handle;
     if (old?.name !== name || old?.request_id !== request_id) inspector.forget(presence.id);
-    const peer = {id:presence.id,request_id,handle,name,whisperKey:presence.key,inspect:true,
+    const peer = {id:presence.id,request_id,handle,display_name:cleanText(contact.display_name,24),name,whisperKey:presence.key,inspect:true,
       look:old?.name === name ? old.look : null};
     peers.set(peer.id,peer);
     return peer;
@@ -81,7 +81,7 @@ export async function createFriendNetwork({game, lease, request, onMessage, onPa
     if (!active() || packet?.to !== identity.id || !/^[a-z0-9_]{3,20}$/.test(event.handle)) return;
     await sync();
     if (!online()) return;
-    const peer = remember({request_id:event.request,handle:event.handle,
+    const peer = remember({request_id:event.request,handle:event.handle,display_name:event.display_name,
       presence:{id:packet.from,key:event.key,name:event.name}});
     if (!peer) return;
     if (packet.kind === "inspect") peer.look = validateLook(event.look,game.jobs());

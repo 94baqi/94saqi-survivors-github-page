@@ -274,7 +274,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   let address = "";
   let rememberAccount = false;
   let accountView = "password";
-  let playerId;
+  let playerId, playerName;
   let passwordProof;
   let recovery, verification;
   let retryUploadAt = 0;
@@ -307,6 +307,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     canOpenAccount: canManage,
     accountLabel: label,
     savePlayerId,
+    savePlayerName,
     openAccount: () => openers.find(button => button.getClientRects().length)?.click(),
   }) : null;
 
@@ -345,7 +346,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   }
 
   function renderProfileName() {
-    const name = user ? playerId || label("signedIn") : label("guestTab");
+    const name = user ? playerName || playerId || label("signedIn") : label("guestTab");
     if (profileName.textContent !== name) profileName.textContent = name;
     const id = user ? playerId ?? null : null;
     if (localProfile.signedIn === Boolean(user) && localProfile.playerId === id) return;
@@ -1031,7 +1032,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       pendingEmail = undefined;
       accountView = next ? "account" : splashTab === "register" ? "register" : "password";
       if (!next) resetAddress();
-      playerId = undefined;
+      playerId = playerName = undefined;
       passwordProof = undefined;
       notice = undefined;
       backupLink = undefined;
@@ -1298,14 +1299,27 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   async function loadPlayerId() {
     const owner = user.id;
     const generation = authGeneration;
-    const row = check(await client.from(profiles).select("handle").eq("owner_id", owner).maybeSingle());
+    // Older profile tables only have owner_id and handle.
+    const row = check(await client.from(profiles).select().eq("owner_id", owner).maybeSingle());
     if (user?.id !== owner || authGeneration !== generation) return;
+    playerName = row?.display_name;
     const next = row?.handle ?? null;
     if (playerId !== next) {
       playerId = next;
       friends?.refreshTown();
     }
     renderProfileName();
+  }
+
+  async function savePlayerName(value) {
+    const owner = user.id;
+    const generation = authGeneration;
+    const response = await client.from(profiles).update({display_name: value})
+      .eq("owner_id", owner).select("display_name").single();
+    if (user?.id !== owner || authGeneration !== generation) return;
+    playerName = check(response).display_name;
+    renderProfileName();
+    return playerName;
   }
 
   async function savePlayerId(value) {
