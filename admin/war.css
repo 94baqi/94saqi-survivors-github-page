@@ -58,3 +58,14 @@
   body:has(#desk:not([hidden]) .selected) #sections { display:none }
   #war-form .war-fields,#war-form aside { min-width:0 }
 }
+#boss-times { grid-column:1/-1; margin:12px 0 0; padding:0; border:0; min-width:0 }
+#boss-times legend { font-weight:650; font-size:.9rem }
+#boss-slots { display:grid; grid-template-columns:repeat(auto-fit,minmax(202px,1fr)); gap:10px; margin:9px 0 }
+#boss-slots>div { display:flex; gap:8px; align-items:center }
+#boss-slots input { margin:0; flex:1 }
+#boss-slots button { padding-inline:10px }
+#boss-add { color:var(--teal) }
+@media(max-width:460px){
+  #sections { justify-content:space-between; gap:2px }
+  #sections button { font-size:.9rem; padding-inline:2px }
+}

@@ -615,6 +615,40 @@ try {
   });
   if (practice.bossAt !== 120 || practice.start.join() !== "234,241" || practice.mvpAt) throw Error("Practice layout changed: " + JSON.stringify(practice));
   console.log("Custom difficulty:", JSON.stringify(custom));
+  // Keep a real run connected while changing the shared HP, then close it
+  // through the same administrative operation used in production.
+  shift=boss.view().event.endsAt-Date.now()+1000;
+  await page.evaluate(async()=>{
+    const t=window.__wbTest,c=t.st("wb-test");
+    await t.armWorld(c);
+    window.__wbCancel=await t.battle(c);
+  });
+  const before=boss.manage("fixture",{mode:"read"});
+  const live=boss.manage("fixture",{mode:"now",rules:{...before.rules,auto:false,hp:840000},version:before.version});
+  assert.equal(live.event.id,before.event.id);
+  assert.equal(await page.evaluate(async()=>{
+    const run=window.__wbTest.wbRun();
+    await run.flush();
+    return run.state.event.max;
+  }),840000);
+  const stop=boss.manage("fixture",{mode:"now",rules:{...live.rules,enabled:false},
+    version:live.version,confirmCancel:live.event.id});
+  assert.equal(stop.event.result,"cancelled");
+  const cancelled=await page.evaluate(async()=>{
+    const t=window.__wbTest,{w,maya}=window.__wbCancel,run=t.wbRun();
+    for(let i=0;i<100&&!maya.removed;i++){
+      t.play(w,41);
+      await new Promise(resolve=>setTimeout(resolve,50));
+    }
+    await t.waitOver(w);
+    const data={dead:maya.dead,removed:maya.removed,won:!!(run.lastHitReward||run.rankReward||run.participation),
+      text:document.querySelector("#wb-result")?.textContent};
+    t.close();
+    return data;
+  });
+  assert.ok(cancelled.removed&&!cancelled.dead&&!cancelled.won);
+  assert.match(cancelled.text,/討伐已取消/);
+  console.log("World boss live HP and no-reward cancellation passed.");
   if (errors.length) throw Error("Page errors: " + errors.join(" | "));
   console.log("World boss: OK");
 } finally {

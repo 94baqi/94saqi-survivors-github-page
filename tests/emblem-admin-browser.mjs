@@ -8,6 +8,7 @@ import {once} from "node:events";
 import {join,extname} from "node:path";
 import {tmpdir} from "node:os";
 import {chromium} from "playwright";
+import {createWorldBoss} from "../server/world-boss.mjs";
 import {createGuildWar} from "../server/guild-war.mjs";
 import {guildDatabase} from "./fixtures/guild-db.mjs";
 import {buildEmblemAdmin} from "../scripts/build-emblem-admin.mjs";
@@ -22,6 +23,7 @@ const [admin,leader]=accounts;
 const names=["星霜騎士團","晨曦旅團","翡翠之森","月影工坊","風之旅人"];
 let db,browser,server;
 const war=createGuildWar({owner:{id:'initial',name:'原城主',emblem:1}});
+const boss=createWorldBoss({now:()=>Date.parse("2026-12-18T12:05:00+08:00"),firstPool:360000});
 const errors=[],calls=[];
 const list=(view="pending")=>db.rpc("ro_emblem_admin_list",admin,{p_view:view,p_search:"",p_page:1});
 const act=(actor,action,data)=>assert.equal(db.rpc("ro_guild_action",actor,{p_action:action,p_data:data}),"ok");
@@ -67,7 +69,7 @@ try {
     const url=new URL(req.url,"http://127.0.0.1");
     const send=(data,status=200)=>res.writeHead(status,{"Content-Type":"application/json"}).end(JSON.stringify(data));
     try {
-      if(url.pathname==="/config.json")return send({supabaseUrl:"http://"+req.headers.host,publishableKey:"sb_publishable_fixture",warUrl:"http://"+req.headers.host+"/guild-war/control"});
+      if(url.pathname==="/config.json")return send({supabaseUrl:"http://"+req.headers.host,publishableKey:"sb_publishable_fixture",warUrl:"http://"+req.headers.host+"/guild-war/control",bossUrl:"http://"+req.headers.host+"/world-boss/control"});
       if(url.pathname==="/auth/v1/token"){
         let raw="";for await(const part of req)raw+=part;
         const body=JSON.parse(raw);
@@ -79,11 +81,11 @@ try {
         assert.equal(url.searchParams.get("scope"),"local");
         return res.writeHead(204).end();
       }
-      if(url.pathname==="/guild-war/control"){
+      if(["/guild-war/control","/world-boss/control"].includes(url.pathname)){
         let raw="";for await(const part of req)raw+=part;
         const dto=JSON.parse(raw);
         assert.ok(!req.headers.authorization);
-        const result=war.manage(db.redeemAdmin(dto.pass),dto);
+        const result=(url.pathname==="/world-boss/control"?boss:war).manage(db.redeemAdmin(dto.pass),dto);
         return send(result,result.error?422:200);
       }
       if(url.pathname.startsWith("/rest/v1/rpc/")){
@@ -216,6 +218,39 @@ try {
   assert.equal(war.status().open,false);
   assert.equal(war.status().owner.id,"initial");
   assert.equal(war.history.list().total,0);
+  await click("boss-page");
+  await loc("war-form").waitFor();
+  await page.evaluate(()=>scrollTo(0,0));
+  await shot("boss-mobile");
+  await page.setViewportSize({width:1366,height:900});
+  assert.ok(await page.locator('[name="fixedHp"]').isDisabled());
+  await page.locator('[name="hpMode"]').selectOption("fixed");
+  await page.locator('[name="fixedHp"]').fill("500000");
+  await page.locator('[value="now"]').check();
+  await shot("boss-settings");
+  await click("war-save");await click("war-commit");
+  await page.getByText("設定已生效。").waitFor();
+  assert.equal(boss.view().event.max,500000);
+  await page.locator('[name="schedule"]').selectOption("weekly");
+  await click("boss-add");
+  await page.locator("#boss-slots input").last().fill("17:00");
+  await page.locator('[value="at"]').check();
+  await shot("boss-weekly");
+  await click("war-save");await click("war-commit");
+  await page.getByText("已排入待生效清單。").waitFor();
+  assert.deepEqual(boss.manage("test",{mode:"read"}).queue[0].rules.times,["12:00","17:00","20:00"]);
+  await page.locator('[name="enabled"]').uncheck();
+  await page.locator('[value="now"]').check();
+  await click("war-save");
+  await loc("war-impact").getByText(/不發擊殺獎勵/).waitFor();
+  await shot("boss-cancel");
+  await click("war-commit");
+  await page.getByText("已關閉",{exact:true}).waitFor();
+  assert.equal(boss.view().event.cancelled,true);
+  assert.equal(war.status().maxMetal,212000);
+  await click("war-page");
+  await loc("war-form").waitFor();
+  assert.equal(await page.locator('[name="hp"]').inputValue(),"212000");
   await click("logout");
   await loc("signin").waitFor();
   assert.equal(await loc("items").innerHTML(),"");

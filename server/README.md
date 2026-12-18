@@ -319,3 +319,10 @@ node scripts/import-guild-war-history.mjs /data/guild-war.json /backup/war-1.jso
 2. 保留啟用戰鬥服務的 `GUILD_WAR=on` 和原有連線設定。在戰鬥服務與登入防護設定同一個 `RO_ADMIN_ORIGIN`，值為管理後台的 HTTPS 來源，不含路徑。反向代理保留 `POST /guild-war/control` 和 OPTIONS。部署戰鬥服務、遊戲和 [管理後台](../admin/README.md)。後台建置自遊戲的 `standalone-party-config.json` 取得戰鬥網址。
 3. 每筆讀寫都經過 20 秒內單次有效的 `ro_war_admin_pass`，戰鬥服務向帳號服務兌換時再次核對權限。寫入同時核對場次與版本。設定由單一戰鬥節點受理，直接套用或在戰鬥時鐘抵達指定時間時套用，不須重建容器。切勿同時執行兩個讀寫同一戰場資料的節點。
 4. 備份當前戰場快照、`<GUILD_WAR_FILE>.history.sqlite` 與新增的 `<GUILD_WAR_FILE>.settings.sqlite`。最後一份是私有的管理操作日誌。關閉服務後一起備份或使用一致的磁碟快照。舊版每小時的結算仍可閱讀，自訂時間的新場次使用實際起訖時間。撤回設定請從後台載入舊值，不要將含自訂場次的快照交給只支援整點的舊服務。
+
+
+## 世界王即時管理
+
+沿用上面的公會戰管理權限、後台來源及一次性授權碼。已完成公會戰管理設定的站台無須再執行 SQL。保留 `GUILD_WAR=on` 的授權服務與 `WORLD_BOSS=on`，設定可持久寫入的 `WORLD_BOSS_FILE`。反向代理需允許後台使用 `POST /world-boss/control` 及 OPTIONS。部署新版戰鬥服務與[後台](../admin/README.md#世界王管理)後，往後調整場次不須重啟。
+
+首次使用沿用既有環境時段與血量。生效的管理設定優先於環境預設值。設定、最多 20 筆待執行排程、最近 30 筆操作與自動估值，隨世界王快照的 `bossControl` 欄位保存。該檔案包含私有帳號與操作資料，請一併備份並限制存取。公用狀態只回傳戰況與下場時間等資訊。取消時額外回傳 `event.cancelled=true`，搭配舊版客戶端能處理的 `result="escaped"` 引導離場。取消場次須排除於戰績及結算流程。

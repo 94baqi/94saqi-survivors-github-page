@@ -1,3 +1,4 @@
+import {bossWindow,initialBossRules,manualBoss,validBossRules} from "./world-boss-settings.mjs";
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
 import {
   WORLD_BOSS_FIRST_POOL, WORLD_BOSS_POOL_SCALE, WORLD_BOSS_MAX_POINTS_PER_SEC, WORLD_BOSS_RESERVE, WORLD_BOSS_DEFAULT_TIMES,
@@ -24,7 +25,8 @@ import {
 export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIMES, minutes = WORLD_BOSS_DEFAULT_MINUTES,
   firstPool = WORLD_BOSS_FIRST_POOL, file = null, log = () => {}, random = Math.random } = {}) {
   if (!Number.isFinite(minutes) || minutes < 1 || minutes > 24 * 60) throw new RangeError("WORLD_BOSS_MINUTES must be 1–1440");
-  const windowAt = at => worldBossWindow(at, { times, minutes });
+  let ctl={cursor:0,activeId:0,queue:[],history:[],rules:initialBossRules(times,minutes,firstPool),adaptive:firstPool};
+  const windowAt = at => ctl.activeId ? bossWindow(at,ctl.rules) : worldBossWindow(at,{times,minutes});
   // aliases: an anonymous key linked to an account key; requests under the old key count for the account.
   let pool = firstPool, event = null, dirty = false, noticed = null;
   // Announcements for the south gate stream (party-server.mjs): "soon" before an
@@ -42,6 +44,16 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
     try {
       const saved = JSON.parse(readFileSync(file, "utf8"));
       if (Number.isFinite(saved.pool) && saved.pool > 0) pool = (saved.v ?? 1) < 3 ? saved.pool * WORLD_BOSS_POOL_SCALE : saved.pool;
+      if (saved.bossControl) {
+        const c=saved.bossControl;
+        if((c.activeId && !validBossRules(c.rules))||!Array.isArray(c.queue)||!Array.isArray(c.history)||
+           !c.queue.every(q=>validBossRules(q.rules)&&Number.isSafeInteger(q.due))||
+           !Number.isFinite(c.adaptive)||c.adaptive<=0)throw Error("Invalid boss settings");
+        ctl=c.activeId?c:{...c,rules:ctl.rules};
+      }else{
+        ctl.adaptive=pool;
+        ctl.rules.hp=Math.round(pool);
+      }
       if ((saved.v ?? 1) < 3) dirty = true;
       for (const [from, to] of saved.aliases ?? []) aliases.set(from, to);
       if (saved.event?.id) event = { ...saved.event, players: new Map(saved.event.players.map(player => {
@@ -50,14 +62,15 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
           ...player, key, runs: new Map(player.runs ?? []) }];
       })) };
     } catch (error) {
+      if(error.message==="Invalid boss settings")throw error;
       if (error.code !== "ENOENT") log(`world boss snapshot unreadable: ${error.message}`);
     }
   }
   function save() {
     if (!file || !dirty) return;
-    const snapshot = { v: 3, pool, aliases: [...aliases],
+    const snapshot = { v: 3, pool, ...(ctl.cursor?{bossControl:ctl}:{}), aliases: [...aliases],
       event: event && { ...event, players: [...event.players.values()].map(player => ({ ...player, runs: [...player.runs] })) } };
-    writeFileSync(`${file}.tmp`, JSON.stringify(snapshot));
+    writeFileSync(`${file}.tmp`, JSON.stringify(snapshot), {mode:0o600,flush:true});
     renameSync(`${file}.tmp`, file);
     dirty = false;
   }
@@ -76,37 +89,159 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
     if (!event || event.result) return;
     event.result = result;
     event.endedAt = at;
+    // Pin the pending change to the actual end if a hunt was shortened or
+    // extended. An early victory still leaves the original reward window.
+    for(const job of ctl.queue)if(job.mode==="next" && job.after===event.id)job.due=event.endsAt;
     // Freeze the final standings and the one counting run per player before
     // notifying listeners. These records are private to the event snapshot.
     if (result === "defeated") event.rankWinners = ranking().slice(0, WORLD_BOSS_RANK_LIMIT)
       .map(({ key, active }, index) => ({ key, run: active, rank: index + 1 }));
     say(result, at, player, event.lastHit ? { reward: event.lastHit.reward } : {});
     const players = [...event.players.values()].filter(player => player.points > 0).length;
-    pool = nextWorldBossPool(event.max, { result, minutes: (at - event.startsAt) / 6e4, share: worldBossShare(event.left, event.max), players });
+    ctl.adaptive = nextWorldBossPool(event.max, { result, minutes: (at - event.startsAt) / 6e4, share: worldBossShare(event.left, event.max), players });
+    pool=ctl.rules.auto?ctl.adaptive:ctl.rules.hp;
     dirty = true;
     log(`world boss ${event.id} ${result} left=${Math.round(event.left)}/${event.max} players=${event.players.size} next=${pool}`);
   }
 
-  // Opens the current event, closes an expired one. Called on every request.
-  function tick(at = now()) {
-    if (event && !event.result && at >= event.endsAt) finish("escaped", event.endsAt);
-    const { current, next } = windowAt(at);
-    // A snapshot may still contain a half-hour event from the old schedule.
-    // Never replace it with an earlier start or reopen the same time slot.
-    if (current && (!event || current.startsAt > event.startsAt)) {
-      event = { id: current.id, startsAt: current.startsAt, endsAt: current.endsAt, max: pool, left: pool,
-        result: null, endedAt: null, lastHit: null, players: new Map(), feed: [], feedSeq: 0, low: false };
-      dirty = true;
-      log(`world boss ${event.id} opened pool=${pool}`);
-      notify("open", { event: event.id, startsAt: event.startsAt, endsAt: event.endsAt, max: event.max });
+  const active = () => !!event && !event.result;
+  const version = () => [ctl.cursor,ctl.activeId,event?.id??"-",event?.result??"live"].join("/");
+  const effective = job => job.mode==="next" && active() && job.after===event.id ? event.endsAt : job.due;
+  const sortQueue = () => ctl.queue.sort((a,b)=>effective(a)-effective(b)||a.id-b.id);
+  function openHunt(slot){
+    event={...slot,max:pool,left:pool,result:null,endedAt:null,lastHit:null,
+      players:new Map(),feed:[],feedSeq:0,low:false};
+    dirty=true;
+    log(`world boss ${event.id} opened pool=${pool}`);
+    notify("open",{event:event.id,startsAt:event.startsAt,endsAt:event.endsAt,max:event.max});
+  }
+  function apply(job,at){
+    const previous=ctl.rules;
+    const rules=ctl.rules=job.rules;
+    ctl.activeId=job.id;
+    // Changing a timetable cannot open a partial hunt in a past time slot.
+    ctl.since=at;
+    dirty=true;
+    if(!rules.auto)pool=rules.hp;
+    else if(!previous.auto)pool=ctl.adaptive;
+    if(!rules.enabled){
+      if(active()){
+        // The escaped wire result safely exits older solo and party clients.
+        // Do not run finish(), archive, roll a reward or calibrate the pool.
+        event={...event,result:"escaped",cancelled:true,endedAt:at,lastHit:null,
+          players:new Map(),feed:[],feedSeq:0};
+        notify("feed",{event:event.id,type:"cancelled",at});
+      }
+      return;
     }
-    // The coming event is announced once, WORLD_BOSS_NOTICE_MINUTES before it, but
-    // not while the current one is still being fought (back-to-back events).
-    const fighting = event && !event.result && at >= event.startsAt && at < event.endsAt;
-    if (next && !fighting && next.startsAt - at <= WORLD_BOSS_NOTICE_MINUTES * 6e4 && noticed !== next.id && next.id !== event?.id) {
-      noticed = next.id;
-      notify("soon", { event: next.id, startsAt: next.startsAt });
+    if(active()){
+      if(!rules.auto && event.max!==rules.hp){
+        event.left=Math.min(rules.hp,Math.max(1,Math.round(event.left/event.max*rules.hp)));
+        event.max=rules.hp;
+      }
+      if(rules.duration!==previous.duration)event.endsAt=Math.max(at,event.startsAt+rules.duration*60000);
+    } else if(rules.schedule==="manual"){
+      const slot=manualBoss(at,rules);
+      // Never reuse the same minute's reward / leaderboard ID.
+      if(slot.id!==event?.id)openHunt(slot);
     }
+  }
+  function nextSlot(at){
+    const after=active()?Math.max(at,event.endsAt-1):at;
+    return windowAt(after).next;
+  }
+  // Suppress stale advance notices when a queued change closes the event
+  // or moves the next time slot. Do not leak future settings in public views.
+  function forecast(at){
+    let next=nextSlot(at);
+    for(const job of ctl.queue){
+      const due=effective(job);
+      if(next && next.startsAt<due)break;
+      const r=job.rules;
+      if(!r.enabled){next=null;continue;}
+      const earliest=active()&&due<event.endsAt?event.endsAt:due;
+      if(r.schedule==="manual"){
+        next=earliest===due?manualBoss(due,r):null;
+      }else{
+        const slots=bossWindow(earliest,r);
+        next=slots.current && slots.current.startsAt===earliest?slots.current:slots.next;
+      }
+    }
+    return next;
+  }
+  function tick(at=now()){
+    // At an exact tie the old hunt settles first. Apply a scheduled close
+    // before opening a new slot so there is no phantom hunt or reward.
+    let changed=false;
+    for(;;){
+      sortQueue();
+      const job=ctl.queue[0],due=job?effective(job):Infinity;
+      if(active() && event.endsAt<=at && event.endsAt<=due){
+        finish("escaped",event.endsAt);
+        continue;
+      }
+      if(due>at)break;
+      ctl.queue.shift();
+      apply(job,due);
+      changed=true;
+    }
+    const {current}=windowAt(at);
+    if(current && !active() && current.startsAt>=(ctl.since??0) &&
+       (!event || current.startsAt>event.startsAt && current.startsAt>=(event.endedAt??event.startsAt))){
+      openHunt(current);
+    }
+    if(changed)save();
+    const next=forecast(at);
+    if(next && !active() && next.startsAt-at<=WORLD_BOSS_NOTICE_MINUTES*60000 &&
+        noticed!==next.id && next.id!==event?.id){
+      noticed=next.id;
+      notify("soon",{event:next.id,startsAt:next.startsAt});
+    }
+  }
+
+  function manage(actor,request={}){
+    if(!actor)return {error:"denied"};
+    const at=now();
+    tick(at);
+    if(request.mode!=="read"){
+      const {mode,target,due,rules}=request;
+      if(request.version!==version())return {error:"changed"};
+      const before=ctl;
+      const id=ctl.cursor+1;
+      const entry={id,actor,at,mode,prior:ctl.rules};
+      if(mode==="cancel"){
+        if(!ctl.queue.some(q=>q.id===target))return {error:"changed"};
+        entry.target=target;
+        ctl={...ctl,queue:ctl.queue.filter(q=>q.id!==target)};
+      }else{
+        if(!["now","next","at"].includes(mode)||!validBossRules(rules))return {error:"invalid"};
+        if(mode==="now" && !rules.enabled && active() && request.confirmCancel!==event.id)return {error:"confirm_cancel"};
+        if(mode!=="now" && ctl.queue.length>=20)return {error:"full"};
+        if(mode==="next" && (ctl.queue.some(q=>q.mode==="next") || (!active()&&!nextSlot(at))))return {error:"no_next"};
+        const when=mode==="now"?at:mode==="at"?due:active()?event.endsAt:nextSlot(at).startsAt;
+        if(mode!=="now" && (!Number.isSafeInteger(when) || when<=at || when>at+366*86400000 ||
+           ctl.queue.some(q=>effective(q)===when)))return {error:"invalid_time"};
+        if(rules.enabled && rules.schedule==="manual" && !active() && manualBoss(when,rules).id===event?.id)
+          return {error:"same_minute"};
+        entry.rules=structuredClone(rules);
+        entry.due=when;
+        if(mode==="next"&&active())entry.after=event.id;
+        ctl={...ctl,queue:[...ctl.queue,entry]};
+      }
+      ctl.cursor=id;
+      ctl.history=[entry,...ctl.history].slice(0,30);
+      dirty=true;
+      // Persist the intent before changing live HP or closing the hunt.
+      // If the second write fails, the persisted job is replayed on restart.
+      try { save(); }
+      catch(error){ctl=before;dirty=true;log("world boss settings save failed");return {error:"unavailable"};}
+      tick(at);
+    }
+    return {version:version(),now:at,open:active(),activeId:ctl.activeId,rules:ctl.rules,
+      nextStart:forecast(at)?.startsAt??null,canQueueNext:active()||!!nextSlot(at),pool,adaptive:ctl.adaptive,
+      event:event && {id:event.id,start:event.startsAt,end:event.endsAt,max:event.max,left:Math.round(event.left),
+        players:ranking().length,result:event.cancelled?"cancelled":event.result},
+      queue:ctl.queue.map(q=>({...q,effectiveAt:effective(q)})),history:ctl.history};
   }
 
   // listener(type, data) for "soon", "open" and "feed"; returns an unsubscribe.
@@ -118,13 +253,13 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
 
   function view(key = null, at = now()) {
     tick(at);
-    const { next } = windowAt(at);
-    const base = { now: at, active: !!event && !event.result && at >= event.startsAt && at < event.endsAt, next: next?.startsAt ?? null };
+    const next=forecast(at);
+    const base = { now: at, ...(!ctl.rules.enabled?{disabled:true}:{}), active: !!event && !event.result && at >= event.startsAt && at < event.endsAt, next: next?.startsAt ?? null };
     if (!event) return { ...base, event: null, me: null };
     const ranked = ranking(), share = worldBossShare(event.left, event.max);
     const own = key ? event.players.get(resolve(key)) : null;
     return { ...base,
-      event: { id: event.id, startsAt: event.startsAt, endsAt: event.endsAt, max: event.max, left: Math.round(event.left),
+      event: { id: event.id, ...(event.cancelled?{cancelled:true}:{}), startsAt: event.startsAt, endsAt: event.endsAt, max: event.max, left: Math.round(event.left),
         share, phase: worldBossPhase(share), result: event.result, endedAt: event.endedAt, lastHit: event.lastHit,
         players: ranked.length, top: ranked.slice(0, 10).map(({ name, job, points }) => ({ name, job, points: Math.floor(points) })),
         feed: (event.feed ?? []).slice(-WORLD_BOSS_FEED_SHOWN).map(({ key: who, ...entry }) =>
@@ -247,5 +382,5 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
     return true;
   }
 
-  return { view, report, claimRankReward, link, tick, save, subscribe, get pool() { return pool; } };
+  return { manage, view, report, claimRankReward, link, tick, save, subscribe, get pool() { return pool; } };
 }
