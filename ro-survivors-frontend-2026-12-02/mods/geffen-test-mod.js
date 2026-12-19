@@ -29,13 +29,13 @@
 function panel() {
   "use strict";
   var S = window.__roGT = window.__roGT || {};
-  var PICKS = 15, PW_HASH = 3939352015245688, MAXN = 400;
+  var PW_HASH = 3939352015245688, MAXN = 400;
   var MONS = [];
   var SLOTS = [["potion", "藥水"], ["elixir", "萬能藥"], ["blessing", "祝福"], ["dish", "料理"], ["deity", "神器"]];
   var ASP = { dmg: "傷害", cd: "冷卻縮減", count: "數量", targets: "目標數量", area: "範圍", reach: "射程", pierce: "穿透", speed: "速度", duration: "持續時間" };
   var TAGS = { projectile: "投射", melee: "近戰", ground: "地面", aura: "範圍", orbit: "環繞", ranged_strike: "遠擊", magic: "魔法", physical: "物理", hybrid: "混合", single: "單體", area: "範圍", multi: "多目標", pierce: "穿透", return: "回力", persistent: "持續", burst: "爆發", cast: "詠唱", fire: "火", water: "水", wind: "風", earth: "地", holy: "聖", ghost: "念", neutral: "無屬性" };
   var Q_COLOR = "#8fa0c0";
-  var cfg = { skill: null, mode: "orig", god: false, counts: {}, items: {} };
+  var cfg = { skill: null, mode: "orig", god: false, mult: 1, picks: 15, counts: {}, items: {} };
   var R = null, root = null, hud = null, ctxChar = null;
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
   function tr(s) { try { return R.D(s); } catch (e) { return s; } }
@@ -116,7 +116,8 @@ function panel() {
       '<div class="rogt-left"><div class="rogt-h">① 技能 <small>（可不選）</small></div><input class="rogt-search" placeholder="搜尋技能名稱…"><div class="rogt-list">' +
       '<div class="choice rogt-skill focus" data-id=""><div><b>不指定（用角色原本技能）</b><small>正常戰鬥、正常升級</small></div></div>' +
       ss.map(function (id) { return '<div class="choice rogt-skill" data-id="' + esc(id) + '"><img src="' + esc(icon(id)) + '" alt=""><div><b>' + esc(sname(id)) + '</b><small>' + esc(tagText(id)) + '</small></div></div>'; }).join("") + '</div>' +
-      '<div class="rogt-note" id="rogt-skn">選了技能：只帶這個技能，進場後自選 ' + PICKS + ' 張普通升級卡，戰鬥中不再升級。</div></div>' +
+      '<div class="rogt-note" id="rogt-skn">選了技能：只帶這個技能，進場後自選升級卡，戰鬥中不再升級。</div>' +
+      '<label class="rogt-chk" style="margin-top:6px">升級卡張數 <select id="rogt-picks"><option>15</option><option>30</option><option>60</option><option>100</option><option>150</option></select> 張</label></div>' +
       '<div class="rogt-right"><div class="rogt-h">② 怪物與數量 <small>（遊戲全部 ' + MONS.length + ' 種，可混搭，合計最多 ' + MAXN + '）</small></div>' +
       '<div class="rogt-modes"><button class="ro-btn active" data-mode="orig"><b>原始數值</b><small>圖鑑原始 HP／攻擊</small></button><button class="ro-btn" data-mode="stage"><b>關卡強化</b><small>吉芬密穴開場強度</small></button></div>' +
       '<input class="rogt-search" id="rogt-mq" placeholder="搜尋怪物名稱／代號…"><div class="rogt-fl"><button class="ro-btn active" data-fl="">全部</button><button class="ro-btn" data-fl="mob">小怪</button><button class="ro-btn" data-fl="mini">小王</button><button class="ro-btn" data-fl="mvp">MVP</button><button class="ro-btn" data-fl="on">已選</button></div>' +
@@ -127,6 +128,7 @@ function panel() {
       }).join("") + '</div>' +
       '<div class="rogt-quick"><button class="ro-btn" id="rogt-q0">全部清零</button><span class="rogt-muted" id="rogt-tot">合計 0</span></div>' +
       '<label class="rogt-chk"><input type="checkbox" id="rogt-god"> 測試用：血量永遠回滿（不會死亡）</label>' +
+      '<label class="rogt-chk" style="margin-top:4px">玩家傷害倍率 <select id="rogt-mult"><option value="1">×1（原本）</option><option value="3">×3</option><option value="10">×10</option><option value="50">×50</option><option value="200">×200</option><option value="1000">×1000</option></select> <small class="rogt-muted">打 BOSS 傷害不夠時調高</small></label>' +
       '<div class="rogt-h" style="margin-top:8px">③ 寶箱 <small>（各 +10 ・ 白色品質）</small></div><div class="rogt-chests">' +
       SLOTS.map(function (p) { return '<div class="rogt-chest"><label>' + p[1] + '</label><select data-slot="' + p[0] + '"><option value="">不裝</option>' + itemsOf(p[0]).map(function (id) { return '<option value="' + esc(id) + '">' + esc(tr(R.XS[id].name)) + '</option>'; }).join("") + '</select><small data-eff="' + p[0] + '"></small></div>'; }).join("") + '</div>' +
       '<div class="rogt-note">全數擊敗後會自動吸取掉落物並結算；經驗、裝備、卡片、寶石都照正常規則帶出。</div></div>' +
@@ -167,8 +169,8 @@ function panel() {
       if (t > MAXN) { msg.textContent = "合計不能超過 " + MAXN + " 隻"; return; }
       var counts = {}; inputs().forEach(function (i) { var n = Math.max(0, Math.floor(+i.value || 0)); if (n) counts[i.dataset.n] = n; });
       cfg.items = {}; Array.prototype.forEach.call(root.querySelectorAll("select[data-slot]"), function (s) { if (s.value) cfg.items[s.dataset.slot] = s.value; });
-      cfg.god = root.querySelector("#rogt-god").checked;
-      close(); S.pending = { skill: cfg.skill, mode: cfg.mode, god: cfg.god, counts: counts, items: cfg.items }; start(S.pending);
+      cfg.god = root.querySelector("#rogt-god").checked; cfg.mult = +root.querySelector("#rogt-mult").value || 1; cfg.picks = +root.querySelector("#rogt-picks").value || 15;
+      close(); S.pending = { skill: cfg.skill, mode: cfg.mode, god: cfg.god, mult: cfg.mult, picks: cfg.picks, counts: counts, items: cfg.items }; start(S.pending);
     };
   }
   function start(P) {
@@ -193,6 +195,7 @@ function panel() {
       var sp0 = W.spawnEnemy.bind(W);
       W.spawnEnemy = function () { var u = sp0.apply(null, arguments); if (u && u.def) { u.maxHp = u.hp = Math.max(1, Math.round(u.def.hp)); u.damage = u.def.damage; } return u; };
     }
+    if (P.mult > 1) { var dm0 = W.damageMultiplier.bind(W); W.damageMultiplier = function () { return dm0() * P.mult; }; }
     if (P.skill) {
       set("gainExp", nop); set("syncSkillDeity", nop);
       W.weapons = []; W.slots = []; W.basicAttack = null; W.addWeapon(P.skill);
@@ -241,12 +244,12 @@ function panel() {
     document.body.appendChild(box); guardKeys(box);
     function render() {
       var n = st.picks.length;
-      if (n >= PICKS) { box.remove(); begin(st); return; }
+      if (n >= st.P.picks) { box.remove(); begin(st); return; }
       var ch = choicesFor(W, w), agg = {};
       st.picks.forEach(function (p) { agg[p.name] = (agg[p.name] || 0) + 1; });
-      var h = '<div class="rogt-pick-in"><div class="rogt-pick-head"><div class="rogt-pick-t">升級卡　' + (n + 1) + ' / ' + PICKS + '</div>' +
+      var h = '<div class="rogt-pick-in"><div class="rogt-pick-head"><div class="rogt-pick-t">升級卡　' + (n + 1) + ' / ' + st.P.picks + '</div>' +
         '<div class="rogt-pick-s"><img src="' + esc(icon(st.P.skill)) + '" alt="">' + esc(sname(st.P.skill)) + '　<span>自由選擇・普通品質</span></div>' +
-        '<div class="rogt-prog">' + Array.apply(null, Array(PICKS)).map(function (_, i) { return '<i class="' + (i < n ? "on" : "") + '"></i>'; }).join("") + '</div></div>' +
+        '<div class="rogt-prog">' + Array.apply(null, Array(st.P.picks)).map(function (_, i) { return '<i class="' + (i < n ? "on" : "") + '"></i>'; }).join("") + '</div></div>' +
         '<div class="rogt-cards">' + ch.map(function (c, i) {
           var ps = parts(w, c);
           return '<div class="pk-slot" style="--q:' + Q_COLOR + ';--i:' + i + '"><button class="pk-card" data-i="' + i + '"><span class="pk-key">' + (i + 1) + '</span><span class="pk-badge">普通</span>' +
