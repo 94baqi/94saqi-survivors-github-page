@@ -4,7 +4,7 @@ import {existsSync,readFileSync,writeFileSync,renameSync} from "node:fs";
 import {validGuildPixels} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-emblem.js";
 import {createHash,randomInt} from "node:crypto";
 import {CENTER,HOUR,WAR_RESTART_MS,CELL,HALL,WAR_MAP,WAR_PROTOCOL,WAR_MONSTERS,WAR_WEAPONS,warAppearance,warBuild,warStats,
-  freshBuild,gearOptions,skillFits,equipWeapon,warSkillSelection,warXpNext,guaranteedChests,chestLimit}
+  freshBuild,gearOptions,skillFits,equipWeapon,equipOffhand,warSkillSelection,warXpNext,guaranteedChests,chestLimit}
   from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 import {PARTY_LIMIT,validatePartyProfile} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
@@ -50,8 +50,12 @@ function migrateSeat(p){
   const preferred=[old.gear.weapon,next.gear.weapon,...weapons].find(w=>
     weapons.includes(w)&&next.skills.every(id=>skillFits(id,w)));
   equipWeapon(next,preferred);
+  if(gearOptions(job,"offhand",gender,preferred).includes(old.gear.offhand)){
+    equipOffhand(next,"offhand",old.gear.offhand);
+    next.offhandCards=old.offhandCards??[];
+  }
   for(const k of Object.keys(next.gear)){
-    if(k!=="weapon"&&gearOptions(job,k,gender).includes(old.gear[k]))next.gear[k]=old.gear[k];
+    if(k!=="weapon"&&k!=="offhand"&&gearOptions(job,k,gender).includes(old.gear[k]))next.gear[k]=old.gear[k];
   }
   next.skills=warSkillSelection(job,next,gender).chosen;
   p.build=warBuild(job,next,gender);
@@ -573,7 +577,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     const build=clean&&warBuild(job,loadout,clean.look.gender);
     if(!build)return {error:"build"};
     if(rawProfile.look.equip?.falcon===true)clean.look.equip.falcon=true;
-    const look=warAppearance(job,clean.look,build.gear.weapon);
+    const look=warAppearance(job,clean.look,build.gear);
     const old=seats.get(user.seat);
     if(old&&old.guild!==user.guild)return {error:"switched"};
     // A fresh deployment can change equipment and talents after leaving.

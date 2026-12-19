@@ -10,7 +10,7 @@ import {warLoadout} from "../ro-survivors-frontend-2026-12-02/standalone-guild-w
 import {sniperTree} from "./fixtures/guild-war-sniper.mjs";
 import {warNoticeText} from "../ro-survivors-frontend-2026-12-02/standalone-town-war-news.js";
 import {warStanding} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-ranking.js";
-import {freshBuild,warBuild,warStats,WAR_JOBS,WAR_CARDS,WAR_MONSTERS,WAR_WEAPONS,WAR_ACTIONS,WAR_TALENTS,warSkillPool,warSkillSelection,gearOptions,warSlots,skillFits,equipWeapon,validWarTalents,HOUR,METAL_HP,WAR_RESTART_MS,METAL_PROTECTION_MS,PVP_RATIO,WAR_PROTOCOL,CENTER,CELL} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
+import {freshBuild,warBuild,warStats,WAR_JOBS,WAR_CARDS,WAR_MONSTERS,WAR_WEAPONS,WAR_ACTIONS,WAR_TALENTS,warSkillPool,warSkillSelection,gearOptions,warSlots,skillFits,equipWeapon,equipOffhand,warCards,cardCapacity,validWarTalents,HOUR,METAL_HP,WAR_RESTART_MS,METAL_PROTECTION_MS,PVP_RATIO,WAR_PROTOCOL,CENTER,CELL} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 
 const hero={name:"守衛",look:{job:"swordsman",gender:"m",equip:{weapon:1252}},cards:[4147],level:99};
 const user=(id,guild=id)=>({seat:id,guild,name:guild,emblem:1});
@@ -385,7 +385,7 @@ test("every offered weapon and armor set fits its job and the advertised card sl
       const kit=freshBuild(job);
       equipWeapon(kit,weapon);
       kit.skills=def.skills.filter(id=>skillFits(id,weapon)).slice(0,def.limit);
-      const slots=warSlots(weapon);
+      const slots=warSlots(kit.gear);
       assert.equal("shield" in kit.gear,!WAR_WEAPONS[weapon].twoHanded);
       assert.ok(WAR_WEAPONS[weapon].jobs.includes(job));
       for(const [key,[,count]] of Object.entries(slots)){
@@ -410,6 +410,88 @@ test("every offered weapon and armor set fits its job and the advertised card sl
   const sword=build();
   equipWeapon(sword,10);
   assert.equal(warBuild("swordsman",sword),null,"shield bash needs a shield");
+});
+
+test("assassins can equip a second dagger, keep two sockets per hand and trade only the offhand for a shield",()=>{
+  const kit=freshBuild("assassin"), dagger=3;
+  assert.equal(cardCapacity(warSlots(kit.gear)),8);
+  equipWeapon(kit,dagger);
+  kit.cards=[4146,4625,4291,4004,4021,4123,4006,4002,4010];
+  assert.equal(cardCapacity(warSlots(kit.gear)),9);
+  assert.equal(warStats("assassin",kit).mayaCounter,.1);
+  equipOffhand(kit,"offhand",dagger);
+  assert.equal(kit.gear.shield,undefined);
+  assert.ok(!kit.cards.includes(4146));
+  kit.offhandCards.push(4147,4025);
+  assert.equal(cardCapacity(warSlots(kit.gear)),10);
+  assert.equal(warCards(kit).length,10);
+  const stats=warStats("assassin",kit);
+  assert.equal(stats.attack,170);
+  assert.equal(stats.mayaCounter,undefined);
+  assert.equal(stats.areaMult,.2);
+  assert.equal(stats.stunChance,.02);
+  const map=new Map(),memory=warLoadout("two","assassin",()=>({
+    getItem:key=>map.get(key),setItem:(key,value)=>map.set(key,value),
+  }),"f");
+  memory.save(kit,0);
+  memory.saveRecord(1,"雙持",kit);
+  assert.deepEqual(memory.readRecord(1).build,kit);
+  assert.deepEqual(memory.read().build,kit);
+  const stable=warBuild("assassin",kit,"f");
+  assert.deepEqual(stable.offhandCards,[4025,4147]);
+  assert.deepEqual(stable.cards.filter(id=>WAR_CARDS[id].slot==="weapon"),[4291,4625]);
+  equipWeapon(kit,dagger);
+  assert.deepEqual(kit.offhandCards,[4147,4025]);
+  equipOffhand(kit,"shield",1);
+  assert.equal(kit.gear.offhand,undefined);
+  assert.equal(kit.offhandCards,undefined);
+  assert.equal(warCards(kit).length,8);
+  assert.equal(warStats("assassin",kit).attack,135);
+  assert.ok(warBuild("assassin",kit,"f"));
+  const restored=memory.read().build;
+  equipWeapon(restored,13);
+  assert.deepEqual(restored.gear,freshBuild("assassin").gear);
+  assert.equal(restored.offhandCards,undefined);
+  assert.deepEqual(restored.cards,kit.cards);
+  assert.ok(warBuild("assassin",restored,"f"));
+});
+
+test("the battle service validates the offhand, both card pools and re-entry independently of the submitted look",()=>{
+  const arena=createGuildWar({now:()=>1500});
+  const profile={name:"雙短劍",look:{job:"thief",promotion:"assassin",gender:"m",equip:{offhand:1110,shield:2103}}};
+  const kit={...freshBuild("assassin"),advancedJob:"assassin_cross"};
+  equipWeapon(kit,3);
+  const shield=structuredClone(kit);
+  equipOffhand(kit,"offhand",3);
+  kit.cards=[4625,4291];
+  kit.offhandCards=[4147,4025];
+  const enter=(patch={},reconnect=false)=>arena.join(user("dual"),profile,{...kit,...patch},0,reconnect);
+  for(const patch of [
+    {gear:{...kit.gear,shield:0}},{gear:{...kit.gear,weapon:13}},{gear:{...kit.gear,offhand:13}},
+    {cards:[4625,4291,4147],offhandCards:[]},{cards:[4146]},{offhandCards:[4146]},
+    {offhandCards:[4291]},{offhandCards:[4147,4147]},{offhandCards:[4147,4025,4625],cards:[]},
+    {offhandCards:[-1]},{offhandCards:null},{offhandCards:"4147"},{...shield,offhandCards:[4147]},
+  ])assert.equal(enter(patch).error,"build",JSON.stringify(patch));
+  for(const job of Object.keys(WAR_JOBS)){
+    const draft=freshBuild(job);
+    for(const w of gearOptions(job,"weapon","m")){
+      const expected=job==="assassin"&&w===3;
+      assert.deepEqual(gearOptions(job,"offhand","m",w),expected?[3]:[]);
+      equipWeapon(draft,w);
+      equipOffhand(draft,"offhand",3);
+      assert.equal(!!warBuild(job,draft,"m"),expected,job+" "+w);
+    }
+  }
+  const first=enter();
+  assert.deepEqual(first.profile.look.equip,{weapon:1201,offhand:1201});
+  assert.deepEqual(arena.roster()[0].look.equip,first.profile.look.equip);
+  arena.leave(first.id);
+  assert.equal(enter({cards:[4625,4025],offhandCards:[4291,4147]},true).error,"locked");
+  assert.equal(enter({offhandCards:[4025,4147]},true).id,first.id);
+  arena.leave(first.id);
+  const again=arena.join(user("dual"),profile,shield,0);
+  assert.equal(again.id,first.id);
+  assert.deepEqual(again.profile.look.equip,{weapon:1201,shield:2103});
 });
 
 test("a promoted hunter uses a bow, has no shield slot and cannot send cross-job attacks or gear",()=>{

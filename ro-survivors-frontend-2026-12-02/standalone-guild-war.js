@@ -2,7 +2,7 @@ import { warRanking } from "./standalone-guild-war-ranking.js";
 import { mountWarHistory } from "./standalone-guild-war-history.js";
 import {partyServerURL} from "./standalone-party-client.js";
 import {WAR_JOBS,WAR_CARDS,STANDARD,WAR_STAGE,WAR_MONSTERS,WAR_WEAPONS,WAR_PROTOCOL,WAR_RESTART_MS,METAL_REGEN,METAL_PROTECTION_MS,PVP_RATIO,freshBuild,warBuild,warStats,
-  warAppearance,gearOptions,warSlots,warSkillSelection,equipWeapon,validWarTalents,guaranteedChests,chestLimit} from "./standalone-guild-war-rules.js";
+  warAppearance,gearOptions,warSlots,warCards,cardCapacity,warSkillSelection,equipWeapon,equipOffhand,validWarTalents,guaranteedChests,chestLimit} from "./standalone-guild-war-rules.js";
 import {mountNativeWar,metalWaitText} from "./standalone-guild-war-view.js";
 import {warLoadout,WAR_RECORD_SLOTS} from "./standalone-guild-war-loadout.js";
 
@@ -110,7 +110,9 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       Object.keys(characterTree.talents).length===Object.keys(build.talents).length &&
       Object.entries(characterTree.talents).every(([id,n])=>build.talents[id]===n);
   }
-  const selectedCount=slot=>build.cards.filter(id=>WAR_CARDS[id].slot===slot).length;
+  const slotCards=key=>key==="offhand"?build.offhandCards:build.cards.filter(id=>WAR_CARDS[id].slot===key);
+  const gearName=key=>key==="offhand"?"副手短劍":key==="weapon"&&build.gear.offhand!==undefined?"主手短劍":STANDARD[key][build.gear[key]][0];
+  const weaponName=kit=>kit.gear.offhand!==undefined?"雙持短劍":STANDARD.weapon[kit.gear.weapon][0];
   function notify(copy){status.textContent=copy;}
   function showMerit(result){
     const balance=getMerit?.();
@@ -298,32 +300,36 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       tools.append(button("選擇裝備",()=>step("gear"),true));
       notify("已選 "+plan.equipped.length+" / "+plan.max+" 招");
     }else if(page==="gear"){
-      const slots=warSlots(build.gear.weapon);
+      const slots=warSlots(build.gear);
       content.append(text("p",native.jobName(job,gender)+"的城戰配給 · 數字為卡槽數。個人裝備、精煉、寶石和寵物不會帶入。"));
-      for(const [k,variants] of Object.entries(STANDARD)){
+      for(const row of Object.keys(STANDARD)){
         const line=text("div",null,"war-gear");
-        if(!slots[k]){
-          line.append(text("b","盾牌"),text("small","雙手武器無法搭配盾牌或盾牌卡。"));
+        const side=row==="shield",slot=side&&slots.offhand?slots.offhand:slots[row];
+        if(!slot){
+          line.append(text("b",job==="assassin"?"副手":"盾牌"),text("small",job==="assassin"?"拳刃占用雙手。改用制式短劍即可搭配副手短劍或盾牌。":"雙手武器無法搭配盾牌或盾牌卡。"));
           content.append(line);
           continue;
         }
-        line.append(text("b",slots[k][0]+" ×"+slots[k][1]));
+        line.append(text("b",slot[0]+" ×"+slot[1]));
         const options=text("div",null,"war-options");
-        for(const i of gearOptions(job,k,gender)){
-          const [name,desc]=variants[i];
+        for(const k of side?["shield","offhand"]:[row])for(const i of gearOptions(job,k,gender,build.gear.weapon)){
+          const [name,desc]=STANDARD[k==="offhand"?"weapon":k][i];
           const b=button("",()=>{
-            const count=build.cards.length;
-            if(k==="weapon"){
-              equipWeapon(build,i);
-              build.skills=selection().chosen;
-            }else build.gear[k]=i;
+            const count=warCards(build).length;
+            const removed=slots.offhand?"副手短劍":"盾牌";
+            if(k==="weapon")equipWeapon(build,i);
+            else if(side)equipOffhand(build,k,i);
+            else build.gear[k]=i;
+            if(k==="weapon"||side)build.skills=selection().chosen;
             remember();
             const top=content.scrollTop;step("gear");content.scrollTop=top;
-            if(count>build.cards.length)notify("已改用雙手武器，盾牌及盾牌卡已卸下。");
+            if(count>warCards(build).length)notify("已卸下"+removed+"及其卡片。");
           });
           b.className="war-choice";b.dataset.slot=k;b.dataset.variant=i;
           b.setAttribute("aria-pressed",String(build.gear[k]===i));
-          const copy=text("span");copy.append(text("b",name),text("small",desc));
+          const copy=text("span");
+          copy.append(text("b",k==="offhand"?"副手短劍":name),text("small",side&&job==="assassin"?
+            (k==="offhand"?"武器卡 ×2":"盾牌卡 ×1")+" · "+desc:desc));
           b.append(copy);
           options.append(b);
         }
@@ -331,7 +337,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
         content.append(line);
       }
       const stats=warStats(job,build);
-      notify("生命 "+stats.mhp+"　·　"+STANDARD.weapon[build.gear.weapon][0]);
+      notify("生命 "+stats.mhp+"　·　"+weaponName(build));
       tools.append(button("選擇卡片",()=>step("cards"),true));
     }else if(page==="cards"){
       renderCards();
@@ -479,13 +485,12 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     tools.append(enter);
     updateWait();
   }
-  const cardCapacity=slots=>Object.values(slots).reduce((n,[,count])=>n+count,0);
   function renderRecords(){
     const list=text("div",null,"war-records");
     const describe=kit=>{
       const points=Object.values(kit.talents).reduce((sum,n)=>sum+n,0);
-      return [STANDARD.weapon[kit.gear.weapon][0],"天賦 "+points+" 點",
-        "技能 "+warSkillSelection(job,kit,gender).equipped.length+"/"+def.limit,"卡片 "+kit.cards.length+"/"+cardCapacity(warSlots(kit.gear.weapon))].join(" · ");
+      return [weaponName(kit),"天賦 "+points+" 點",
+        "技能 "+warSkillSelection(job,kit,gender).equipped.length+"/"+def.limit,"卡片 "+warCards(kit).length+"/"+cardCapacity(warSlots(kit.gear))].join(" · ");
     };
     const currentKit=text("div",null,"war-current-kit");
     currentKit.append(text("b","目前配置"),text("span",describe(build)));
@@ -589,7 +594,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
   function renderSockets(slots,actions){
     const rack=text("div",null,"war-rack");
     const heading=text("div",null,"war-rack-title");
-    heading.append(text("b","裝備與插卡"),text("span","卡片　"+build.cards.length+" / "+cardCapacity(slots)));
+    heading.append(text("b","裝備與插卡"),text("span","卡片　"+warCards(build).length+" / "+cardCapacity(slots)));
     if(actions){
       const browse=button("全部卡片",()=>actions.choose(""));
       browse.className="war-browse-all";
@@ -597,18 +602,18 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     }
     rack.append(heading);
     for(const [key,[slotName,capacity]] of Object.entries(slots)){
-      const index=build.gear[key],gearName=STANDARD[key][index][0];
-      const equipped=build.cards.filter(id=>WAR_CARDS[id].slot===key);
+      const index=build.gear[key],name=gearName(key);
+      const equipped=slotCards(key);
       const row=text("div",null,"war-socket-row");
       row.dataset.equipment=key;
       row.setAttribute("role","group");
-      row.setAttribute("aria-label",slotName+" · "+gearName);
+      row.setAttribute("aria-label",slotName+" · "+name);
       const gear=actions?button("",()=>actions.choose(key)):text("div");
       gear.className="war-socket-gear";
-      if(actions)gear.setAttribute("aria-label","篩選"+slotName+"卡片 · "+gearName);
+      if(actions)gear.setAttribute("aria-label","篩選"+slotName+"卡片 · "+name);
       const label=text("span");
-      label.append(text("small",slotName+"　"+equipped.length+"/"+capacity),text("b",gearName));
-      const icon=key==="weapon"?WAR_WEAPONS[index].id:gearIcons[key][index];
+      label.append(text("small",slotName+"　"+equipped.length+"/"+capacity),text("b",name));
+      const icon=key==="weapon"||key==="offhand"?WAR_WEAPONS[index].id:gearIcons[key][index];
       gear.append(picture(new URL("./assets/items/"+icon+".png",import.meta.url).href),label);
       const sockets=text("div",null,"war-sockets");
       for(let n=0;n<capacity;n++){
@@ -616,7 +621,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
         if(id==null){
           const empty=actions?button("選擇卡片",()=>actions.choose(key)):text("span","空卡槽");
           empty.className="war-socket-empty";
-          empty.setAttribute("aria-label",gearName+" 第 "+(n+1)+" 槽，"+empty.textContent);
+          empty.setAttribute("aria-label",name+" 第 "+(n+1)+" 槽，"+empty.textContent);
           sockets.append(empty);
           continue;
         }
@@ -628,7 +633,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
         if(actions){
           const remove=button("",()=>actions.remove(id));
           remove.className="war-eject";
-          remove.setAttribute("aria-label","從"+gearName+"卸下"+card.name);
+          remove.setAttribute("aria-label","從"+name+"卸下"+card.name);
           remove.title="卸下"+card.name;
           filled.append(remove);
         }
@@ -651,7 +656,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       }
       summary.append(text("h3",label),row);
     }
-    const slots=warSlots(build.gear.weapon);
+    const slots=warSlots(build.gear);
     group("職業天賦",native.trees.lineage(job).map(id=>({
       name:native.jobName(id,gender)+" "+native.trees.spent(build.talents,id)+" 點",
     })));
@@ -671,8 +676,9 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       const id=Number(key);
       return {id,...spec,...native.card(id)};
     });
-    const slots=warSlots(build.gear.weapon);
+    const slots=warSlots(build.gear);
     const available=cards.filter(card=>slots[card.slot]);
+    const selectedCount=key=>slotCards(key).length;
     const query=text("input");query.type="search";query.placeholder="搜尋卡名或效果";query.setAttribute("aria-label",query.placeholder);
     const slot=text("select");slot.setAttribute("aria-label","卡片部位");slot.add(new Option("全部部位",""));
     for(const [k,[name]] of Object.entries(slots))slot.add(new Option(name,k));
@@ -711,7 +717,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     function hint(){
       const key=slot.value;
       if(!key)return notify("每種卡限一張，離場後可重新配卡。");
-      const gear=STANDARD[key][build.gear[key]][0];
+      const gear=gearName(key);
       notify(selectedCount(key)===slots[key][1]
         ?gear+"已插滿，換卡前請先卸下一張。"
         :"選擇要插入"+gear+"的卡片。");
@@ -720,14 +726,15 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       const word=query.value.trim().toLowerCase(),key=slot.value;
       const bossOnly=mvp.getAttribute("aria-pressed")==="true";
       let shown=0;
+      const type=key==="offhand"?"weapon":key;
       for(const {card,b,search} of options){
-        b.hidden=!!((key&&card.slot!==key)||(bossOnly&&!card.mvp)||!search.includes(word));
+        b.hidden=!!((type&&card.slot!==type)||(bossOnly&&!card.mvp)||!search.includes(word));
         if(!b.hidden)shown++;
       }
       for(const row of rack.querySelectorAll("[data-equipment]")){
         row.querySelector(".war-socket-gear").setAttribute("aria-pressed",String(row.dataset.equipment===key));
       }
-      title.textContent=key?STANDARD[key][build.gear[key]][0]+"可用卡片":bossOnly?"王卡":"卡片清單";
+      title.textContent=key?gearName(key)+"可用卡片":bossOnly?"王卡":"卡片清單";
       count.textContent=shown+" 種";
       noResults.hidden=shown!==0;
       if(resetScroll)list.scrollTop=0;
@@ -736,11 +743,12 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     function filterSlot(){
       // Show existing cards first when inspecting a slot. Keep the order
       // stable during a click so the next card doesn't move under the finger.
-      const selected=slot.value?build.cards.filter(id=>WAR_CARDS[id].slot===slot.value):[];
+      const selected=slot.value?slotCards(slot.value):[];
       const installed=selected.map(id=>options.find(({card})=>card.id===id).b);
       const rest=options.filter(({card})=>!selected.includes(card.id));
       list.replaceChildren(...installed,...rest.map(({b})=>b));
-      filter();
+      refresh();
+      list.scrollTop=0;
     }
     function choose(key){
       slot.value=key;query.value="";mvp.setAttribute("aria-pressed","false");
@@ -750,12 +758,22 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     }
     function remove(id){
       const card=cards.find(c=>c.id===id);
+      const key=cardSlot(card);
       toggle(card);
-      rack.querySelector('[data-equipment="'+card.slot+'"] .war-socket-gear')?.focus({preventScroll:true});
+      rack.querySelector('[data-equipment="'+key+'"] .war-socket-gear')?.focus({preventScroll:true});
+    }
+    function cardSlot(card){
+      if(!slots.offhand||card.slot!=="weapon")return card.slot;
+      if(build.offhandCards.includes(card.id))return "offhand";
+      if(build.cards.includes(card.id))return "weapon";
+      if(slot.value==="weapon"||slot.value==="offhand")return slot.value;
+      return selectedCount("weapon")<slots.weapon[1]?"weapon":"offhand";
     }
     function toggle(card){
-      const key=card.slot,gear=STANDARD[key][build.gear[key]][0],used=build.cards.includes(card.id);
-      if(used)build.cards=build.cards.filter(n=>n!==card.id);
+      const key=cardSlot(card),gear=gearName(key);
+      const target=key==="offhand"?build.offhandCards:build.cards;
+      const index=target.indexOf(card.id),used=index!==-1;
+      if(used)target.splice(index,1);
       else if(selectedCount(key)>=slots[key][1]){
         notify(slots[key][0]+"插槽已滿，請先從"+gear+"卸下卡片。");
         editor.classList.remove("war-browsing");
@@ -763,7 +781,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
         row.scrollIntoView({block:"nearest"});
         row.querySelector(".war-eject")?.focus({preventScroll:true});
         return;
-      }else build.cards.push(card.id);
+      }else target.push(card.id);
       remember();
       const rackTop=rack.scrollTop,updated=renderSockets(slots,{choose,remove});
       rack.replaceWith(updated);rack=updated;
@@ -773,11 +791,13 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       notify(used?"已從"+gear+"卸下"+card.name+"。":card.name+"已插入"+gear+"。");
     }
     function refresh(){
+      const equipped=new Set(warCards(build));
       for(const {card,b,state} of options){
-        const chosen=build.cards.includes(card.id);
+        const chosen=equipped.has(card.id),key=cardSlot(card);
         b.setAttribute("aria-pressed",String(chosen));
-        const gear=STANDARD[card.slot][build.gear[card.slot]][0];
-        state.textContent=chosen?"已插入":slots[card.slot][0];
+        b.disabled=!!(chosen&&slot.value&&slot.value!==key);
+        const gear=gearName(key);
+        state.textContent=chosen?"已插入":slots[key][0];
         if(chosen)state.append(text("small",gear));
         state.title=gear;
       }
@@ -883,9 +903,9 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     const stats=warStats(job,build);
     // Only issued pieces are applied here. Monster cards are applied
     // once using the game's own card definitions in the native loadout.
-    const issued=warStats(job,{...build,cards:[]});
+    const issued=warStats(job,{...build,cards:[],offhandCards:[]});
     const {equipped,fixed}=selection();
-    const kit={...build,equipped,fixed,stage:WAR_STAGE,pool:Object.keys(WAR_MONSTERS),
+    const kit={...build,equippedCards:warCards(build),equipped,fixed,stage:WAR_STAGE,pool:Object.keys(WAR_MONSTERS),
       mhp:stats.mhp,weaponId:WAR_WEAPONS[build.gear.weapon].id,
       applyEquipment(s){
         s.atk+=issued.attack;s.matk+=100*issued.magic;
@@ -977,7 +997,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       url.pathname+="/socket";
       const ws=socket=new WebSocket(url);
       timeout=setTimeout(()=>{if(ws===socket)ws.close();},9000);
-      const display={name:profile.name,look:warAppearance(job,profile.look,build.gear.weapon)};
+      const display={name:profile.name,look:warAppearance(job,profile.look,build.gear)};
       const join=token=>ws.send(JSON.stringify({t:"join",v:WAR_PROTOCOL,start:round.start,token,profile:display,build,
         reconnect:rejoin,...rejoin?{epoch:entryEpoch}:{}}));
       ws.onopen=()=>grouped?ws.send(JSON.stringify({t:"party",v:WAR_PROTOCOL,start:round.start,party})):join(pass);

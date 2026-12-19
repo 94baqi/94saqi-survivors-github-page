@@ -8852,7 +8852,7 @@ function launchGuildWar({session,build,create,quit,active,takeParty}) {
       advancedCatalog:base.advancedSkills,
       applyStats(stats){
         base.applyStats(stats);
-        for(const id of build.cards)for(const bonus of Zt[id].bonuses)bonus.apply(stats,1);
+        for(const id of build.equippedCards)for(const bonus of Zt[id].bonuses)bonus.apply(stats,1);
         build.applyEquipment(stats);
       }};
     const noop=()=>{};
