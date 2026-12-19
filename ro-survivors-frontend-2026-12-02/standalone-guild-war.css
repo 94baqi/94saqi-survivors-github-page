@@ -340,13 +340,7 @@
 }
 #guild-war-hud .war-list > small { display:block; padding:6px 2px 0; color:#37537b; }
 #run-labels .war-name[hidden] { display:none; }
-#run-labels .war-name b {
-  display:flex;align-items:center;gap:4px;padding:1px 6px 1px 3px;
-  border-radius:5px;background:#0c142ba8;line-height:20px;
-}
-#run-labels .war-name .guild-crest { width:20px;height:20px;filter:drop-shadow(0 1px 1px #0008); }
-#run-labels .war-self b { color:#fff1b8; }
-#hud-name .guild-crest { width:1.1em;height:1.1em;margin-right:3px;vertical-align:-.2em; }
+#run-labels .war-name .guild-crest { width:18px;height:18px;margin-right:3px;vertical-align:middle; }
 #run-labels .war-name.war-rival b { color:#ffbbb1; }
 #run-labels .war-name.war-rival i span { background:#ee6655; }
 @media(max-width:700px),(max-height:500px) {

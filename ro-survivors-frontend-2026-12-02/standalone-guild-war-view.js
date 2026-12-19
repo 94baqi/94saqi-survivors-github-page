@@ -136,44 +136,10 @@ function makeHud(game,session,emblem,quit){
   };
 }
 
-function warNameplate(emblem,self=false){
-  const label=document.createElement("div"),title=document.createElement("b");
-  label.className="run-mate war-name"+(self?" war-self":"");
-  label.hidden=true;
-  label.append(title);
-  const hudName=self?document.querySelector("#hud-name > span"):null;
-  if(!self){
-    const bar=document.createElement("i");
-    bar.append(document.createElement("span"));
-    label.append(bar);
-  }
-  document.getElementById("run-labels").append(label);
-  let previous,player;
-  return {label,
-    sync(name,guild){
-      // Most roster updates are monster spawns. Keep decoded crests in place.
-      if(player===name&&previous?.name===guild?.name&&
-         previous?.emblem===guild?.emblem&&previous?.pixels===guild?.pixels)return;
-      previous=guild;player=name;
-      title.textContent=name;
-      hudName?.querySelector(".guild-crest")?.remove();
-      if(!guild)return;
-      title.prepend(emblem(guild.emblem,guild.pixels));
-      if(self)hudName?.prepend(emblem(guild.emblem,guild.pixels));
-      else title.append(" · "+guild.name);
-    },
-    destroy(){
-      label.remove();
-      hudName?.querySelector(".guild-crest")?.remove();
-    },
-  };
-}
-
 export function mountNativeWar({game:g,session,build,native,emblem,send,quit,onRespawn}){
   const me=session.me, people=new Map(),targets=new Map(),byNid=new Map(),hits=new Map(),attacks=new Map();
   const metal=emperium(g,native.emperium);
   const hud=makeHud(g,session,emblem,quit);
-  const self=warNameplate(emblem,true);
   let epoch=session.epoch,life=session.spawn[6],host=false,active=true,loaded=false,respawnAt=0;
   let world,nextRoster,received=performance.now(),lastSend=-Infinity,seq=0,healing=0,selected=null,casts=[],receipts=[];
   let myGuild,oldHp=session.metal,support=[],pendingLabel;
@@ -315,30 +281,45 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit,onR
     target.hp=hp;
     return target;
   }
+  function syncName(other,row,guild){
+    // Monster spawns also refresh the roster. Keep unchanged crests in place.
+    const last=other.badge;
+    if(last&&guild&&other.name===row.name&&last.name===guild.name&&
+       last.emblem===guild.emblem&&last.pixels===guild.pixels)return;
+    other.name=row.name;
+    other.badge=guild;
+    if(guild)other.title.replaceChildren(guild.name+" · ",emblem(guild.emblem,guild.pixels),row.name);
+    else other.title.textContent=row.name;
+  }
   function roster(packet,events){
     myGuild=packet.entities.find(row=>row.id===me)?.guild;
     const guilds=hud.rank(packet.rows,myGuild);
     const present=new Set();
     for(const row of packet.entities){
       present.add(row.id);
-      if(row.id===me){
-        self.sync(row.name,guilds.get(row.guild));
+      if(row.id===me)continue;
+      const current=people.get(row.id);
+      if(current){
+        if(current.avatar)syncName(current,row,guilds.get(row.guild));
+        // A short leave keeps the same seat, even after a wardrobe change.
+        if(current.avatar && JSON.stringify(current.look)!==JSON.stringify(row.look)){
+          current.look=row.look;
+          current.avatar.setLook(row.look);
+        }
         continue;
       }
-      let other=people.get(row.id);
-      if(!other){
-        other={...row};
-        if(row.id>0){
-          other.plate=warNameplate(emblem);
-          other.avatar=native.avatar(g,row,other.plate.label);
-        }
-        people.set(row.id,other);
-      }else if(other.avatar && JSON.stringify(other.look)!==JSON.stringify(row.look)){
-        // A short leave keeps the same seat, even after a wardrobe change.
-        other.look=row.look;
-        other.avatar.setLook(row.look);
+      const other={...row};
+      if(row.id>0){
+        const label=document.createElement("div");
+        label.className="run-mate war-name";
+        const title=document.createElement("b"),bar=document.createElement("i");
+        other.title=title;
+        syncName(other,row,guilds.get(row.guild));
+        bar.append(document.createElement("span"));label.append(title,bar);
+        document.getElementById("run-labels").append(label);
+        other.avatar=native.avatar(g,row,label);
       }
-      other.plate?.sync(row.name,guilds.get(row.guild));
+      people.set(row.id,other);
     }
     // Each roster precedes its matching frame. Credit a disappearing monster
     // once, before its native instance (including position and elite flag) goes.
@@ -381,7 +362,6 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit,onR
       // The native revive announcement can outlast spawn protection.
       document.getElementById("announce")?.classList.remove("show");
       g.player.die();
-      self.label.hidden=true;
       casts=[];support=[];hits.clear();healing=0;selected=null;
     }
     if(Math.hypot(g.player.x-own[1],g.player.y-own[2])>170)resetPos(own);
@@ -463,14 +443,6 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit,onR
     metal.update();
     growth.update();
     hud.growth(growth);
-    // Keep our name below the native HP bar, clear of nearby overhead names.
-    const bar=g.playerBar?.g;
-    const hidden=!myGuild||!bar?.visible||g.player.dead;
-    if(self.label.hidden!==hidden)self.label.hidden=hidden;
-    if(!hidden){
-      const y=Math.round(bar.y+6*bar.scale.y+3);
-      self.label.style.transform=`translate(${bar.x}px, ${y}px) translateX(-50%)`;
-    }
     for(const [id,other] of people){
       if(!other.avatar||!other.positioned)continue;
       const a=other.avatar;
@@ -504,7 +476,7 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit,onR
     if(!active)return;
     active=false;
     for(const p of people.values())p.avatar?.destroy();
-    people.clear();targets.clear();self.destroy();hud.destroy();
+    people.clear();targets.clear();hud.destroy();
   }
   g.state="partywait";
   g.pvp={remaining,destroy};
