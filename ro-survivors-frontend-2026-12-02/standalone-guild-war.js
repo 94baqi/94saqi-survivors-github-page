@@ -1005,6 +1005,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       url.protocol=url.protocol==="https:"?"wss:":"ws:";
       url.pathname+="/socket";
       const ws=socket=new WebSocket(url);
+      const guildArt=new Map();
       timeout=setTimeout(()=>{if(ws===socket)ws.close();},9000);
       const display={name:profile.name,look:warAppearance(job,profile.look,build.gear)};
       const join=token=>ws.send(JSON.stringify({t:"join",v:WAR_PROTOCOL,start:round.start,token,profile:display,build,
@@ -1013,6 +1014,16 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       ws.onmessage=async event=>{
         if(disposed||socket!==ws)return;
         const packet=JSON.parse(event.data);
+        // While the map loads only the last roster is kept. Resolve compact
+        // rosters here so a preceding crest update or removal isn't lost.
+        if(packet.t==="roster"){
+          if(packet.reuseEmblems){
+            for(const row of packet.rows)row.pixels=guildArt.get(row.id);
+          }else{
+            guildArt.clear();
+            for(const row of packet.rows)if(row.pixels)guildArt.set(row.id,row.pixels);
+          }
+        }
         if(grouped&&connecting&&packet.t==="waiting"){
           clearTimeout(timeout);
           timeout=setTimeout(()=>{if(ws===socket)fail(labels.party_timeout);},125000);

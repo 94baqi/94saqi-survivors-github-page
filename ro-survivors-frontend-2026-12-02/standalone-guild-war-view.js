@@ -68,16 +68,13 @@ function makeHud(game,session,emblem,quit){
   hud.append(group,countdown);
   const objective={def:{boss:"mvp",name:"華麗金屬",id:"emperium"},maxHp:session.maxMetal,hp:session.metal};
   const bar=document.getElementById("boss-bar");
-  let rows=session.rows;
-  const name=id=>rows.find(r=>r.id===id)?.name??"無";
-  function rank(next,reuseEmblems=false,guild){
-    if (reuseEmblems) {
-      const art=new Map(rows.map(r=>[r.id,r.pixels]));
-      next=next.map(r=>art.has(r.id)?{...r,pixels:art.get(r.id)}:r);
-    }
-    rows=next;
+  const guilds=new Map();
+  const name=id=>guilds.get(id)?.name??"無";
+  function rank(rows,guild){
+    guilds.clear();
+    for(const row of rows)guilds.set(row.id,row);
     list.replaceChildren(details,warRanking(rows,emblem));
-    const points=guild&&rows.find(row=>row.id===guild)?.merit;
+    const points=guilds.get(guild)?.merit;
     if(points!=null){
       merit.textContent="本場公會戰功 +"+points.toLocaleString("zh-TW")+
         (session.meritRules?.winner?"　結算城主另得 "+session.meritRules.winner+" 點":"");
@@ -88,9 +85,10 @@ function makeHud(game,session,emblem,quit){
       note.textContent="排名　結算時守方另得 "+session.holdPoints+" 分，尚未計入。";
       list.append(note);
     }
+    return guilds;
   }
-  rank(rows);
-  return {focus,rank,name,respawn,
+  rank(session.rows);
+  return {focus,rank,respawn,
     capture(banner){
       list.before(banner);
       focus.disabled=true;
@@ -138,10 +136,44 @@ function makeHud(game,session,emblem,quit){
   };
 }
 
+function warNameplate(emblem,self=false){
+  const label=document.createElement("div"),title=document.createElement("b");
+  label.className="run-mate war-name"+(self?" war-self":"");
+  label.hidden=true;
+  label.append(title);
+  const hudName=self?document.querySelector("#hud-name > span"):null;
+  if(!self){
+    const bar=document.createElement("i");
+    bar.append(document.createElement("span"));
+    label.append(bar);
+  }
+  document.getElementById("run-labels").append(label);
+  let previous,player;
+  return {label,
+    sync(name,guild){
+      // Most roster updates are monster spawns. Keep decoded crests in place.
+      if(player===name&&previous?.name===guild?.name&&
+         previous?.emblem===guild?.emblem&&previous?.pixels===guild?.pixels)return;
+      previous=guild;player=name;
+      title.textContent=name;
+      hudName?.querySelector(".guild-crest")?.remove();
+      if(!guild)return;
+      title.prepend(emblem(guild.emblem,guild.pixels));
+      if(self)hudName?.prepend(emblem(guild.emblem,guild.pixels));
+      else title.append(" · "+guild.name);
+    },
+    destroy(){
+      label.remove();
+      hudName?.querySelector(".guild-crest")?.remove();
+    },
+  };
+}
+
 export function mountNativeWar({game:g,session,build,native,emblem,send,quit,onRespawn}){
   const me=session.me, people=new Map(),targets=new Map(),byNid=new Map(),hits=new Map(),attacks=new Map();
   const metal=emperium(g,native.emperium);
   const hud=makeHud(g,session,emblem,quit);
+  const self=warNameplate(emblem,true);
   let epoch=session.epoch,life=session.spawn[6],host=false,active=true,loaded=false,respawnAt=0;
   let world,nextRoster,received=performance.now(),lastSend=-Infinity,seq=0,healing=0,selected=null,casts=[],receipts=[];
   let myGuild,oldHp=session.metal,support=[],pendingLabel;
@@ -285,31 +317,28 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit,onR
   }
   function roster(packet,events){
     myGuild=packet.entities.find(row=>row.id===me)?.guild;
-    hud.rank(packet.rows,packet.reuseEmblems,myGuild);
+    const guilds=hud.rank(packet.rows,myGuild);
     const present=new Set();
     for(const row of packet.entities){
       present.add(row.id);
-      if(row.id===me)continue;
-      const current=people.get(row.id);
-      if(current){
-        // A short leave keeps the same seat, even after a wardrobe change.
-        if(current.avatar && JSON.stringify(current.look)!==JSON.stringify(row.look)){
-          current.look=row.look;
-          current.avatar.setLook(row.look);
-        }
+      if(row.id===me){
+        self.sync(row.name,guilds.get(row.guild));
         continue;
       }
-      const other={...row};
-      if(row.id>0){
-        const label=document.createElement("div");
-        label.className="run-mate war-name";
-        const title=document.createElement("b"),bar=document.createElement("i");
-        title.textContent=hud.name(row.guild)+" · "+row.name;
-        bar.append(document.createElement("span"));label.append(title,bar);
-        document.getElementById("run-labels").append(label);
-        other.avatar=native.avatar(g,row,label);
+      let other=people.get(row.id);
+      if(!other){
+        other={...row};
+        if(row.id>0){
+          other.plate=warNameplate(emblem);
+          other.avatar=native.avatar(g,row,other.plate.label);
+        }
+        people.set(row.id,other);
+      }else if(other.avatar && JSON.stringify(other.look)!==JSON.stringify(row.look)){
+        // A short leave keeps the same seat, even after a wardrobe change.
+        other.look=row.look;
+        other.avatar.setLook(row.look);
       }
-      people.set(row.id,other);
+      other.plate?.sync(row.name,guilds.get(row.guild));
     }
     // Each roster precedes its matching frame. Credit a disappearing monster
     // once, before its native instance (including position and elite flag) goes.
@@ -352,6 +381,7 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit,onR
       // The native revive announcement can outlast spawn protection.
       document.getElementById("announce")?.classList.remove("show");
       g.player.die();
+      self.label.hidden=true;
       casts=[];support=[];hits.clear();healing=0;selected=null;
     }
     if(Math.hypot(g.player.x-own[1],g.player.y-own[2])>170)resetPos(own);
@@ -433,6 +463,14 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit,onR
     metal.update();
     growth.update();
     hud.growth(growth);
+    // Keep our name below the native HP bar, clear of nearby overhead names.
+    const bar=g.playerBar?.g;
+    const hidden=!myGuild||!bar?.visible||g.player.dead;
+    if(self.label.hidden!==hidden)self.label.hidden=hidden;
+    if(!hidden){
+      const y=Math.round(bar.y+6*bar.scale.y+3);
+      self.label.style.transform=`translate(${bar.x}px, ${y}px) translateX(-50%)`;
+    }
     for(const [id,other] of people){
       if(!other.avatar||!other.positioned)continue;
       const a=other.avatar;
@@ -466,7 +504,7 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,quit,onR
     if(!active)return;
     active=false;
     for(const p of people.values())p.avatar?.destroy();
-    people.clear();targets.clear();hud.destroy();
+    people.clear();targets.clear();self.destroy();hud.destroy();
   }
   g.state="partywait";
   g.pvp={remaining,destroy};
