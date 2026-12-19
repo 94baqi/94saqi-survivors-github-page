@@ -1933,3 +1933,251 @@ test("native skill and support forwarding is bound to the locked selection and a
   assert.equal(buffs[0].guild,"a");
   assert.deepEqual(buffs[0].effect,{src:"heal",heal:65});
 });
+
+const commander=(seat,guild="home")=>({...user(seat,guild),cast_skill:true,research:{recall:1,guardian:1,crystal_hp:1}});
+test("recall revives only downed guild members in the arena, once across all authorized seats",()=>{
+  let at=0;
+  const arena=createGuildWar({now:()=>at,random:()=>0});
+  const enter=u=>arena.join(u,hero,build(),0);
+  const officer=commander("officer"),leader=commander("leader");
+  const p=enter(officer),q=enter(leader),attacker=enter(user("enemy"));
+  arena.control(p.id,{t:"native",seq:1,life:1});
+  assert.equal(arena.castSkill({...officer,cast_skill:false},"recall"),"denied");
+  assert.equal(arena.castSkill({...officer,research:{}},"recall"),"denied");
+  assert.equal(arena.castSkill(officer,"recall"),"empty");
+  const absent=enter(user("offline","home"));
+  const outsider=enter(user("outsider"));
+  // Knock down four seats together so none auto-revive during the test.
+  const victims=[p,q,absent,outsider];
+  for(const v of victims)arena.control(v.id,{t:"native",seq:2,life:1});
+  at=2300;
+  for(let seq=1;seq<=Math.ceil(q.spawn[3]/(3000*PVP_RATIO));seq++){
+    arena.control(attacker.id,{t:"native",seq,life:1,hits:victims.map(v=>[v.id,3000,1])});
+    at+=2000;
+  }
+  arena.tick();
+  arena.leave(absent.id);
+  assert.equal(arena.castSkill(officer,"recall"),"ok");
+  const state=arena.tick(),pose=v=>state.entities.find(e=>e[0]===v.id);
+  assert.equal(state.events.find(e=>e.kind==="recall").count,2);
+  for(const v of [p,q]){
+    assert.deepEqual(pose(v).slice(1,4),v.spawn.slice(1,4));
+    assert.deepEqual(pose(v).slice(5,7),[0,2]);
+  }
+  for(const v of [absent,outsider])assert.equal(pose(v)[3],0);
+  assert.equal(arena.castSkill(leader,"recall"),"used");
+  arena.leave(q.id);
+  assert.equal(arena.castSkill(leader,"guardian"),"denied");
+  arena.close();
+});
+
+for(const [label,ranks,max,percent,damaged,heal] of [
+  ["hp",{crystal_hp:1},156200,1,149600,1562],
+  ["regen",{crystal_regen:1},142000,2,136000,2840],
+  ["hp and regen",{crystal_hp:1,crystal_regen:1},156200,2,149600,3124],
+])
+test("crystal "+label+" keeps its stats and healing timing across a restart",t=>{
+  const dir=mkdtempSync(join(tmpdir(),"war-crystal-"));
+  let at=0;
+  const options={now:()=>at,random:()=>0,owner:team("home",0),file:join(dir,"war.json")};
+  let arena=createGuildWar(options);
+  t.after(()=>{arena.close();rmSync(dir,{recursive:true,force:true});});
+  const attacker=user("away");
+  at=arena.status().attackersEnterAt;
+  const {id}=arena.join(attacker,hero,build(),0);
+  const hit=seq=>arena.control(id,{t:"native",seq,life:1,hits:[[0,3000,0]]});
+  hit(1);at+=2000;hit(2);
+  assert.equal(arena.reinforce("home",true),false);
+  arena.reinforce("home",ranks);
+  arena.reinforce("home",ranks);
+  assert.equal(arena.status().maxMetal,max);
+  assert.equal(arena.status().rules.regenPercent,percent);
+  const hp=arena.status().metal;
+  assert.ok(Math.abs(hp-damaged)<.00001);
+  at+=12999;
+  assert.equal(arena.status().metal,hp);
+  arena.close();
+  arena=createGuildWar(options);
+  at++;
+  assert.equal(arena.status().metal,hp+heal);
+  assert.equal(arena.tick().maxMetal,max);
+  arena.join(attacker,hero,build(),0,true);
+  for(let seq=1;seq<60&&!arena.status().restartAt;seq++){at+=2000;hit(seq);}
+  assert.equal(arena.status().holder,"away");
+  at+=WAR_RESTART_MS;
+  assert.equal(arena.status().metal,METAL_HP);
+  assert.equal(arena.status().rules.regenPercent,1);
+});
+
+test("a second crystal upgrade stacks with a saved upgrade and survives stale ranks",t=>{
+  const dir=mkdtempSync(join(tmpdir(),"war-crystal-"));
+  const file=join(dir,"war.json"),options={file,now:()=>0,owner:team("home",0)};
+  let arena=createGuildWar(options);
+  t.after(()=>{arena.close();rmSync(dir,{recursive:true,force:true});});
+  arena.reinforce("home",{crystal_regen:1});
+  arena.close();
+  const journal=JSON.parse(readFileSync(file,"utf8"));
+  journal.crystals=[["home","regen"]]; // Old single-upgrade journal.
+  journal.round.hp=METAL_HP/2;
+  writeFileSync(file,JSON.stringify(journal));
+  arena=createGuildWar(options);
+  assert.equal(arena.status().rules.regenPercent,2);
+  assert.ok(arena.reinforce("home",{crystal_hp:1,crystal_regen:1}));
+  arena.reinforce("home",{crystal_hp:0,crystal_regen:1});
+  arena.reinforce("home",{crystal_hp:1,crystal_regen:0});
+  assert.equal(arena.status().metal,78100);
+  assert.equal(arena.status().rules.regenPercent,2);
+});
+
+test("a server-controlled MVP guards only the holder, with no friendly hits, control, or loot",t=>{
+  const dir=mkdtempSync(join(tmpdir(),"war-guardian-"));
+  let at=0;
+  const file=join(dir,"arena.json"),options={file,owner:team("home",0),now:()=>at,random:()=>.5};
+  let arena=createGuildWar(options);
+  t.after(()=>{arena.close();rmSync(dir,{recursive:true,force:true});});
+  const home=commander("leader"),away=commander("invader","away");
+  const ready=u=>{
+    const {id}=arena.join(u,hero,build(),0,true);
+    arena.control(id,{t:"native",seq:1,life:1});
+    return id;
+  };
+  at=arena.status().attackersEnterAt;
+  for(const u of [home,away])arena.join(u,hero,build(),0);
+  ready(home);ready(away);
+  assert.equal(arena.castSkill(away,"guardian"),"holder");
+  assert.equal(arena.castSkill(home,"guardian"),"ok");
+  const guardian=arena.roster().find(e=>e.guardianGuild);
+  assert.equal(guardian.kind,"osiris");
+  arena.close();
+  const journal=JSON.parse(readFileSync(file));
+  // Put both reconnecting players in melee range, on the same tile.
+  for(const [,seat] of journal.seats){seat.x=CENTER.x;seat.y=CENTER.y+64;}
+  writeFileSync(file,JSON.stringify(journal));
+  arena=createGuildWar(options);
+  const ally=ready(home),foe=ready(away);
+  assert.equal(arena.castSkill(home,"guardian"),"used");
+  const mob=state=>state.entities.find(row=>row[0]===guardian.id);
+  at+=2500;
+  arena.control(ally,{t:"native",seq:2,life:1,hits:[[guardian.id,3000,0,1,2]]});
+  const melee=arena.tick();
+  assert.equal(mob(melee)[3],guardian.mhp);
+  assert.deepEqual(melee.events.filter(e=>e.from===guardian.id).map(e=>e.to),[foe]);
+  at+=2600;
+  const pulse=arena.tick();
+  assert.ok(pulse.events.some(e=>e.kind==="pulse"));
+  assert.deepEqual(pulse.events.filter(e=>e.kind==="control"||e.kind==="hurt").map(e=>e.to),[foe,foe]);
+  for(let seq=2;seq<20&&arena.roster().some(e=>e.guardianGuild);seq++){
+    at+=2000;
+    arena.control(foe,{t:"native",seq,life:1,hits:[[guardian.id,3000,0]]});
+  }
+  const slain=arena.tick();
+  assert.equal(mob(slain),undefined);
+  assert.ok(slain.events.some(e=>e.kind==="defeated"));
+  assert.ok(!slain.events.some(e=>e.kind==="slain"));
+  assert.equal(arena.castSkill(home,"guardian"),"used");
+  at=HOUR;
+  arena.tick();
+  assert.equal(arena.skillInfo(home).guardian,true);
+});
+
+test("the socket refreshes skill permission at cast time and checks an offline castle owner's crystal",async t=>{
+  const {createPartyServer}=await import("../server/party-server.mjs");
+  const {WebSocket}=await import("ws");
+  const {randomUUID}=await import("node:crypto");
+  const {once}=await import("node:events");
+  const arena=createGuildWar({now:()=>1000,owner:team("home",0)});
+  const actor=commander("seat");
+  actor.research.crystal_hp=0;
+  const tickets=new Map();
+  function issue(user){
+    const token=randomUUID();
+    tickets.set(token,user);
+    return token;
+  }
+  let clock=0;
+  const crystal=async guild=>guild==="home"?{crystal_hp:1,crystal_regen:clock>=30000?1:0}:null;
+  const server=createPartyServer({rateNow:()=>clock,guildWar:{arena,crystal,redeem(token){
+    const user=tickets.get(token);
+    tickets.delete(token);
+    return user;
+  }}});
+  const url=await server.listen();
+  t.after(()=>server.close());
+  for(let n=0;arena.status().maxMetal===METAL_HP&&n<50;n++)await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(arena.status().maxMetal,156200);
+  assert.equal(arena.status().rules.regenPercent,1);
+  clock+=30000;
+  for(let n=0;arena.status().rules.regenPercent===1&&n<50;n++)await new Promise(resolve=>setTimeout(resolve,20));
+  assert.equal(arena.status().rules.regenPercent,2);
+  const ws=new WebSocket(url.replace("http:","ws:")+"/guild-war/socket",{origin:"http://localhost:8214"});
+  await once(ws,"open");
+  const send=packet=>ws.send(JSON.stringify(packet));
+  async function read(type){
+    for(;;){
+      const packet=JSON.parse((await once(ws,"message"))[0]);
+      if(packet.t===type||packet.t==="error")return packet;
+    }
+  }
+  send({t:"join",v:WAR_PROTOCOL,start:0,profile:hero,build:build(),token:issue(actor)});
+  const welcome=await read("welcome");
+  assert.equal(welcome.skills.guardian,true);
+  send({t:"native",seq:1,life:1});
+  const cast=token=>send({t:"skill",skill:"guardian",token,cast_skill:true,research:{guardian:1}});
+  // During testing the account service omits guardian, even for a leader.
+  // An outdated client must not override that decision or spend the cast.
+  cast(issue({...actor,research:{recall:1}}));
+  const closed=await read("skills");
+  assert.equal(closed.result,"denied");
+  assert.deepEqual(closed.skills,{recall:true});
+  assert.equal(arena.roster().some(m=>m.guardianGuild),false);
+  cast(issue({...actor,cast_skill:false}));
+  assert.equal((await read("skills")).result,"denied");
+  assert.ok(!arena.roster().some(m=>m.guardianGuild));
+  cast(issue(actor));
+  assert.equal((await read("skills")).result,"ok");
+  assert.ok(arena.roster().some(m=>m.guardianGuild==="home"));
+  cast(issue(commander("someone-else")));
+  assert.equal((await read("error")).error,"membership");
+});
+
+test("capturing removes the old guardian, applies the new holder's crystal and preserves each guild's casts",t=>{
+  let at=0;
+  const arena=createGuildWar({now:()=>at,random:()=>0,owner:team("home",0)});
+  t.after(()=>arena.close());
+  const home={...commander("defender"),research:{guardian:1,crystal_regen:1}},away=commander("invader","away");
+  function enter(actor){
+    const {id,spawn}=arena.join(actor,hero,build(),0);
+    arena.control(id,{t:"native",seq:1,life:spawn[6]});
+    return {id,life:spawn[6]};
+  }
+  function capture({id,life},epoch){
+    const hits=Math.ceil(arena.status().maxMetal/3000);
+    for(let i=0;i<hits;i++){
+      at+=2000;
+      arena.control(id,{t:"native",seq:i+2,life,hits:[[0,3000,epoch]]});
+    }
+    assert.ok(arena.status().restartAt);
+    assert.equal(arena.roster().some(m=>m.guardianGuild),false);
+    at+=WAR_RESTART_MS;
+    arena.tick();
+  }
+  enter(home);
+  at=arena.status().attackersEnterAt;
+  const invader=enter(away);
+  assert.equal(arena.status().maxMetal,METAL_HP);
+  assert.equal(arena.castSkill(home,"guardian"),"ok");
+  capture(invader,0);
+  assert.equal(arena.status().metal,156200);
+  assert.equal(arena.status().rules.regenPercent,1);
+  enter(away);
+  assert.equal(arena.castSkill(away,"guardian"),"ok");
+  assert.equal(arena.join(home,hero,build(),0).error,"defender_priority");
+  at=arena.status().attackersEnterAt;
+  const defender=enter(home);
+  at=arena.status().metalProtectedUntil;
+  capture(defender,1);
+  enter(home);
+  assert.equal(arena.status().metal,METAL_HP);
+  assert.equal(arena.status().rules.regenPercent,2);
+  assert.equal(arena.castSkill(home,"guardian"),"used");
+});

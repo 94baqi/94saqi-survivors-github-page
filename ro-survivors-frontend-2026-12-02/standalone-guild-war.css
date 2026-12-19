@@ -327,6 +327,10 @@
   flex-basis:100%;max-height:40vh;overflow-y:auto;background:#eff4ff;
   color:#193762;padding:6px 10px;font-size:14px;
 }
+#guild-war-hud .war-skills:not(:empty) { display:flex;flex-wrap:wrap;gap:4px;padding:4px 0; }
+#guild-war-hud .war-skills button { display:flex;align-items:center;gap:4px;padding:3px 5px; }
+#guild-war-hud .war-skills img { width:20px;height:20px;image-rendering:pixelated; }
+#guild-war-hud .war-guardian { font-size:13px;font-weight:700;color:#81440a;font-variant-numeric:tabular-nums; }
 #guild-war-hud .war-list[hidden] { display:none; }
 #guild-war-hud .war-progress-details { white-space:pre-line;font-size:13px;line-height:1.6; }
 #guild-war-hud .war-ranking { margin:0; }

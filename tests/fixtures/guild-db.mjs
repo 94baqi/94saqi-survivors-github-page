@@ -30,10 +30,13 @@ export function guildDatabase(accounts,channels,reviewer,warAdmin) {
     for(const name of ["cloud-save","player-profiles","friends","cloud-save-protection","cloud-handoff","game-security","town-friends","friend-presence","guilds","guild-war","guild-emblems","guild-emblems-webp","guild-emblem-admin","guild-war-admin","guild-levels","guild-members","guild-war-merit","chat-history"]) {
       pg("","-f","server/"+name+".sql");
     }
+    pg("","-f","tests/guild-level-curve.sql"); // Seeds legacy guilds and applies the curve migration.
+    pg("","-f","server/guild-research.sql");
     pg("","-f","tests/guilds.sql");
     pg("","-f","tests/guild-emblem-admin.sql");
     pg("","-f","tests/guild-war-admin.sql");
     pg("","-f","tests/guild-levels.sql");
+    pg("","-f","tests/guild-research.sql");
     pg("","-f","tests/guild-members.sql");
     pg("","-f","tests/chat-history.sql");
     for(const a of accounts) {
@@ -116,7 +119,27 @@ export function guildDatabase(accounts,channels,reviewer,warAdmin) {
     const responses = await Promise.all(jobs.map(query=>promisify(execFile)("psql",[...options,"-c",query])));
     assert.deepEqual(responses.map(r=>r.stdout.trim()).sort(),["full","ok"]);
     assert.equal(pg("select count(*) from ro_guard.guild_members where guild_id=:'id';","-v","id="+guild),"12");
-    console.log("SQL authorization, history retention and concurrent last-seat checks passed.");
+    // Two sessions for the same lease compete for the guild's only point.
+    const claims=JSON.stringify({sub:players[0],session_id:randomUUID()});
+    const member=pg("update ro_guard.guilds set xp=150 where id=:'guild';"+
+      "set role authenticated;set request.jwt.claims=:'claims';do $$begin perform ro_cloud_claim(gen_random_uuid()); end$$;"+
+      "select ro_guild_snapshot()#>>'{guild,member_id}';","-v","guild="+guild,"-v","claims="+claims);
+    const spend=nodes=>Promise.all(nodes.map(node=>promisify(execFile)("psql",[...options,"-c",
+      "begin;set local role authenticated;set local request.jwt.claims='"+claims+"';"+
+      "select ro_guild_action('research',jsonb_build_object('member_id','"+member+"','rank',1,'node','"+node+"'));"+
+      "select pg_sleep(0.2);commit;"])));
+    const spends=await spend(["expand","recall"]);
+    assert.deepEqual(spends.map(r=>r.stdout.trim()).sort(),["ok","research_no_points"]);
+    assert.equal(pg("select points from ro_guard.guild_benefits where id=:'id';","-v","id="+guild),"0");
+    // The two upgrades can coexist, but cannot spend the same last point.
+    pg("update ro_guard.guilds set xp=350 where id=:'id';","-v","id="+guild);
+    const lastPoint=await spend(["crystal_hp","crystal_regen"]);
+    assert.deepEqual(lastPoint.map(r=>r.stdout.trim()).sort(),["ok","research_no_points"]);
+    pg("update ro_guard.guilds set xp=1550 where id=:'id';","-v","id="+guild);
+    const branches=await spend(["crystal_hp","crystal_regen"]);
+    assert.deepEqual(branches.map(r=>r.stdout.trim()).sort(),["ok","research_learned"]);
+    assert.equal(pg("select points from ro_guard.guild_benefits where id=:'id';","-v","id="+guild),"1");
+    console.log("SQL authorization, chat history, concurrent seat, research point and crystal upgrade checks passed.");
   }
   const redeem=token=>JSON.parse(pg("set role anon;select coalesce(ro_redeem_guild_war_pass(:'token'),'null'::jsonb);","-v","token="+token));
   const redeemAdmin=token=>pg("set role anon;select ro_redeem_war_admin_pass(:'token'::uuid);","-v","token="+token);
@@ -149,5 +172,9 @@ export function guildDatabase(accounts,channels,reviewer,warAdmin) {
     pg("insert into ro_guard.guild_messages(guild_id,sender,body) select guild_id,:'handle','line-'||n from ro_guard.guild_members,generate_series(1,100) n where owner_id=:'id' order by n",
       "-v","id="+account.id,"-v","handle="+account.handle);
   }
-  return {rpc,close,raceLastSeat,setHandle,setOffline,befriend,fillGuild,redeem,redeemAdmin,reportProgress,warProgress};
+  // Exercise the unreleased summon only in this disposable database.
+  function enableTestGuardian(){
+    pg("create or replace function ro_guard.guild_guardian_open() returns boolean language sql stable set search_path='' as $$ select true $$;");
+  }
+  return {rpc,close,enableTestGuardian,raceLastSeat,setHandle,setOffline,befriend,fillGuild,redeem,redeemAdmin,reportProgress,warProgress};
 }

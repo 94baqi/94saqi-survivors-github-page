@@ -1,7 +1,7 @@
 import { warRanking } from "./standalone-guild-war-ranking.js";
 import { mountWarHistory } from "./standalone-guild-war-history.js";
 import {partyServerURL} from "./standalone-party-client.js";
-import {WAR_JOBS,WAR_CARDS,STANDARD,WAR_STAGE,WAR_MONSTERS,WAR_WEAPONS,WAR_PROTOCOL,WAR_RESTART_MS,DEFENDER_PRIORITY_MS,METAL_REGEN,METAL_PROTECTION_MS,PVP_RATIO,freshBuild,warBuild,warStats,
+import {WAR_JOBS,WAR_CARDS,STANDARD,WAR_STAGE,WAR_GUARDIANS,WAR_MONSTERS,WAR_WEAPONS,WAR_PROTOCOL,WAR_RESTART_MS,DEFENDER_PRIORITY_MS,METAL_REGEN,METAL_PROTECTION_MS,PVP_RATIO,freshBuild,warBuild,warStats,
   SLOTS,warAppearance,gearOptions,warSlots,warCards,cardType,cardList,cardCapacity,warSkillSelection,equipWeapon,equipOffhand,validWarTalents,guaranteedChests,chestLimit} from "./standalone-guild-war-rules.js";
 import {mountNativeWar,metalWaitText} from "./standalone-guild-war-view.js";
 import {warLoadout,WAR_RECORD_SLOTS} from "./standalone-guild-war-loadout.js";
@@ -884,7 +884,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     }
   }
   function stop(){
-    clearTimeout(timeout);clearTimeout(retry);clearInterval(renew);
+    clearTimeout(timeout);clearTimeout(retry);clearTimeout(renew);
     const old=socket;socket=null;old?.close();
     connecting=false;tools.inert=nav.inert=content.inert=false;
   }
@@ -919,6 +919,22 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     else{header();step(readyPage());if(detail)notify(detail);}
   }
   function fail(reason){void leave("error",reason);}
+  // The account service issues only one outstanding pass per player.
+  // Serialize periodic renewal and casts until the socket acknowledges it.
+  async function authorize(ws,skill){
+    if(!ws||ws!==socket||ws.readyState!==WebSocket.OPEN||ws.authorizing){
+      if(skill)arena?.notify("正在確認會籍，請稍後再試。");
+      return;
+    }
+    ws.authorizing=true;
+    clearTimeout(renew);
+    try{
+      const token=await ticket();
+      if(ws!==socket)return;
+      if(token)ws.send(JSON.stringify({t:skill?"skill":"renew",token,skill}));
+      else fail(labels.membership);
+    }catch{if(socket===ws)ws.close();}
+  }
   function launch(packet) {
     if(scene){
       arena?.reconnect(packet);
@@ -929,7 +945,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     // once using the game's own card definitions in the native loadout.
     const issued=warStats(job,{...build,cards:[],offhandCards:[],accessory2Cards:[]});
     const {equipped,fixed}=selection();
-    const kit={...build,equippedCards:warCards(build),equipped,fixed,stage:WAR_STAGE,pool:Object.keys(WAR_MONSTERS),
+    const kit={...build,equippedCards:warCards(build),equipped,fixed,stage:WAR_STAGE,pool:[...Object.keys(WAR_MONSTERS),...Object.keys(WAR_GUARDIANS)],
       mhp:stats.mhp,weaponId:WAR_WEAPONS[build.gear.weapon].id,
       applyEquipment(s){
         s.atk+=issued.attack;s.matk+=100+(issued.matk??0);s.def+=issued.def;
@@ -949,7 +965,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     root.close();suspend();
     const runtime=native.launch({session:packet,build:kit,quit,takeParty,active:()=>!returning&&!disposed,
       create(game,adapters){
-        arena=mountNativeWar({game,session:packet,build:kit,native:adapters,emblem,send,quit,onRespawn:rememberWait});
+        arena=mountNativeWar({game,session:packet,build:kit,native:adapters,emblem,send,cast:skill=>authorize(socket,skill),quit,onRespawn:rememberWait});
         return arena;
       }});
     scene=runtime;scene.start=packet.start;
@@ -1094,14 +1110,14 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
             console.warn("[guild war] Scene unavailable",error);
             return fail("無法切換戰場，請返回選角畫面再試。");
           }
-          renew=setInterval(async()=>{
-            try{
-              const token=await ticket();
-              if(ws!==socket)return;
-              if(token)ws.send(JSON.stringify({t:"renew",token}));
-              else fail(labels.membership);
-            }catch{if(socket===ws)ws.close();}
-          },20000);
+          renew=setTimeout(()=>authorize(ws),20000);
+        }else if(packet.t==="skills"){
+          if(packet.ack){
+            ws.authorizing=false;
+            clearTimeout(renew);
+            renew=setTimeout(()=>authorize(ws),20000);
+          }
+          arena?.receive(packet);
         }else if(scene?.buffer)scene.buffer(packet);else arena?.receive(packet);
       };
       ws.onclose=()=>{

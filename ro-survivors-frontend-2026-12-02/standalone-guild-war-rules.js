@@ -10,7 +10,13 @@ export const WAR_MAP = "prt_throne";
 export const CELL = 32;
 export const CENTER = Object.freeze({id:0,x:70*CELL,y:50*CELL});
 export const HALL = Object.freeze({x0:50*CELL,x1:90*CELL-1,y0:15*CELL,y1:100*CELL-1});
-export const WAR_PROTOCOL = 9;
+export const WAR_PROTOCOL = 10;
+// Siege stats are independent of expedition difficulty and the shared loot pool.
+export const WAR_GUARDIANS = Object.freeze({
+  orc_hero:{name:"獸人英雄",hp:48000,damage:75,speed:96},
+  osiris:{name:"俄塞里斯",hp:42000,damage:72,speed:112},
+  baphomet:{name:"巴風特",hp:45000,damage:85,speed:90},
+});
 export const targetNid = id => id<0 ? -2*id : id*2+1;
 export const METAL_HP = 142000;
 export const METAL_REGEN = Object.freeze({delayMs:10000,intervalMs:3000,percent:1});
