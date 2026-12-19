@@ -89,7 +89,9 @@ test("capture resets shared growth and loot, allowing a new build for the same g
   assert.equal(arena.join(user("b"),hero,revised,0).id,b.id);
   assert.equal(arena.join(user("b"),hero,kit,0).error,"locked");
   assert.equal(arena.join({...user("a"),guild:"b"},hero,kit,0).error,"switched");
+  assert.deepEqual(sim.enter("gone"),{error:"defender_priority",retryAfterMs:5000});
   arena.close();
+  sim.advance(5000);
   const back=sim.restart(),again=sim.arena;
   assert.equal(again.status().holder,"b");
   for(const p of [back,sim.enter("gone"),sim.enter("b")]){

@@ -41,7 +41,7 @@ test("Taipei schedule supports daily, weekend, midnight crossings and anchored r
     assert.ok(!validRules({...defaults,...patch}));
 });
 test("live edits keep health ratio, build, seat and capture sequence and update future healing",t=>{
-  let now=HOUR+1000;
+  let now=HOUR+5000;
   const arena=createGuildWar({owner,now:()=>now});t.after(()=>arena.close());
   const seat=arena.join(visitor,hero,build,HOUR);
   arena.control(seat.id,{t:"native",seq:1,life:1,hits:[[0,2500,0]]});
@@ -84,12 +84,16 @@ test("a manually scheduled battle pays XP only for real breaks regardless of liv
   change(arena,{enabled:false});
   const start=++now;
   change(arena,{enabled:true,schedule:"manual",hp:100,opening:4,protection:0});
+  assert.deepEqual(arena.join(visitor,hero,build,start),{error:"defender_priority",retryAfterMs:5000});
+  now+=5000;
   const away=arena.join(visitor,hero,build,start);
   arena.control(away.id,{t:"native",seq:1,life:1,hits:[[0,100,0]]});
   await arena.flushProgress();
   assert.deepEqual(reports,[{guild:"away",start,captures:1,kills:0}]);
   now+=5000;
   change(arena,{opening:9});
+  assert.equal(arena.status().attackersEnterAt,now+5000);
+  now+=5000;
   const home=arena.join({...owner,seat:"member",guild:owner.id},hero,build,start);
   arena.control(home.id,{t:"native",seq:1,life:1,hits:[[0,100,1]]});
   await arena.flushProgress();
@@ -104,7 +108,7 @@ test("cancel a live siege without awarding the holder, dropping the previous res
   const file=journal(t,()=>arena);
   let now=HOUR+200;
   let arena=createGuildWar({owner,now:()=>now,file});
-  now=HOUR*2+100;
+  now=HOUR*2+5000;
   const previous=arena.status().previous;
   const events=[];arena.subscribe(e=>events.push(e));
   change(arena,{hp:100});
@@ -185,7 +189,7 @@ test("scheduled closure, cancellation, restoration and command replay preserve t
   assert.equal(read(arena).history.length,4);
 });
 test("one-time control tickets fence off ordinary game origins; live edits keep a socket and closure cancels it",{timeout:12000},async t=>{
-  let now=HOUR+100;
+  let now=HOUR+5000;
   const arena=createGuildWar({owner,now:()=>now});
   const tickets=new Set(),origin="https://ops.example.test";
   const app=createPartyServer({guildWar:{arena,redeem:()=>visitor,adminOrigin:origin,redeemAdmin:token=>tickets.delete(token)?"real-admin":null}});

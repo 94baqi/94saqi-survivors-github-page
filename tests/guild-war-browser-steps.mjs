@@ -880,8 +880,7 @@ async function verifyWarParty({a,b,alice,bob,guildDB,war,click,guild,screen}){
   await b.locator("#guild-war-open").click({timeout:50000});
   for(const p of [a,b]){
     assert.equal(await p.locator(banner).count(),0);
-    await p.locator("#guild-war .war-phase").waitFor();
-    assert.match(await p.locator("#guild-war .war-phase").innerText(),/\d+ 秒後可攻擊華麗金屬/);
+    await p.locator("#guild-war .war-phase").filter({hasText:/\d+ 秒後可攻擊華麗金屬/}).waitFor();
     assert.ok(await p.locator("#picker").isHidden());
     await p.locator("#war-enter").filter({hasText:"組隊進場"}).waitFor();
   }
@@ -964,10 +963,10 @@ async function verifyWarParty({a,b,alice,bob,guildDB,war,click,guild,screen}){
   console.log("Mixed guilds rejected, same-guild party entered adjacent cells and returned together.",[x,y],[u,v]);
 }
 
-async function checkWarAvailability(page,dialog,size){
+async function checkWarAvailability(page,dialog,size,ownerId){
   const now=Date.parse("2026-12-18T18:00:00+08:00");
   const dual={...defaults,schedule:"dual",startMinute:1260,duration:30,rightMinute:1380,rightDuration:30};
-  const arena=createGuildWar({now:()=>now,initial:dual,owner:{name:"守城旅團",id:"castle",emblem:5}});
+  const arena=createGuildWar({now:()=>now,initial:dual,owner:{name:"星光旅團",id:ownerId,emblem:5}});
   const set=(rules,hours)=>{
     const version=arena.manage("tester",{mode:"read"}).version;
     const result=arena.manage("tester",{version,mode:hours?"at":"now",due:now+hours*3600000,rules});
@@ -997,7 +996,7 @@ async function checkWarAvailability(page,dialog,size){
     await waitFor("已關閉");
     assert.doesNotMatch(await dialog.innerText(),/21:00|23:00/);
     assert.match(await dialog.innerText(),/恢復開放/);
-    assert.match(await dialog.innerText(),/左旗.*守城旅團/);
+    assert.match(await dialog.innerText(),/左旗.*星光旅團/);
     await shot("closed");
     for(const job of arena.manage("tester",{mode:"read"}).queue){
       const version=arena.manage("tester",{mode:"read"}).version;
@@ -1010,7 +1009,15 @@ async function checkWarAvailability(page,dialog,size){
     set({...defaults,schedule:"manual",duration:30});
     await waitFor("戰鬥中");
     assert.equal(await dialog.locator('[data-war-tab="gear"]').getAttribute("aria-pressed"),"true");
+    await dialog.locator('[data-war-tab="cards"]').click();
+    const defender=size==="desktop";
+    assert.match(await dialog.locator(".war-phase").innerText(),defender?/我方優先進場/:/守方優先進場/);
+    const enter=dialog.locator("#war-enter");
+    assert.equal(await enter.isEnabled(),defender);
+    assert.match(await enter.innerText(),defender?/進入戰場/:/進場倒數 [1-5] 秒/);
+    await shot("priority");
     await dialog.locator('[data-war-tab="score"]').click();
+    assert.match(await dialog.innerText(),/進場與復活同時倒數/);
   }finally{
     await page.unroute("**/guild-war",intercept);
     arena.close();
@@ -1103,7 +1110,7 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
     assert.match(await dialog.innerText(),/來自敵方玩家的傷害降至原本的 10%/);
     assert.equal(await dialog.getByText(/總分|原城主加分/).count(),0);
     if(process.env.GUILD_SCREENSHOTS)await page.screenshot({path:process.env.GUILD_SCREENSHOTS+"/standings-"+size+".png"});
-    await checkWarAvailability(page,dialog,size);
+    await checkWarAvailability(page,dialog,size,guildDB.rpc("ro_guild_snapshot",alice).guild.war_merit.guild);
     await dialog.getByRole("button",{name:"歷史戰績"}).click();
     await dialog.locator(".gh-choice").first().click();
     await dialog.locator(".gh-victor").getByText("遠征騎士團").waitFor();
