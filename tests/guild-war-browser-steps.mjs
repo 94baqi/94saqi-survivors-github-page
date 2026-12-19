@@ -921,6 +921,17 @@ async function verifyWarParty({a,b,alice,bob,guildDB,war,click,guild,screen}){
   war.advance(6000);
   await bothSeeMetal(METAL_HP);
   console.log("Both clients received the first Emperium heal and the full HP cap.");
+  // The holder summons a guardian. Both opponents must be able to target
+  // it, then lose the target as soon as the castle changes hands.
+  const defender={seat:"sentinel",guild:"challenger",name:"攻城旅團",emblem:5,cast_skill:true,research:{guardian:1}};
+  const guardSeat=war.arena.join(defender,{name:"守護者",look:{job:"swordsman",gender:"m"}},
+    {...freshBuild("swordsman"),skills:["magnum","sword_dance","shield_bash","endure"]},war.arena.start);
+  war.arena.control(guardSeat.id,{t:"native",seq:1,life:1});
+  assert.equal(war.arena.castSkill(defender,"guardian"),"ok");
+  for(const p of [a,b]){
+    await p.waitForFunction(()=>window.__warGame().enemies.some(e=>e.guardianGuild==="challenger"));
+    await p.locator(".war-mvp.war-rival").waitFor({state:"attached"});
+  }
   // Both characters see the same break. The guild is paid once even
   // though both members leave before the cutoff.
   const baseline=snapshot(alice).guild.war_merit;
@@ -933,6 +944,7 @@ async function verifyWarParty({a,b,alice,bob,guildDB,war,click,guild,screen}){
   }
   await Promise.all([a,b].map(async p=>{
     await p.locator("#guild-war-capture").waitFor();
+    await p.locator(".war-mvp").waitFor({state:"detached"});
     await p.locator(".war-ranks").click();
     await p.locator(".war-list .war-merit").filter({hasText:"本場公會戰功 +5　結算城主另得 100 點"}).waitFor();
     await p.locator(".war-leave").click();
@@ -960,6 +972,35 @@ async function verifyWarParty({a,b,alice,bob,guildDB,war,click,guild,screen}){
     await merit.filter({hasText:"本場 +0"}).waitFor();
     assert.ok((await merit.innerText()).includes("可用戰功 "+expected));
     await p.locator("#guild-war .ro-title button").click();
+  }
+  const member_id=snapshot(alice).guild.member_id;
+  assert.equal(snapshot(alice).guild.research.guardian_open,false);
+  assert.equal(guildDB.rpc("ro_guild_action",alice,{p_action:"research",p_data:{member_id,node:"guardian",rank:1}}),"research_closed");
+  guildDB.enableTestGuardian();
+  for(const node of ["guardian","crystal_hp","crystal_regen"])act(alice,"research",{member_id,node,rank:1});
+  act(alice,"role",{member_id,rank:3,value:"會員",cast_skill:true});
+  for(const p of [a,b]){
+    await p.locator("#guild-war-open").click();
+    await p.locator("#war-enter").click();
+  }
+  for(const p of [a,b]){
+    await p.locator("#guild-war-hud[data-hp]").waitFor({timeout:50000});
+    await p.locator(".war-ranks").click();
+  }
+  assert.equal(war.arena.status().maxMetal,156200);
+  assert.equal(war.arena.status().rules.regenPercent,2);
+  await b.locator(".war-skills [data-skill=guardian]:enabled").click();
+  for(const p of [a,b]){
+    await p.locator(".war-skills [data-skill=guardian]:disabled").waitFor();
+    await p.locator(".war-guardian").filter({hasText:"守城"}).waitFor();
+    await p.locator(".war-mvp:not(.war-rival)").waitFor({state:"attached"});
+    assert.equal(await p.evaluate(()=>window.__warGame().enemies.some(e=>!!e.guardianGuild)),false);
+    if(process.env.GUILD_SCREENSHOTS)await p.screenshot({path:process.env.GUILD_SCREENSHOTS+"/guardian-"+(p===a?"desktop":"mobile")+".png"});
+  }
+  assert.equal(war.arena.roster().filter(e=>e.guardianGuild===baseline.guild).length,1);
+  for(const p of [a,b]){
+    await p.locator(".war-leave").click();
+    await p.locator("#guild-war-open").waitFor({timeout:50000});
   }
   console.log("Mixed guilds rejected, same-guild party entered adjacent cells and returned together.",[x,y],[u,v]);
 }
@@ -1069,6 +1110,10 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
   assert.equal(await b.locator("#chat-log").getByText(/遠征騎士團 佔領普隆德拉/).count(),1);
   if(process.env.GUILD_SCREENSHOTS)await b.screenshot({path:process.env.GUILD_SCREENSHOTS+"/result.png"});
   console.log("A guildless visitor received the capture and final owner on the public town stream.");
+  const initialGuild=guildDB.rpc("ro_guild_snapshot",alice).guild;
+  guildDB.reportProgress({guild:initialGuild.war_merit.guild,start:123,captures:155,kills:0});
+  assert.equal(guildDB.rpc("ro_guild_action",alice,{p_action:"research",
+    p_data:{member_id:initialGuild.member_id,node:"recall",rank:1}}),"ok");
   const pass=guildDB.rpc("ro_guild_war_pass",alice);
   assert.equal(guildDB.redeem(pass).name,"星光旅團");
   assert.equal(guildDB.redeem(pass),null);
@@ -1342,6 +1387,11 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
   } finally { await b.keyboard.up("ArrowLeft"); }
   await a.locator("#guild-war-respawn b").filter({hasText:/[1-5]/}).waitFor({timeout:5000});
   if(process.env.GUILD_SCREENSHOTS)await a.screenshot({path:process.env.GUILD_SCREENSHOTS+"/death.png"});
+  await a.locator(".war-ranks").click();
+  const recall=a.locator(".war-skills [data-skill=recall]");
+  await recall.click();
+  await a.locator(".war-skills [data-skill=recall]:disabled").waitFor();
+  await a.locator(".war-ranks").click();
   await countdown.waitFor({state:"hidden",timeout:10000});
   assert.ok(await a.evaluate(()=>!window.__warGame().player.dead && window.__warGame().hp>0));
   const pos=await a.evaluate(()=>[window.__warGame().player.x,window.__warGame().player.y]);
