@@ -88,7 +88,7 @@ export function mountGuildWar({arena,redeem,removals},{allowedOrigin,limited,cli
     if(old)dismiss(old,"replaced");
     // The round is shared, but the chest history belongs to this seat alone.
     ws.send(JSON.stringify({t:"welcome",me:ws.id,spawn:joined.spawn,profile:joined.profile,
-      rollSeed:joined.rollSeed,picks:joined.picks,...status}));
+      rollSeed:joined.rollSeed,rollKit:joined.rollKit,picks:joined.picks,...status}));
   }
   function release(group){
     waiting.delete(group.room);

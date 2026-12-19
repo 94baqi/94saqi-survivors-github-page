@@ -427,6 +427,7 @@ function zI(a){
 }
 function specializationLimit(character) {
   if ((_e(character.job).rank ?? 1) < 2) return 0;
+  if (character.warTalentIds) return character.warAdvanced ? 2 : 1;
   return isStandaloneGame() && character.advancedJob && hasGlastAdvancement(character) ? 2 : 1;
 }
 function chosenSpecializations(character) {
@@ -8803,9 +8804,14 @@ function warCharacter({name,look},build) {
     job:look.promotion??look.job,stats:{str:30,vit:30,agi:30,int:30,dex:30,luk:30},
     talents:build.talents,spec:build.spec,weapon:build.weaponId,shield:build.gear.shield!==undefined,
   });
-  // Grant the route's skill nodes without applying personal advancement
-  // multipliers, extra specialization slots or saved equipment.
-  hero.warTalentIds=advancedTalentIdsFor({...hero,advancedJob:glastAdvancement(hero)?.id});
+  // The war tree shares the character's talent cap, but not the PvE stat multipliers.
+  const route=glastAdvancement(hero)?.id;
+  hero.warTalentIds=advancedTalentIdsFor({...hero,advancedJob:route});
+  if(route&&route===build.advancedJob){
+    hero.warAdvanced=true;
+    hero.jobLevel=Oa[3];
+    if(build.secondarySpec!=null)hero.secondarySpec=build.secondarySpec;
+  }
   return hero;
 }
 
@@ -8855,7 +8861,7 @@ function launchGuildWar({session,build,create,quit,active,takeParty}) {
     Ht=hero;Js=false;sw(Gk());
     const game=instance=W=new Is(Es,Oc(hero),parts,loadout,events,build.stage,script);
     game.look={look,equip,awakened:false};
-    game.charExp=new Iw(hero,{jobCap:Wi(job),jobRank:stageJobRank(build.stage),count:1});
+    game.charExp=new Iw(hero,{jobCap:hero.jobLevel,jobRank:stageJobRank(build.stage),count:1});
     game.jobLabel=Ju(hero);
     game.setDifficulty({...An,pace:1});
     game.grantSkills(build.skills);
@@ -8867,6 +8873,11 @@ function launchGuildWar({session,build,create,quit,active,takeParty}) {
     document.body.classList.add("in-standalone-party-battle");
     yt=new J6(game,name,parts);
     const war=create(game,{
+      chestOptions(g,rollKit){
+        // Keep the item filter stable when the player changes weapons or skills.
+        const weapons=rollKit.filter(id=>we[id]?.kind==="weapon").map(id=>({id,has:tag=>we[id].tags.includes(tag)}));
+        return {...g.chestOpts(),useless:g.uselessItems.call({weaponBasic:rollKit[0],weapons})};
+      },
       rollChest(g,seed,index,options){
         const active=Sk();
         try{
@@ -8961,9 +8972,11 @@ async function LV(){var c;const offline=isStandaloneGame();if(offline)installPar
             return {...look,job:job==="novice"?"swordsman":job,
               equip:{headTop,headMid,headLow,cart,falcon,weapon,shield}};
           },
-          trees:standalonePvpBuilds.adapter,preview:warCharacter,createTalentPanel,renderTowerSkills,
-          importTalents(hero,original,spec){
-            const fresh={...hero,spec,talents:{}};
+          trees:{...standalonePvpBuilds.adapter,
+            skillLeft:(hero,job)=>UP(hero.job,hero.jobLevel,hero.talents,job),spent:rb},
+          preview:warCharacter,createTalentPanel,renderTowerSkills,
+          importTalents(hero,original,spec,secondarySpec){
+            const fresh={...hero,spec,secondarySpec,talents:{}};
             return PE(Object.entries(original),fresh.job,fresh.jobLevel,Mv(fresh));
           },
           jobName:(job,gender)=>La(_e(job),gender),

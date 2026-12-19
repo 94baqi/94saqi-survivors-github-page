@@ -77,32 +77,36 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
   get(".ro-title button").onclick=close;
   document.body.append(root);
   const memory=warLoadout(member,job,undefined,gender),saved=memory.read();
+  const advancedJob=def.advancements?.[gender]===current?.advancedJob?current?.advancedJob:undefined;
   let build=saved?.build??freshBuild(job),page="talents",endpoint,round,arena,socket,renew,retry,timeout,entryEpoch,disposed=false;
-  let locked=saved?.start!=null,connecting=false,retries=0,pendingStatus,validUntil=0,scene,returning=false;
+  // Keep the last visit's kit editable for the rest of this round. A new
+  // round or a change of advancement starts from the character's own tree.
+  let enteredStart=build.advancedJob===advancedJob?saved?.start:null;
+  build.advancedJob=advancedJob;
+  let connecting=false,retries=0,pendingStatus,validUntil=0,scene,returning=false;
   let treeJob=job,branch=build.spec??0,closeTalents,cards;
-  let characterTree;
   const selection=()=>warSkillSelection(job,build,gender);
-  const readyPage=()=>locked||!selection().needsConfirmation?"summary":"talents";
-  const remember=()=>memory.save(build,locked?round?.start:null);
+  const readyPage=()=>enteredStart!=null||!selection().needsConfirmation?"summary":"talents";
+  const remember=()=>memory.save(build,enteredStart);
   const preview=()=>native.preview(profile,{...build,weaponId:WAR_WEAPONS[build.gear.weapon].id});
-  // Import once per unlocked visit, not on each tab render. Manual edits,
-  // resets and named presets then belong to this draft alone.
+  const characterTree=readCharacterTalents();
+  function readCharacterTalents(){
+    const spec=def.base&&[0,1,2].includes(current?.spec)?current.spec:null;
+    const secondarySpec=advancedJob&&spec!==null&&[0,1,2].includes(current.secondarySpec)&&
+      current.secondarySpec!==spec?current.secondarySpec:undefined;
+    const original=current?.talents??{};
+    const talents=native.importTalents(preview(),original,spec,secondarySpec);
+    const valid=validWarTalents(job,talents,spec,gender,{advancedJob,secondarySpec});
+    const skipped=!valid||Object.keys(original).some(id=>original[id]>0&&original[id]!==talents[id]);
+    return {talents:valid?talents:{},spec:valid?spec:null,secondarySpec:valid?secondarySpec:undefined,skipped};
+  }
   function applyCharacterTalents(){
-    if(locked)return;
-    if(!characterTree){
-      const spec=def.base&&[0,1,2].includes(current?.spec)?current.spec:null;
-      const original=current?.talents??{};
-      const talents=native.importTalents(preview(),original,spec);
-      const valid=validWarTalents(job,talents,spec,gender);
-      const skipped=!valid||Object.keys(original).some(id=>original[id]>0&&original[id]!==talents[id]);
-      characterTree={talents:valid?talents:{},spec:valid?spec:null,skipped};
-    }
-    build={...build,talents:{...characterTree.talents},spec:characterTree.spec};
+    build={...build,talents:{...characterTree.talents},spec:characterTree.spec,secondarySpec:characterTree.secondarySpec};
     build.skills=selection().chosen;
     treeJob=job;branch=build.spec??0;
   }
   function matchesCharacterTree(){
-    return characterTree && characterTree.spec===build.spec &&
+    return characterTree.spec===build.spec && characterTree.secondarySpec===build.secondarySpec &&
       Object.keys(characterTree.talents).length===Object.keys(build.talents).length &&
       Object.entries(characterTree.talents).every(([id,n])=>build.talents[id]===n);
   }
@@ -256,11 +260,6 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       text("b",guild+"　·　"+profile.name+"（"+native.jobName(job,gender)+"）"),
       text("span",round && round.open!==false && !unavailable?"戰場 Lv."+round.level+"　原城主　"+(round.owner?.name??"無"):""));
   }
-  function restoreLocked(kit){
-    build=structuredClone(kit);
-    locked=true;
-    treeJob=job;branch=build.spec??0;
-  }
   function step(next){
     if(connecting)return;
     closeTalents?.();closeTalents=null;
@@ -295,9 +294,9 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
         remember();
         step("skills");
         content.querySelector(".tk-grow").scrollTop=top;
-      },{locked,title:"出戰技能",hint:"紫色鎖定格由開局天賦提供，會占用名額。其餘招式可點選或移除，進場後只能強化已帶入的招式。"});
+      },{title:"出戰技能",hint:"紫色鎖定格由開局天賦提供，會占用名額。進場後只能強化已帶入的招式，離場後可重新選招。"});
       tools.append(button("選擇裝備",()=>step("gear"),true));
-      notify(locked?"本場配置已鎖定。":"已選 "+plan.equipped.length+" / "+plan.max+" 招");
+      notify("已選 "+plan.equipped.length+" / "+plan.max+" 招");
     }else if(page==="gear"){
       const slots=warSlots(build.gear.weapon);
       content.append(text("p",native.jobName(job,gender)+"的城戰配給 · 數字為卡槽數。個人裝備、精煉、寶石和寵物不會帶入。"));
@@ -322,7 +321,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
             const top=content.scrollTop;step("gear");content.scrollTop=top;
             if(count>build.cards.length)notify("已改用雙手武器，盾牌及盾牌卡已卸下。");
           });
-          b.disabled=locked;b.className="war-choice";b.dataset.slot=k;b.dataset.variant=i;
+          b.className="war-choice";b.dataset.slot=k;b.dataset.variant=i;
           b.setAttribute("aria-pressed",String(build.gear[k]===i));
           const copy=text("span");copy.append(text("b",name),text("small",desc));
           b.append(copy);
@@ -410,39 +409,42 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       panel.render(treeJob,branch,effect);
       const active=WAR_JOBS[treeJob]?treeJob:job;
       const applied=matchesCharacterTree();
-      load.classList.toggle("hidden",!!applied||locked);
+      load.classList.toggle("hidden",applied);
       const prefix=applied?(characterTree.skipped?"已略過不符規則的配點 · ":"已套用角色天賦 · "):"";
-      notify(locked?"本場配置已鎖定。":prefix+native.jobName(active,gender)+"剩餘 "+native.trees.skillLeft(hero,active)+" 點");
+      notify(prefix+native.jobName(active,gender)+"剩餘 "+native.trees.skillLeft(hero,active)+" 點");
     }
     function update(effect){
       build.talents=hero.talents;
       build.spec=hero.spec??null;
+      build.secondarySpec=hero.secondarySpec;
       build.skills=selection().chosen;
       remember();
       render(effect);
     }
     const panel=native.createTalentPanel({
-      read:()=>hero,board,tooltip:tip,reset,specReset,locked,
+      read:()=>hero,board,tooltip:tip,reset,specReset,
       onChange:update,
       onJob(id){treeJob=id;branch=id===job?(build.spec??0):0;render();},
       onBranch(index){branch=index;render();},
       onSpec(index){
         const name=board.querySelector(".tree-col.t"+index+" .tree-head b").textContent;
-        confirm("專精","選擇「"+name+"」為本場專精？可免費重置。","選擇",()=>{
-          hero.spec=branch=index;
+        const second=hero.spec!=null;
+        const tip=advancedJob?"兩條專精共用 "+def.advancedPoints+" 點，可免費重置。":"可免費重置。";
+        confirm(second?"第二專精":"專精","選擇「"+name+"」為公會戰"+(second?"第二":"")+"專精？"+tip,"選擇",()=>{
+          if(second)hero.secondarySpec=index;
+          else hero.spec=index;
+          branch=index;
           update({pick:index});
         });
       },
     });
     closeTalents=panel.close;
     const load=button("重新帶入角色天賦",()=>{
-      if(locked)return;
       applyCharacterTalents();
       remember();
       step("talents");
     });
     load.dataset.warImport="";
-    load.disabled=reset.disabled=specReset.disabled=locked;
     row.insertBefore(load,specReset);
     reset.onclick=()=>{
       const next=native.trees.resetTalents(hero,treeJob);
@@ -453,10 +455,11 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       });
     };
     specReset.onclick=()=>confirm(specReset.textContent,"重置公會戰專精並取回二轉天賦點數？角色本身的專精不會改變。","重置",()=>{
-      const old=hero.spec;
+      const old=[hero.spec,hero.secondarySpec].filter(index=>index!=null);
       delete hero.spec;
+      delete hero.secondarySpec;
       hero.talents=native.trees.resetTalents(hero,job);
-      update({reset:[old]});
+      update({reset:old});
     });
     render();
   }
@@ -466,8 +469,8 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     const proceed=()=>connect(false,party);
     const enter=button(grouped?"組隊進場":"進入戰場",()=>{
       const plan=selection();
-      if(locked||!plan.needsConfirmation)return proceed();
-      confirm("尚未選滿技能","已選 "+plan.equipped.length+" / "+plan.max+" 招。本場進場後無法補選或替換技能。",
+      if(!plan.needsConfirmation)return proceed();
+      confirm("尚未選滿技能","已選 "+plan.equipped.length+" / "+plan.max+" 招。要補選或替換技能，需先離開戰場。",
         "選擇技能",()=>step("skills"),grouped?"組隊進場":"直接進場",proceed);
     },true);
     if(grouped)notify("全隊 "+party.mids.length+" 人須同公會。各自確認後一起出現在同一角。");
@@ -488,7 +491,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     currentKit.append(text("b","目前配置"),text("span",describe(build)));
     content.append(currentKit,list);
     tools.append(button("返回準備",()=>step(readyPage()),true));
-    const hint=locked?"本場配置已鎖定，下一場可載入紀錄。":"紀錄只存於此瀏覽器，每個職業各有 "+WAR_RECORD_SLOTS+" 格。";
+    const hint="紀錄只存於此瀏覽器，每個職業各有 "+WAR_RECORD_SLOTS+" 格。";
     let closeEditor;
     function draw(message=hint){
       closeEditor=null;
@@ -509,7 +512,10 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
         const stamp=new Date(entry.at).toLocaleString("zh-TW",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",hour12:false});
         info.append(text("b",entry.name),text("time",stamp),text("small",describe(entry.build)));
         const load=button("載入",()=>edit("load"),true);
-        load.disabled=locked;
+        if(entry.build.advancedJob&&entry.build.advancedJob!==advancedJob){
+          load.disabled=true;
+          info.append(text("span","需對應的進階二轉職業"));
+        }
         actions.append(load);
       }else{
         info.append(text("span",entry?"配置已失效，請重新儲存。":"尚未儲存"));
@@ -519,7 +525,6 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       row.append(number,info,actions);
       function edit(mode){
         const save=mode==="save",load=mode==="load";
-        if(load&&locked)return;
         closeEditor?.();
         const trigger=document.activeElement;
         closeEditor=()=>{
@@ -561,8 +566,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
               memory.saveRecord(n,input.value,build);
               draw("已儲存到第 "+n+" 格。");
             }else if(load){
-              if(locked)return;
-              build=structuredClone(entry.build);
+              build={...structuredClone(entry.build),advancedJob};
               treeJob=job;branch=build.spec??0;
               remember();
               step(readyPage());
@@ -610,7 +614,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       for(let n=0;n<capacity;n++){
         const id=equipped[n];
         if(id==null){
-          const empty=actions&&!locked?button("選擇卡片",()=>actions.choose(key)):text("span","空卡槽");
+          const empty=actions?button("選擇卡片",()=>actions.choose(key)):text("span","空卡槽");
           empty.className="war-socket-empty";
           empty.setAttribute("aria-label",gearName+" 第 "+(n+1)+" 槽，"+empty.textContent);
           sockets.append(empty);
@@ -621,7 +625,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
         filled.dataset.equippedCard=id;
         filled.title=card.name+" · "+card.effects;
         filled.append(picture(card.icon),text("span",card.name));
-        if(actions&&!locked){
+        if(actions){
           const remove=button("",()=>actions.remove(id));
           remove.className="war-eject";
           remove.setAttribute("aria-label","從"+gearName+"卸下"+card.name);
@@ -649,7 +653,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     }
     const slots=warSlots(build.gear.weapon);
     group("職業天賦",native.trees.lineage(job).map(id=>({
-      name:native.jobName(id,gender)+" "+(WAR_JOBS[id].points-native.trees.skillLeft({...build,job},id))+" 點",
+      name:native.jobName(id,gender)+" "+native.trees.spent(build.talents,id)+" 點",
     })));
     const {equipped,fixed}=selection();
     group("技能　"+equipped.length+" / "+def.limit,equipped.map(id=>{
@@ -658,7 +662,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     }));
     summary.append(renderSockets(slots));
     content.append(summary);
-    notify(locked?"本場配置已鎖定。":"出戰配置已就緒。");
+    notify(enteredStart!=null?"已保留上次配置，可調整後再進場。":"出戰配置已就緒。");
     enterButton();
   }
   function renderCards(){
@@ -706,8 +710,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     }
     function hint(){
       const key=slot.value;
-      if(locked)return notify("本場配置已鎖定。");
-      if(!key)return notify("每種卡限一張，進場後本小時鎖定配置。");
+      if(!key)return notify("每種卡限一張，離場後可重新配卡。");
       const gear=STANDARD[key][build.gear[key]][0];
       notify(selectedCount(key)===slots[key][1]
         ?gear+"已插滿，換卡前請先卸下一張。"
@@ -751,7 +754,6 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       rack.querySelector('[data-equipment="'+card.slot+'"] .war-socket-gear')?.focus({preventScroll:true});
     }
     function toggle(card){
-      if(locked)return;
       const key=card.slot,gear=STANDARD[key][build.gear[key]][0],used=build.cards.includes(card.id);
       if(used)build.cards=build.cards.filter(n=>n!==card.id);
       else if(selectedCount(key)>=slots[key][1]){
@@ -773,7 +775,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     function refresh(){
       for(const {card,b,state} of options){
         const chosen=build.cards.includes(card.id);
-        b.setAttribute("aria-pressed",String(chosen));b.disabled=locked;
+        b.setAttribute("aria-pressed",String(chosen));
         const gear=STANDARD[card.slot][build.gear[card.slot]][0];
         state.textContent=chosen?"已插入":slots[card.slot][0];
         if(chosen)state.append(text("small",gear));
@@ -812,20 +814,21 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
         return null;
       }
       if(!Number.isFinite(next.start)||!Array.isArray(next.rows))throw Error();
-      const wasLocked=locked;
-      if((round?.start??saved?.start)!==next.start)locked=false;
-      if(wasLocked&&!locked)applyCharacterTalents();
+      const newRound=enteredStart!=null&&enteredStart!==next.start;
+      if(newRound){
+        enteredStart=null;
+        applyCharacterTalents();
+      }
       setRound(next);
       validUntil=began+Math.min(5000,next.end-next.now-1000);
       if(records||settled)return next;
       header();
       if(!connecting){
-        if(page==="score"||wasLocked!==locked){
+        if(page==="score"||newRound){
           const scroll=content.scrollTop;
           step(page==="summary"?readyPage():page);
           if(page==="score")content.scrollTop=scroll;
         }
-        else if(page==="summary"&&locked&&!(getParty()?.mids.length>1))notify("本場配置已鎖定。");
       }
       return next;
     }catch{
@@ -954,7 +957,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     connecting=true;
     tools.inert=nav.inert=content.inert=true;
     report(rejoin?"連線中斷，正在重新加入…":"正在確認公會資格…");
-    const start=rejoin?scene.start:round?.start,wasLocked=locked;
+    const start=rejoin?scene.start:round?.start,previousStart=enteredStart;
     try{
       // A pass is single-use. Only request it on entry, in parallel with
       // status if that lookup is still running or needs refreshing.
@@ -967,7 +970,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       if(start!==undefined&&state.start!==start)return leave("finish",state.previous);
       if(state.restartAt)return rejoin?recoverCapture():fail(labels.restarting);
       if(rejoin&&state.epoch!==entryEpoch)return restarted(state);
-      if(wasLocked&&!locked&&selection().needsConfirmation)return fail("新場次已套用角色天賦，請重新確認出戰技能。");
+      if(previousStart!=null&&enteredStart==null)return fail("新場次已套用角色天賦，請重新確認出戰配置。");
       if(!grouped&&!pass)return fail(labels.membership);
       const url=new URL(endpoint);
       url.protocol=url.protocol==="https:"?"wss:":"ws:";
@@ -1012,14 +1015,11 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
             if(scene){stop();return recoverCapture();}
             void loadStatus(true);
           }
-          if(packet.error==="locked"&&packet.job===job&&warBuild(job,packet.build,gender)){
-            restoreLocked(packet.build);remember();
-            return fail("本場配置已恢復，請再按進入戰場。");
-          }
-          return fail(packet.error==="locked"?"請換回本場原職業。":labels[packet.error]??"無法加入公會戰。");
+          if(packet.error==="locked")return fail(packet.job===job?"請先離開原戰場，再以新配置進場。":"請換回本場原職業。");
+          return fail(labels[packet.error]??"無法加入公會戰。");
         }
         if(packet.t==="cancelled"){
-          locked=false;rememberWait(0);validUntil=0;
+          enteredStart=null;rememberWait(0);validUntil=0;
           await leave("error",labels.cancelled);
           if(!disposed)void loadStatus(true);
           return;
@@ -1030,8 +1030,8 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
         if(packet.t==="welcome"){
           clearTimeout(timeout);
           rememberWait(0);
-          connecting=false;retries=0;locked=true;entryEpoch=packet.epoch;
-          memory.save(build,packet.start);
+          connecting=false;retries=0;enteredStart=packet.start;entryEpoch=packet.epoch;
+          remember();
           // Older v2 battle nodes omit the cosmetic layers in their welcome.
           if(!packet.profile.look.equip)packet.profile.look=display.look;
           try{launch(packet);}catch(error){
@@ -1075,7 +1075,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     content.scrollTop=0;
     tools.replaceChildren(historyButton(()=>finish(result)),button("下一場",()=>{
       clearTimeout(phaseTimer);phase.hidden=true;
-      settled=false;locked=false;round=null;
+      settled=false;enteredStart=null;round=null;
       applyCharacterTalents();
       header();step(readyPage());void loadStatus();
     },true));
@@ -1090,7 +1090,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
   const settingsPoll=setInterval(refreshStatus,5000);
   document.addEventListener("visibilitychange",refreshStatus);
   root.showModal();
-  applyCharacterTalents();
+  if(enteredStart==null)applyCharacterTalents();
   void loadStatus();header();step(readyPage());
   return {close,get inBattle(){return !!scene;}};
 }

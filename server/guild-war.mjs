@@ -43,6 +43,8 @@ function migrateSeat(p){
   next.skills=old.skills;
   next.talents=old.talents??{};
   next.spec=old.spec??null;
+  next.advancedJob=old.advancedJob;
+  next.secondarySpec=old.secondarySpec;
   next.cards=old.cards;
   const weapons=gearOptions(job,"weapon",gender);
   const preferred=[old.gear.weapon,next.gear.weapon,...weapons].find(w=>
@@ -565,7 +567,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     p.attack=0;p.lastMove=at;
     dirty=true;
   }
-  function prepare({user,profile:rawProfile,build:loadout}) {
+  function prepare({user,profile:rawProfile,build:loadout},reconnect) {
     const clean=validatePartyProfile(rawProfile);
     const job=clean?.look.promotion??clean?.look.job;
     const build=clean&&warBuild(job,loadout,clean.look.gender);
@@ -574,8 +576,13 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     const look=warAppearance(job,clean.look,build.gear.weapon);
     const old=seats.get(user.seat);
     if(old&&old.guild!==user.guild)return {error:"switched"};
-    if(old&&(old.look.job!==job||JSON.stringify(old.build)!==JSON.stringify(build)))return {error:"locked",build:old.build,job:old.look.job};
-    return {user,clean,job,look,build,old};
+    // A fresh deployment can change equipment and talents after leaving.
+    // An existing connection or an automatic resume must use its original kit.
+    const changed=old&&JSON.stringify(old.build)!==JSON.stringify(build);
+    if(old&&(old.look.job!==job||(changed&&(reconnect||(!old.offline&&players.has(old.id)))))){
+      return {error:"locked",build:old.build,job:old.look.job};
+    }
+    return {user,clean,job,look,build,old,changed};
   }
   // A takedown applies to the live display only. The opening owner may be
   // shared with the previous settlement, so always replace it rather than
@@ -620,7 +627,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     revision++;
     dirty=true;
   }
-  function admit({user,clean,job,look,build,old},at,corner,slot) {
+  function admit({user,clean,job,look,build,old,changed},at,corner,slot) {
     let row=round.rows.find(r=>r.id===user.guild);
     if(!row){
       row={id:user.guild,name:user.name,...crest(user),captures:0,kills:0,reached:0};
@@ -634,6 +641,17 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
         deaths:old?.deaths??0,revive:stats.revives||0};
       beginLife(p,at);
       seats.set(user.seat,p);
+    }else if(changed){
+      // Keep the same life, damage ledger, respawn deadline and loot history.
+      // Removing and re-equipping Osiris must not replenish its spent charge.
+      p.rollKit??=[WAR_WEAPONS[p.build.gear.weapon].attack,...p.skills];
+      const stats=warStats(job,build);
+      p.revivesUsed??=(p.stats.revives??0)-(p.revive??0);
+      p.revive=Math.max(0,(stats.revives??0)-p.revivesUsed);
+      if(p.mhp!==stats.mhp)p.hp=p.hp/p.mhp*stats.mhp;
+      p.mhp=stats.mhp;
+      p.stats=stats;
+      p.build=build;
     }
     if(corner)assignSpawnPoint(p,corner,slot);
     if(p.rollSeed===undefined){
@@ -642,7 +660,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
       p.gems={};
       p.boxes={};
     }
-    // A visit can refresh the display without resetting the locked kit or HP.
+    // Display layers and eligible skills always follow the admitted equipment.
     p.look=look;
     p.skills=warSkillSelection(job,build,clean.look.gender).equipped;
     p.offline=0;p.ready=false;p.seq=0;p.lastPacket=at;p.lastMove=at;
@@ -650,7 +668,9 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     if(p.respawn && at>=p.respawn)beginLife(p,at);
     players.set(p.id,p);revision++;
     dirty=true;
-    return {id:p.id,spawn:pose(p),profile:{name:p.name,look:p.look},rollSeed:p.rollSeed,picks:[...p.picks]};
+    // Chest eligibility depends on the original basic attack and skills.
+    const rollKit=p.rollKit??[WAR_WEAPONS[build.gear.weapon].attack,...p.skills];
+    return {id:p.id,spawn:pose(p),profile:{name:p.name,look:p.look},rollSeed:p.rollSeed,rollKit,picks:[...p.picks]};
   }
   // The client sends pickup IDs, never an XP amount. A monster can contribute
   // to the whole battlefield once, and only its credited killer can collect it.
@@ -685,7 +705,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     return failed?null:p.picks[index];
   }
   // A party has a single admission boundary. Validate every seat before
-  // touching the roster, the ranking or anyone's hourly loadout lock.
+  // touching the roster, the ranking or anyone's existing build.
   function joinParty(entries,start,reconnect=false){
     const at=now();boundary(at);
     if(round.idle)return {error:"closed"};
@@ -701,7 +721,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     if(failed)return {error:"unavailable"};
     const until=Math.max(...entries.map(({user})=>seats.get(user.seat)?.respawn||0));
     if(until>at)return {error:"respawning",retryAfterMs:until-at};
-    const seatsToJoin=entries.map(prepare);
+    const seatsToJoin=entries.map(entry=>prepare(entry,reconnect));
     for(const [index,seat] of seatsToJoin.entries()){
       if(seat.error)return {...seat,index};
     }
@@ -709,10 +729,10 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     if(reconnect&&(!old||old.waiting))return {error:"restarted"};
     const resume=entries.length===1&&old&&!old.waiting&&(reconnect||old.respawn);
     const corner=resume?null:drawCorner();
-    // Persist every new roll sequence together before welcoming any member.
-    const firstRoll=seatsToJoin.some(seat=>seat.old?.rollSeed===undefined);
+    // Persist new builds and roll sequences together before welcoming any member.
+    const needsSave=seatsToJoin.some(seat=>seat.changed||seat.old?.rollSeed===undefined);
     const joined=seatsToJoin.map((seat,i)=>admit(seat,at,corner,i));
-    if(firstRoll)persist();
+    if(needsSave)persist();
     return failed?{error:"unavailable"}:{joined};
   }
   function join(user,profile,build,start,reconnect=false){
@@ -742,7 +762,8 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     target.hp=Math.max(0,target.hp-damage);
     if(target.hp===0){
       if(target.revive>0){
-        target.revive--;target.hp=target.mhp;target.protect=at+1000;
+        target.revive--;target.revivesUsed=(target.revivesUsed??0)+1;
+        target.hp=target.mhp;target.protect=at+1000;
         target.life++;
         record("revive",{to:target.id});
       }else{
