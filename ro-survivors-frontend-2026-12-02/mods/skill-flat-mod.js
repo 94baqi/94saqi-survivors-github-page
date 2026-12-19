@@ -8,11 +8,11 @@
  * 停用：網址加 ?nomod=skillflat */
 (function () {
   "use strict";
-  var SECOND_BONUS = 1.0;     // 二轉技能滿加成 +100% 傷害
+  var SECOND_BONUS = 1.5;     // 二轉技能滿加成 +100% 傷害
   var ADVANCED_BONUS = 2.0;   // 進階二轉技能滿加成 +200% 傷害
   var SHARE0 = 0.2;          // 0 張卡時拿到的比例
   var FULL_CARDS = 10;       // 抽到幾張卡拿滿
-  var SKILL_RATIO = { storm_gust: 0.5 }; // 個別技能再乘（暴風雪原本太弱，0.5 倍）；格式 技能id: 倍數
+  var SKILL_RATIO = { storm_gust: 0 }; // 個別技能再乘（暴風雪原本太弱，0.5 倍）；格式 技能id: 倍數
   var AREA_RATIO = 1;        // 保留參數：範圍技能比例（1=不分）
 
   function get(u) { var x = new XMLHttpRequest(); x.open("GET", u, false); x.send(); return (x.status === 200 || x.status === 0) ? x.responseText : ""; }
