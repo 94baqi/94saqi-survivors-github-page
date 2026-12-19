@@ -26,7 +26,7 @@
   function panel() {
     "use strict";
     var S = window.__roST = window.__roST || {};
-    var DURATION = 300, TOTAL_HP = 500000, GROUP_N = 40, PICKS = 15;
+    var DURATION = 300, TOTAL_HP = 50000000, GROUP_N = 40, PICKS = 15;
     var SLOTS = [["potion", "藥水"], ["elixir", "萬能藥"], ["blessing", "祝福"], ["dish", "料理"], ["deity", "神器"]];
     var ASP = { dmg: "傷害", cd: "冷卻縮減", count: "數量", targets: "目標數量", area: "範圍", reach: "射程", pierce: "穿透", speed: "速度", duration: "持續時間" };
     var TAGS = { projectile: "投射", melee: "近戰", ground: "地面", aura: "範圍", orbit: "環繞", ranged_strike: "遠擊", magic: "魔法", physical: "物理", hybrid: "混合", single: "單體", area: "範圍", multi: "多目標", pierce: "穿透", return: "回力", persistent: "持續", burst: "爆發", cast: "詠唱", fire: "火", water: "水", wind: "風", earth: "地", holy: "聖", ghost: "念", neutral: "無屬性" };
