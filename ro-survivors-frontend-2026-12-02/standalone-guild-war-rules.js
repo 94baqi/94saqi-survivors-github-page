@@ -10,7 +10,7 @@ export const WAR_MAP = "prt_throne";
 export const CELL = 32;
 export const CENTER = Object.freeze({id:0,x:70*CELL,y:50*CELL});
 export const HALL = Object.freeze({x0:50*CELL,x1:90*CELL-1,y0:15*CELL,y1:100*CELL-1});
-export const WAR_PROTOCOL = 8;
+export const WAR_PROTOCOL = 9;
 export const targetNid = id => id<0 ? -2*id : id*2+1;
 export const METAL_HP = 142000;
 export const METAL_REGEN = Object.freeze({delayMs:10000,intervalMs:3000,percent:1});
@@ -30,15 +30,25 @@ export function warXpNext(level){
   return Math.max(4,Math.ceil(xp*Math.min(1,.35+.65*(level-1)/24)));
 }
 export const SLOTS = {
-  weapon:["武器",2],headgear:["頭飾",1],shield:["盾牌",1],armor:["鎧甲",1],
-  garment:["披肩",1],shoes:["鞋子",1],accessory:["飾品",2],
+  weapon:["武器",4],headgear:["頭飾",2],shield:["盾牌",2],armor:["鎧甲",2],
+  garment:["披肩",2],shoes:["鞋子",2],accessory:["飾品一",2],accessory2:["飾品二",2],
 };
 const {shield,weapon,...otherSlots}=SLOTS;
 const TWO_HANDED={weapon,...otherSlots};
 const DUAL_WIELD={weapon:["主手",weapon[1]],offhand:["副手",weapon[1]],...otherSlots};
 export const cardCapacity=slots=>Object.values(slots).reduce((n,[,count])=>n+count,0);
-// Keep each hand's cards separate across server sorting, re-entry and presets.
-export const warCards=build=>build.offhandCards ? [...build.cards,...build.offhandCards] : build.cards;
+// A second piece of the same type must keep its own cards across sorting and re-entry.
+export const cardType=slot=>slot==="offhand"?"weapon":slot==="accessory2"?"accessory":slot;
+export const cardList=(build,slot)=>slot==="offhand"?build.offhandCards:slot==="accessory2"?build.accessory2Cards:build.cards;
+export const warCards=build=>[...build.cards,...(build.accessory2Cards??[]),...(build.offhandCards??[])];
+// Only call for persisted kits, never to repair an incomplete join packet.
+export function restoreWarAccessories(build){
+  if(build?.gear&&Object.hasOwn(build.gear,"accessory")&&!Object.hasOwn(build.gear,"accessory2")&&
+     !Object.hasOwn(build,"accessory2Cards")){
+    build.gear.accessory2=build.gear.accessory===0?1:0;
+    build.accessory2Cards=[];
+  }
+}
 // One source for the displayed bonuses and the actual equipment stats.
 // Native base defense and flat armor are distinct in the battle engine.
 const bonuses={
@@ -56,6 +66,7 @@ function issued(name,stats,hand){
 function pieces(slot,entries){
   return entries.map(([name,stats])=>issued(name,{def:WAR_DEFENSE[slot],...stats}));
 }
+const accessories=[issued("雙獅徽章",{critChance:.08}),issued("星紋指環",{areaMult:.12})];
 export const STANDARD = {
   weapon:Object.values(WAR_WEAPONS).map(({name,atk,matk,twoHanded})=>
     issued("制式"+name,matk?{power:atk,matk}:{power:atk},twoHanded?"雙手":"單手")),
@@ -67,7 +78,7 @@ export const STANDARD = {
   garment:pieces("garment",[["守衛披風",{regen:4}],["風行斗篷",{speedMult:.08}]]),
   shoes:pieces("shoes",[["鋼鐵戰靴",{armor:5}],["追擊短靴",{speedMult:.07}],
     ["斥候長靴",{armor:5.4}],["施法長靴",{armor:5,speedMult:.01}]]),
-  accessory:[issued("雙獅徽章",{critChance:.08}),issued("星紋指環",{areaMult:.12})],
+  accessory:accessories,accessory2:accessories,
 };
 // This display equipment is only used to load sprite sheets. Never pass it
 // to the combat loadout or grant the talents shown by a mount or falcon.
@@ -148,7 +159,8 @@ export function freshBuild(job) {
   for(const slot of Object.keys(warSlots(gear)))if(slot!=="weapon")gear[slot]=gearOptions(job,slot)[0];
   if(gear.armor===SCOUT)Object.assign(gear,{headgear:1,armor:1,garment:1,shoes:1});
   if(gear.armor===CASTER)Object.assign(gear,{headgear:1,accessory:1});
-  return {skills:[],gear,cards:[],talents:{},spec:null};
+  gear.accessory2=gear.accessory===0?1:0;
+  return {skills:[],gear,cards:[],accessory2Cards:[],talents:{},spec:null};
 }
 
 // The game bundle stays out of the server. Use its exported branch thresholds,
@@ -210,8 +222,8 @@ export function warSkillSelection(job,build,gender){
 }
 // Only manual choices cross the wire. The server always derives the fixed slots.
 export function warDraft(job, input, gender) {
-  if (!Object.hasOwn(WAR_JOBS,job) || !input || Object.keys(input).some(k=>!["skills","gear","cards","offhandCards","talents","spec","advancedJob","secondarySpec"].includes(k))) return null;
-  const {skills,gear,cards,offhandCards,talents,spec,advancedJob,secondarySpec}=input, def=WAR_JOBS[job];
+  if (!Object.hasOwn(WAR_JOBS,job) || !input || Object.keys(input).some(k=>!["skills","gear","cards","offhandCards","accessory2Cards","talents","spec","advancedJob","secondarySpec"].includes(k))) return null;
+  const {skills,gear,cards,offhandCards,accessory2Cards,talents,spec,advancedJob,secondarySpec}=input, def=WAR_JOBS[job];
   if(!validWarTalents(job,talents,spec,gender,input))return null;
   if(!gear||Array.isArray(gear)||!Number.isInteger(gear.weapon)||!WAR_WEAPONS[gear.weapon])return null;
   const slots=warSlots(gear);
@@ -219,14 +231,16 @@ export function warDraft(job, input, gender) {
      Object.keys(slots).some(k=>!Object.hasOwn(gear,k)||!gearOptions(job,k,gender,gear.weapon).includes(gear[k])))return null;
   if (!Array.isArray(skills) || skills.length>def.limit ||
       warSkillSelection(job,input,gender).chosen.length!==skills.length) return null;
-  if(!Array.isArray(cards))return null;
-  if(slots.offhand){
-    if(!Array.isArray(offhandCards)||offhandCards.length>slots.offhand[1]||
-       offhandCards.some(id=>!Number.isSafeInteger(id)||WAR_CARDS[id]?.slot!=="weapon"))return null;
-  }else if(offhandCards!==undefined)return null;
-  if(cards.length+(offhandCards?.length??0)>cardCapacity(slots))return null;
+  if(!Array.isArray(cards)||cards.length>cardCapacity(slots))return null;
+  for(const key of ["offhand","accessory2"]){
+    const ids=cardList(input,key);
+    if(!slots[key]){
+      if(ids!==undefined)return null;
+    }else if(!Array.isArray(ids)||ids.length>slots[key][1]||
+      ids.some(id=>!Number.isSafeInteger(id)||WAR_CARDS[id]?.slot!==cardType(key)))return null;
+  }
   const all=warCards(input);
-  if(new Set(all).size!==all.length)return null;
+  if(all.length>cardCapacity(slots)||new Set(all).size!==all.length)return null;
   const counts={};
   for(const id of cards){
     if(!Number.isSafeInteger(id)||!Object.hasOwn(WAR_CARDS,id))return null;
@@ -235,7 +249,7 @@ export function warDraft(job, input, gender) {
     if(!slots[key]||counts[key]>slots[key][1])return null;
   }
   return {skills:[...skills],gear:Object.fromEntries(Object.keys(slots).map(k=>[k,gear[k]])),
-    cards:[...cards],...slots.offhand?{offhandCards:[...offhandCards]}:{},talents:Object.fromEntries(Object.entries(talents).sort()),spec,
+    cards:[...cards],accessory2Cards:[...accessory2Cards],...slots.offhand?{offhandCards:[...offhandCards]}:{},talents:Object.fromEntries(Object.entries(talents).sort()),spec,
     ...advancedJob?{advancedJob}:{},...secondarySpec!=null?{secondarySpec}:{}};
 }
 export function warBuild(job,input,gender) {
@@ -243,6 +257,7 @@ export function warBuild(job,input,gender) {
   if(!build)return null;
   build.cards.sort((a,b)=>a-b);
   build.offhandCards?.sort((a,b)=>a-b);
+  build.accessory2Cards.sort((a,b)=>a-b);
   return build;
 }
 export function warStats(job,build) {

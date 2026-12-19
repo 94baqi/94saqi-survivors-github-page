@@ -4,7 +4,7 @@ import {existsSync,readFileSync,writeFileSync,renameSync} from "node:fs";
 import {validGuildPixels} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-emblem.js";
 import {createHash,randomInt} from "node:crypto";
 import {CENTER,HOUR,WAR_RESTART_MS,CELL,HALL,WAR_MAP,WAR_PROTOCOL,WAR_MONSTERS,WAR_WEAPONS,warAppearance,warBuild,warStats,
-  freshBuild,gearOptions,skillFits,equipWeapon,equipOffhand,warSkillSelection,warXpNext,guaranteedChests,chestLimit}
+  freshBuild,restoreWarAccessories,gearOptions,skillFits,equipWeapon,equipOffhand,warSkillSelection,warXpNext,guaranteedChests,chestLimit}
   from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 import {PARTY_LIMIT,validatePartyProfile} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
@@ -46,6 +46,7 @@ function migrateSeat(p){
   next.advancedJob=old.advancedJob;
   next.secondarySpec=old.secondarySpec;
   next.cards=old.cards;
+  next.accessory2Cards=old.accessory2Cards??[];
   const weapons=gearOptions(job,"weapon",gender);
   const preferred=[old.gear.weapon,next.gear.weapon,...weapons].find(w=>
     weapons.includes(w)&&next.skills.every(id=>skillFits(id,w)));
@@ -242,7 +243,13 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
       // Earlier journals only recorded the active seven-second countdown.
       p.deaths??=p.respawn?1:0;
       if(!Number.isSafeInteger(p.deaths)||p.deaths<0)throw Error("Invalid guild war death count");
-      if(!warBuild(p.look.job,p.build,p.look.gender)){
+      if(!Object.hasOwn(p.build.gear,"accessory2")){
+        restoreWarAccessories(p.build);
+        dirty=true;
+      }
+      const normalized=warBuild(p.look.job,p.build,p.look.gender);
+      if(normalized)p.build=normalized;
+      else{
         migrateSeat(p);
         dirty=true;
       }
