@@ -55,7 +55,7 @@ async function checkWarCrests(a,b,war){
     const icon=label.locator(".guild-crest");
     await icon.waitFor();
     assert.equal(await icon.getAttribute("aria-label"),await expected.getAttribute("aria-label"));
-    assert.equal(await label.textContent(),guild+" · "+player);
+    assert.equal(await label.textContent(),player,"rival nameplate text contains only the character name");
     assert.ok(await icon.evaluate((node,name)=>node.nextSibling?.textContent===name,player));
     assert.equal(await page.locator("#run-labels .war-name").count(),1);
     assert.equal(await page.locator("#hud-name .guild-crest").count(),0);
@@ -66,10 +66,12 @@ async function checkWarCrests(a,b,war){
   await image.waitFor({timeout:5000});
   assert.equal(await image.getAttribute("src"),"data:image/webp;base64,"+war.pixels.slice(5));
   await image.evaluate(img=>img.decode());
+  assert.equal(await b.locator(rival).textContent(),"SameHero");
   assert.equal(await a.locator(rival+" > .guild-custom").count(),0);
   if(process.env.GUILD_SCREENSHOTS)await b.screenshot({path:process.env.GUILD_SCREENSHOTS+"/crests-mobile.png"});
   war.arena.refreshEmblem({guild:home.id,emblem:home.emblem});
   await b.locator(rival+' > svg[aria-label="緋紅王冠"]').waitFor({timeout:5000});
+  assert.equal(await b.locator(rival).textContent(),"SameHero");
   console.log("Desktop and mobile nameplates tracked each guild's built-in and custom crests.");
 }
 
@@ -850,7 +852,9 @@ async function verifyWarParty({a,b,alice,bob,guildDB,war,click,guild,screen}){
   for(const p of [a,b]){
     await p.locator("#guild-war-hud[data-hp]").waitFor({timeout:50000});
     await p.waitForFunction(()=>window.__warGame().guildWar.mates.size===1);
-    await p.locator('.war-name:not(.war-rival) b > .guild-crest[aria-label="緋紅王冠"]').waitFor({timeout:5000});
+    const ally=p.locator("#run-labels .war-name:not(.war-rival) b");
+    await ally.locator('.guild-crest[aria-label="緋紅王冠"]').waitFor({timeout:5000});
+    assert.equal(await ally.textContent(),p===a?"WarMage":"SameHero","ally nameplate text contains only the character name");
   }
   const [[x,y],[u,v]]=await Promise.all([a,b].map(p=>p.evaluate(()=>{
     const {player}=window.__warGame();

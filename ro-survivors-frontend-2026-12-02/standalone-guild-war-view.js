@@ -342,11 +342,11 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,cast,qui
   function syncName(other,row,guild){
     // Monster spawns also refresh the roster. Keep unchanged crests in place.
     const last=other.badge;
-    if(last&&guild&&other.name===row.name&&last.name===guild.name&&
+    if(last&&guild&&other.name===row.name&&
        last.emblem===guild.emblem&&last.pixels===guild.pixels)return;
     other.name=row.name;
     other.badge=guild;
-    if(guild)other.title.replaceChildren(guild.name+" · ",emblem(guild.emblem,guild.pixels),row.name);
+    if(guild)other.title.replaceChildren(emblem(guild.emblem,guild.pixels),row.name);
     else other.title.textContent=row.name;
   }
   function roster(packet,events){
