@@ -43,7 +43,19 @@ async function verifyFirstLogin(url,device,novice) {
   await guild.getByText("加入公會",{exact:true}).waitFor();
   assert.ok(await cloud.isHidden());
   assert.ok(await page.locator("#game-friends").isHidden());
+  await page.locator("#pb-name").getByText(/guild_new/).waitFor();
+  assert.ok(await page.locator("#charselect").isVisible());
+  assert.equal(await page.locator("#slots").getByText("GuildNovice").count(), 0);
+  // Town actions need a character from the account, never the departed guest.
+  await guild.getByRole("button",{name:"關閉"}).click();
+  await page.locator("#btn-create").click();
+  await page.locator("#cc-name").fill("GuildMember");
+  await page.locator("#cc-ok").click();
+  await page.locator("#btn-town").click();
+  await page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:60000});
+  await page.locator("#loading").waitFor({state:"hidden"});
   await page.locator("#town-player-id").getByText(/guild_new/).waitFor();
+  await page.locator("#town-guild").click();
   await guild.getByRole("button",{name:"創會教學"}).click();
   await guild.getByRole("button",{name:"完成並領取"}).click();
   await guild.getByText("華麗金屬 × 1").waitFor();
@@ -51,33 +63,32 @@ async function verifyFirstLogin(url,device,novice) {
   console.log("Guest sign-in, cancelled ID setup, duplicate ID and guild return in South Gate passed.");
 }
 
-// The earlier player-ID test saved NewHero for this account. Signing in from
-// a different guest character must keep the conflict choice ahead of Guild.
-async function verifyGuildConflict(url,device,account) {
+// The earlier player-ID test saved NewHero for this account. The guest in
+// this plaza stays local and must never participate in account reconciliation.
+async function verifyGuildSwitch(url,device,account) {
   const page=await device(url,{width:1280,height:900});
   await page.locator("#btn-create").click();
   await page.locator("#cc-name").fill("LocalHero");
   await page.locator("#cc-ok").click();
   await page.locator("#btn-play").click();
   await page.locator("#lobby-guild").click({timeout:60000});
-  const cloud=page.locator("#cloud-save");
   const guild=page.locator("#game-guild");
-  await submitLogin(page,account);
-  await cloud.getByText(/本機和雲端進度不同/).first().waitFor({timeout:12000});
-  assert.ok(await guild.isHidden());
+  await login(page,account);
   assert.ok(await page.locator("#charselect").isVisible());
-  await cloud.getByRole("button",{name:"還原雲端備份"}).click();
-  await cloud.getByRole("button",{name:"備份並還原"}).click();
   await guild.getByText("加入公會",{exact:true}).waitFor();
   await guild.getByRole("button",{name:"關閉"}).click();
   await page.locator("#slot-info .n").getByText("NewHero").waitFor();
+  await page.locator("#pb-exit").click();
+  await page.locator("#sp-guest-tab").click();
+  await page.locator("#sp-play").click();
+  await page.locator("#slot-info .n").getByText("LocalHero").waitFor();
   await page.context().close();
-  console.log("Plaza guild login preserved the save conflict and returned after explicit restore.");
+  console.log("Plaza guild login kept the guest separate and loaded the account character.");
 }
 
 export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit,town,room,war,guildDB}) {
   await verifyFirstLogin(url,device,novice);
-  await verifyGuildConflict(url,device,newcomer);
+  await verifyGuildSwitch(url,device,newcomer);
   const enter = async account => {
     const p = await device(url,{width:1280,height:900},!!war&&account===bob);
     p.setDefaultTimeout(9000);
