@@ -393,7 +393,7 @@ body:not(.ro-game-friends-enabled) #town-friends {
   flex: none;
 }
 
-#game-friends form:not([hidden]) {
+#game-friends .ro-body form:not([hidden]) {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
 }
@@ -516,21 +516,6 @@ body:not(.ro-game-friends-enabled) #town-friends {
   width: 44px;
   font-size: 22px;
   color: var(--ro-muted);
-}
-
-#game-friends #friend-chat:not([hidden]) {
-  grid-template-columns: minmax(0,1fr) auto auto;
-  gap: 6px;
-  padding: 8px;
-  border-radius: 8px;
-  background: var(--ro-panel-2);
-}
-
-#friend-chat [role="log"] {
-  grid-column: 1/-1;
-  max-height: min(20dvh,140px);
-  overflow: auto;
-  font-size: var(--fs-sm);
 }
 
 #friend-notice:not([hidden]) {
