@@ -368,7 +368,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
           text("p","全場共享經驗，個人打怪最多領先 5 級。每 5 級補足一次免費開箱，另可花 Zeny 提前開 2 箱。每次攻佔後，戰場從 Lv.1 開始，寶箱和場內成長重算。"));
         const defense=text("h3",null,"war-defense");
         defense.append(text("span","本場防守　"+(round.rows.find(r=>r.id===round.holder)?.name??"尚無")),
-          text("span","華麗金屬 "+Math.ceil(round.metal)+" / "+round.maxMetal));
+          text("span","華麗金屬最大血量 "+round.maxMetal.toLocaleString("zh-TW")));
         content.append(defense);
         if(round.rows.length)content.append(warRanking(round.rows,emblem));
         if(round.previous){
