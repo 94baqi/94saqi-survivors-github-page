@@ -1,3 +1,4 @@
+import {createWhispers} from "./standalone-whisper-panel.js";
 import {progressDigest, reconcileProgress, recoverUpload, sameProgress, uploadReceipt} from "./cloud-save-sync.js";
 import {installGuilds} from "./standalone-guilds.js";
 import {installGameFriends} from "./standalone-friends.js";
@@ -311,14 +312,19 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   const gameReady = new MutationObserver(enterCharacters);
   const play = config.saveProtection ? createCloudPlay({
     getClient: () => client, storageKey, label, setPlayBlocked, confirmedImports: config.confirmedImports,
-    onLeaseChange: () => { friends?.refreshTown(); guilds?.leaseChanged(); },
+    onLeaseChange: () => { if (!play.friendLease()) whispers.clear(); friends?.refreshTown(); guilds?.leaseChanged(); },
     onGuild: config.guildsEnabled ? kind => guilds?.receive(kind) : null,
     onFriend: config.townFriendsEnabled && config.friendsEnabled ? event => friends?.receiveTown(event) : null,
     flush: config.liveHandoff ? flushForHandoff : null,
     retry: () => run(() => synchronize(true)),
     exit: () => run(signOut),
   }) : null;
+  const whispers = createWhispers({
+    translate,getLease:()=>play?.friendLease(),getClient:()=>client,
+    place:key=>friends?.place(key),
+  });
   const friends = config.friendsEnabled ? installGameFriends({
+    whispers,
     translate,
     game: config.townFriendsEnabled ? friendGame : null,
     getLease: () => play?.friendLease(),
@@ -340,7 +346,8 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     getClient: () => client,
     getOwner: () => user?.id,
     ready: () => play.valid() && !play.transferring(),
-    sendWhisper: (self, member, text) => friends?.whisperGuild(self, member, text),
+    whispers,
+    sendWhisper: (self, member, text, messageId) => friends?.whisperGuild(self, member, text, messageId),
     openAccount: openGuildAccount,
     game: friendGame,
   }) : null;
@@ -1106,6 +1113,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       urgentPending = false;
       lastUpload = retryUploadAt = 0;
       historyRows = undefined;
+      whispers.clear();
       friends?.reset();
       guilds?.reset();
       clearRecovery();
