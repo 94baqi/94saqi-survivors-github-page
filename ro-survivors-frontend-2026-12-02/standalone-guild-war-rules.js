@@ -10,7 +10,7 @@ export const WAR_MAP = "prt_throne";
 export const CELL = 32;
 export const CENTER = Object.freeze({id:0,x:70*CELL,y:50*CELL});
 export const HALL = Object.freeze({x0:50*CELL,x1:90*CELL-1,y0:15*CELL,y1:100*CELL-1});
-export const WAR_PROTOCOL = 5;
+export const WAR_PROTOCOL = 6;
 export const targetNid = id => id<0 ? -2*id : id*2+1;
 export const METAL_HP = 142000;
 export const METAL_REGEN = Object.freeze({delayMs:10000,intervalMs:3000,percent:1});
@@ -117,18 +117,22 @@ export function freshBuild(job) {
 
 // The game bundle stays out of the server. Use its exported branch thresholds,
 // prerequisite ranks and mutually exclusive paths to check the final tree.
-export function validWarTalents(job,talents,spec,gender){
+export function validWarTalents(job,talents,spec,gender,{advancedJob,secondarySpec}={}){
   const def=WAR_JOBS[job];
   if(!def||!talents||typeof talents!=="object"||Array.isArray(talents)||
      (spec!==null&&(!def.base||![0,1,2].includes(spec))))return false;
+  if(advancedJob!=null&&(!["m","f"].includes(gender)||def.advancements?.[gender]!==advancedJob))return false;
+  if(secondarySpec!=null&&(!advancedJob||spec===null||secondarySpec===spec||![0,1,2].includes(secondarySpec)))return false;
+  const limit=advancedJob?def.advancedPoints:def.points;
   const totals={},paths=new Map(),entries=Object.entries(talents);
   for(const [id,rank] of entries){
     if(!Object.hasOwn(WAR_TALENTS,id))return false;
     const t=WAR_TALENTS[id];
-    if((t.gender&&t.gender!==gender)||(t.job!==job&&t.job!==def.base)||(def.base&&t.job===job&&spec!==t.branch)||
+    if((t.gender&&t.gender!==gender)||(t.job!==job&&t.job!==def.base)||
+       (def.base&&t.job===job&&spec!==t.branch&&secondarySpec!==t.branch)||
        !Number.isInteger(rank)||rank<1||rank>t.max)return false;
     totals[t.job]=(totals[t.job]??0)+rank;
-    if(totals[t.job]>WAR_JOBS[t.job].points)return false;
+    if(totals[t.job]>(t.job===job?limit:WAR_JOBS[t.job].points))return false;
     for(const req of [t.req,t.req2])if(req&&talents[req]!==WAR_TALENTS[req].max)return false;
     if(t.path){
       const group=t.job+"."+t.branch+"."+t.path.slice(0,t.path.lastIndexOf("."));
@@ -149,14 +153,14 @@ export function validWarTalents(job,talents,spec,gender){
 }
 // Ordinary starter-pool skills do not require a learn node. Every other
 // spell needs its own learned node, including each advanced mastery.
-export function warSkillPool(job,{gear,talents,spec},gender){
+export function warSkillPool(job,{gear,talents,spec,secondarySpec},gender){
   return WAR_JOBS[job].skills.filter(id=>{
     if(!skillFits(id,gear.weapon))return false;
     const key=WAR_ACTIONS[id].talent;
     if(!key)return true;
     const node=WAR_TALENTS[key];
     return talents[key]>0&&(!node.gender||node.gender===gender)&&
-      (!WAR_JOBS[node.job].base||spec===node.branch);
+      (!WAR_JOBS[node.job].base||spec===node.branch||secondarySpec===node.branch);
   });
 }
 export function warSkillSelection(job,build,gender){
@@ -170,9 +174,9 @@ export function warSkillSelection(job,build,gender){
 }
 // Only manual choices cross the wire. The server always derives the fixed slots.
 export function warDraft(job, input, gender) {
-  if (!Object.hasOwn(WAR_JOBS,job) || !input || Object.keys(input).some(k=>!["skills","gear","cards","talents","spec"].includes(k))) return null;
-  const {skills,gear,cards,talents,spec}=input, def=WAR_JOBS[job];
-  if(!validWarTalents(job,talents,spec,gender))return null;
+  if (!Object.hasOwn(WAR_JOBS,job) || !input || Object.keys(input).some(k=>!["skills","gear","cards","talents","spec","advancedJob","secondarySpec"].includes(k))) return null;
+  const {skills,gear,cards,talents,spec,advancedJob,secondarySpec}=input, def=WAR_JOBS[job];
+  if(!validWarTalents(job,talents,spec,gender,input))return null;
   if(!gear||Array.isArray(gear)||!Number.isInteger(gear.weapon)||!WAR_WEAPONS[gear.weapon])return null;
   const slots=warSlots(gear.weapon);
   if(Object.keys(gear).length!==Object.keys(slots).length||
@@ -188,7 +192,8 @@ export function warDraft(job, input, gender) {
     if(!slots[key]||counts[key]>slots[key][1])return null;
   }
   return {skills:[...skills],gear:Object.fromEntries(Object.keys(slots).map(k=>[k,gear[k]])),
-    cards:[...cards],talents:Object.fromEntries(Object.entries(talents).sort()),spec};
+    cards:[...cards],talents:Object.fromEntries(Object.entries(talents).sort()),spec,
+    ...advancedJob?{advancedJob}:{},...secondarySpec!=null?{secondarySpec}:{}};
 }
 export function warBuild(job,input,gender) {
   const build=warDraft(job,input,gender);

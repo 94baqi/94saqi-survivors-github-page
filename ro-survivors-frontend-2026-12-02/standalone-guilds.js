@@ -423,7 +423,8 @@ export function installGuilds({getClient, getPublicClient, getOwner, whispers, r
       war = openGuildWar({
         profile:{name:character.name,look:game.war.appearance(character)}, guild:guild().name,member,
         getMerit:()=>guild()?.war_merit,
-        native:game.war, emblem, current:{talents:character.talents,spec:character.spec},
+        native:game.war, emblem, current:{talents:character.talents,spec:character.spec,
+          advancedJob:character.advancedJob,secondarySpec:character.secondarySpec},
         getParty:()=>town?.busy()?null:town?.warParty(),
         takeParty:()=>town?.takeWarParty(),
         ticket:async()=>member===guild()?.member_id && ready() ? rpc("ro_guild_war_pass") : null,

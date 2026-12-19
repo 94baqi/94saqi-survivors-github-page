@@ -7,6 +7,7 @@ import {join} from "node:path";
 import {execFileSync} from "node:child_process";
 import {createGuildWar,standings,newRound,creditCapture,allowedPoint} from "../server/guild-war.mjs";
 import {warLoadout} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-loadout.js";
+import {sniperTree} from "./fixtures/guild-war-sniper.mjs";
 import {warNoticeText} from "../ro-survivors-frontend-2026-12-02/standalone-town-war-news.js";
 import {warStanding} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-ranking.js";
 import {freshBuild,warBuild,warStats,WAR_JOBS,WAR_CARDS,WAR_MONSTERS,WAR_WEAPONS,WAR_ACTIONS,WAR_TALENTS,warSkillPool,warSkillSelection,gearOptions,warSlots,skillFits,equipWeapon,validWarTalents,HOUR,METAL_HP,WAR_RESTART_MS,METAL_PROTECTION_MS,PVP_RATIO,WAR_PROTOCOL,CENTER,CELL} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
@@ -85,7 +86,7 @@ test("war loadout survives a fresh module and is isolated by membership and job"
   assert.deepEqual(warBuild("swordsman",draft).skills,draft.skills);
   assert.equal(warSkillSelection("swordsman",draft).needsConfirmation,true);
   loadout.save(draft,123);
-  assert.equal(loadout.read().start,123,"a confirmed partial kit is locked on reentry");
+  assert.equal(loadout.read().start,123,"a confirmed partial kit is retained on reentry");
   const key=[...data.keys()][0];
   for(const bad of [{...kit,cards:[4147,4147]},{...kit,skills:["unknown"]},{...kit,level:20},{...kit,gear:{}}]){
     data.set(key,JSON.stringify({build:bad,start:0}));
@@ -104,7 +105,7 @@ test("unavailable browser storage falls back to a copy in the current tab",()=>{
   assert.deepEqual(memory().read(),{start:123,build:build()});
 });
 
-test("five guild war records keep independent builds without copying the hourly lock or changing the draft",async()=>{
+test("five guild war records keep independent builds without copying the round or changing the draft",async()=>{
   const data=new Map(),storage=()=>({getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value),removeItem:key=>data.delete(key)});
   const saved=warLoadout("one","hunter",storage,"m");
   const kit=freshBuild("hunter");
@@ -167,7 +168,7 @@ test("castle sprites carry the same visible layers for self and peers without im
   assert.equal(joined.spawn[3],warStats(job,kit).mhp);
   assert.deepEqual(kit.cards,[]);
 
-  // Re-entering during the same hour can change a costume, not a locked build.
+  // Re-entering can change a costume. While present the new build stays locked.
   arena.leave(joined.id);
   const changed=arena.join(user("seat"),{...visitor,look:{...look,equip:{headTop:99999,weapon:1104,shield:99999}}},kit,0);
   assert.equal(changed.id,joined.id);
@@ -311,6 +312,8 @@ test("each advanced route requires a point in the exact mastery and a valid spec
       assert.deepEqual(warSkillPool(job,kit,gender).filter(key=>key.startsWith("advanced_")),[id]);
       assert.ok(warBuild(job,kit,gender),id);
       assert.equal(warBuild(job,{...kit,spec:(node.branch+1)%3},gender),null);
+      const dual={...kit,advancedJob:def.advancements[gender],spec:(node.branch+1)%3,secondarySpec:node.branch};
+      assert.ok(warBuild(job,dual,gender),id+" is valid in the second specialization");
       kit.talents[talent]=6;
       assert.equal(warBuild(job,kit,gender),null);
     }
@@ -422,6 +425,40 @@ test("a promoted hunter uses a bow, has no shield slot and cannot send cross-job
   assert.deepEqual(arena.roster()[0].look.equip,{weapon:1701});
   arena.control(id,{t:"native",life:1,seq:1,casts:[["atk_bow",1,null],["atk_sword",1,null]]});
   assert.deepEqual(arena.tick().events.filter(e=>e.kind==="cast").map(e=>e.cast[0]),["atk_bow"]);
+});
+
+test("advanced jobs share 100 points between two branches, independent of first job and the five skill slots",()=>{
+  const kit={...freshBuild("hunter"),...sniperTree,
+    skills:["advanced_falcon_assault","advanced_ankle_snare","blitz_beat","claymore_trap","double_strafe"]};
+  const check=patch=>warBuild("hunter",{...kit,...patch},"m");
+  assert.ok(check({}));
+  assert.equal(Object.values(kit.talents).reduce((n,v)=>n+v,0),150);
+  assert.deepEqual(warSkillSelection("hunter",check({}),"m").chosen,kit.skills);
+  for(const patch of [
+    {advancedJob:"creator"},{advancedJob:undefined},{spec:null},{secondarySpec:1},{secondarySpec:2},
+    {secondarySpec:3},{secondarySpec:"0"},{secondarySpec:null},{skills:[...kit.skills,"arrow_shower"]},
+    {talents:{...kit.talents,"hunter.0.blitz_count":2}},
+    {talents:{...kit.talents,"archer.2.repel_dmg":2}},
+    {talents:{"advanced_sharpshot.mastery":1},skills:[]},
+    {talents:{"hunter.0.blitz_cd":1},skills:[]},
+  ])assert.equal(check(patch),null,JSON.stringify(patch));
+  assert.equal(warBuild("hunter",{...freshBuild("hunter"),spec:0,secondarySpec:1},"m"),null);
+  const single=Object.fromEntries(Object.entries(kit.talents).filter(([id])=>WAR_TALENTS[id].branch===0));
+  const over50={...freshBuild("hunter"),spec:0,talents:{...single,"hunter.0.blitz_count":2}};
+  assert.equal(warBuild("hunter",over50,"m"),null);
+  assert.ok(warBuild("hunter",{...over50,advancedJob:"sniper"},"m"));
+  assert.equal(warBuild("archer",{...freshBuild("archer"),advancedJob:"sniper"},"m"),null);
+  const bard={...freshBuild("bard"),advancedJob:"clown",spec:2,secondarySpec:1};
+  assert.ok(warBuild("bard",bard,"m"));
+  assert.equal(warBuild("bard",bard,"f"),null);
+  assert.ok(warBuild("bard",{...bard,advancedJob:"gypsy"},"f"));
+  const data=new Map(),memory=warLoadout("sniper","hunter",()=>({
+    getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value),
+  }),"m");
+  memory.save(kit,0);
+  memory.saveRecord(1,"雙專精",kit);
+  assert.deepEqual(memory.read(),{build:kit,start:0});
+  assert.deepEqual(memory.readRecord(1).build,kit);
 });
 
 test("native tree constraints, locked talents and HP survive a rejoin",()=>{
@@ -1012,6 +1049,71 @@ function lethalHits(arena,attacker,victim,advance,seq=0){
   }
   return seq;
 }
+
+test("leaving allows a new kit without refilling health or changing the job, guild or life",t=>{
+  const dir=mkdtempSync(join(tmpdir(),"war-loadout-"));
+  let at=0;
+  const options={file:join(dir,"war.json"),now:()=>at,random:()=>0};
+  let arena=createGuildWar(options);
+  t.after(()=>{arena.close();rmSync(dir,{recursive:true,force:true});});
+  const initial=build(),revised={...initial,skills:["bash"],cards:[4147],
+    gear:{...initial.gear,headgear:1},talents:{"swordsman.2.hard_skin":5}};
+  const enter=(kit,reconnect=false)=>arena.join(user("b"),hero,kit,0,reconnect);
+  const a=arena.join(user("a"),hero,initial,0);
+  const b=enter(initial);
+  arena.control(b.id,{t:"native",life:1,seq:1});
+  at=2500;
+  arena.control(a.id,{t:"native",life:1,seq:1,hits:[[b.id,2000,1]]});
+  at+=1000;
+  const hp=arena.tick().entities.find(row=>row[0]===b.id)[3];
+  assert.ok(hp>0&&hp<b.spawn[3]);
+  assert.equal(enter(revised).error,"locked");
+  arena.leave(b.id);
+  assert.equal(enter(revised,true).error,"locked");
+  assert.equal(enter({...revised,cards:[4147,4147]}).error,"build");
+  assert.equal(arena.join(user("b","a"),hero,revised,0).error,"switched");
+  assert.equal(arena.join(user("b"),{name:"獵人",look:{job:"hunter",gender:"m"}},freshBuild("hunter"),0).error,"locked");
+  const next=enter(revised);
+  assert.equal(next.id,b.id);
+  assert.equal(next.spawn[6],b.spawn[6]);
+  assert.equal(next.rollSeed,b.rollSeed);
+  assert.deepEqual(next.rollKit,b.rollKit);
+  const max=warStats("swordsman",revised).mhp;
+  assert.notEqual(max,b.spawn[3]);
+  assert.equal(arena.roster().find(row=>row.id===b.id).mhp,max);
+  assert.equal(next.spawn[3],Math.ceil(hp/b.spawn[3]*max));
+  assert.equal(enter(initial,true).error,"locked");
+  arena.close();
+  arena=createGuildWar(options);
+  assert.equal(enter(initial,true).error,"locked");
+  assert.equal(enter(revised,true).spawn[3],next.spawn[3]);
+});
+
+test("changing cards cannot refresh a spent revive or skip a death timer",()=>{
+  let at=0;
+  const arena=createGuildWar({now:()=>at,random:()=>0});
+  const enter=cards=>arena.join(user("b"),hero,{...build(),cards},0);
+  const hit=target=>lethalHits(arena,arena.join(user("a"),hero,build(),0),target,ms=>at+=ms);
+  const first=enter([4144]);
+  hit(first);
+  arena.tick();
+  arena.leave(first.id);
+  const bare=enter([]);
+  assert.equal(bare.spawn[6],2);
+  arena.leave(bare.id);
+  const equipped=enter([4144]);
+  hit(equipped);
+  arena.tick();
+  arena.leave(equipped.id);
+  assert.deepEqual(enter([]),{error:"respawning",retryAfterMs:7000});
+  at+=7000;
+  const alive=enter([]);
+  assert.equal(alive.spawn[6],3);
+  hit(alive);
+  arena.tick();
+  arena.leave(alive.id);
+  assert.deepEqual(enter([4144]),{error:"respawning",retryAfterMs:10000});
+});
 
 test("war XP retries after restart without losing a kill while an older report is in flight",async t=>{
   const dir=mkdtempSync(join(tmpdir(),"war-xp-"));

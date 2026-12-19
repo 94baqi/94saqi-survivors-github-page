@@ -53,10 +53,10 @@ test("one physical gem advances the shared bar once, only on its killer's pickup
   arena.collect(killer.id,[mob]);
   assert.equal(arena.status().exp,state.exp);
   assert.equal(arena.status().level,state.level);
-  assert.ok(!JSON.stringify([arena.status(),arena.roster(),arena.tick()]).match(/picks|rollSeed|gems|boxes/));
+  assert.ok(!JSON.stringify([arena.status(),arena.roster(),arena.tick()]).match(/picks|rollSeed|rollKit|gems|boxes/));
 });
 
-test("capture resets shared growth, unclaimed drops and all chest choices but retains hourly locks",t=>{
+test("capture resets shared growth and loot, allowing a new build for the same guild",t=>{
   const dir=mkdtempSync(join(tmpdir(),"war-break-"));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const sim=room(join(dir,"round.json")),a=sim.killer;
@@ -85,7 +85,9 @@ test("capture resets shared growth, unclaimed drops and all chest choices but re
   assert.equal(arena.status().exp,0);
   assert.equal(arena.status().previous,null);
   assert.equal(arena.rank().find(row=>row.id==="b").captures,1);
-  assert.equal(arena.join(user("b"),hero,{...kit,skills:[...kit.skills].reverse()},0).error,"locked");
+  const revised={...kit,skills:[...kit.skills].reverse()};
+  assert.equal(arena.join(user("b"),hero,revised,0).id,b.id);
+  assert.equal(arena.join(user("b"),hero,kit,0).error,"locked");
   assert.equal(arena.join({...user("a"),guild:"b"},hero,kit,0).error,"switched");
   arena.close();
   const back=sim.restart(),again=sim.arena;
@@ -119,9 +121,12 @@ test("a party joining at level five gets separate chest choices even after swapp
   assert.equal(sim.arena.pickChest(c.id,0,0),0);
   sim.arena.leave(b.id);
   sim.arena.leave(c.id);
-  const [againC,againB]=join("c","b");
+  const revised={...entry("b"),build:{...kit,skills:["bash"],cards:[4147]}};
+  const [againC,againB]=sim.arena.joinParty([entry("c"),revised],sim.arena.start).joined;
+  assert.equal(sim.arena.joinParty([entry("c"),entry("b")],sim.arena.start).error,"locked");
   assert.deepEqual([againC.rollSeed,againC.picks],[c.rollSeed,[0]]);
   assert.deepEqual([againB.rollSeed,againB.picks],[b.rollSeed,[2]]);
+  assert.deepEqual(againB.rollKit,b.rollKit);
   assert.equal(sim.arena.pickChest(againB.id,0,1),2);
   assert.equal(sim.arena.pickChest(againC.id,0,1),0);
 });
@@ -184,7 +189,8 @@ function client(level=1,picks=[]){
     },
     chooseChest(choice){items.push(choice);g.openingChest.dead=true;g.hand=null;g.state="playing";},
   };
-  const native={rollChest:(_,seed,n)=>[0,1,2].map(i=>({item:seed+n*10+i})),rewardMonster(game,m,chest){
+  const native={chestOptions:game=>game.chestOpts(),
+    rollChest:(_,seed,n)=>[0,1,2].map(i=>({item:seed+n*10+i})),rewardMonster(game,m,chest){
     game.dropGem(1,1,20);game.dropGem(2,1,20);chest();
   }};
   const session={level,exp:0,picks:[...picks],rollSeed:99};

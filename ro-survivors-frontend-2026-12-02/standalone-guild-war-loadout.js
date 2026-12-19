@@ -13,7 +13,7 @@ export function warLoadout(member,job,storage=()=>globalThis.localStorage,gender
     const unchanged=!!build;
     if(!build){
       // Old drafts could select unlearned skills. Keep the valid choices
-      // without granting any free points or treating a partial kit as locked.
+      // without granting free points or treating the changed kit as confirmed.
       const ids=draft?.skills,def=WAR_JOBS[job];
       if(!Array.isArray(ids)||ids.length>def.limit||new Set(ids).size!==ids.length||
           ids.some(id=>!def.skills.includes(id)))return null;
@@ -49,7 +49,7 @@ export function warLoadout(member,job,storage=()=>globalThis.localStorage,gender
       fallback.set(key,raw);
     }
   }
-  // Manual records are independent of the auto-saved draft and hourly lock.
+  // Manual records are independent of the auto-saved draft and round.
   // Keep each in its own key so a broken entry can't erase another slot.
   function recordKey(n){
     if(!Number.isInteger(n)||n<1||n>WAR_RECORD_SLOTS)throw RangeError("無效的紀錄格。");

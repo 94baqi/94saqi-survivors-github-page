@@ -94,6 +94,8 @@ for(const job of [...first,...second]) {
   const weapon=preferred[job.id]??(starter[job.id]??starter[job.base]).find(id=>items[id].slot==="weapon");
   if(!weapons.some(w=>w.id===weapon&&w.jobs.includes(job.id)))throw Error("Missing weapon for "+job.id);
   jobs[job.id]={base:job.base,points:caps[job.rank??1],weapon,start:job.start,limit:slots(job.rank),skills:ids};
+  const route=gender=>glastAdvancement({job:job.id,look:{gender}})?.id;
+  if(route("m"))Object.assign(jobs[job.id],{advancedPoints:caps[3],advancements:{m:route("m"),f:route("f")}});
   for(const id of ids){
     const talent=unlock.get(id),promoted=advanced.get(id);
     if(promoted){

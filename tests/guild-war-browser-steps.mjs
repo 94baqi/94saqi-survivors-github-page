@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {createGuildWar} from "../server/guild-war.mjs";
 import {defaults} from "../server/guild-war-settings.mjs";
+import {sniperTree} from "./fixtures/guild-war-sniper.mjs";
 import {WAR_CARDS, SLOTS, PVP_RATIO, METAL_HP, CENTER, CELL, freshBuild} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 const save=page=>page.evaluate(()=>[localStorage.getItem("ro-survivors.characters.v1"),localStorage.getItem("ro-survivors.account.v1")]);
 // Deliberately interleave the equipment types. Both weapon cards come last.
@@ -427,17 +428,71 @@ async function verifyHunter(page,screen){
   assert.match(await dialog.locator(".war-summary").innerText(),/卡片\s+0 \/ 8/);
   assert.match(await dialog.locator(".war-summary").innerText(),/獵人 21 點/);
   await openRecords();
-  assert.ok(await record(1).getByRole("button",{name:"載入",exact:true}).isDisabled());
+  assert.ok(await record(1).getByRole("button",{name:"載入",exact:true}).isEnabled());
   assert.match(await record(1).innerText(),/卡片 8\/8/);
-  console.log("Five manual kits, overwrite, deletion, full hunter restore and hourly lock passed.");
+  await action(1,"載入");
+  await action(1,"確認載入");
+  await checkSockets(dialog,bowCards,8);
   await dialog.locator('[data-war-tab="talents"]').click();
-  assert.ok(await load.isDisabled());
-  assert.ok(await dialog.locator("[data-war-reset]").isDisabled());
+  assert.ok(await load.isEnabled());
+  assert.ok(await reset.isEnabled());
   await dialog.locator('[data-t="hunter.0.blitz_cd"]').click({button:"right"});
-  assert.equal(await rank("hunter.0.blitz_cd"),"3/3");
+  assert.equal(await rank("hunter.0.blitz_cd"),"2/3");
   await dialog.locator(".ro-title button").click();
+  await dialog.waitFor({state:"detached"});
+
+  // The same seat now brings the promoted character's entire two-branch tree.
+  const advanced={...current,job:"hunter",promotion:undefined,...sniperTree};
+  await page.evaluate(hero=>{window.__warFixture=hero;},advanced);
+  await page.locator("#guild-war-open").click();
+  const tab=key=>dialog.locator('[data-war-tab="'+key+'"]').click();
+  await tab("talents");
+  await dialog.getByText(/已套用角色天賦.*剩餘 0 點/).waitFor();
+  assert.equal(await dialog.locator('[data-job="archer"] b').innerText(),"50/50");
+  assert.equal(await dialog.locator('[data-job="hunter"] b').innerText(),"100/100");
+  assert.equal(await rank("advanced_falcon_assault.mastery"),"5/5");
+  assert.equal(await rank("advanced_ankle_snare.mastery"),"5/5");
+  assert.equal(await dialog.locator(".tree-col.t0 .spec-tag").innerText(),"第二專精");
+  await dialog.locator("[data-war-spec-reset]").click();
+  await dialog.locator(".npc-window button.primary").click();
+  assert.equal(await dialog.locator("[data-spec]").count(),3);
+  for(const index of [0,1]){
+    await dialog.locator('[data-spec="'+index+'"]').click();
+    await dialog.locator(".npc-window button.primary").click();
+  }
+  assert.equal(await dialog.locator(".tree-col.t1 .spec-tag").innerText(),"第二專精");
+  await load.click();
+  await tab("skills");
+  // Resetting the specs also dropped Blitz Beat from the manual selection.
+  for(const skill of ["fire_arrow","arrow_rain","blitz_beat","advanced_ankle_snare","advanced_falcon_assault"]){
+    await dialog.locator('.tk-tile[data-skill="'+skill+'"]').click();
+  }
+  assert.equal(await dialog.locator(".tk-slot.on").count(),5);
+  await tab("gear");
+  await dialog.locator('[data-slot="headgear"][data-variant="2"]').click();
+  await tab("cards");
+  await dialog.locator('[data-equipped-card="4123"] .war-eject').click();
+  await openRecords();
+  await saveKit(2,"神射手雙專精");
+  await tab("talents");
+  await reset.click();
+  await dialog.locator(".npc-window button.primary").click();
+  await openRecords();
+  await action(2,"載入");
+  await action(2,"確認載入");
+  assert.match(await dialog.locator(".war-summary").innerText(),/獵人 100 點/);
+  await checkSockets(dialog,bowCards.filter(id=>id!==4123),8);
+  await dialog.locator("#war-enter").click();
+  await page.locator("#guild-war-hud[data-hp]").waitFor({timeout:50000});
+  assert.deepEqual(await page.evaluate(()=>{
+    const hero=window.__warHero(),game=window.__warGame();
+    return [hero.jobLevel,hero.spec,hero.secondarySpec,hero.talents,game.slots,!!game.stats.ext.advancedJob];
+  }),[100,1,0,sniperTree.talents,["double_strafe","arrow_shower","blitz_beat","advanced_ankle_snare","advanced_falcon_assault"],false]);
+  assert.deepEqual(await page.evaluate(()=>window.__warFixture),advanced);
+  await page.locator(".war-leave").click();
+  await page.locator("#guild-war-open").waitFor({timeout:50000});
   await page.evaluate(()=>{delete window.__warFixture;});
-  console.log("Hunter imported both job trees, kept the bow and no shield, and restored the locked build.");
+  console.log("Re-entered with 50 + 100 talent points, two specializations, revised skills, gear and cards.");
 }
 
 // The healing fixture places both clients in one corner as guildmates.
@@ -1165,6 +1220,8 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
   if(process.env.GUILD_SCREENSHOTS)await b.screenshot({path:process.env.GUILD_SCREENSHOTS+"/respawn-entry.png"});
   await entry.filter({hasText:"進入戰場"}).waitFor({timeout:11000});
   assert.ok(await entry.isEnabled());
+  await b.locator('#guild-war [data-war-tab="skills"]').click();
+  for(const id of ["coldbolt","firebolt"])await b.locator('#guild-war .tk-tile[data-skill="'+id+'"]').click();
   await b.locator("#guild-war .ro-title button").click();
   console.log("Disconnect preserved progression. Second death locked entry until the ten-second deadline.");
   // The saved kit and one-click entry must not wait for the status response.
@@ -1182,6 +1239,7 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
   }finally{release();}
   await b.locator("#guild-war-hud[data-hp]").waitFor({timeout:50000});
   await b.unroute("**/guild-war",slowStatus);
+  assert.deepEqual(await b.evaluate(()=>window.__warGame().slots),["lightning","soul_strike","napalm","firebolt"]);
   assert.equal(requests,1,"opening and joining share the same pending status lookup");
   assert.equal(war.arena.roster().filter(r=>r.id>0).length,2);
   await b.locator("#picker:not(.hidden)").waitFor();
