@@ -1,5 +1,5 @@
 /* RO Survivors「技能測試場」MOD v2（MOD Loader 格式）
- * 廣場 NPC「技能測試場」：選 1 個技能＋單體／群體（總血量 50 萬）＋寶箱 5 樣(+10)＋15 次白色升級卡，打 5 分鐘看總傷害 / DPS。
+ * 廣場 NPC「技能測試場」：選 1 個技能＋單體／群體（總血量 500 萬）＋寶箱 5 樣(+10)＋15 次白色升級卡，打 5 分鐘看總傷害 / DPS。
  * 地圖＝普隆德拉原野（第一關）。不給經驗、不掉寶、不寫入存檔、無任何事件怪；南門不受影響。
  * 遊戲版本改動導致找不到錨點時，載入器會顯示本 MOD 失敗原因，其他 MOD 照常。 */
 (function () {
@@ -86,8 +86,8 @@
         ss.map(function (id) { return '<div class="choice rost-skill" data-id="' + esc(id) + '"><img src="' + esc(icon(id)) + '" alt=""><div><b>' + esc(sname(id)) + '</b><small>' + esc(tagText(id)) + '</small></div></div>'; }).join("") + '</div></div>' +
         '<div class="rost-right"><div class="rost-sel" id="rost-sel"><span class="rost-muted">尚未選擇技能</span></div>' +
         '<div class="rost-h">② 測試怪物 <small>（波利・不攻擊・普隆德拉原野）</small></div><div class="rost-modes">' +
-        '<button class="ro-btn active" data-mode="single"><b>單體</b><small>1 隻 ・ 500,000 HP</small></button>' +
-        '<button class="ro-btn" data-mode="group"><b>群體</b><small>' + GROUP_N + ' 隻 ・ 共 500,000 HP<br>（每隻 ' + nfmt(unitHp("group")) + '）</small></button></div>' +
+        '<button class="ro-btn active" data-mode="single"><b>單體</b><small>1 隻 ・ 50,000,000 HP</small></button>' +
+        '<button class="ro-btn" data-mode="group"><b>群體</b><small>' + GROUP_N + ' 隻 ・ 共 50,000,000 HP<br>（每隻 ' + nfmt(unitHp("group")) + '）</small></button></div>' +
         '<div class="rost-h">③ 寶箱 <small>（各 +10 ・ 白色品質）</small></div><div class="rost-chests">' +
         SLOTS.map(function (p) { return '<div class="rost-chest"><label>' + p[1] + '</label><select data-slot="' + p[0] + '"><option value="">不裝</option>' + itemsOf(p[0]).map(function (id) { return '<option value="' + esc(id) + '">' + esc(tr(R.XS[id].name)) + '</option>'; }).join("") + '</select><small data-eff="' + p[0] + '"></small></div>'; }).join("") + '</div>' +
         '<div class="rost-note">④ 進場後自選 ' + PICKS + ' 張普通品質升級卡，然後測試 5 分鐘。技能專屬神祇若存在，自動 +2。</div></div>' +
