@@ -47,6 +47,32 @@ async function checkRanking(table, rows) {
     settled?String(r.score):null,r.holdBonus?"守城 +5":null]));
 }
 
+async function checkWarCrests(a,b,war){
+  const rival="#run-labels .war-rival b";
+  for(const [page,guild,player] of [[a,"新月軍團","WarMage"],[b,"星光旅團","SameHero"]]){
+    const label=page.locator(rival);
+    const expected=page.locator(".war-list tbody tr").filter({hasText:guild}).locator(".guild-crest");
+    const icon=label.locator(".guild-crest");
+    await icon.waitFor();
+    assert.equal(await icon.getAttribute("aria-label"),await expected.getAttribute("aria-label"));
+    assert.equal(await label.textContent(),guild+" · "+player);
+    assert.ok(await icon.evaluate((node,name)=>node.nextSibling?.textContent===name,player));
+    assert.equal(await page.locator("#run-labels .war-name").count(),1);
+    assert.equal(await page.locator("#hud-name .guild-crest").count(),0);
+  }
+  const home=war.arena.rank().find(row=>row.name==="星光旅團");
+  war.arena.refreshEmblem({guild:home.id,emblem:home.emblem,pixels:war.pixels});
+  const image=b.locator(rival+" > img.guild-custom");
+  await image.waitFor({timeout:5000});
+  assert.equal(await image.getAttribute("src"),"data:image/webp;base64,"+war.pixels.slice(5));
+  await image.evaluate(img=>img.decode());
+  assert.equal(await a.locator(rival+" > .guild-custom").count(),0);
+  if(process.env.GUILD_SCREENSHOTS)await b.screenshot({path:process.env.GUILD_SCREENSHOTS+"/crests-mobile.png"});
+  war.arena.refreshEmblem({guild:home.id,emblem:home.emblem});
+  await b.locator(rival+' > svg[aria-label="緋紅王冠"]').waitFor({timeout:5000});
+  console.log("Desktop and mobile nameplates tracked each guild's built-in and custom crests.");
+}
+
 // Drive the real damage ledger through the same native input as a third player.
 // Advance only the disposable arena clock between hits, never the browser's.
 function attack(war, target, epoch, hits, guild="other") {
@@ -824,6 +850,7 @@ async function verifyWarParty({a,b,alice,bob,guildDB,war,click,guild,screen}){
   for(const p of [a,b]){
     await p.locator("#guild-war-hud[data-hp]").waitFor({timeout:50000});
     await p.waitForFunction(()=>window.__warGame().guildWar.mates.size===1);
+    await p.locator('.war-name:not(.war-rival) b > .guild-crest[aria-label="緋紅王冠"]').waitFor({timeout:5000});
   }
   const [[x,y],[u,v]]=await Promise.all([a,b].map(p=>p.evaluate(()=>{
     const {player}=window.__warGame();
@@ -1327,6 +1354,7 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
     await page.locator("#run-labels .war-rival").first().waitFor();
     if(process.env.GUILD_SCREENSHOTS)await page.screenshot({path:process.env.GUILD_SCREENSHOTS+"/native-"+label+".png"});
   }
+  await checkWarCrests(a,b,war);
   const me=await a.evaluate(()=>window.__warGame().guildWar.me);
   const maxHp=war.arena.roster().find(p=>p.id===me).mhp;
   attack(war,me,1,Math.ceil(maxHp/(3000*PVP_RATIO)));
@@ -1485,6 +1513,7 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
     await page.locator("#guild-war").waitFor({state:"detached"});
     assert.ok(await guild(page).isVisible());
     assert.equal(await page.locator("#guild-war-hud").count(),0);
+    assert.equal(await page.locator("#run-labels .war-name, #hud-name .guild-crest").count(),0);
     assert.ok(await page.locator("#picker").isHidden());
   }
   await verifyHunter(a,screen);
