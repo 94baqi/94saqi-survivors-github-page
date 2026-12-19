@@ -890,7 +890,7 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
     assert.match(await dialog.locator(".war-merit-summary").innerText(),/擊破華麗金屬 \+5，擊殺敵方玩家 \+1，結算城主 \+100/);
     await checkRanking(tables.nth(0),status.rows);
     assert.equal(status.maxMetal,142000);
-    assert.ok((await dialog.locator(".war-defense").innerText()).includes("/ "+METAL_HP));
+    assert.equal(await dialog.locator(".war-defense span:last-child").innerText(),"華麗金屬最大血量 142,000");
     await checkRanking(tables.nth(1),status.previous.rows);
     assert.match(await dialog.innerText(),/整點時的守方另得 5 分/);
     assert.match(await dialog.innerText(),/來自敵方玩家的傷害降至原本的 10%/);
