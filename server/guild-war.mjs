@@ -60,9 +60,6 @@ function migrateSeat(p){
   next.skills=warSkillSelection(job,next,gender).chosen;
   p.build=warBuild(job,next,gender);
   if(!p.build)throw Error("Invalid guild war seat");
-  p.stats=warStats(job,p.build);
-  p.hp=p.hp/p.mhp*p.stats.mhp;
-  p.mhp=p.stats.mhp;
 }
 function pose(a){
   const row=[a.id,a.x,a.y,Math.ceil(a.hp),a.face,a.respawn||0,a.life||0,a.attack||0,a.ready?1:0];
@@ -247,6 +244,14 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
       if(!Number.isSafeInteger(p.deaths)||p.deaths<0)throw Error("Invalid guild war death count");
       if(!warBuild(p.look.job,p.build,p.look.gender)){
         migrateSeat(p);
+        dirty=true;
+      }
+      // A patch can change issued stats while the saved gear indices stay valid.
+      // Recompute without granting another revive or healing a wounded seat.
+      p.stats=warStats(p.look.job,p.build);
+      if(p.mhp!==p.stats.mhp){
+        p.hp=p.hp/p.mhp*p.stats.mhp;
+        p.mhp=p.stats.mhp;
         dirty=true;
       }
       p.ready=false;

@@ -113,7 +113,7 @@
 #guild-war .war-gear { display:flex;align-items:center;gap:8px;margin-bottom:9px; }
 #guild-war .war-gear > b { width:65px; }
 #guild-war .war-options { flex:1;min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px; }
-#guild-war .war-gear small { color:#466181; }
+#guild-war .war-gear small { color:#466181;word-break:keep-all;text-wrap:balance; }
 #guild-war .war-choice:disabled[aria-pressed=false] { background:#eff2f8;color:#657795; }
 /* Use the character panel's dimensions, scale, trees and touch breakpoint. */
 #guild-war.panel-window { zoom:var(--ui);background:var(--ro-panel);font-size:var(--fs-md); }

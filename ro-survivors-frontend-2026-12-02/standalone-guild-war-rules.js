@@ -1,5 +1,5 @@
 import {towerSkillSelection} from "./standalone-tower-skills.js";
-import {WAR_JOBS,WAR_CARDS,WAR_ACTIONS,WAR_MONSTERS,WAR_VISUALS,WAR_WEAPONS,WAR_TALENTS} from "./standalone-guild-war-catalog.js";
+import {WAR_JOBS,WAR_CARDS,WAR_ACTIONS,WAR_MONSTERS,WAR_VISUALS,WAR_WEAPONS,WAR_DEFENSE,WAR_TALENTS} from "./standalone-guild-war-catalog.js";
 export {WAR_JOBS,WAR_CARDS,WAR_ACTIONS,WAR_MONSTERS,WAR_WEAPONS,WAR_TALENTS};
 
 export const HOUR = 3600000;
@@ -10,7 +10,7 @@ export const WAR_MAP = "prt_throne";
 export const CELL = 32;
 export const CENTER = Object.freeze({id:0,x:70*CELL,y:50*CELL});
 export const HALL = Object.freeze({x0:50*CELL,x1:90*CELL-1,y0:15*CELL,y1:100*CELL-1});
-export const WAR_PROTOCOL = 7;
+export const WAR_PROTOCOL = 8;
 export const targetNid = id => id<0 ? -2*id : id*2+1;
 export const METAL_HP = 142000;
 export const METAL_REGEN = Object.freeze({delayMs:10000,intervalMs:3000,percent:1});
@@ -33,30 +33,41 @@ export const SLOTS = {
   weapon:["武器",2],headgear:["頭飾",1],shield:["盾牌",1],armor:["鎧甲",1],
   garment:["披肩",1],shoes:["鞋子",1],accessory:["飾品",2],
 };
-const DAGGER=Object.values(WAR_WEAPONS).findIndex(w=>w.id===1201);
 const {shield,weapon,...otherSlots}=SLOTS;
 const TWO_HANDED={weapon,...otherSlots};
-const DUAL_DAGGERS={weapon:["主手",weapon[1]],offhand:["副手",weapon[1]],...otherSlots};
+const DUAL_WIELD={weapon:["主手",weapon[1]],offhand:["副手",weapon[1]],...otherSlots};
 export const cardCapacity=slots=>Object.values(slots).reduce((n,[,count])=>n+count,0);
 // Keep each hand's cards separate across server sorting, re-entry and presets.
 export const warCards=build=>build.offhandCards ? [...build.cards,...build.offhandCards] : build.cards;
-// All issued variants keep their original index when filtered by job.
+// One source for the displayed bonuses and the actual equipment stats.
+// Native base defense and flat armor are distinct in the battle engine.
+const bonuses={
+  power:["攻擊"],matk:["魔法攻擊"],def:["防禦"],armor:["護甲"],maxHp:["生命"],regen:["每秒恢復"],
+  haste:["急速",true],critChance:["暴擊",true],damageReduction:["減傷",true],flee:["閃避",true],
+  speedMult:["移速",true],damageMult:["傷害",true],areaMult:["範圍",true],
+};
+function issued(name,stats,hand){
+  const effects=Object.entries(stats).map(([key,n])=>{
+    const [label,percent]=bonuses[key];
+    return label+" "+(n>0?"+":"")+(percent?Math.round(n*100)+"%":n);
+  });
+  return [name,[hand,...effects].filter(Boolean).join(" · "),stats];
+}
+function pieces(slot,entries){
+  return entries.map(([name,stats])=>issued(name,{def:WAR_DEFENSE[slot],...stats}));
+}
 export const STANDARD = {
-  weapon:Object.values(WAR_WEAPONS).map(({name,attack,twoHanded})=>{
-    const [effect,stats]=attack==="atk_rod"||attack==="atk_book" ? ["魔法攻擊 +20%",{magic:.20}]
-      : ["atk_bow","atk_gun","atk_shuriken","atk_instrument","atk_whip"].includes(attack)
-        ? ["普攻速度 +10%",{basicAttackSpeed:.10}] : ["攻擊 +35",{power:35}];
-    return ["制式"+name,(twoHanded?"雙手":"單手")+" · "+effect,stats];
-  }),
-  headgear:[["騎兵頭盔","生命 +80",{maxHp:80}],["戰術頭巾","急速 +6%",{haste:.06}],
-    ["斥候護額","生命 +80",{maxHp:80}],["法術頭冠","生命 +80",{maxHp:80}]],
-  shield:[["守衛圓盾","減傷 6%",{damageReduction:.06}],["斥候小盾","閃避 +6%",{flee:.06}]],
-  armor:[["守城重甲","生命 +180，移速 −5%",{maxHp:180,speedMult:-.05}],["突擊輕甲","傷害 +7%",{damageMult:.07}],
-    ["遊擊皮甲","生命 +120",{maxHp:120}],["守護法袍","生命 +120",{maxHp:120}]],
-  garment:[["守衛披風","每秒恢復 4 HP",{regen:4}],["風行斗篷","移速 +8%",{speedMult:.08}]],
-  shoes:[["鋼鐵戰靴","護甲 +5",{armor:5}],["追擊短靴","移速 +7%",{speedMult:.07}],
-    ["斥候長靴","護甲 +5",{armor:5}],["施法長靴","護甲 +5",{armor:5}]],
-  accessory:[["雙獅徽章","暴擊 +8%",{critChance:.08}],["星紋指環","範圍 +12%",{areaMult:.12}]],
+  weapon:Object.values(WAR_WEAPONS).map(({name,atk,matk,twoHanded})=>
+    issued("制式"+name,matk?{power:atk,matk}:{power:atk},twoHanded?"雙手":"單手")),
+  headgear:pieces("headgear",[["騎兵頭盔",{maxHp:80}],["戰術頭巾",{haste:.06}],
+    ["斥候護額",{maxHp:80,critChance:.01}],["法術頭冠",{haste:.04,critChance:.02}]]),
+  shield:pieces("shield",[["守衛圓盾",{damageReduction:.06}],["斥候小盾",{flee:.06}]]),
+  armor:pieces("armor",[["守城重甲",{maxHp:180,speedMult:-.05}],["突擊輕甲",{damageMult:.07}],
+    ["遊擊皮甲",{maxHp:120,speedMult:.01}],["守護法袍",{maxHp:120,damageReduction:.01}]]),
+  garment:pieces("garment",[["守衛披風",{regen:4}],["風行斗篷",{speedMult:.08}]]),
+  shoes:pieces("shoes",[["鋼鐵戰靴",{armor:5}],["追擊短靴",{speedMult:.07}],
+    ["斥候長靴",{armor:5.4}],["施法長靴",{armor:5,speedMult:.01}]]),
+  accessory:[issued("雙獅徽章",{critChance:.08}),issued("星紋指環",{areaMult:.12})],
 };
 // This display equipment is only used to load sprite sheets. Never pass it
 // to the combat loadout or grant the talents shown by a mount or falcon.
@@ -93,7 +104,10 @@ function armorSet(job){
   return SCOUT;
 }
 export function gearOptions(job,slot,gender,mainHand){
-  if(slot==="offhand")return job==="assassin"&&mainHand===DAGGER?[DAGGER]:[];
+  if(slot==="offhand"){
+    if(!WAR_WEAPONS[mainHand]?.offhand?.includes(job))return [];
+    return gearOptions(job,"weapon",gender).filter(i=>WAR_WEAPONS[i].offhand?.includes(job));
+  }
   if(slot==="weapon")return [...STANDARD.weapon.keys()].filter(i=>{
     const w=WAR_WEAPONS[i];
     return w.jobs.includes(job)&&(!w.gender||w.gender===gender);
@@ -103,7 +117,7 @@ export function gearOptions(job,slot,gender,mainHand){
 }
 export function warSlots({weapon,offhand}){
   if(WAR_WEAPONS[weapon].twoHanded)return TWO_HANDED;
-  return offhand!==undefined?DUAL_DAGGERS:SLOTS;
+  return offhand!==undefined?DUAL_WIELD:SLOTS;
 }
 export function skillFits(id,weapon,offhand){
   const action=WAR_ACTIONS[id],w=WAR_WEAPONS[weapon];
@@ -126,7 +140,7 @@ export function equipOffhand(build,slot,index){
 export function equipWeapon(build,weapon){
   build.gear.weapon=weapon;
   if(WAR_WEAPONS[weapon].twoHanded)equipOffhand(build,null);
-  else if(weapon!==DAGGER||build.gear.offhand===undefined)equipOffhand(build,"shield",build.gear.shield??0);
+  else if(!WAR_WEAPONS[weapon].offhand||build.gear.offhand===undefined)equipOffhand(build,"shield",build.gear.shield??0);
 }
 export function freshBuild(job) {
   const def=WAR_JOBS[job], weapon=Object.values(WAR_WEAPONS).findIndex(w=>w.id===def.weapon);
@@ -243,6 +257,6 @@ export function warStats(job,build) {
   }
   const mhp=Math.round((1000+(s.maxHp??0)+12*(s.vit??0))*(1+(s.maxHpPct??0)+(s.alarmHp??0)));
   return {...s,mhp,attack:100+(s.power??0)+2*(s.str??0)+2*(s.dex??0),
-    speed:180*(1+(s.speedMult??0)+.01*(s.agi??0)),magic:1+(s.magic??0)+(s.timeholderMatk??0)+.02*(s.int??0),
+    speed:180*(1+(s.speedMult??0)+.01*(s.agi??0)),magic:1+(s.matk??0)/100+(s.timeholderMatk??0)+.02*(s.int??0),
     haste:1+(s.haste??0)+.01*(s.agi??0)};
 }

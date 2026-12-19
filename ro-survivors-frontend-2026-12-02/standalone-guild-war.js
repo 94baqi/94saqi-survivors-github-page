@@ -111,8 +111,13 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       Object.entries(characterTree.talents).every(([id,n])=>build.talents[id]===n);
   }
   const slotCards=key=>key==="offhand"?build.offhandCards:build.cards.filter(id=>WAR_CARDS[id].slot===key);
-  const gearName=key=>key==="offhand"?"副手短劍":key==="weapon"&&build.gear.offhand!==undefined?"主手短劍":STANDARD[key][build.gear[key]][0];
-  const weaponName=kit=>kit.gear.offhand!==undefined?"雙持短劍":STANDARD.weapon[kit.gear.weapon][0];
+  const gearName=key=>key==="offhand"?"副手"+WAR_WEAPONS[build.gear.offhand].name
+    :key==="weapon"&&build.gear.offhand!==undefined?"主手"+WAR_WEAPONS[build.gear.weapon].name:STANDARD[key][build.gear[key]][0];
+  function weaponName({gear}){
+    if(gear.offhand===undefined)return STANDARD.weapon[gear.weapon][0];
+    const main=WAR_WEAPONS[gear.weapon].name,side=WAR_WEAPONS[gear.offhand].name;
+    return main===side?"雙持"+main:main+"＋"+side;
+  }
   function notify(copy){status.textContent=copy;}
   function showMerit(result){
     const balance=getMerit?.();
@@ -306,7 +311,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
         const line=text("div",null,"war-gear");
         const side=row==="shield",slot=side&&slots.offhand?slots.offhand:slots[row];
         if(!slot){
-          line.append(text("b",job==="assassin"?"副手":"盾牌"),text("small",job==="assassin"?"拳刃占用雙手。改用制式短劍即可搭配副手短劍或盾牌。":"雙手武器無法搭配盾牌或盾牌卡。"));
+          line.append(text("b",job==="assassin"?"副手":"盾牌"),text("small",job==="assassin"?"拳刃占用雙手。選擇短劍或單手劍可雙持或搭配盾牌。":"雙手武器無法搭配盾牌或盾牌卡。"));
           content.append(line);
           continue;
         }
@@ -316,7 +321,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
           const [name,desc]=STANDARD[k==="offhand"?"weapon":k][i];
           const b=button("",()=>{
             const count=warCards(build).length;
-            const removed=slots.offhand?"副手短劍":"盾牌";
+            const removed=slots.offhand?gearName("offhand"):"盾牌";
             if(k==="weapon")equipWeapon(build,i);
             else if(side)equipOffhand(build,k,i);
             else build.gear[k]=i;
@@ -328,8 +333,9 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
           b.className="war-choice";b.dataset.slot=k;b.dataset.variant=i;
           b.setAttribute("aria-pressed",String(build.gear[k]===i));
           const copy=text("span");
-          copy.append(text("b",k==="offhand"?"副手短劍":name),text("small",side&&job==="assassin"?
-            (k==="offhand"?"武器卡 ×2":"盾牌卡 ×1")+" · "+desc:desc));
+          const details=k==="offhand"?"武器卡 ×2 · 攻擊 +"+WAR_WEAPONS[i].atk
+            :side&&job==="assassin"?"盾牌卡 ×1 · "+desc:desc;
+          copy.append(text("b",k==="offhand"?"副手"+WAR_WEAPONS[i].name:name),text("small",details));
           b.append(copy);
           options.append(b);
         }
@@ -337,7 +343,8 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
         content.append(line);
       }
       const stats=warStats(job,build);
-      notify("生命 "+stats.mhp+"　·　"+weaponName(build));
+      const main=WAR_WEAPONS[build.gear.weapon],side=WAR_WEAPONS[build.gear.offhand];
+      notify(weaponName(build)+" · 攻擊 +"+(main.atk+(side?.atk??0))+(main.matk?" · 魔攻 +"+main.matk:"")+" · 防禦 +"+stats.def+" · 生命 "+stats.mhp);
       tools.append(button("選擇卡片",()=>step("cards"),true));
     }else if(page==="cards"){
       renderCards();
@@ -908,11 +915,10 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     const kit={...build,equippedCards:warCards(build),equipped,fixed,stage:WAR_STAGE,pool:Object.keys(WAR_MONSTERS),
       mhp:stats.mhp,weaponId:WAR_WEAPONS[build.gear.weapon].id,
       applyEquipment(s){
-        s.atk+=issued.attack;s.matk+=100*issued.magic;
+        s.atk+=issued.attack;s.matk+=100+(issued.matk??0);s.def+=issued.def;
         s.damageMult+=issued.damageMult??0;
         s.armor+=issued.armor??0;s.damageReduction+=issued.damageReduction??0;
         s.speedMult+=issued.speedMult??0;s.haste+=issued.haste-1;
-        s.ext.basicAttackSpeed=(s.ext.basicAttackSpeed??0)+(issued.basicAttackSpeed??0);
         s.critChance+=issued.critChance??0;s.areaMult+=issued.areaMult??0;
         s.flee+=issued.flee??0;s.regen+=issued.regen??0;
       }};
