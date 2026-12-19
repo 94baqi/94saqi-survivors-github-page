@@ -17,7 +17,24 @@ import { ADVANCED_JOB_ATTRIBUTE_ATTACK_MULTIPLIER, applyAdvancedJobHp, applyMaxH
 import { advancedAppearance } from "../standalone-advanced-outfits.js";
 import { hasInjuredPartyMate, sharePartyHealPulse, sharePartyHealingZone, partyPotionTarget, applyPartyPotion } from "../standalone-party-healing.js";
 import { registerMonkAssassinWeaponDrops } from "../standalone-weapon-drops.js"; import { PYRAMID_WAVES } from "../standalone-pyramid.js"; import { ORC_VILLAGE_WAVES, ORC_VILLAGE_MOB_LEVELS } from "../standalone-orc-village.js"; import { LABYRINTH_WAVES, LABYRINTH_MOB_LEVELS } from "../standalone-labyrinth.js"; import { XMAS_SCRIPT, XMAS_BOSS_IDS, XMAS_COSMETICS, registerXmasItemNames } from "../standalone-xmas.js";
-import { ANT_NEST_STAGE, ANT_NEST_SCRIPT } from "../standalone-ant-hell.js"; import { jobExpLevel as awakenExpLevel$ } from "../standalone-awakening.js"; import { MARIONETTE_MIRROR, castMirrorImage as mirrorCast$, mirrorImageDesc as mirrorDesc$, setMirrorImageBuilders as mirrorBuilders$, MIRROR_IMAGE as MIRROR$, MIRROR_IMAGE_EFFECTS as mirrorEffects$ } from "../standalone-mirror-image.js"; import { GLAST_HEIM_WAVES, GLAST_HEIM_MOB_LEVELS, GLAST_HEIM_MINI_STATS } from "../standalone-glast-heim.js"; import { animatePerchedFalcon as falconPerch$, createFalconFlight as falconFlight$, falconAway as falconAway$, falconRole as falconRole$, withoutFalcon as withoutFalcon$ } from "../standalone-falcon.js";
+import { ANT_NEST_STAGE, ANT_NEST_SCRIPT } from "../standalone-ant-hell.js";
+
+// The gear panel and the issued siege equipment use the same type weights.
+// The caller chooses the tier, quality, starter rules and refinement.
+export const offhandTypes={assassin:["단검","검"]};
+const weaponWeights={단검:0,너클:.15,채찍:.15,악기:.2,책:.25,롯드:.3,클럽:.3,검:.35,창:.4,도끼:.45,활:.55,권총:.55,라이플:.7,카타르:.75,수리검:.75,샷건:.85,양손검:.9,양손창:.95,양손도끼:1};
+const magicWeaponTypes=new Set(["롯드","책"]);
+const baseDefense={armor:4,shield:3,head_top:2,garment:2,shoes:2};
+export function equipmentBaseStats(item,tier,quality){
+  const scale=m1(tier);
+  if(item.slot!=="weapon")return {atk:0,matk:0,def:(baseDefense[item.slot]??0)*scale.mult};
+  const [low,high]=CX;
+  const weight=weaponWeights[item.wtype]??(AP(item) ? .8 : .15);
+  const power=(low+(high-low)*weight)*scale.weaponMult*(cm[quality]?.baseMult??1);
+  return magicWeaponTypes.has(item.wtype)?{atk:power*.4,matk:power,def:0}
+    :{atk:power,matk:item.base?.matk?power:0,def:0};
+}
+ import { jobExpLevel as awakenExpLevel$ } from "../standalone-awakening.js"; import { MARIONETTE_MIRROR, castMirrorImage as mirrorCast$, mirrorImageDesc as mirrorDesc$, setMirrorImageBuilders as mirrorBuilders$, MIRROR_IMAGE as MIRROR$, MIRROR_IMAGE_EFFECTS as mirrorEffects$ } from "../standalone-mirror-image.js"; import { GLAST_HEIM_WAVES, GLAST_HEIM_MOB_LEVELS, GLAST_HEIM_MINI_STATS } from "../standalone-glast-heim.js"; import { animatePerchedFalcon as falconPerch$, createFalconFlight as falconFlight$, falconAway as falconAway$, falconRole as falconRole$, withoutFalcon as withoutFalcon$ } from "../standalone-falcon.js";
 // Only these four Taekwon kicks share the stronger power path and 2.5 damage bonus.
 // Kicks scale from melee power (STR), or magic power when that is higher.
 const TAEKWON_KICK_IDS = new Set(["tornado_kick", "heel_drop", "roundhouse", "counter_kick"]);

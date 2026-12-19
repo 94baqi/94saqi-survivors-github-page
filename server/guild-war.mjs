@@ -4,7 +4,7 @@ import {existsSync,readFileSync,writeFileSync,renameSync} from "node:fs";
 import {validGuildPixels} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-emblem.js";
 import {createHash,randomInt} from "node:crypto";
 import {CENTER,HOUR,WAR_RESTART_MS,CELL,HALL,WAR_MAP,WAR_PROTOCOL,WAR_MONSTERS,WAR_WEAPONS,warAppearance,warBuild,warStats,
-  freshBuild,gearOptions,skillFits,equipWeapon,warSkillSelection,warXpNext,guaranteedChests,chestLimit}
+  freshBuild,restoreWarAccessories,gearOptions,skillFits,equipWeapon,equipOffhand,warSkillSelection,warXpNext,guaranteedChests,chestLimit}
   from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 import {PARTY_LIMIT,validatePartyProfile} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
@@ -46,19 +46,21 @@ function migrateSeat(p){
   next.advancedJob=old.advancedJob;
   next.secondarySpec=old.secondarySpec;
   next.cards=old.cards;
+  next.accessory2Cards=old.accessory2Cards??[];
   const weapons=gearOptions(job,"weapon",gender);
   const preferred=[old.gear.weapon,next.gear.weapon,...weapons].find(w=>
     weapons.includes(w)&&next.skills.every(id=>skillFits(id,w)));
   equipWeapon(next,preferred);
+  if(gearOptions(job,"offhand",gender,preferred).includes(old.gear.offhand)){
+    equipOffhand(next,"offhand",old.gear.offhand);
+    next.offhandCards=old.offhandCards??[];
+  }
   for(const k of Object.keys(next.gear)){
-    if(k!=="weapon"&&gearOptions(job,k,gender).includes(old.gear[k]))next.gear[k]=old.gear[k];
+    if(k!=="weapon"&&k!=="offhand"&&gearOptions(job,k,gender).includes(old.gear[k]))next.gear[k]=old.gear[k];
   }
   next.skills=warSkillSelection(job,next,gender).chosen;
   p.build=warBuild(job,next,gender);
   if(!p.build)throw Error("Invalid guild war seat");
-  p.stats=warStats(job,p.build);
-  p.hp=p.hp/p.mhp*p.stats.mhp;
-  p.mhp=p.stats.mhp;
 }
 function pose(a){
   const row=[a.id,a.x,a.y,Math.ceil(a.hp),a.face,a.respawn||0,a.life||0,a.attack||0,a.ready?1:0];
@@ -241,8 +243,22 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
       // Earlier journals only recorded the active seven-second countdown.
       p.deaths??=p.respawn?1:0;
       if(!Number.isSafeInteger(p.deaths)||p.deaths<0)throw Error("Invalid guild war death count");
-      if(!warBuild(p.look.job,p.build,p.look.gender)){
+      if(!Object.hasOwn(p.build.gear,"accessory2")){
+        restoreWarAccessories(p.build);
+        dirty=true;
+      }
+      const normalized=warBuild(p.look.job,p.build,p.look.gender);
+      if(normalized)p.build=normalized;
+      else{
         migrateSeat(p);
+        dirty=true;
+      }
+      // A patch can change issued stats while the saved gear indices stay valid.
+      // Recompute without granting another revive or healing a wounded seat.
+      p.stats=warStats(p.look.job,p.build);
+      if(p.mhp!==p.stats.mhp){
+        p.hp=p.hp/p.mhp*p.stats.mhp;
+        p.mhp=p.stats.mhp;
         dirty=true;
       }
       p.ready=false;
@@ -573,7 +589,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     const build=clean&&warBuild(job,loadout,clean.look.gender);
     if(!build)return {error:"build"};
     if(rawProfile.look.equip?.falcon===true)clean.look.equip.falcon=true;
-    const look=warAppearance(job,clean.look,build.gear.weapon);
+    const look=warAppearance(job,clean.look,build.gear);
     const old=seats.get(user.seat);
     if(old&&old.guild!==user.guild)return {error:"switched"};
     // A fresh deployment can change equipment and talents after leaving.

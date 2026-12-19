@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import {createGuildWar} from "../server/guild-war.mjs";
 import {defaults} from "../server/guild-war-settings.mjs";
 import {sniperTree} from "./fixtures/guild-war-sniper.mjs";
-import {WAR_CARDS, SLOTS, PVP_RATIO, METAL_HP, CENTER, CELL, freshBuild} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
+import {WAR_CARDS, cardType, SLOTS, PVP_RATIO, METAL_HP, CENTER, CELL, freshBuild} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 const save=page=>page.evaluate(()=>[localStorage.getItem("ro-survivors.characters.v1"),localStorage.getItem("ro-survivors.account.v1")]);
-// Deliberately interleave the equipment types. Both weapon cards come last.
-const fullSet=[4004,4021,4123,4006,4002,4075,4010,4625,4291];
+// Interleave equipment types and fill both independent accessory pools.
+const fullSet=[4004,4021,4123,4006,4002,4075,4010,4100,4009,4007,4090,4033,4077,4093,4625,4291,4019,4023];
+const secondWeapon=[4147,4025,4026,4030];
 
-async function checkSockets(dialog,ids,capacity=9){
+async function checkSockets(dialog,ids,capacity=18){
   const rows=await dialog.locator(".war-rack [data-equipment]").evaluateAll(nodes=>nodes.map(node=>({
     key:node.dataset.equipment,
     name:node.querySelector(".war-socket-gear b").textContent,
@@ -15,12 +16,15 @@ async function checkSockets(dialog,ids,capacity=9){
     empty:node.querySelectorAll(".war-socket-empty").length,
   })));
   assert.equal(rows.reduce((total,row)=>total+row.cards.length+row.empty,0),capacity);
-  assert.equal(rows.some(row=>row.key==="shield"),capacity===9);
+  assert.equal(rows.some(row=>row.key==="shield"),capacity===18);
   assert.deepEqual(rows.flatMap(row=>row.cards).sort(),[...ids].sort());
+  assert.equal(rows.some(row=>row.key==="offhand"),capacity===20);
+  assert.equal(rows.filter(row=>row.key.startsWith("accessory")).length,2);
   for(const row of rows){
     assert.ok(row.name);
-    assert.equal(row.cards.length+row.empty,SLOTS[row.key][1]);
-    for(const id of row.cards)assert.equal(WAR_CARDS[id].slot,row.key);
+    const type=cardType(row.key);
+    assert.equal(row.cards.length+row.empty,SLOTS[type][1]);
+    for(const id of row.cards)assert.equal(WAR_CARDS[id].slot,type);
   }
 }
 
@@ -335,17 +339,20 @@ async function verifyHunter(page,screen){
   assert.equal(await dialog.locator('[data-skill="detecting"],[data-skill="claymore_trap"],[data-skill^="advanced_"]').count(),0);
   for(const id of ["double_strafe","arrow_shower","arrow_rain","fire_arrow","blitz_beat"])await dialog.locator('[data-skill="'+id+'"]').click();
   await dialog.getByRole("button",{name:"選擇裝備",exact:true}).click();
-  assert.deepEqual(await dialog.locator('[data-slot="weapon"] b').allTextContents(),["制式弩弓"]);
+  assert.deepEqual(await dialog.locator('[data-slot="weapon"] b').allTextContents(),["制式弩弓","制式短劍"]);
+  await dialog.locator('[data-slot="weapon"][data-variant="18"]').click();
+  assert.equal(await dialog.locator('[data-slot="shield"]').count(),2);
+  await dialog.locator('[data-slot="weapon"][data-variant="1"]').click();
   assert.equal(await dialog.locator('[data-slot="shield"]').count(),0);
   await page.setViewportSize({width:1280,height:900});
   await screen(page,"hunter-gear");
   await dialog.getByRole("button",{name:"選擇卡片",exact:true}).click();
   assert.equal(await dialog.locator('[data-card="4146"]').count(),0);
-  await checkSockets(dialog,[],8);
+  await checkSockets(dialog,[],16);
   assert.match(await dialog.locator('[data-equipment="weapon"]').innerText(),/制式弩弓/);
   const bowCards=fullSet.filter(id=>WAR_CARDS[id].slot!=="shield");
   for(const id of bowCards)await dialog.locator('[data-card="'+id+'"]').click();
-  await checkSockets(dialog,bowCards,8);
+  await checkSockets(dialog,bowCards,16);
   await dialog.locator('[data-equipment="weapon"] .war-socket-gear').click();
   await dialog.getByRole("button",{name:"只看王卡"}).click();
   await screen(page,"hunter-cards");
@@ -407,10 +414,10 @@ async function verifyHunter(page,screen){
   await dialog.locator(".war-summary").waitFor();
   assert.match(await dialog.locator(".war-summary").innerText(),/獵人 21 點/);
   assert.match(await dialog.locator('[data-equipment="headgear"]').innerText(),/戰術頭巾/);
-  await checkSockets(dialog,bowCards,8);
+  await checkSockets(dialog,bowCards,16);
   await dialog.locator('[data-war-tab="cards"]').click();
   for(const id of bowCards)await dialog.locator('[data-equipped-card="'+id+'"] .war-eject').click();
-  await checkSockets(dialog,[],8);
+  await checkSockets(dialog,[],16);
   await dialog.locator("#war-enter").click();
   await page.locator("#guild-war-hud[data-hp]").waitFor({timeout:50000});
   assert.deepEqual(await page.evaluate(()=>{
@@ -425,14 +432,14 @@ async function verifyHunter(page,screen){
   await page.evaluate(()=>{window.__warFixture.talents={};delete window.__warFixture.spec;});
   await page.locator("#guild-war-open").click({timeout:50000});
   await dialog.locator("#war-enter").waitFor();
-  assert.match(await dialog.locator(".war-summary").innerText(),/卡片\s+0 \/ 8/);
+  assert.match(await dialog.locator(".war-summary").innerText(),/卡片\s+0 \/ 16/);
   assert.match(await dialog.locator(".war-summary").innerText(),/獵人 21 點/);
   await openRecords();
   assert.ok(await record(1).getByRole("button",{name:"載入",exact:true}).isEnabled());
-  assert.match(await record(1).innerText(),/卡片 8\/8/);
+  assert.match(await record(1).innerText(),/卡片 16\/16/);
   await action(1,"載入");
   await action(1,"確認載入");
-  await checkSockets(dialog,bowCards,8);
+  await checkSockets(dialog,bowCards,16);
   await dialog.locator('[data-war-tab="talents"]').click();
   assert.ok(await load.isEnabled());
   assert.ok(await reset.isEnabled());
@@ -481,7 +488,7 @@ async function verifyHunter(page,screen){
   await action(2,"載入");
   await action(2,"確認載入");
   assert.match(await dialog.locator(".war-summary").innerText(),/獵人 100 點/);
-  await checkSockets(dialog,bowCards.filter(id=>id!==4123),8);
+  await checkSockets(dialog,bowCards.filter(id=>id!==4123),16);
   await dialog.locator("#war-enter").click();
   await page.locator("#guild-war-hud[data-hp]").waitFor({timeout:50000});
   assert.deepEqual(await page.evaluate(()=>{
@@ -493,6 +500,151 @@ async function verifyHunter(page,screen){
   await page.locator("#guild-war-open").waitFor({timeout:50000});
   await page.evaluate(()=>{delete window.__warFixture;});
   console.log("Re-entered with 50 + 100 talent points, two specializations, revised skills, gear and cards.");
+}
+
+async function verifyDualWeapons(page,war,screen){
+  war.nextHour();
+  const character={id:"test-assassin",name:"雙刃",job:"assassin",advancedJob:"assassin_cross",
+    equipped:{},inventory:[],look:{gender:"f",hair:1,hairColor:0,cloth:0},talents:{}};
+  await page.evaluate(hero=>{window.__warFixture=hero;},character);
+  await page.locator("#guild-war-open").click();
+  const dialog=page.locator("#guild-war");
+  const tab=key=>dialog.locator('[data-war-tab="'+key+'"]').click();
+  const card=id=>dialog.locator('[data-card="'+id+'"]');
+  const row=key=>dialog.locator('[data-equipment="'+key+'"]');
+  await tab("skills");
+  for(const id of ["envenom","sand_attack","hiding","throw_stone","poison_bomb"])
+    await dialog.locator('[data-skill="'+id+'"]').click();
+  await tab("gear");
+  assert.equal(await dialog.locator('[data-slot="offhand"]').count(),0);
+  await dialog.locator('[data-slot="weapon"][data-variant="3"]').click();
+  await tab("cards");
+  await card(4075).click();
+  await tab("gear");
+  await dialog.locator('[data-slot="offhand"][data-variant="3"]').click();
+  assert.match(await dialog.locator('[data-slot="offhand"][aria-pressed=true]').innerText(),/武器卡 ×4/);
+  assert.equal(await dialog.locator('[data-slot="accessory2"][aria-pressed=true] b').textContent(),"星紋指環");
+  await dialog.locator('[data-slot="accessory2"][data-variant="0"]').click();
+  await tab("cards");
+  await row("accessory2").locator(".war-socket-gear").click();
+  assert.match(await dialog.locator(".war-book-title").innerText(),/飾品二可用卡片/);
+  await tab("gear");
+  await dialog.locator('[data-slot="accessory2"][data-variant="1"]').click();
+  await screen(page,"assassin-gear");
+  await tab("cards");
+  await checkSockets(dialog,[],20);
+  assert.equal(await card(4075).count(),0);
+  const main=fullSet.filter(id=>WAR_CARDS[id].slot!=="shield");
+  for(const id of main)await card(id).click();
+  await page.setViewportSize({width:390,height:740});
+  await row("offhand").locator(".war-socket-gear").click();
+  assert.equal(await dialog.getByLabel("卡片部位").inputValue(),"offhand");
+  assert.ok(await card(4625).isDisabled());
+  for(const id of secondWeapon)await card(id).click();
+  await checkSockets(dialog,[...main,...secondWeapon],20);
+  await screen(page,"assassin-mobile");
+  await row("accessory2").locator(".war-socket-gear").click();
+  assert.equal(await dialog.getByLabel("卡片部位").inputValue(),"accessory2");
+  assert.ok(await card(4021).isDisabled(),"the other accessory already uses this card");
+  await card(4093).click();
+  await card(4093).click();
+  assert.equal(await row("accessory2").locator('[data-equipped-card="4093"]').count(),1);
+  assert.equal(await row("accessory").locator('[data-equipped-card="4021"]').count(),1);
+  await screen(page,"assassin-accessories");
+  await page.setViewportSize({width:1280,height:900});
+  await dialog.locator("#war-enter").click();
+  await page.locator("#guild-war-hud[data-hp]").waitFor({timeout:50000});
+  const dualAttack=await page.evaluate(()=>window.__warGame().stats.atk);
+  assert.deepEqual(await page.evaluate(()=>{
+    const g=window.__warGame();
+    return [g.weaponBasic,g.loadout.shield,g.look.equip,window.__warHero().pvpShield,g.stats.ext.timeholderMatk,Math.round(100*g.stats.areaMult)];
+  }),["atk_dagger",false,{weapon:1201,offhand:1201},false,.15,132],"each hand's card bonus applies once");
+  await page.locator(".war-leave").click();
+  await page.locator("#guild-war-open").click({timeout:50000});
+  await dialog.locator(".war-summary").waitFor();
+  await checkSockets(dialog,[...main,...secondWeapon],20);
+  assert.equal(await row("weapon").locator('[data-equipped-card="4625"]').count(),1);
+  assert.equal(await row("offhand").locator('[data-equipped-card="4147"]').count(),1);
+  await screen(page,"assassin-dual");
+  const mainHand=index=>dialog.locator('[data-slot="weapon"][data-variant="'+index+'"]').click();
+  const offHand=index=>dialog.locator('[data-slot="offhand"][data-variant="'+index+'"]').click();
+  await tab("gear");
+  await mainHand(17);
+  assert.match(await dialog.locator(".war-bottom").innerText(),/單手劍＋短劍.*攻擊 \+57/);
+  await offHand(17);
+  assert.match(await dialog.locator(".war-bottom").innerText(),/雙持單手劍.*攻擊 \+64/);
+  await screen(page,"assassin-swords");
+  await tab("cards");
+  await checkSockets(dialog,[...main,...secondWeapon],20);
+  assert.match(await row("offhand").innerText(),/副手單手劍/);
+  await dialog.locator("#war-enter").click();
+  await page.locator("#guild-war-hud[data-hp]").waitFor({timeout:50000});
+  assert.deepEqual(await page.evaluate(()=>{
+    const g=window.__warGame();
+    return [g.weaponBasic,g.look.equip,g.stats.atk,g.stats.def,Math.round(100*g.stats.areaMult)];
+  }),["atk_sword",{weapon:1110,offhand:1110},dualAttack+14,10,132]);
+  await page.locator(".war-leave").click();
+  await page.locator("#guild-war-open").click({timeout:50000});
+  await dialog.locator(".war-summary").waitFor();
+  await checkSockets(dialog,[...main,...secondWeapon],20);
+  assert.equal(await row("accessory2").locator('[data-equipped-card="4093"]').count(),1);
+  await screen(page,"assassin-sword-summary");
+  await tab("gear");
+  await mainHand(3);
+  assert.match(await dialog.locator(".war-bottom").innerText(),/短劍＋單手劍.*攻擊 \+57/);
+  await dialog.locator('[data-slot="shield"]').first().click();
+  await tab("cards");
+  await checkSockets(dialog,main,18);
+  await dialog.locator("#war-enter").click();
+  await page.locator("#guild-war-hud[data-hp]").waitFor({timeout:50000});
+  assert.deepEqual(await page.evaluate(()=>{
+    const g=window.__warGame();
+    return [g.loadout.shield,g.look.equip.offhand??null,g.stats.atk,g.stats.def,g.stats.ext.timeholderMatk,Math.round(100*g.stats.areaMult)];
+  }),[true,null,dualAttack-25,13,.15,112],"switching to a shield removes only the offhand bonuses");
+  await page.locator(".war-leave").click();
+  await page.locator("#guild-war-open").click({timeout:50000});
+  await dialog.locator(".war-summary").waitFor();
+  await tab("gear");
+  await dialog.locator('[data-slot="offhand"][data-variant="3"]').click();
+  await dialog.locator('[data-slot="weapon"][data-variant="13"]').click();
+  await tab("cards");
+  await checkSockets(dialog,main,16);
+  await dialog.locator(".ro-title button").click();
+  await dialog.waitFor({state:"detached"});
+  await page.evaluate(()=>{delete window.__warFixture;});
+  console.log("Daggers, one-handed swords, mixed hands, 4+4 cards and two accessories, shield defense and katar swaps passed.");
+}
+
+async function verifyWarGuns(page,war,screen){
+  war.nextHour();
+  const character={id:"test-gunslinger",name:"槍手",job:"gunslinger",equipped:{},inventory:[],
+    look:{gender:"m",hair:1,hairColor:0,cloth:0},talents:{}};
+  await page.evaluate(hero=>{window.__warFixture=hero;},character);
+  await page.locator("#guild-war-open").click();
+  const dialog=page.locator("#guild-war"),tab=id=>dialog.locator('[data-war-tab="'+id+'"]').click();
+  await tab("skills");
+  for(const id of ["triple_action","rapid_shower","spread_attack","desperado"])
+    await dialog.locator('[data-skill="'+id+'"]').click();
+  await tab("gear");
+  assert.deepEqual(await dialog.locator('[data-slot="weapon"] b').allTextContents(),["制式手槍","制式步槍","制式霰彈槍"]);
+  for(const [index,atk] of [[7,36],[22,39],[23,42]]){
+    await dialog.locator('[data-slot="weapon"][data-variant="'+index+'"]').click();
+    assert.equal(await dialog.locator('[data-slot="shield"]').count(),0);
+    assert.ok((await dialog.locator(".war-bottom").innerText()).includes("攻擊 +"+atk));
+  }
+  await screen(page,"gunslinger-gear");
+  await tab("cards");
+  await checkSockets(dialog,[],16);
+  await dialog.locator("#war-enter").click();
+  await page.locator("#guild-war-hud[data-hp]").waitFor({timeout:50000});
+  assert.deepEqual(await page.evaluate(()=>{
+    const g=window.__warGame();
+    return [g.weaponBasic,g.look.equip,g.stats.def];
+  }),["atk_gun",{weapon:13156},10]);
+  await page.locator(".war-leave").click();
+  await page.locator("#guild-war-open").waitFor({timeout:50000});
+  await page.evaluate(()=>{delete window.__warFixture;});
+  console.log("Three issued guns use native attack values, two-handed slots and the gun basic attack.");
 }
 
 // The healing fixture places both clients in one corner as guildmates.
@@ -1023,6 +1175,8 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
     if(desktop){
       await tab("gear");
       await dialog.getByRole("button",{name:/制式雙手劍/}).click();
+      assert.match(await dialog.locator(".war-bottom").innerText(),/攻擊 \+43.*防禦 \+10/);
+      await screen(page,"swordsman-twohand");
       await tab("skills");
       assert.equal(await tile("shield_bash").count(),0);
       assert.equal(await slots.locator(".on").count(),3);
@@ -1067,7 +1221,10 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
     await maya.click();
     assert.equal(await maya.getAttribute("aria-pressed"),"true");
     await dialog.locator('[data-card="4128"]').click();
+    await dialog.getByRole("button",{name:"只看王卡"}).click();
+    await dialog.locator('[data-card="4075"]').click();
     await dialog.getByText(/盾牌插槽已滿/).waitFor();
+    await dialog.locator('[data-equipment="shield"] [data-equipped-card="4128"] .war-eject').click();
     await dialog.locator('[data-equipment="shield"] [data-equipped-card="4146"] .war-eject').click();
     assert.equal(await maya.getAttribute("aria-pressed"),"false");
     if(!desktop)await dialog.locator(".war-browse-all").click();
@@ -1324,6 +1481,8 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
     assert.ok(await page.locator("#picker").isHidden());
   }
   await verifyHunter(a,screen);
+  await verifyDualWeapons(a,war,screen);
+  await verifyWarGuns(a,war,screen);
   await verifyGuildPotion(a,b,war,screen);
   await verifyWarParty({a,b,alice,bob,guildDB,war,click,guild,screen});
   assert.deepEqual(await Promise.all([save(a),save(b)]),before);

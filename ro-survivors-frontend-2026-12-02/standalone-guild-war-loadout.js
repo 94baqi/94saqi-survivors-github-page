@@ -1,4 +1,4 @@
-import {warDraft,warSkillSelection,WAR_JOBS} from "./standalone-guild-war-rules.js";
+import {restoreWarAccessories,warDraft,warSkillSelection,WAR_JOBS} from "./standalone-guild-war-rules.js";
 
 // A membership UUID identifies one account's current guild seat. Never store
 // passes, profiles, live combat stats or rewards with these local preferences.
@@ -8,6 +8,7 @@ export function warLoadout(member,job,storage=()=>globalThis.localStorage,gender
   const key="ro-survivors.guild-war-kit.v1."+member+"."+job;
   // Normalize old quick-entry drafts and the five named presets the same way.
   function restore(draft){
+    restoreWarAccessories(draft);
     // Older local drafts have no talent fields. Still check all gear and cards.
     let build=warDraft(job,{talents:{},spec:null,...draft},gender);
     const unchanged=!!build;

@@ -10,7 +10,7 @@ import {warLoadout} from "../ro-survivors-frontend-2026-12-02/standalone-guild-w
 import {sniperTree} from "./fixtures/guild-war-sniper.mjs";
 import {warNoticeText} from "../ro-survivors-frontend-2026-12-02/standalone-town-war-news.js";
 import {warStanding} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-ranking.js";
-import {freshBuild,warBuild,warStats,WAR_JOBS,WAR_CARDS,WAR_MONSTERS,WAR_WEAPONS,WAR_ACTIONS,WAR_TALENTS,warSkillPool,warSkillSelection,gearOptions,warSlots,skillFits,equipWeapon,validWarTalents,HOUR,METAL_HP,WAR_RESTART_MS,METAL_PROTECTION_MS,PVP_RATIO,WAR_PROTOCOL,CENTER,CELL} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
+import {freshBuild,warBuild,warStats,STANDARD,WAR_JOBS,WAR_CARDS,WAR_MONSTERS,WAR_WEAPONS,WAR_ACTIONS,WAR_TALENTS,warSkillPool,warSkillSelection,gearOptions,warSlots,skillFits,equipWeapon,equipOffhand,warCards,cardType,cardList,cardCapacity,validWarTalents,HOUR,METAL_HP,WAR_RESTART_MS,METAL_PROTECTION_MS,PVP_RATIO,WAR_PROTOCOL,CENTER,CELL} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 
 const hero={name:"守衛",look:{job:"swordsman",gender:"m",equip:{weapon:1252}},cards:[4147],level:99};
 const user=(id,guild=id)=>({seat:id,guild,name:guild,emblem:1});
@@ -368,7 +368,7 @@ test("no saved gear, card copies, temporary duplicates, invalid slots or injecte
   const validate=patch=>warBuild("swordsman",{...build(),...patch});
   for(const patch of [
     {cards:[4147,4147]},{cards:[4147,94147]},{cards:[94148]},{cards:[888888]},
-    {cards:[4146,4128]},{cards:[4060,4025,4147]},{cards:["4146"]},
+    {cards:[4146,4128,4075]},{cards:[4060,4025,4147,4017,4019]},{cards:["4146"]},
     {inventory:[{itemId:1101}]},{equipped:{}},{gear:{...build().gear,weapon:1101}},
     {gear:{...build().gear,armor:-1}},{gear:{...build().gear,refine:7}},
     {skills:["bash","bash","bash","bash"]},{skills:["bash","magnum","provoke","endure","hp_recovery"]},
@@ -385,15 +385,16 @@ test("every offered weapon and armor set fits its job and the advertised card sl
       const kit=freshBuild(job);
       equipWeapon(kit,weapon);
       kit.skills=def.skills.filter(id=>skillFits(id,weapon)).slice(0,def.limit);
-      const slots=warSlots(weapon);
+      const slots=warSlots(kit.gear);
       assert.equal("shield" in kit.gear,!WAR_WEAPONS[weapon].twoHanded);
       assert.ok(WAR_WEAPONS[weapon].jobs.includes(job));
       for(const [key,[,count]] of Object.entries(slots)){
-        kit.cards.push(...Object.keys(WAR_CARDS).filter(id=>WAR_CARDS[id].slot===key).slice(0,count).map(Number));
+        const pool=Object.keys(WAR_CARDS).map(Number).filter(id=>WAR_CARDS[id].slot===cardType(key)&&!warCards(kit).includes(id));
+        cardList(kit,key).push(...pool.slice(0,count));
         if(key!=="weapon")for(const index of gearOptions(job,key,gender))
           assert.ok(warBuild(job,{...kit,gear:{...kit.gear,[key]:index}},gender),job+" "+key);
       }
-      assert.equal(kit.cards.length,slots.shield?9:8);
+      assert.equal(warCards(kit).length,slots.shield?18:16);
       assert.deepEqual(warBuild(job,kit,gender)?.gear,kit.gear,job);
     }
   }
@@ -412,7 +413,226 @@ test("every offered weapon and armor set fits its job and the advertised card sl
   assert.equal(warBuild("swordsman",sword),null,"shield bash needs a shield");
 });
 
-test("a promoted hunter uses a bow, has no shield slot and cannot send cross-job attacks or gear",()=>{
+test("two accessories have independent socket limits, stats and persisted card ownership",t=>{
+  const kit=freshBuild("assassin");
+  equipWeapon(kit,3);
+  equipOffhand(kit,"offhand",17);
+  const slots=warSlots(kit.gear);
+  assert.deepEqual(Object.fromEntries(Object.entries(slots).map(([k,v])=>[k,v[1]])),
+    {weapon:4,offhand:4,headgear:2,armor:2,garment:2,shoes:2,accessory:2,accessory2:2});
+  kit.cards=[4625,4291,4019,4023,4010,4033,4002,4007,4006,4009,4123,4100,4004,4021];
+  kit.offhandCards=[4147,4025,4026,4030];
+  kit.accessory2Cards=[4077,4093];
+  const validate=patch=>warBuild("assassin",{...kit,...patch},"m");
+  const checked=validate({});
+  assert.equal(warCards(checked).length,20);
+  assert.equal(warStats("assassin",kit).mhp-warStats("assassin",{...kit,accessory2Cards:[]}).mhp,WAR_CARDS[4093].stats.maxHp);
+  for(const patch of [
+    {accessory2Cards:[4004]},{accessory2Cards:[4077,4093,4015]},{accessory2Cards:[4010]},
+    {accessory2Cards:null},{accessory2Cards:[],cards:[...kit.cards,4015]},
+    {gear:{...kit.gear,accessory2:2}},{accessory2Cards:[],cards:[...kit.cards,4041]},
+    {accessory2Cards:[],cards:[...kit.cards,4012]},{accessory2Cards:[],cards:[...kit.cards,4095]},
+    {accessory2Cards:[],cards:[...kit.cards,4131]},
+  ])assert.equal(validate(patch),null,JSON.stringify(patch));
+  const data=new Map(),memory=warLoadout("dual-accessory","assassin",()=>({
+    getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),
+  }),"m");
+  memory.saveRecord(1,"雙飾品",kit);
+  assert.deepEqual(memory.readRecord(1).build,kit);
+  const dir=mkdtempSync(join(tmpdir(),"ro-war-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const opts={now:()=>1000,file:join(dir,"war.json")};
+  let arena=createGuildWar(opts);
+  const profile={name:"雙飾品",look:{job:"assassin",gender:"m"}};
+  const enter=(build,resume=false)=>arena.join(user("a"),profile,build,0,resume);
+  const {id}=enter(kit);
+  assert.ok(id);
+  arena.save();
+  arena=createGuildWar(opts);
+  assert.equal(enter({...kit,accessory2Cards:[4021,4093],cards:kit.cards.map(id=>id===4021?4077:id)},true).error,"locked");
+  assert.equal(enter(checked,true).id,id);
+  arena.leave(id);
+  equipOffhand(kit,"shield",1);
+  kit.cards.push(4146,4128);
+  assert.equal(warCards(kit).length,18);
+  assert.equal(enter(kit).id,id);
+  arena.leave(id);
+  equipWeapon(kit,13);
+  assert.equal(warCards(kit).length,16);
+  assert.equal(enter(kit).id,id);
+});
+
+test("legacy drafts, records and server snapshots retain the first accessory and leave the new sockets empty",t=>{
+  const dir=mkdtempSync(join(tmpdir(),"ro-war-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const opts={now:()=>1000,file:join(dir,"war.json")};
+  const kit={...build(),cards:[4004,4021]};
+  kit.gear.accessory=1;
+  kit.gear.accessory2=0;
+  const arena=createGuildWar(opts),{id}=arena.join(user("legacy"),hero,kit,0);
+  arena.save();
+  const journal=JSON.parse(readFileSync(opts.file,"utf8"));
+  const old=journal.seats[0][1].build;
+  delete old.gear.accessory2;
+  delete old.accessory2Cards;
+  const memory=warLoadout("legacy","swordsman",()=>({getItem:()=>JSON.stringify({build:old,start:0,name:"舊紀錄",at:1})}),"m");
+  assert.deepEqual(memory.read(),{build:kit,start:0});
+  assert.deepEqual(memory.readRecord(1).build,kit);
+  assert.equal(warBuild("swordsman",old,"m"),null);
+  writeFileSync(opts.file,JSON.stringify(journal));
+  assert.equal(createGuildWar(opts).join(user("legacy"),hero,kit,0,true).id,id);
+});
+
+test("new siege weapons use native attack, defense and job restrictions, with one representative per type",()=>{
+  for(const [jobs,expected] of [
+    [["swordsman","knight","crusader"],[0,9,10,11,18,19,20]],
+    [["merchant","blacksmith","alchemist"],[4,5,12,18,21]],
+    [["mage","wizard"],[2,18]],[["sage"],[2,14,18]],
+    [["archer","hunter"],[1,18]],[["thief"],[1,3,17]],
+    [["assassin"],[3,13,17]],[["gunslinger"],[7,22,23]],
+  ])for(const job of jobs)for(const gender of ["m","f"]){
+    assert.deepEqual(gearOptions(job,"weapon",gender),expected,job);
+  }
+  assert.deepEqual(gearOptions("bard","weapon","m"),[1,15,18]);
+  assert.deepEqual(gearOptions("bard","weapon","f"),[1,16,18]);
+  for(const [index,atk,matk=0] of [[0,32],[10,43],[9,33],[11,44],[5,34],[12,45],[7,36],[22,39],[23,42],[2,12,31],[14,12,30],[13,40]]){
+    const w=WAR_WEAPONS[index],job=w.jobs[0],kit=freshBuild(job);
+    equipWeapon(kit,index);
+    const stats=warStats(job,kit);
+    assert.equal(stats.attack,100+atk,w.name);
+    assert.equal(stats.matk??0,matk,w.name);
+    assert.equal(stats.def,w.twoHanded?10:13,w.name);
+    assert.ok(STANDARD.weapon[index][1].includes("攻擊 +"+atk));
+    if(matk)assert.ok(STANDARD.weapon[index][1].includes("魔法攻擊 +"+matk));
+  }
+  for(const [slot,variants] of Object.entries(STANDARD)){
+    if(slot!=="weapon")assert.equal(new Set(variants.map(row=>JSON.stringify(row[2]))).size,variants.length,slot);
+  }
+});
+
+test("each added weapon gets its native attack and legal shield pairing on the battle server",()=>{
+  for(const [job,index,attack] of [["hunter",18,"atk_dagger"],["wizard",18,"atk_dagger"],["swordsman",19,"atk_axe"],
+    ["knight",20,"atk_blunt"],["merchant",21,"atk_sword"],["thief",17,"atk_sword"],["gunslinger",22,"atk_gun"],["gunslinger",23,"atk_gun"]]){
+    const arena=createGuildWar({now:()=>1000});
+    const profile={name:"測試",look:{job,gender:"f",equip:{shield:2103,offhand:1110}}};
+    const kit=freshBuild(job);
+    equipWeapon(kit,index);
+    const {id,profile:admitted}=arena.join(user(job),profile,kit,0);
+    const weapon=WAR_WEAPONS[index];
+    assert.deepEqual(admitted.look.equip,{weapon:weapon.id,...weapon.twoHanded?{}:{shield:2103}});
+    arena.control(id,{t:"native",life:1,seq:1,casts:[[attack,1,null],["atk_katar",1,null]]});
+    assert.deepEqual(arena.tick().events.filter(e=>e.kind==="cast").map(e=>e.cast[0]),[attack]);
+  }
+});
+
+test("assassins may mix daggers and one-handed swords, preserving both hands' cards and using the main attack",()=>{
+  const kit=freshBuild("assassin"),profile={name:"雙刃",look:{job:"assassin",gender:"f"}};
+  equipWeapon(kit,3);
+  equipOffhand(kit,"offhand",3);
+  kit.cards=[4291,4625];
+  kit.offhandCards=[4025,4147];
+  const arena=createGuildWar({now:()=>1500});
+  for(const [main,side,attack] of [[3,3,150],[17,3,157],[17,17,164],[3,17,157]]){
+    equipWeapon(kit,main);
+    equipOffhand(kit,"offhand",side);
+    const checked=warBuild("assassin",kit,"f");
+    assert.deepEqual(checked.cards,[4291,4625]);
+    assert.deepEqual(checked.offhandCards,[4025,4147]);
+    assert.equal(warStats("assassin",checked).attack,attack);
+    assert.equal(warStats("assassin",checked).def,10);
+    const {id,profile:admitted}=arena.join(user("assassin"),profile,kit,0);
+    assert.deepEqual(admitted.look.equip,{weapon:WAR_WEAPONS[main].id,offhand:WAR_WEAPONS[side].id});
+    const basic=WAR_WEAPONS[main].attack;
+    arena.control(id,{t:"native",life:1,seq:1,casts:[["atk_sword",1,null],["atk_dagger",1,null]]});
+    assert.deepEqual(arena.tick().events.filter(e=>e.kind==="cast").map(e=>e.cast[0]),[basic]);
+    arena.leave(id);
+  }
+  for(const offhand of [0,18,21,22])assert.equal(warBuild("assassin",{...kit,gear:{...kit.gear,offhand}},"f"),null);
+});
+
+test("assassins can equip a second dagger, keep four sockets per hand and trade only the offhand for a shield",()=>{
+  const kit=freshBuild("assassin"), dagger=3;
+  assert.equal(cardCapacity(warSlots(kit.gear)),16);
+  equipWeapon(kit,dagger);
+  kit.cards=[4146,4625,4291,4004,4021,4123,4006,4002,4010];
+  assert.equal(cardCapacity(warSlots(kit.gear)),18);
+  assert.equal(warStats("assassin",kit).mayaCounter,.1);
+  equipOffhand(kit,"offhand",dagger);
+  assert.equal(kit.gear.shield,undefined);
+  assert.ok(!kit.cards.includes(4146));
+  kit.offhandCards.push(4147,4025);
+  assert.equal(cardCapacity(warSlots(kit.gear)),20);
+  assert.equal(warCards(kit).length,10);
+  const stats=warStats("assassin",kit);
+  assert.equal(stats.attack,150);
+  assert.equal(stats.mayaCounter,undefined);
+  assert.equal(stats.areaMult,.32);
+  assert.equal(stats.stunChance,.02);
+  const map=new Map(),memory=warLoadout("two","assassin",()=>({
+    getItem:key=>map.get(key),setItem:(key,value)=>map.set(key,value),
+  }),"f");
+  memory.save(kit,0);
+  memory.saveRecord(1,"雙持",kit);
+  assert.deepEqual(memory.readRecord(1).build,kit);
+  assert.deepEqual(memory.read().build,kit);
+  const stable=warBuild("assassin",kit,"f");
+  assert.deepEqual(stable.offhandCards,[4025,4147]);
+  assert.deepEqual(stable.cards.filter(id=>WAR_CARDS[id].slot==="weapon"),[4291,4625]);
+  equipWeapon(kit,dagger);
+  assert.deepEqual(kit.offhandCards,[4147,4025]);
+  equipOffhand(kit,"shield",1);
+  assert.equal(kit.gear.offhand,undefined);
+  assert.equal(kit.offhandCards,undefined);
+  assert.equal(warCards(kit).length,8);
+  assert.equal(warStats("assassin",kit).attack,125);
+  assert.ok(warBuild("assassin",kit,"f"));
+  const restored=memory.read().build;
+  equipWeapon(restored,13);
+  assert.deepEqual(restored.gear,freshBuild("assassin").gear);
+  assert.equal(restored.offhandCards,undefined);
+  assert.deepEqual(restored.cards,kit.cards);
+  assert.ok(warBuild("assassin",restored,"f"));
+});
+
+test("the battle service validates the offhand, both card pools and re-entry independently of the submitted look",()=>{
+  const arena=createGuildWar({now:()=>1500});
+  const profile={name:"雙短劍",look:{job:"thief",promotion:"assassin",gender:"m",equip:{offhand:1110,shield:2103}}};
+  const kit={...freshBuild("assassin"),advancedJob:"assassin_cross"};
+  equipWeapon(kit,3);
+  const shield=structuredClone(kit);
+  equipOffhand(kit,"offhand",3);
+  kit.cards=[4625,4291];
+  kit.offhandCards=[4147,4025];
+  const enter=(patch={},reconnect=false)=>arena.join(user("dual"),profile,{...kit,...patch},0,reconnect);
+  for(const patch of [
+    {gear:{...kit.gear,shield:0}},{gear:{...kit.gear,weapon:13}},{gear:{...kit.gear,offhand:13}},
+    {cards:[4625,4291,4147,4017,4019],offhandCards:[]},{cards:[4146]},{offhandCards:[4146]},
+    {offhandCards:[4291]},{offhandCards:[4147,4147]},{offhandCards:[4147,4025,4625,4017,4019],cards:[]},
+    {offhandCards:[-1]},{offhandCards:null},{offhandCards:"4147"},{...shield,offhandCards:[4147]},
+  ])assert.equal(enter(patch).error,"build",JSON.stringify(patch));
+  for(const job of Object.keys(WAR_JOBS)){
+    const draft=freshBuild(job);
+    for(const w of gearOptions(job,"weapon","m")){
+      const expected=job==="assassin"&&[3,17].includes(w);
+      assert.deepEqual(gearOptions(job,"offhand","m",w),expected?[3,17]:[]);
+      equipWeapon(draft,w);
+      equipOffhand(draft,"offhand",3);
+      assert.equal(!!warBuild(job,draft,"m"),expected,job+" "+w);
+    }
+  }
+  const first=enter();
+  assert.deepEqual(first.profile.look.equip,{weapon:1201,offhand:1201});
+  assert.deepEqual(arena.roster()[0].look.equip,first.profile.look.equip);
+  arena.leave(first.id);
+  assert.equal(enter({cards:[4625,4025],offhandCards:[4291,4147]},true).error,"locked");
+  assert.equal(enter({offhandCards:[4025,4147]},true).id,first.id);
+  arena.leave(first.id);
+  const again=arena.join(user("dual"),profile,shield,0);
+  assert.equal(again.id,first.id);
+  assert.deepEqual(again.profile.look.equip,{weapon:1201,shield:2103});
+});
+
+test("a promoted hunter using a bow has no shield slot and cannot send cross-job attacks or gear",()=>{
   const profile={name:"獵人",look:{job:"archer",promotion:"hunter",gender:"m"}};
   const kit={...freshBuild("hunter"),skills:WAR_JOBS.hunter.skills.slice(0,5)};
   const arena=createGuildWar({now:()=>1234});
