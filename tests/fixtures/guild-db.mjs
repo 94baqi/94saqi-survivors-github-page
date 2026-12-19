@@ -32,7 +32,9 @@ export function guildDatabase(accounts,channels,reviewer,warAdmin) {
     }
     pg("","-f","tests/guild-level-curve.sql"); // Seeds legacy guilds and applies the curve migration.
     pg("","-f","server/guild-research.sql");
+    pg("","-f","server/guild-directory.sql");
     pg("","-f","tests/guilds.sql");
+    pg("","-f","tests/guild-directory.sql");
     pg("","-f","tests/guild-emblem-admin.sql");
     pg("","-f","tests/guild-war-admin.sql");
     pg("","-f","tests/guild-levels.sql");
@@ -62,6 +64,7 @@ export function guildDatabase(accounts,channels,reviewer,warAdmin) {
     ro_war_admin_identity:"ro_war_admin_identity()",
     ro_war_admin_pass:"ro_war_admin_pass()",
     ro_guild_snapshot:"ro_guild_snapshot()",
+    ro_guild_directory:"ro_guild_directory(j->>'p_sort',(j->>'p_page')::int)",
     ro_emblem_admin_list:"ro_emblem_admin_list(j->>'p_view',j->>'p_search',(j->>'p_page')::int)",
     ro_emblem_admin_action:"ro_emblem_admin_action(j->>'p_action',(j->>'p_id')::uuid,j->>'p_reason')",
     ro_guild_emblems:"ro_guild_emblems(array(select jsonb_array_elements_text(j->'p_ids')::uuid))",
@@ -97,7 +100,7 @@ export function guildDatabase(accounts,channels,reviewer,warAdmin) {
     // enough for the other acceptance to contend for the same guild row.
     const guild = randomUUID();
     const players = Array.from({length:13},()=>randomUUID());
-    pg("insert into ro_guard.guilds(id,name,emblem) values(:'id','Race',0);" +
+    pg("insert into ro_guard.guilds(id,name,emblem) values(:'id','南門先鋒隊',0);" +
       "insert into ro_guard.guild_roles values(:'id',0,'Master',true,true,true),(:'id',3,'Member',false,false,false);",
       "-v","id="+guild);
     const jobs=[];
@@ -139,6 +142,8 @@ export function guildDatabase(accounts,channels,reviewer,warAdmin) {
     const branches=await spend(["crystal_hp","crystal_regen"]);
     assert.deepEqual(branches.map(r=>r.stdout.trim()).sort(),["ok","research_learned"]);
     assert.equal(pg("select points from ro_guard.guild_benefits where id=:'id';","-v","id="+guild),"1");
+    // Keep the 12-seat fixture full regardless of which upgrade won the race.
+    pg("update ro_guard.guilds set research=array_replace(research,'expand','recall') where id=:'id';","-v","id="+guild);
     console.log("SQL authorization, chat history, concurrent seat, research point and crystal upgrade checks passed.");
   }
   const redeem=token=>JSON.parse(pg("set role anon;select coalesce(ro_redeem_guild_war_pass(:'token'),'null'::jsonb);","-v","token="+token));
@@ -176,5 +181,15 @@ export function guildDatabase(accounts,channels,reviewer,warAdmin) {
   function enableTestGuardian(){
     pg("create or replace function ro_guard.guild_guardian_open() returns boolean language sql stable set search_path='' as $$ select true $$;");
   }
-  return {rpc,close,enableTestGuardian,raceLastSeat,setHandle,setOffline,befriend,fillGuild,redeem,redeemAdmin,reportProgress,warProgress};
+  function addGuild(name,emblem,xp,size) {
+    pg(`insert into ro_guard.guilds(id,name,emblem,xp) values(:'id',:'name',:emblem,:xp);
+      insert into ro_guard.guild_roles values(:'id',0,'會長',true,true,true),(:'id',3,'會員',false,false,false);
+      with accounts as (insert into auth.users(id) select gen_random_uuid() from generate_series(1,:size) returning id),
+      profiles as (insert into public.ro_player_profiles(owner_id,handle)
+        select id,'guild_'||:emblem||'_'||row_number() over () from accounts returning owner_id)
+      insert into ro_guard.guild_members(owner_id,guild_id,rank)
+        select owner_id,:'id',case when row_number() over ()=1 then 0 else 3 end from profiles;`,
+      "-v","id="+randomUUID(),"-v","name="+name,"-v","emblem="+emblem,"-v","xp="+xp,"-v","size="+size);
+  }
+  return {rpc,close,enableTestGuardian,raceLastSeat,setHandle,setOffline,befriend,fillGuild,addGuild,redeem,redeemAdmin,reportProgress,warProgress};
 }

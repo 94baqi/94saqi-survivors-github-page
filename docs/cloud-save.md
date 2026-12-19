@@ -121,6 +121,12 @@
 
 在完成 [guild-level-curve.sql](../server/guild-level-curve.sql) 及 [chat-history.sql](../server/chat-history.sql) 的帳號資料庫執行一次 [guild-research.sql](../server/guild-research.sql)，再同步更新戰鬥服務與前端。既有公會按等級取得研發點數。研發由帳號服務保存，角色還原與換角不影響已研發項目。詳見[伺服器設定](../server/README.md#公會研發)與[研發效果](guild-design.md#公會研發樹)。
 
+### 公會列表
+
+完成公會研發遷移後，執行 [guild-directory.sql](../server/guild-directory.sql)，再更新 [game-guard](../server/game-guard/README.md) 和前端。新公會會記錄成立時間。舊公會原先沒有這筆紀錄，遷移時以現有會員最早的入會時間估算，之後退會或移交會長都不影響排序。
+
+已設定玩家 ID 且持有遊玩權限的玩家可透過 `ro_guild_directory` 讀取公會名稱、公開會徽、等級、會員人數和擴編後的上限，每頁 5 筆。申請仍由 `ro_guild_action` 檢查會籍、名額和重複申請。尚未套用列表遷移的站台仍可輸入完整公會名申請。
+
 ## 本機驗證
 
 在獨立測試資料庫套用上述遷移後，可執行 [存檔保護測試](../tests/cloud-save-protection.sql) 和 [裝置接管測試](../tests/cloud-handoff.sql) 驗證權限、併發接管、過期請求和歷史備份。測試結束會回滾測試用資料。

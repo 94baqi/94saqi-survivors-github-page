@@ -52,6 +52,23 @@
 #guild-content :is(.guild-metal,.guild-heading,.guild-notice) {
   background:#e7eefb;padding:10px;border:1px solid #b7c9e1;border-radius:6px;
 }
+#guild-content .guild-directory-header { justify-content:space-between; }
+#guild-content .guild-directory-header h3 { margin:0; }
+#guild-content .guild-directory-header button { font-size:14px;padding-inline:8px; }
+.guild-directory { display:grid;gap:8px;font-variant-numeric:tabular-nums; }
+.guild-directory > .guild-row { justify-content:space-between; }
+.guild-list { background:#f4f8ff;border:1px solid #b7c9e1;border-radius:6px; }
+.guild-list-entry {
+  display:grid;grid-template-columns:32px minmax(0,1fr) auto;
+  align-items:center;gap:10px;padding:6px 10px;
+}
+.guild-list-entry + .guild-list-entry { border-top:1px solid #d0dced; }
+.guild-list-entry .guild-crest { width:32px;height:32px; }
+.guild-list-entry small { display:block; }
+.guild-list-entry button { min-width:84px; }
+#guild-content .guild-directory button:disabled {
+  opacity:1;filter:none;background:#e3ebf6;color:#48617f;box-shadow:none;
+}
 #guild-content .guild-heading { gap:10px; }
 #guild-content .guild-heading .guild-crest { width:56px;height:56px; }
 #guild-content .guild-heading h3 { margin:0;font-size:19px; }
@@ -78,6 +95,7 @@
   #guild-content .guild-online-count::before { margin:0 5px; }
 }
 @media(max-width:380px) {
+  .guild-list-entry { gap:6px;padding-inline:6px; }
   #guild-content .guild-identity { grid-template-columns:minmax(0,1fr) auto;font-size:13px; }
   #guild-content :is(.guild-count,.guild-online-count)::before { margin:0 4px; }
   #guild-content .guild-war-entry {
