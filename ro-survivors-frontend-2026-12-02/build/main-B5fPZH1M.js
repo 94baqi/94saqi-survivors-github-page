@@ -27,7 +27,6 @@ import { createGlastHeimStory, glastAdvancement, hasGlastAdvancement, glastStory
 import { consumePartySupport } from "../standalone-party-healing.js";
 import { bossSummonPower, empowerSummon, applyReceivedSummonPower } from "../standalone-boss-summons.js";
 import { installPartyInvitationHint } from "../standalone-party-invite.js";
-import { createNativePartyChat } from "../standalone-party-chat.js";
 import { loadStandaloneReleaseNotes, standaloneReleaseNotes, standaloneLatestRelease, renderSplashRelease } from "../standalone-news.js";
 import { capturePyramidPlayer, restorePyramidPlayer, restorePyramidDeityChoice, finishPyramidDeityChoice } from "../standalone-pyramid-player.js";
 import { MAYA_CARD, WORLD_BOSS_BURROW_BONUS, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE, worldBossPoints } from "../standalone-world-boss-protocol.js";
@@ -8327,7 +8326,11 @@ function openStandalonePvpBuild(characterId,callbacks={}){
   if(!PVP_FAIR_UI_ENABLED)return null;
   return standalonePvpBuildAccess.open(character,callbacks);
 }
+// The co-op constructor needs the chat factory synchronously, but the title screen does not.
+let createNativePartyChat;
 async function loadStandalonePartyBattle(launch){
+  createNativePartyChat ??= (await import("../standalone-party-chat.js")).createNativePartyChat;
+  if(standalonePartyLaunch!==launch||launch.cancelled||launch.client.closed)throw Error("Party launch cancelled");
   const original=st(launch.characterId),fighter=launch.fighter??(launch.build?standalonePvpBuilds.character(original,launch.build):original);
   const room=launch.room,team=room.members.find(m=>m.mid===launch.client.me)?.team;
   await Zi(fighter,undefined,Sn(room.trip.diff),room.trip.stage,room.members.filter(m=>room.mode!=="pvp"||m.team===team).map(m=>({mid:m.mid,name:m.name})));
