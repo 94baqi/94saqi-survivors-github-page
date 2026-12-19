@@ -906,7 +906,7 @@ async function verifyWarParty({a,b,alice,bob,guildDB,war,click,guild,screen}){
   assert.equal(restart.epoch,1);
   assert.equal(restart.holder,"challenger");
   assert.equal(restart.level,1);
-  assert.equal(restart.metal,142000);
+  assert.equal(restart.metal,METAL_HP);
   await a.locator("#guild-war[open] .war-bottom").getByText(/戰場已重開/).waitFor({timeout:50000});
   await b.locator("#guild-war-open").click({timeout:50000});
   for(const p of [a,b]){
@@ -947,7 +947,7 @@ async function verifyWarParty({a,b,alice,bob,guildDB,war,click,guild,screen}){
   attack(war,0,1,1);
   await bothSeeMetal(METAL_HP-3000);
   war.advance(13000);
-  await bothSeeMetal(METAL_HP-3000+1420);
+  await bothSeeMetal(METAL_HP-3000+1820);
   war.advance(6000);
   await bothSeeMetal(METAL_HP);
   console.log("Both clients received the first Emperium heal and the full HP cap.");
@@ -1017,7 +1017,7 @@ async function verifyWarParty({a,b,alice,bob,guildDB,war,click,guild,screen}){
     await p.locator("#guild-war-hud[data-hp]").waitFor({timeout:50000});
     await p.locator(".war-ranks").click();
   }
-  assert.equal(war.arena.status().maxMetal,156200);
+  assert.equal(war.arena.status().maxMetal,200200);
   assert.equal(war.arena.status().rules.regenPercent,2);
   await b.locator(".war-skills [data-skill=guardian]:enabled").click();
   for(const p of [a,b]){
@@ -1179,8 +1179,11 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
     await dialog.locator(".war-merit").filter({hasText:"可用戰功 0"}).waitFor();
     assert.match(await dialog.locator(".war-merit-summary").innerText(),/擊破華麗金屬 \+5，擊殺敵方玩家 \+1，結算城主 \+100/);
     await checkRanking(tables.nth(0),status.rows);
-    assert.equal(status.maxMetal,142000);
-    assert.equal(await dialog.locator(".war-defense span:last-child").innerText(),"華麗金屬最大血量 142,000");
+    assert.equal(status.maxMetal,182000);
+    const maximum=dialog.locator(".war-defense span:last-child");
+    assert.equal(await maximum.innerText(),"華麗金屬最大血量 182,000");
+    await maximum.scrollIntoViewIfNeeded();
+    assert.ok(await maximum.evaluate(node=>node.scrollWidth<=node.clientWidth));
     await checkRanking(tables.nth(1),status.previous.rows);
     assert.match(await dialog.innerText(),/整點時的守方另得 5 分/);
     assert.match(await dialog.innerText(),/來自敵方玩家的傷害降至原本的 10%/);
@@ -1346,7 +1349,7 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
     // Narrow screens use the status button in place of the boss bar.
     const health=desktop ? await page.locator("#boss-bar").textContent()
       : await page.locator(".war-ranks").getAttribute("title");
-    assert.match(health,/華麗金屬.*\/ 142000/);
+    assert.match(health,/華麗金屬.*\/ 182000/);
     assert.deepEqual(details.slots,skills);
     assert.equal(await page.locator("#battle-controls [data-battle-control=speed]:visible").count(),0);
     assert.equal(await page.locator("#battle-controls [data-battle-control]").count(),4);

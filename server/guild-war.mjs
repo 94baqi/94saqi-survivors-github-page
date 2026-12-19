@@ -200,6 +200,15 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
   let host=null,nextReceipt=0;
   const eligible=p=>p?.ready&&!p.offline&&living(p)&&now()-p.lastPacket<=2200;
   const resuming=file&&existsSync(file);
+  // Schedule edits save a full copy of the rules, including the default HP.
+  // Mark new snapshots so an admin can deliberately set 142,000 again.
+  let legacyDefaults=false;
+  function upgradeMetalDefault(settings){
+    if(legacyDefaults&&settings?.hp===142000){
+      settings.hp=defaults.hp;
+      dirty=true;
+    }
+  }
   if(resuming){
     // Fail closed rather than silently replacing a corrupt impact ledger.
     const saved=JSON.parse(readFileSync(file,"utf8"));
@@ -212,6 +221,9 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
         !Array.isArray(c.queue)||!c.queue.every(q=>validRules(q.rules)&&Number.isSafeInteger(q.id)&&
           (q.mode==="next"||q.mode==="at"&&Number.isSafeInteger(q.due))))throw Error("Invalid saved siege settings");
       ({rules,cursor,activeId,queue,cancelledStart}=c);
+      legacyDefaults=c.defaultHp===undefined;
+      upgradeMetalDefault(rules);
+      for(const job of queue)upgradeMetalDefault(job.rules);
     }
     if(![1,2,3].includes(saved.v)||!Array.isArray(saved.round?.rows)||!Number.isSafeInteger(saved.round.start)||!Number.isSafeInteger(saved.round.end)||
        (saved.control ? (saved.round.idle ? saved.round.end!==0 : saved.round.end<=saved.round.start||saved.round.end>saved.round.start+24*HOUR)
@@ -314,7 +326,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
   try { archivePrevious(); } catch(error) { history.close(); throw error; }
   function save() {
     if(file) {
-      const body=JSON.stringify({v:3,maxMetal:metalMax(),crystals:[...crystals],control:{rules,cursor,activeId,queue,cancelledStart},round,seats:[...seats],serial,mobSerial,
+      const body=JSON.stringify({v:3,maxMetal:metalMax(),crystals:[...crystals],control:{defaultHp:defaults.hp,rules,cursor,activeId,queue,cancelledStart},round,seats:[...seats],serial,mobSerial,
         ...(castles?{castles,played}:{}),...(progress.size?{progress:[...progress.values()]}:{})});
       writeFileSync(file+".tmp",body,{mode:0o600,flush:true});
       renameSync(file+".tmp",file);
@@ -515,9 +527,10 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
   // journal rename. No untrusted input is applied directly to the arena.
   for(const change of commands.since(cursor)){
     if(!validRules(change.rules)&&change.mode!=="cancel")throw Error("Corrupt war settings log");
+    upgradeMetalDefault(change.rules);
     boundary(change.at);accept(change);
   }
-  const version=()=>[cursor,activeId,round.start,!!round.idle].join("/");
+  const version=()=>[cursor,activeId,round.start,!!round.idle,rules.hp].join("/");
   // Forecast the first playable slot without applying commands, changing the
   // ledger, or exposing the private command queue. A "next" command follows
   // the current cutoff (or next opening) even if another command moves it.

@@ -15,6 +15,8 @@ import {freshBuild,warBuild,warStats,STANDARD,WAR_JOBS,WAR_CARDS,WAR_MONSTERS,WA
 const hero={name:"守衛",look:{job:"swordsman",gender:"m",equip:{weapon:1252}},cards:[4147],level:99};
 const user=(id,guild=id)=>({seat:id,guild,name:guild,emblem:1});
 const build=()=>({...freshBuild("swordsman"),skills:["bash","magnum","sword_dance","shield_bash"]});
+const hitsToBreak=Math.ceil(METAL_HP/3000);
+const baseHeal=METAL_HP/100;
 const team=(id,captures,kills=0,reached=0)=>({id,name:id,emblem:1,captures,kills,reached});
 
 test("each corner is walkable, connected to the metal and drawn only once per party",()=>{
@@ -743,12 +745,12 @@ test("the castle ships the RO Emperium mesh and its matching texture",()=>{
 });
 
 test("the hour settles a last-second capture once and supersedes its countdown",()=>{
-  let at=HOUR-Math.ceil(METAL_HP/3000)*2000-500;
+  let at=HOUR-hitsToBreak*2000-500;
   const arena=createGuildWar({now:()=>at,owner:team("城主",0)});
   const posted=[];
   const stop=arena.subscribe(value=>posted.push(value));
   const {id}=arena.join(user("private-seat","挑戰者"),hero,build(),0);
-  for(let seq=1;seq<=Math.ceil(METAL_HP/3000);seq++){
+  for(let seq=1;seq<=hitsToBreak;seq++){
     at+=2000;
     arena.control(id,{t:"native",seq,life:1,hits:[[0,3000,0]]});
   }
@@ -846,7 +848,7 @@ test("opening credit, eleven alternating breaks and the hourly result all use on
   for(let epoch=0;epoch<11;epoch++){
     if(epoch)at+=WAR_RESTART_MS+METAL_PROTECTION_MS;
     const {id,spawn}=arena.join(user(epoch%2===0?"away":"home"),hero,build(),0);
-    for(let hit=0;hit<Math.ceil(METAL_HP/3000);hit++){
+    for(let hit=0;hit<hitsToBreak;hit++){
       at+=2000;
       arena.control(id,{t:"native",seq:++seq,life:spawn[6],hits:[[0,3000,epoch]]});
     }
@@ -926,22 +928,22 @@ for(const v of [2,3])test("v"+v+" siege health converts once and the next captur
   delete round.metalProtectedUntil;
   writeFileSync(file,JSON.stringify({v,...v===3?{maxMetal:36000}:{},round,seats:[],serial:0}));
   const migrated=createGuildWar(opts);
-  assert.equal(migrated.status().metal,71000);
-  assert.equal(migrated.status().maxMetal,142000);
+  assert.equal(migrated.status().metal,METAL_HP/2);
+  assert.equal(migrated.status().maxMetal,182000);
   assert.equal(migrated.status().metalProtectedUntil,0);
   migrated.save();
   const arena=createGuildWar(opts);
-  assert.equal(arena.status().metal,71000);
+  assert.equal(arena.status().metal,METAL_HP/2);
   const {id}=arena.join(user("away"),hero,build(),0);
-  for(let seq=1;seq<=Math.ceil(71000/3000);seq++){
+  for(let seq=1;seq<=Math.ceil(METAL_HP/2/3000);seq++){
     at+=2000;
     arena.control(id,{t:"native",seq,life:1,hits:[[0,3000,0]]});
   }
   assert.equal(arena.status().holder,"away");
   assert.equal(arena.status().metal,0);
   at+=WAR_RESTART_MS;
-  assert.equal(arena.status().metal,142000);
-  assert.equal(createGuildWar(opts).status().metal,142000);
+  assert.equal(arena.status().metal,METAL_HP);
+  assert.equal(createGuildWar(opts).status().metal,METAL_HP);
 });
 
 test("the Emperium waits 10s, heals 1% every 3s and caps at full even in an empty castle",()=>{
@@ -952,8 +954,8 @@ test("the Emperium waits 10s, heals 1% every 3s and caps at full even in an empt
   at=2000;
   arena.control(id,{t:"native",life:1,seq:2,hits:[[0,3000,0]]});
   arena.leave(id);
-  for(const [elapsed,missing] of [[10000,6000],[12999,6000],[13000,4580],[15999,4580],
-    [16000,3160],[22999,320],[24999,320],[25000,0],[90000,0]]){
+  for(const [elapsed,missing] of [[10000,6000],[12999,6000],[13000,6000-baseHeal],[15999,6000-baseHeal],
+    [16000,6000-2*baseHeal],[21999,6000-3*baseHeal],[22000,0],[90000,0]]){
     at=2000+elapsed;
     assert.equal(arena.tick().hp,METAL_HP-missing,"elapsed "+elapsed);
     assert.equal(arena.status().metal,METAL_HP-missing,"reading status cannot duplicate a heal");
@@ -976,22 +978,22 @@ test("only accepted damage restarts the shared timer, including hits between fra
   at=13000;
   assert.equal(arena.status().metal,METAL_HP-5000);
   at=25999;
-  assert.equal(arena.status().metal,METAL_HP-3580);
+  assert.equal(arena.status().metal,METAL_HP-5000+baseHeal);
   at=26000;
   a(2000);
   at=38000;
   defend(1000);b(1000,1);b(0);
-  assert.equal(arena.tick().hp,METAL_HP-5580);
+  assert.equal(arena.tick().hp,METAL_HP-7000+baseHeal);
   at=39000;
-  assert.equal(arena.status().metal,METAL_HP-4160);
+  assert.equal(arena.status().metal,METAL_HP-7000+2*baseHeal);
   // No frame at the next deadline. Settle that pulse before the new hit.
   at=42001;
   b(2000);
-  assert.equal(arena.tick().hp,METAL_HP-4740);
+  assert.equal(arena.tick().hp,METAL_HP-9000+3*baseHeal);
   at+=12999;
-  assert.equal(arena.tick().hp,METAL_HP-4740);
+  assert.equal(arena.tick().hp,METAL_HP-9000+3*baseHeal);
   at++;
-  assert.equal(arena.tick().hp,METAL_HP-3320);
+  assert.equal(arena.tick().hp,METAL_HP-9000+4*baseHeal);
 });
 
 test("metal recovery survives service restarts, then resets with the hour",t=>{
@@ -1010,13 +1012,13 @@ test("metal recovery survives service restarts, then resets with the hour",t=>{
   arena=createGuildWar(opts);
   assert.equal(arena.status().metal,METAL_HP-6000);
   at=15000;
-  assert.equal(arena.tick().hp,METAL_HP-4580);
+  assert.equal(arena.tick().hp,METAL_HP-6000+baseHeal);
   arena.close();
   at=21999;
   arena=createGuildWar(opts);
-  assert.equal(arena.status().metal,METAL_HP-1740);
+  assert.equal(arena.status().metal,METAL_HP-6000+3*baseHeal);
   at=24000;
-  assert.equal(arena.tick().hp,METAL_HP-320);
+  assert.equal(arena.tick().hp,METAL_HP);
   at=HOUR-1000;hit();
   at=HOUR;
   assert.equal(arena.tick().hp,METAL_HP);
@@ -1038,8 +1040,8 @@ test("a break closes admission for 5s, then defender priority overlaps metal pro
   const a=enter("a");
   assert.equal(arena.status().metalProtectedUntil,0);
   hit(a,1,0);
-  assert.equal(arena.status().metal,139000,"no delay on first entry");
-  for(let i=2;i<=48;i++){
+  assert.equal(arena.status().metal,METAL_HP-3000,"no delay on first entry");
+  for(let i=2;i<=hitsToBreak;i++){
     at+=2000;hit(a,i,0);
   }
   const brokenAt=at;
@@ -1060,7 +1062,7 @@ test("a break closes admission for 5s, then defender priority overlaps metal pro
   at++;
   assert.equal(arena.status().restartAt,0);
   assert.equal(arena.status().metalProtectedUntil-at,30000);
-  assert.equal(arena.status().metal,142000);
+  assert.equal(arena.status().metal,METAL_HP);
   assert.equal(enter("a",true).error,"restarted");
   assert.equal(enter("a").id,a.id);
   assert.equal(arena.status().attackersEnterAt,brokenAt+10000);
@@ -1073,7 +1075,7 @@ test("a break closes admission for 5s, then defender priority overlaps metal pro
   const early=enter("b");
   assert.ok(early.id);
   hit(early,1,1);
-  assert.equal(arena.status().metal,142000);
+  assert.equal(arena.status().metal,METAL_HP);
   arena.close();
   at=brokenAt+25000;
   arena=createGuildWar(options);
@@ -1082,14 +1084,14 @@ test("a break closes admission for 5s, then defender priority overlaps metal pro
   hit(b,1,1);hit(late,1,1);
   at=deadline-1;
   hit(late,2,1);
-  assert.equal(arena.status().metal,142000);
+  assert.equal(arena.status().metal,METAL_HP);
   at=deadline;
   hit(defender,1,1);hit(b,2,0);
-  assert.equal(arena.status().metal,142000,"holder and old hits still rejected");
+  assert.equal(arena.status().metal,METAL_HP,"holder and old hits still rejected");
   hit(late,3,1);hit(b,3,1);
-  assert.equal(arena.status().metal,136000,"both attackers unlock on the same millisecond");
+  assert.equal(arena.status().metal,METAL_HP-6000,"both attackers unlock on the same millisecond");
   hit(enter("new"),1,1);
-  assert.equal(arena.status().metal,133000,"a later join has no private wait");
+  assert.equal(arena.status().metal,METAL_HP-9000,"a later join has no private wait");
   at=HOUR;
   assert.equal(arena.status().metalProtectedUntil,0);
   arena.close();
@@ -1447,7 +1449,7 @@ test("the sender reports actual captures for live XP and final merit via separat
   const {arena}=guildWarFromEnv(env);
   t.after(()=>{arena.close();rmSync(dir,{recursive:true,force:true});});
   const {id}=arena.join(user("a"),hero,build(),HOUR);
-  for(let seq=1;seq<=Math.ceil(METAL_HP/3000);seq++){
+  for(let seq=1;seq<=hitsToBreak;seq++){
     at+=2000;
     arena.control(id,{t:"native",life:1,seq,hits:[[0,3000,0]]});
   }
@@ -1520,7 +1522,7 @@ test("a capture releases downed accounts immediately but keeps their hourly deat
   const hit=(attacker,target,life)=>arena.control(attacker.id,{
     t:"native",life:attacker.spawn[6],seq:++seq,hits:[[target,3000,life]],
   });
-  for(let i=0;i<47;i++){at+=2000;hit(a,0,0);}
+  for(let i=1;i<hitsToBreak;i++){at+=2000;hit(a,0,0);}
   function defeat(attacker,victim){
     seq=lethalHits(arena,attacker,victim,ms=>at+=ms,seq);
     arena.tick();
@@ -1551,7 +1553,7 @@ for(const deathDelay of [1000,4000])test(`combat after a capture preserves kills
   const a=enter("a"),b=enter("b");
   const strike=(...hits)=>arena.control(a.id,{t:"native",life:1,seq:++seq,hits});
   arena.control(b.id,{t:"native",life:1,seq:1});
-  for(let i=0;i<47;i++){at+=2000;strike([0,3000,0]);}
+  for(let i=1;i<hitsToBreak;i++){at+=2000;strike([0,3000,0]);}
   for(let i=1;i<Math.ceil(b.spawn[3]/(3000*PVP_RATIO));i++){
     at+=2000;strike([b.id,3000,1]);
   }
@@ -1622,7 +1624,7 @@ test("castle walk grid, host migration, stale captures and native monster report
   send(a,2,{mobs});
   assert.equal(arena.tick().entities.find(e=>e[0]===m[0])[1],m[1]+3);
   let seq=2;
-  for(let i=0;i<Math.ceil(METAL_HP/3000);i++){
+  for(let i=0;i<hitsToBreak;i++){
     assert.equal(arena.status().holder,null);
     now+=2000;send(a,++seq,{hits:[[0,3000,0]]});send(b,seq);
   }
@@ -1813,14 +1815,15 @@ test("both sides including the last hitter return to preparation, with stale rec
     const blocked=await open("home",{reconnect});
     assert.deepEqual(blocked.info,{t:"error",error:"respawning",retryAfterMs:7000,epoch:0});
   }
-  for(let seq=1;seq<=47;seq++){
+  for(let seq=1;seq<hitsToBreak;seq++){
     at+=2000;
     arena.control(away.info.me,{t:"native",seq,life:1,hits:[[0,3000,0]]});
   }
-  assert.equal(arena.status().metal,1000);
+  const lastHit=METAL_HP-(hitsToBreak-1)*3000;
+  assert.equal(arena.status().metal,lastHit);
   arena.tick();
   at+=2000;
-  away.send({t:"native",seq:48,life:1,hits:[[0,1000,0],[0,3000,1]]});
+  away.send({t:"native",seq:hitsToBreak,life:1,hits:[[0,lastHit,0],[0,3000,1]]});
   for(const peer of [home,away]){
     assert.deepEqual(await peer.read("captured"),{t:"captured",guild:"away",emblem:1,seconds:5});
   }
@@ -1830,7 +1833,7 @@ test("both sides including the last hitter return to preparation, with stale rec
   // Both directions of the existing battle socket stay live after the break.
   at+=500;
   const x=away.info.spawn[1]+10;
-  away.send({t:"native",seq:49,life:1,x,y:away.info.spawn[2],hits:[[0,3000,1],[home.info.me,1000,2]]});
+  away.send({t:"native",seq:hitsToBreak+1,life:1,x,y:away.info.spawn[2],hits:[[0,3000,1],[home.info.me,1000,2]]});
   let frame;
   do{frame=await home.read("frame");}while(!frame.events.some(e=>e.kind==="hurt"&&e.to===home.info.me));
   assert.equal(frame.entities.find(row=>row[0]===away.info.me)[1],x);
@@ -1973,9 +1976,9 @@ test("recall revives only downed guild members in the arena, once across all aut
 });
 
 for(const [label,ranks,max,percent,damaged,heal] of [
-  ["hp",{crystal_hp:1},156200,1,149600,1562],
-  ["regen",{crystal_regen:1},142000,2,136000,2840],
-  ["hp and regen",{crystal_hp:1,crystal_regen:1},156200,2,149600,3124],
+  ["hp",{crystal_hp:1},200200,1,193600,2002],
+  ["regen",{crystal_regen:1},182000,2,176000,3640],
+  ["hp and regen",{crystal_hp:1,crystal_regen:1},200200,2,193600,4004],
 ])
 test("crystal "+label+" keeps its stats and healing timing across a restart",t=>{
   const dir=mkdtempSync(join(tmpdir(),"war-crystal-"));
@@ -2003,7 +2006,7 @@ test("crystal "+label+" keeps its stats and healing timing across a restart",t=>
   assert.equal(arena.status().metal,hp+heal);
   assert.equal(arena.tick().maxMetal,max);
   arena.join(attacker,hero,build(),0,true);
-  for(let seq=1;seq<60&&!arena.status().restartAt;seq++){at+=2000;hit(seq);}
+  for(let seq=1;seq<=Math.ceil(max/3000)&&!arena.status().restartAt;seq++){at+=2000;hit(seq);}
   assert.equal(arena.status().holder,"away");
   at+=WAR_RESTART_MS;
   assert.equal(arena.status().metal,METAL_HP);
@@ -2026,7 +2029,7 @@ test("a second crystal upgrade stacks with a saved upgrade and survives stale ra
   assert.ok(arena.reinforce("home",{crystal_hp:1,crystal_regen:1}));
   arena.reinforce("home",{crystal_hp:0,crystal_regen:1});
   arena.reinforce("home",{crystal_hp:1,crystal_regen:0});
-  assert.equal(arena.status().metal,78100);
+  assert.equal(arena.status().metal,100100);
   assert.equal(arena.status().rules.regenPercent,2);
 });
 
@@ -2105,7 +2108,7 @@ test("the socket refreshes skill permission at cast time and checks an offline c
   const url=await server.listen();
   t.after(()=>server.close());
   for(let n=0;arena.status().maxMetal===METAL_HP&&n<50;n++)await new Promise(resolve=>setTimeout(resolve,20));
-  assert.equal(arena.status().maxMetal,156200);
+  assert.equal(arena.status().maxMetal,200200);
   assert.equal(arena.status().rules.regenPercent,1);
   clock+=30000;
   for(let n=0;arena.status().rules.regenPercent===1&&n<50;n++)await new Promise(resolve=>setTimeout(resolve,20));
@@ -2168,7 +2171,7 @@ test("capturing removes the old guardian, applies the new holder's crystal and p
   assert.equal(arena.status().maxMetal,METAL_HP);
   assert.equal(arena.castSkill(home,"guardian"),"ok");
   capture(invader,0);
-  assert.equal(arena.status().metal,156200);
+  assert.equal(arena.status().metal,200200);
   assert.equal(arena.status().rules.regenPercent,1);
   enter(away);
   assert.equal(arena.castSkill(away,"guardian"),"ok");

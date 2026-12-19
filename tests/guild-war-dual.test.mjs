@@ -41,6 +41,15 @@ function battle(t,initial=dual,home=owner){
     },
   };
 }
+test("both flags start at the default Emperium HP",t=>{
+  const game=battle(t,{...dual,hp:defaults.hp});
+  for(const [hour,flag] of [[21,"left"],[23,"right"]]){
+    const state=game.go(hour);
+    assert.equal(state.castle,flag);
+    assert.equal(state.maxMetal,182000);
+    assert.equal(state.metal,state.maxMetal);
+  }
+});
 test("two Taipei slots, including midnight rollover, reject overlaps and reversed flags",()=>{
   assert.ok(validRules(dual));
   assert.equal(nextSlot(dual,at(12)),at(21));

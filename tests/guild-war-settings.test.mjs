@@ -58,6 +58,48 @@ test("live edits keep health ratio, build, seat and capture sequence and update 
   assert.equal(arena.join(visitor,hero,build,HOUR,true).id,seat.id);
   assert.equal(arena.tick().maxMetal,state.maxMetal);
 });
+test("old default HP upgrades once, preserving crystal bonuses, remaining health and scheduled overrides",t=>{
+  const file=journal(t,()=>arena);
+  const opts={owner,file,now:()=>HOUR+5000};
+  let arena=createGuildWar(opts);
+  change(arena,{hp:142000});
+  arena.reinforce(owner.id,{crystal_hp:1});
+  change(arena,{hold:9},"next");
+  change(arena,{hp:212000},"at",HOUR*3);
+  arena.close();
+  const saved=JSON.parse(readFileSync(file,"utf8"));
+  delete saved.control.defaultHp;
+  saved.round.hp=saved.maxMetal/2;
+  writeFileSync(file,JSON.stringify(saved));
+
+  arena=createGuildWar(opts);
+  const state=read(arena);
+  assert.equal(state.rules.hp,182000);
+  assert.equal(arena.status().maxMetal,200200);
+  assert.equal(arena.status().metal,100100);
+  assert.deepEqual(state.queue.map(q=>[q.rules.hp,q.rules.hold]),[[182000,9],[212000,5]]);
+  assert.equal(state.history[1].rules.hp,142000);
+  change(arena,{hp:142000});
+  arena.close();
+  arena=createGuildWar(opts);
+  assert.equal(read(arena).rules.hp,142000);
+  assert.equal(arena.status().metal,78100);
+});
+test("legacy replay upgrades scheduled default HP without overwriting a custom live maximum",t=>{
+  const file=journal(t,()=>arena);
+  const opts={file,now:()=>HOUR+5000};
+  let arena=createGuildWar(opts);
+  change(arena,{hp:212000});
+  const saved=JSON.parse(readFileSync(file,"utf8"));
+  delete saved.control.defaultHp;
+  change(arena,{hp:142000},"next");
+  arena.close();
+  // The pending command reached SQLite just before the old process stopped.
+  writeFileSync(file,JSON.stringify(saved));
+  arena=createGuildWar(opts);
+  assert.equal(arena.status().maxMetal,212000);
+  assert.equal(read(arena).queue[0].rules.hp,182000);
+});
 test("castle merit is independent of configurable opening and defense ranking points",async t=>{
   let now=HOUR+100;
   const reports=[];

@@ -18,7 +18,7 @@ export const WAR_GUARDIANS = Object.freeze({
   baphomet:{name:"巴風特",hp:45000,damage:85,speed:90},
 });
 export const targetNid = id => id<0 ? -2*id : id*2+1;
-export const METAL_HP = 142000;
+export const METAL_HP = 182000;
 export const METAL_REGEN = Object.freeze({delayMs:10000,intervalMs:3000,percent:1});
 export const METAL_PROTECTION_MS = 30000;
 export const WAR_RESTART_MS = 5000;
