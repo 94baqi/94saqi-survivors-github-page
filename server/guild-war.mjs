@@ -3,7 +3,7 @@
 import {existsSync,readFileSync,writeFileSync,renameSync} from "node:fs";
 import {validGuildPixels} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-emblem.js";
 import {createHash,randomInt} from "node:crypto";
-import {CENTER,HOUR,WAR_RESTART_MS,CELL,HALL,WAR_MAP,WAR_PROTOCOL,WAR_GUARDIANS,WAR_MONSTERS,WAR_WEAPONS,warAppearance,warBuild,warStats,
+import {CENTER,HOUR,WAR_RESTART_MS,DEFENDER_PRIORITY_MS,CELL,HALL,WAR_MAP,WAR_PROTOCOL,WAR_GUARDIANS,WAR_MONSTERS,WAR_WEAPONS,warAppearance,warBuild,warStats,
   freshBuild,restoreWarAccessories,gearOptions,skillFits,equipWeapon,equipOffhand,warSkillSelection,warXpNext,guaranteedChests,chestLimit}
   from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 import {PARTY_LIMIT,validatePartyProfile} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
@@ -94,7 +94,7 @@ export function newRound(now,owner=null,previous=null,rules=defaults,start=Math.
   // The opening credit is not a strike: the first real break still uses epoch 0.
   const rows=owner?[{...identity(owner),captures:rules.opening,kills:0,reached:0}]:[];
   return {start,end:start+rules.duration*60000,owner,holder:owner?.id??null,hp:rules.hp,sequence:0,restartAt:0,metalProtectedUntil:0,metalRegenAt:0,rows,previous,
-    level:1,exp:0};
+    attackersEnterAt:owner?start+DEFENDER_PRIORITY_MS:0,level:1,exp:0};
 }
 
 function migrateCaptureCounts(round) {
@@ -119,6 +119,7 @@ export function creditCapture(round,row,at,rules=defaults) {
   round.hp=0;
   round.metalRegenAt=0;
   round.restartAt=at+WAR_RESTART_MS;
+  round.attackersEnterAt=round.restartAt+DEFENDER_PRIORITY_MS;
   round.metalProtectedUntil=round.restartAt+rules.protection*1000;
   return true;
 }
@@ -240,6 +241,9 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
        round.owner?.id!==castles[round.castle]?.id))throw Error("Invalid active castle");
     for(const report of saved.progress??[])progress.set(reportKey(report),report);
     round.restartAt??=0;
+    // Older journals have no entry deadline. Never restart a wait on recovery.
+    round.attackersEnterAt??=round.holder?(round.restartAt||round.start)+DEFENDER_PRIORITY_MS:0;
+    if(!Number.isSafeInteger(round.attackersEnterAt))throw Error("Invalid guild war entry time");
     round.metalProtectedUntil??=0;
     round.metalRegenAt??=0;
     if(!Number.isSafeInteger(round.metalRegenAt)||round.metalRegenAt<0)throw Error("Invalid metal regeneration time");
@@ -601,7 +605,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
   function status() {
     const at=now();boundary(at);
     return {protocol:WAR_PROTOCOL,now:at,start:round.start,end:round.end,owner:round.owner,holder:round.holder,
-      open:!round.idle,cancelledStart,...scheduleStatus(),rules:{...rules,hp:metalMax(),regenPercent:regenPercent()},holdPoints:rules.hold,
+      open:!round.idle,attackersEnterAt:round.idle?0:round.attackersEnterAt,cancelledStart,...scheduleStatus(),rules:{...rules,hp:metalMax(),regenPercent:regenPercent()},holdPoints:rules.hold,
       ...(reportProgress?{meritRules}:{}),
       epoch:round.sequence,restartAt:round.restartAt,metalProtectedUntil:round.metalProtectedUntil,metal:round.hp,maxMetal:metalMax(),rows:rank(),previous:round.previous,paused:failed,
       level:round.level,exp:round.exp};
@@ -772,8 +776,11 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     // Resolve overdue hits even if admission races the next battle tick.
     settle(at);
     if(failed)return {error:"unavailable"};
-    const until=Math.max(...entries.map(({user})=>seats.get(user.seat)?.respawn||0));
-    if(until>at)return {error:"respawning",retryAfterMs:until-at};
+    // All members share a guild. The later deadline wins, including for parties.
+    const reviveAt=Math.max(...entries.map(({user})=>seats.get(user.seat)?.respawn||0));
+    const entryAt=entries[0].user.guild===round.holder?0:round.attackersEnterAt;
+    const until=Math.max(reviveAt,entryAt);
+    if(until>at)return {error:entryAt>reviveAt?"defender_priority":"respawning",retryAfterMs:until-at};
     const seatsToJoin=entries.map(entry=>prepare(entry,reconnect));
     for(const [index,seat] of seatsToJoin.entries()){
       if(seat.error)return {...seat,index};

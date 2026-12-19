@@ -92,16 +92,13 @@ function makeHud(game,session,emblem,quit,cast){
   hud.append(group,countdown);
   const objective={def:{boss:"mvp",name:"華麗金屬",id:"emperium"},maxHp:session.maxMetal,hp:session.metal};
   const bar=document.getElementById("boss-bar");
-  let rows=session.rows;
-  const name=id=>rows.find(r=>r.id===id)?.name??"無";
-  function rank(next,reuseEmblems=false,guild){
-    if (reuseEmblems) {
-      const art=new Map(rows.map(r=>[r.id,r.pixels]));
-      next=next.map(r=>art.has(r.id)?{...r,pixels:art.get(r.id)}:r);
-    }
-    rows=next;
+  const guilds=new Map();
+  const name=id=>guilds.get(id)?.name??"無";
+  function rank(rows,guild){
+    guilds.clear();
+    for(const row of rows)guilds.set(row.id,row);
     list.replaceChildren(skills,guardian,details,warRanking(rows,emblem));
-    const points=guild&&rows.find(row=>row.id===guild)?.merit;
+    const points=guilds.get(guild)?.merit;
     if(points!=null){
       merit.textContent="本場公會戰功 +"+points.toLocaleString("zh-TW")+
         (session.meritRules?.winner?"　結算城主另得 "+session.meritRules.winner+" 點":"");
@@ -112,8 +109,9 @@ function makeHud(game,session,emblem,quit,cast){
       note.textContent="排名　結算時守方另得 "+session.holdPoints+" 分，尚未計入。";
       list.append(note);
     }
+    return guilds;
   }
-  rank(rows);
+  rank(session.rows);
   return {focus,rank,name,respawn,
     guardian(row){
       const text=row?"守城 · "+WAR_GUARDIANS[row.kind].name+"　"+row.hp+"/"+row.mhp:"";
@@ -341,15 +339,26 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,cast,qui
     target.hp=hp;
     return target;
   }
+  function syncName(other,row,guild){
+    // Monster spawns also refresh the roster. Keep unchanged crests in place.
+    const last=other.badge;
+    if(last&&guild&&other.name===row.name&&last.name===guild.name&&
+       last.emblem===guild.emblem&&last.pixels===guild.pixels)return;
+    other.name=row.name;
+    other.badge=guild;
+    if(guild)other.title.replaceChildren(guild.name+" · ",emblem(guild.emblem,guild.pixels),row.name);
+    else other.title.textContent=row.name;
+  }
   function roster(packet,events){
     myGuild=packet.entities.find(row=>row.id===me)?.guild;
-    hud.rank(packet.rows,packet.reuseEmblems,myGuild);
+    const guilds=hud.rank(packet.rows,myGuild);
     const present=new Set();
     for(const row of packet.entities){
       present.add(row.id);
       if(row.id===me)continue;
       const current=people.get(row.id);
       if(current){
+        if(current.avatar)syncName(current,row,guilds.get(row.guild));
         // A short leave keeps the same seat, even after a wardrobe change.
         if(current.avatar && JSON.stringify(current.look)!==JSON.stringify(row.look)){
           current.look=row.look;
@@ -362,14 +371,18 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,cast,qui
         const label=document.createElement("div");
         label.className="run-mate war-name";
         const title=document.createElement("b"),bar=document.createElement("i");
-        title.textContent=row.guardianGuild?"守城 MVP · "+WAR_GUARDIANS[row.kind].name:hud.name(row.guild)+" · "+row.name;
         bar.append(document.createElement("span"));label.append(title,bar);
         document.getElementById("run-labels").append(label);
         if(row.guardianGuild){
+          title.textContent="守城 MVP · "+WAR_GUARDIANS[row.kind].name;
           label.classList.add("war-mvp");
           label.classList.toggle("war-rival",row.guardianGuild!==myGuild);
           other.label=label;
-        }else other.avatar=native.avatar(g,row,label);
+        }else{
+          other.title=title;
+          syncName(other,row,guilds.get(row.guild));
+          other.avatar=native.avatar(g,row,label);
+        }
       }
       people.set(row.id,other);
     }

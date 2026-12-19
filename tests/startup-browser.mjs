@@ -57,6 +57,7 @@ try {
     const packed = paths.filter(path => path.startsWith("/assets/packs/"));
     assert.deepEqual(packed.sort(), index.startup.packs.map(pack => "/assets/" + pack.file).sort());
     assert.ok(!paths.includes("/standalone-town.js"));
+    assert.ok(!paths.includes("/standalone-party-chat.js"), "party chat loads when joining a battle");
     assert.ok(!paths.includes("/build/collision.wasm"), "no collision download on the title screen");
     assert.ok(metrics.decodedBytes <= 9_000_000, "decoded title byte budget exceeded");
     // 126: the Snow Festival module (standalone-xmas.js) registers its stage at startup.

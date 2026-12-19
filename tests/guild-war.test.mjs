@@ -803,8 +803,31 @@ test("ranking never adds another capture and uses owner, kills, then earliest ca
   assert.equal(standings(r.rows,"a")[0].id,"a");
 });
 
+test("only the holder can enter in the first five seconds, including parties and reconnects",()=>{
+  let at=HOUR;
+  const arena=createGuildWar({now:()=>at,owner:team("home",0)});
+  const party=guild=>arena.joinParty(["one","two"].map(id=>({
+    user:user(guild+id,guild),profile:hero,build:build(),
+  })),HOUR);
+  assert.equal(arena.status().attackersEnterAt,HOUR+5000);
+  const home=party("home");
+  assert.equal(home.joined.length,2);
+  assert.deepEqual(party("away"),{error:"defender_priority",retryAfterMs:5000});
+  at+=4999;
+  assert.deepEqual(arena.join(user("intruder","away"),hero,build(),HOUR,true),
+    {error:"defender_priority",retryAfterMs:1});
+  assert.equal(arena.join(user("homeone","home"),hero,build(),HOUR,true).id,home.joined[0].id);
+  assert.equal(arena.roster().length,2);
+  assert.deepEqual(arena.rank().map(row=>row.id),["home"]);
+  at++;
+  assert.equal(party("away").joined.length,2);
+  const unowned=createGuildWar({now:()=>HOUR});
+  assert.equal(unowned.status().attackersEnterAt,0);
+  assert.ok(unowned.join(user("away"),hero,build(),HOUR).id);
+});
+
 test("opening credit, eleven alternating breaks and the hourly result all use one count",async()=>{
-  let at=0;
+  let at=5000;
   const reports=[];
   const arena=createGuildWar({now:()=>at,owner:team("home",0),reportProgress:report=>reports.push(report)});
   const notices=[];
@@ -820,9 +843,8 @@ test("opening credit, eleven alternating breaks and the hourly result all use on
   assert.deepEqual(reports,[],"opening ownership does not award XP");
   let seq=0;
   for(let epoch=0;epoch<11;epoch++){
-    if(epoch)at+=WAR_RESTART_MS;
+    if(epoch)at+=WAR_RESTART_MS+METAL_PROTECTION_MS;
     const {id,spawn}=arena.join(user(epoch%2===0?"away":"home"),hero,build(),0);
-    if(epoch)at+=METAL_PROTECTION_MS;
     for(let hit=0;hit<Math.ceil(METAL_HP/3000);hit++){
       at+=2000;
       arena.control(id,{t:"native",seq:++seq,life:spawn[6],hits:[[0,3000,epoch]]});
@@ -939,7 +961,7 @@ test("the Emperium waits 10s, heals 1% every 3s and caps at full even in an empt
 });
 
 test("only accepted damage restarts the shared timer, including hits between frames",()=>{
-  let at=0;
+  let at=5000;
   const arena=createGuildWar({now:()=>at,random:()=>0,owner:team("home",0)});
   const hitBy=name=>{
     const {id}=arena.join(user(name),hero,build(),0);
@@ -1002,7 +1024,7 @@ test("metal recovery survives service restarts, then resets with the hour",t=>{
   assert.equal(arena.tick().hp,METAL_HP-3000);
 });
 
-test("a break closes admission for 5s then starts 30s protection across restart and late entry",t=>{
+test("a break closes admission for 5s, then defender priority overlaps metal protection across recovery",t=>{
   const dir=mkdtempSync(join(tmpdir(),"war-protection-"));
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   let at=100;
@@ -1039,7 +1061,16 @@ test("a break closes admission for 5s then starts 30s protection across restart 
   assert.equal(arena.status().metalProtectedUntil-at,30000);
   assert.equal(arena.status().metal,142000);
   assert.equal(enter("a",true).error,"restarted");
+  assert.equal(enter("a").id,a.id);
+  assert.equal(arena.status().attackersEnterAt,brokenAt+10000);
+  assert.deepEqual(enter("b"),{error:"defender_priority",retryAfterMs:5000});
+  arena.close();
+  at+=4999;
+  arena=createGuildWar(options);
+  assert.deepEqual(enter("b"),{error:"defender_priority",retryAfterMs:1});
+  at++;
   const early=enter("b");
+  assert.ok(early.id);
   hit(early,1,1);
   assert.equal(arena.status().metal,142000);
   arena.close();
@@ -1390,6 +1421,7 @@ test("a failed merit settlement survives restart and cannot be replaced by the n
   await arena.flushProgress();
   arena.close();
   arena=createGuildWar({...options,reportProgress:report=>reports.push(report)});
+  at+=5000;
   defeat();
   await arena.flushProgress();
   await arena.flushProgress();
@@ -1471,6 +1503,8 @@ test("hourly deaths increase the wait up to 30s and do not reset on exit or serv
   assert.equal(party().joined.length,2);
   at=HOUR;
   arena.tick();
+  assert.deepEqual(joinVictim(),{error:"defender_priority",retryAfterMs:5000});
+  at+=5000;
   const first=defeat(joinVictim());
   assert.equal(first[9],1);
   assert.equal(first[5],at+7000);
@@ -1500,6 +1534,8 @@ test("a capture releases downed accounts immediately but keeps their hourly deat
   assert.equal(revived[3],b.spawn[3]);
   assert.equal(enter("b").error,"restarting");
   at+=5000;
+  assert.deepEqual(enter("b"),{error:"defender_priority",retryAfterMs:5000});
+  at+=5000;
   const returned=enter("b");
   assert.equal(returned.spawn[5],0);
   assert.equal(returned.spawn[3],b.spawn[3]);
@@ -1507,7 +1543,7 @@ test("a capture releases downed accounts immediately but keeps their hourly deat
   assert.deepEqual(enter("b"),{error:"respawning",retryAfterMs:10000});
 });
 
-test("combat during the five seconds can hit monsters and earn kills but cannot recapture or erase new deaths",()=>{
+for(const deathDelay of [1000,4000])test(`combat after a capture preserves kills and overlaps a death at +${deathDelay}ms with defender priority`,()=>{
   let at=0,seq=0;
   const arena=createGuildWar({now:()=>at,random:()=>.2}); // First monster near both players.
   const enter=id=>arena.join(user(id),hero,build(),0);
@@ -1522,7 +1558,7 @@ test("combat during the five seconds can hit monsters and earn kills but cannot 
   strike([0,3000,0]);
   const deadline=at+5000;
   const mob=arena.tick().entities.find(row=>row[0]<0);
-  at+=100;
+  at+=deathDelay-900;
   arena.control(b.id,{t:"native",life:1,seq:2,hits:[[0,3000,1]]});
   strike([mob[0],100,0],[b.id,3000,1]);
   at+=900;
@@ -1533,8 +1569,14 @@ test("combat during the five seconds can hit monsters and earn kills but cannot 
   assert.equal(frame.entities.find(row=>row[0]===b.id)[5],at+7000);
   assert.equal(arena.rank().find(row=>row.id==="a").kills,1);
   at=deadline;
-  assert.deepEqual(enter("b"),{error:"respawning",retryAfterMs:3000});
-  at+=3000;
+  const party=()=>arena.joinParty(["b","ally"].map(id=>({user:user(id,"b"),profile:hero,build:build()})),0);
+  // 3s left to revive means 5s total. 6s left means 6s total.
+  const denied=deathDelay===1000?{error:"defender_priority",retryAfterMs:5000}:{error:"respawning",retryAfterMs:6000};
+  assert.deepEqual(enter("b"),denied);
+  assert.deepEqual(party(),denied);
+  at+=denied.retryAfterMs-1;
+  assert.deepEqual(party(),{error:denied.error,retryAfterMs:1});
+  at++;
   const returned=enter("b");
   assert.ok(allowedPoint(returned.spawn[1],returned.spawn[2]));
   assert.equal(returned.spawn[3],b.spawn[3]);
@@ -1757,8 +1799,11 @@ test("both sides including the last hitter return to preparation, with stale rec
     send({t:"join",v:WAR_PROTOCOL,start:0,profile:hero,build:build(),token,...extra});
     return {send,read,info:await read("welcome")};
   }
-  const home=await open("home"),away=await open("away");
+  const home=await open("home");
   assert.equal(home.info.t,"welcome");
+  assert.deepEqual((await open("away")).info,{t:"error",error:"defender_priority",retryAfterMs:4999});
+  at=5000;
+  const away=await open("away");
   assert.equal(away.info.t,"welcome");
   const enemy=arena.join(user("enemy"),hero,build(),0);
   lethalHits(arena,enemy,{id:home.info.me,spawn:home.info.spawn},ms=>at+=ms);
@@ -1803,6 +1848,7 @@ test("both sides including the last hitter return to preparation, with stale rec
     const reset=await peer.read("restart");
     assert.equal(reset.t,"restart");
     assert.equal(reset.metalProtectedUntil,at+30000);
+    assert.equal(reset.attackersEnterAt,at+5000);
     assert.equal(reset.holder,"away");
     assert.equal(reset.epoch,1);
     assert.equal(reset.metal,METAL_HP);
@@ -1811,6 +1857,7 @@ test("both sides including the last hitter return to preparation, with stale rec
   assert.deepEqual(arena.roster(),[]);
   const stale=await open("home",{reconnect:true,epoch:0});
   assert.equal(stale.info.error,"restarted");
+  assert.deepEqual((await open("home")).info,{t:"error",error:"defender_priority",retryAfterMs:5000});
   assert.deepEqual(arena.roster(),[]);
   at+=20000;
   const again=await open("home");
@@ -1936,9 +1983,10 @@ test("crystal "+label+" keeps its stats and healing timing across a restart",t=>
   let arena=createGuildWar(options);
   t.after(()=>{arena.close();rmSync(dir,{recursive:true,force:true});});
   const attacker=user("away");
+  at=arena.status().attackersEnterAt;
   const {id}=arena.join(attacker,hero,build(),0);
   const hit=seq=>arena.control(id,{t:"native",seq,life:1,hits:[[0,3000,0]]});
-  hit(1);at=2000;hit(2);
+  hit(1);at+=2000;hit(2);
   assert.equal(arena.reinforce("home",true),false);
   arena.reinforce("home",ranks);
   arena.reinforce("home",ranks);
@@ -1993,6 +2041,7 @@ test("a server-controlled MVP guards only the holder, with no friendly hits, con
     arena.control(id,{t:"native",seq:1,life:1});
     return id;
   };
+  at=arena.status().attackersEnterAt;
   for(const u of [home,away])arena.join(u,hero,build(),0);
   ready(home);ready(away);
   assert.equal(arena.castSkill(away,"guardian"),"holder");
@@ -2008,12 +2057,12 @@ test("a server-controlled MVP guards only the holder, with no friendly hits, con
   const ally=ready(home),foe=ready(away);
   assert.equal(arena.castSkill(home,"guardian"),"used");
   const mob=state=>state.entities.find(row=>row[0]===guardian.id);
-  at=2500;
+  at+=2500;
   arena.control(ally,{t:"native",seq:2,life:1,hits:[[guardian.id,3000,0,1,2]]});
   const melee=arena.tick();
   assert.equal(mob(melee)[3],guardian.mhp);
   assert.deepEqual(melee.events.filter(e=>e.from===guardian.id).map(e=>e.to),[foe]);
-  at=5100;
+  at+=2600;
   const pulse=arena.tick();
   assert.ok(pulse.events.some(e=>e.kind==="pulse"));
   assert.deepEqual(pulse.events.filter(e=>e.kind==="control"||e.kind==="hurt").map(e=>e.to),[foe,foe]);
@@ -2113,6 +2162,7 @@ test("capturing removes the old guardian, applies the new holder's crystal and p
     arena.tick();
   }
   enter(home);
+  at=arena.status().attackersEnterAt;
   const invader=enter(away);
   assert.equal(arena.status().maxMetal,METAL_HP);
   assert.equal(arena.castSkill(home,"guardian"),"ok");
@@ -2121,8 +2171,10 @@ test("capturing removes the old guardian, applies the new holder's crystal and p
   assert.equal(arena.status().rules.regenPercent,1);
   enter(away);
   assert.equal(arena.castSkill(away,"guardian"),"ok");
+  assert.equal(arena.join(home,hero,build(),0).error,"defender_priority");
+  at=arena.status().attackersEnterAt;
   const defender=enter(home);
-  at+=METAL_PROTECTION_MS;
+  at=arena.status().metalProtectedUntil;
   capture(defender,1);
   enter(home);
   assert.equal(arena.status().metal,METAL_HP);
