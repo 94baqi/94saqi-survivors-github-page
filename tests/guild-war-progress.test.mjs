@@ -4,7 +4,7 @@ import {mkdtempSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {createGuildWar} from "../server/guild-war.mjs";
-import {freshBuild,warXpNext,guaranteedChests,chestLimit,HOUR,CELL} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
+import {freshBuild,warXpNext,guaranteedChests,chestLimit,HOUR,CELL,METAL_HP} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 import {warProgress} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-progress.js";
 
 const hero={name:"冒險者",look:{job:"swordsman",gender:"m"}};
@@ -68,7 +68,7 @@ test("capture resets shared growth and loot, allowing a new build for the same g
   assert.equal(arena.pickChest(a.id,0,1),1);
   assert.equal(arena.pickChest(absent.id,0,2),2);
   arena.leave(absent.id);
-  for(let seq=1;seq<=48;seq++){
+  for(let seq=1;seq<=Math.ceil(METAL_HP/3000);seq++){
     sim.advance(2000);
     arena.control(b.id,{t:"native",life:b.spawn[6],seq,hits:[[0,3000,0]]});
   }
