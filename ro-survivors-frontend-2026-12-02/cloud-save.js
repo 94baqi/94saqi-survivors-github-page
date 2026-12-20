@@ -251,7 +251,7 @@ async function writeBackup(client, owner, revision, save) {
 // Guest saves remain available offline, including on sites without cloud saves.
 export let canContinueCloudPlay = () => true;
 
-export async function installCloudSave({translate, canManage, canRestore, readLocal, readGuest, refresh, snapshot, hasLocal, validate, summarize, restore, setPlayBlocked, checkpointRun, friendGame}) {
+export async function installCloudSave({translate, canManage, canRestore, readLocal, readGuest, refresh, snapshot, hasLocal, validate, summarize, restore, setPlayBlocked, checkpointRun, pauseProgressSync = () => false, friendGame}) {
   const dialog = document.getElementById("cloud-save");
   if (!dialog) return;
   const config = await loadConfig();
@@ -1592,6 +1592,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     const generation = authGeneration;
     if (syncPromise) await syncPromise;
     if (busy || generation !== authGeneration || !play.valid()) return false;
+    if (pauseProgressSync()) return !!lastLocal && sameProgress(lastLocal, readLocal()) && syncState?.key === "synced";
     checkpointRun();
     clearTimeout(urgentTimer);
     urgentTimer = undefined;
@@ -1604,6 +1605,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
 
   function synchronize(force = false, important = false) {
     if (syncPromise) return syncPromise;
+    if (pauseProgressSync()) return;
     if (!user) return;
     if (!navigator.onLine) {
       play?.offline();
@@ -1710,7 +1712,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       } else if (decision === "adopt") {
         remember(owner, row, digest, imported);
       } else if (decision === "upload") {
-        if (afterRace || (!force && Date.now() < retryUploadAt)) {
+        if (pauseProgressSync() || afterRace || (!force && Date.now() < retryUploadAt)) {
           lastLocal = undefined;
           syncState = previousState;
           return;
@@ -1828,6 +1830,13 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
 
   function scheduleSync(event) {
     if (!user || play?.transferring()) return;
+    // Keep the signed-in device lease alive without reading or committing a save.
+    if (pauseProgressSync()) {
+      if (play?.due() && !busy && !document.hidden && navigator.onLine) {
+        void play.claim().then(() => play.ready()).catch(() => {});
+      }
+      return;
+    }
     if (event?.type === "pagehide" || (event?.type === "visibilitychange" && document.hidden)) {
       // Flush the latest local snapshot even if rapid drops exhausted the
       // burst budget. Never start a second write while one is in flight.

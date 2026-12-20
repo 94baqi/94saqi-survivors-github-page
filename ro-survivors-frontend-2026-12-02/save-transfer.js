@@ -168,7 +168,7 @@ function download(link) {
   }
 }
 
-export function installSaveTransfer({translate, dialog, describeCharacter, describeEquipment, refresh, setPlayBlocked, checkpointRun, friendGame, ...rules}) {
+export function installSaveTransfer({translate, dialog, describeCharacter, describeEquipment, refresh, setPlayBlocked, checkpointRun, pauseProgressSync, friendGame, ...rules}) {
   const actions = document.getElementById("save-transfer-actions");
   if (!actions) return;
   const exportButton = document.getElementById("save-export");
@@ -568,6 +568,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     translate,
     setPlayBlocked,
     checkpointRun,
+    pauseProgressSync,
     canManage,
     canRestore,
     refresh,
