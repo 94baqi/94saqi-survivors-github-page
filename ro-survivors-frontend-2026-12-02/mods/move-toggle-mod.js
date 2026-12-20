@@ -1,4 +1,4 @@
-/* RO Survivors「衝鋒／影步類技能開關」MOD v2（MOD Loader 格式）
+/* RO Survivors「衝鋒／影步類技能開關」MOD v3（MOD Loader 格式）
  *
  * 玩家反應：衝鋒、影步這類「會把角色帶走」的技能，有時候不想讓它自動施放。
  * 這個 MOD 讓這些技能可以隨時開關：
@@ -6,7 +6,7 @@
  *   ・手機：直接點下方技能列上的技能圖示。
  *   ・關閉中的技能圖示會變灰並顯示紅色「OFF」，冷卻照樣保持就緒，打開後立刻可以施放。
  *   ・開關狀態會記住，下一場、重新整理後都一樣。
- *   ・每場戰鬥第一次拿到這類技能時，技能列正上方會短暫跳出一行提示（約 5 秒後淡出），
+ *   ・每場戰鬥開場，以及第一次拿到這類技能時，技能列正上方會短暫跳出一行提示（約 5 秒後淡出），
  *     不擋聊天室、不擋操作（滑鼠和手指都點得穿）。
  *
  * 有作用的技能（遊戲裡所有會讓角色瞬移或衝刺的技能，共 7 個）：
@@ -31,7 +31,7 @@
   };
   var HOTKEY = "f";        // 電腦快捷鍵（一次切換全部）；設成 "" 就不用快捷鍵
   var START_OFF = false;   // 第一次使用時的預設：false = 預設開啟，true = 預設關閉
-  var HINT_SECONDS = 5;    // 技能列上方提示顯示幾秒；0 = 不顯示提示
+  var HINT_SECONDS = 6;    // 技能列上方提示顯示幾秒；0 = 不顯示提示
   // ────────────────────────────────────────────────────────
 
   function get(u) { var x = new XMLHttpRequest(); x.open("GET", u, false); x.send(); return (x.status === 200 || x.status === 0) ? x.responseText : ""; }
@@ -71,19 +71,31 @@
     function hint(ids) {
       if (!(HINT_SECONDS > 0)) return;
       if (!hintEl) { hintEl = document.createElement("div"); hintEl.id = "mvt-hint"; document.body.appendChild(hintEl); }
-      var names = ids.map(function (id) { return SKILLS[id] + (off[id] ? "（關閉中）" : ""); }).join("、");
       var touch = document.documentElement.classList.contains("touch");   // 手機不顯示按鍵
-      hintEl.textContent = "「" + names + "」可開關：" + (HOTKEY && !touch ? "按 " + HOTKEY.toUpperCase() + " 或" : "") + "點擊技能圖示";
+      var K = HOTKEY ? HOTKEY.toUpperCase() : "";
+      // 第二行：怎麼用（電腦寫出快捷鍵，手機只寫點圖示）
+      var how = HOTKEY && !touch
+        ? "按鍵盤「" + K + "」＝一鍵開／關　｜　點技能圖示＝單獨開／關"
+        : "點一下技能圖示＝開／關";
+      var title;
+      if (ids.length) {
+        title = "「" + ids.map(function (id) { return SKILLS[id] + (off[id] ? "（目前關閉）" : ""); }).join("、") + "」可以開關";
+      } else {
+        title = "衝鋒、影步類技能可以開關";   // 開場還沒有這類技能時
+      }
+      hintEl.innerHTML = "";
+      var t1 = document.createElement("b"); t1.textContent = "💡 " + title;
+      var t2 = document.createElement("span"); t2.textContent = how;
+      hintEl.appendChild(t1); hintEl.appendChild(t2);
       placeAbove(hintEl, 8);
       hintEl.classList.add("show");
       clearTimeout(hintT); hintT = setTimeout(function () { hintEl.classList.remove("show"); }, HINT_SECONDS * 1000);
     }
     function paint() {
       var slots = slotsOnBar();
-      if (!slots.length) hinted = Object.create(null);   // 技能列清空 = 新的一場，下次再提示
       var fresh = [];
       slots.forEach(function (el) { var id = el.dataset.skill; if (!hinted[id] && fresh.indexOf(id) < 0) fresh.push(id); });
-      if (fresh.length) {
+      if (started && fresh.length) {
         fresh.forEach(function (id) { hinted[id] = 1; });
         setTimeout(function () { var b = bar(); if (b && b.getClientRects().length) hint(fresh); }, 300);
       }
@@ -158,6 +170,20 @@
     });
 
     // 技能列會被遊戲重畫，持續把狀態畫回去
+    // 每場戰鬥開場（技能列出現時）先顯示一次提示；離開戰鬥後重置，下一場再提示
+    var started = false;
+    setInterval(function () {
+      var b = bar(), inBattle = !!(b && b.getClientRects().length && b.querySelector(".skill-slot"));
+      if (inBattle && !started) {
+        started = true;
+        var ids = slotsOnBar().map(function (el) { return el.dataset.skill; }).filter(function (id, i, a) { return a.indexOf(id) === i; });
+        ids.forEach(function (id) { hinted[id] = 1; });
+        setTimeout(function () { hint(ids); }, 800);
+      } else if (!inBattle && started) {
+        started = false; hinted = Object.create(null);
+        if (hintEl) hintEl.classList.remove("show");
+      }
+    }, 400);
     function watch() {
       var b = bar();
       if (!b) return setTimeout(watch, 500);
@@ -178,10 +204,10 @@
     "#skillbar .skill-slot.mvt-off{box-shadow:inset 0 0 0 2px #c62828}" +
     "#mvt-toast,#mvt-hint{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:50;font:700 14px/1.3 system-ui,sans-serif;color:#fff;padding:6px 14px;border-radius:14px;opacity:0;transition:opacity .4s;pointer-events:none;text-align:center;max-width:min(460px,70vw)}" +
     "#mvt-toast{background:#1e6b3aee;white-space:nowrap}" +
-    "#mvt-hint{background:#1d2d57e0;font-weight:600;font-size:13px}" +
+    "#mvt-hint{background:#1d2d57e8;font-weight:600;font-size:13px;display:flex;flex-direction:column;gap:2px;padding:6px 16px;max-width:min(520px,92vw)}#mvt-hint b{font-size:14px;color:#ffe08a}#mvt-hint span{color:#fff}" +
     "#mvt-hint.show{opacity:1}" +
     "#mvt-toast.off{background:#b3261eee}#mvt-toast.show{opacity:1}";
 
   var files = {}; files[slPath] = { edits: [[A_OLD, A_NEW], [B_OLD, B_NEW]] };
-  ROMODS.register({ id: "movetoggle", name: "衝鋒／影步類技能開關", version: "2", data: { files: files, js: js, css: css } });
+  ROMODS.register({ id: "movetoggle", name: "衝鋒／影步類技能開關", version: "3", data: { files: files, js: js, css: css } });
 })();
