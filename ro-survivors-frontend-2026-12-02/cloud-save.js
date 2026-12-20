@@ -1,3 +1,4 @@
+import {accountMode, accountQuery, officialSite} from "./official-account.js";
 import {createWhispers} from "./standalone-whisper-panel.js";
 import {createCheckpointBudget, progressDigest, reconcileProgress, recoverUpload, sameProgress, uploadReceipt} from "./cloud-save-sync.js";
 import {installGuilds} from "./standalone-guilds.js";
@@ -17,6 +18,13 @@ const domainHints = new Map([
   ["icloud.com", ["icoud.com", "iclod.com", "icloud.con"]],
 ].flatMap(([correct, errors]) => errors.map(error => [error, correct])));
 const copy = {
+  officialLogin: ["Entrar con RO Survivors", "Sign in with RO Survivors", "使用 RO Survivors 官方帳號登入", "Entrar com RO Survivors", "RO Survivors 公式アカウントでログイン"],
+  officialNotice: ["Introduce tu contraseña solo en ro.philforge.com. Autoriza este sitio solo si confías en él.", "Enter your password only at ro.philforge.com. Only authorize sites you trust.", "請只在 ro.philforge.com 輸入密碼。確認分站網址及權限後，再決定是否授權。", "Digite a senha apenas em ro.philforge.com. Autorize somente sites confiáveis.", "パスワードは ro.philforge.com でのみ入力し、信頼できるサイトだけを許可してください。"],
+  officialRegister: ["Crear cuenta en la web oficial", "Register on the official site", "前往官方網站註冊", "Criar conta no site oficial", "公式サイトで登録"],
+  officialReturn: ["Vuelve aquí después de registrarte.", "After registering, return here to sign in.", "完成註冊後，請回到這裡選擇「登入」。", "Volte aqui após o cadastro.", "登録後、ここに戻ってログインしてください。"],
+  officialBlocked: ["Permite las ventanas emergentes e inténtalo de nuevo.", "Allow pop-ups and try again.", "請允許開啟彈出式視窗後再試。", "Permita pop-ups e tente de novo.", "ポップアップを許可して再試行してください。"],
+  officialExpired: ["Acceso finalizado. Vuelve a entrar.", "Access ended. Sign in again.", "授權已結束，請重新登入。", "Acesso encerrado. Entre novamente.", "認証が終了しました。再度ログインしてください。"],
+  officialFailed: ["No se pudo conectar al sitio oficial.", "Could not connect to the official site. Please try again.", "無法連線至官方登入頁，請稍後再試。", "Falha na conexão com o site oficial.", "公式サイトに接続できません。もう一度お試しください。"],
   transferGuest: ["Transferir partida de invitado", "Transfer guest progress", "轉移訪客進度", "Transferir progresso de visitante", "ゲストの進行状況を移す"],
   guestSource: ["Invitado en este navegador", "Guest on this browser", "此瀏覽器的訪客進度", "Visitante neste navegador", "このブラウザーのゲスト"],
   transferTarget: ["Cuenta de destino · {email}", "Destination account · {email}", "目標帳號 · {email}", "Conta de destino · {email}", "転送先 · {email}"],
@@ -160,7 +168,6 @@ const copy = {
 };
 
 const table = "ro_cloud_saves";
-const profiles = "ro_player_profiles";
 const passwordProofMs = 10 * 60 * 1000;
 
 // The local HUD needs no email, internal account UUID or network subscription.
@@ -184,9 +191,9 @@ async function loadConfig() {
     const {supabaseUrl, publishableKey, emailSender, emailRedirectTo, emailSubject, allowedOrigins, friendsEnabled} = settings;
     const sharedPassword = settings.sharedPassword ?? Boolean(settings.sharedAccountService);
     const local = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
-    if (allowedOrigins !== undefined && !local &&
-        (!Array.isArray(allowedOrigins) || !allowedOrigins.includes(location.origin))) return null;
     const url = new URL(supabaseUrl);
+    const mode = accountMode(url, location.origin, allowedOrigins, local);
+    if (!mode) return null;
     if (url.username || url.password || url.search || url.hash) return null;
     if (url.protocol !== "https:" && !(url.protocol === "http:" &&
         ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))) return null;
@@ -195,6 +202,14 @@ async function loadConfig() {
       || /^[\w-]+\.[\w-]+\.[\w-]+$/.test(publishableKey)
       && JSON.parse(atob(publishableKey.split(".")[1].replaceAll("-", "+").replaceAll("_", "/"))).role === "anon";
     if (!key) return null;
+    if (mode === "delegated") {
+      // Shared accounts always use the official lease and save protocol,
+      // even if a fork started from an older or minimal config.
+      return {
+        url:url.origin, publishableKey, delegated:true, preferLogin:true, friendsEnabled:true,
+        guildsEnabled:true, townFriendsEnabled:true, saveProtection:true, confirmedImports:true, liveHandoff:true,
+      };
+    }
     return {
       url: url.href.replace(/\/$/, ""), publishableKey, emailSender, sharedPassword,
       // The offline launcher can serve a copy configured for a different site.
@@ -231,6 +246,10 @@ async function writeBackup(client, owner, revision, save) {
   return check(await rows.update({save}).eq("owner_id", owner).eq("revision", revision)
     .select(metadata).maybeSingle());
 }
+
+// Automated actions must recheck the current lease before spending more items.
+// Guest saves remain available offline, including on sites without cloud saves.
+export let canContinueCloudPlay = () => true;
 
 export async function installCloudSave({translate, canManage, canRestore, readLocal, readGuest, refresh, snapshot, hasLocal, validate, summarize, restore, setPlayBlocked, checkpointRun, pauseProgressSync = () => false, friendGame}) {
   const dialog = document.getElementById("cloud-save");
@@ -320,8 +339,11 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     retry: () => run(() => synchronize(true)),
     exit: () => run(signOut),
   }) : null;
+  canContinueCloudPlay = () => !user || (navigator.onLine &&
+    (!play || (play.valid() && !play.blocked() && !play.transferring())) &&
+    (!syncState || syncState.key === "synced" || syncState.key === "syncBusy"));
   const whispers = createWhispers({
-    translate,getLease:()=>play?.friendLease(),getClient:()=>client,
+    translate,getLease:()=>play?.friendLease(),getClient:()=>client,delegated:config.delegated,
     place:key=>friends?.place(key),
   });
   const friends = config.friendsEnabled ? installGameFriends({
@@ -341,7 +363,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
 
   let guestEmblems;
   const guilds = config.guildsEnabled ? installGuilds({
-    getPublicClient: () => client ?? (guestEmblems ??= createAccountClient({
+    getPublicClient: () => (config.delegated && !user ? null : client) ?? (guestEmblems ??= createAccountClient({
       storageKey:storageKey+"-emblems",persistSession:false,autoRefreshToken:false,
     })),
     getClient: () => client,
@@ -349,6 +371,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     ready: () => play.valid() && !play.transferring(),
     whispers,
     sendWhisper: (self, member, text, messageId) => friends?.whisperGuild(self, member, text, messageId),
+    inspectApplicant: contact => friends?.inspectApplicant(contact),
     openAccount: openGuildAccount,
     game: friendGame,
   }) : null;
@@ -375,6 +398,10 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     return button;
   }
 
+  function accountName() {
+    return config.delegated ? playerId || "RO · " + user.id.slice(0, 8) : user.email;
+  }
+
   function renderProfileName() {
     const name = user ? playerName || playerId || label("signedIn") : label("guestTab");
     if (profileName.textContent !== name) profileName.textContent = name;
@@ -397,7 +424,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     registerTab.textContent = label("registerTab");
     splashAccount.textContent = label("title");
     splashAccount.hidden = !user;
-    splashIdentity.textContent = user ? label("signedInAs", {email: user.email}) : "";
+    splashIdentity.textContent = user ? label("signedInAs", {email: accountName()}) : "";
     splashIdentity.hidden = !user;
     selectAccount.textContent = label(user ? "title" : "loginEntry");
     splashAccount.disabled = selectAccount.disabled = busy;
@@ -422,6 +449,14 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     status.classList.toggle("cloud-registered", !busy && message?.key === "alreadyRegistered");
     if (!client) {
       action("refresh", () => run(connect));
+    } else if (config.delegated && !user) {
+      if (accountView === "register") {
+        paragraph("officialReturn");
+        action("officialRegister", () => window.open(officialSite, "_blank", "noopener,noreferrer"), {primary:true});
+      } else {
+        paragraph("officialNotice");
+        action("officialLogin", () => run(loginOfficial, "officialFailed"), {primary:true});
+      }
     } else if (accountView === "setPassword" && (user || recovery)) {
       renderPasswordSettings();
     } else if (accountView === "playerId" && user) {
@@ -429,7 +464,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     } else if (!user || accountView === "verifyPassword") {
       renderLogin();
     } else if (splashTab !== "guest") {
-      paragraph("signedInAs", {email: user.email});
+      paragraph("signedInAs", {email: accountName()});
       if (syncState?.key === "assetsRejected") {
         paragraph("notUploaded");
         action("continueLocal", () => {
@@ -518,6 +553,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       await play.release();
     }
     if (generation !== authGeneration) return;
+    if (config.delegated) client.pause();
     setGuestMode(true);
     setUser(undefined);
     selectSplashTab("guest");
@@ -527,7 +563,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     if (dialog.open) return;
     if (value === "guest" && user) return void run(switchToGuest);
     if (value === splashTab) return;
-    const resume = guestMode && value !== "guest" && client && localStorage.getItem(storageKey);
+    const resume = guestMode && value !== "guest" && client && (config.delegated || localStorage.getItem(storageKey));
     setGuestMode(value === "guest");
     if (!user && splashTab !== "guest") {
       const fields = new Map();
@@ -932,12 +968,12 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
 
   function renderAccount() {
     const identity = document.createElement("p");
-    identity.textContent = user.email;
+    identity.textContent = accountName();
     content.append(identity);
     if (playerId) paragraph("playerIdentity", {handle: playerId});
     const accountActions = document.createElement("div");
     accountActions.className = "cloud-account-actions";
-    action("passwordSettings", () => showAccountView(hasPasswordProof() ? "setPassword" : "verifyPassword"), {parent: accountActions});
+    if (!config.delegated) action("passwordSettings", () => showAccountView(hasPasswordProof() ? "setPassword" : "verifyPassword"), {parent: accountActions});
     if (playerId === null) action("choosePlayerId", () => showAccountView("playerId"), {parent: accountActions});
     if (playerId === undefined) action("reloadPlayerId", () => run(loadPlayerId, "playerIdError"), {parent: accountActions});
     if (friends) action("friends", () => { dialog.close(); friends.open(); }, {parent: accountActions});
@@ -958,8 +994,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   async function loadHistory() {
     const owner = user.id;
     const generation = accountGeneration;
-    const rows = check(await client.from("ro_cloud_history").select(metadata)
-      .eq("owner_id", owner).order("archived_at", {ascending: false}).limit(10));
+    const rows = check(await accountQuery(client, owner, "history"));
     if (dialog.open && accountGeneration === generation && user?.id === owner) historyRows = rows;
   }
 
@@ -985,7 +1020,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     if (preview.mode === "guest") {
       title.textContent = label("transferGuest");
       for (const [heading, save] of [[label("guestSource"), preview.save],
-        [label("transferTarget", {email: user.email}), preview.target]]) {
+        [label("transferTarget", {email: accountName()}), preview.target]]) {
         const section = document.createElement("section");
         section.className = "cloud-transfer-save";
         const name = document.createElement("h3");
@@ -1190,8 +1225,39 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     });
   }
 
+  async function loginOfficial() {
+    const generation = accountGeneration;
+    try {
+      const player = await client.login();
+      if (generation !== accountGeneration || guestMode || !accountPanel()) return client.logout();
+      setUser(player);
+      await onSignedIn();
+      finishSplashSignIn(generation);
+    } catch (error) {
+      if (error.code === "official_cancelled") return;
+      if (error.code === "official_blocked") return result("officialBlocked", true);
+      throw error;
+    }
+  }
+
   async function connect() {
     const generation = accountGeneration;
+    if (config.delegated) {
+      const {createOfficialLogin} = await import("./official-login.js");
+      client ??= createOfficialLogin(() => {
+        setUser(undefined);
+        result("officialExpired", true);
+        render();
+      }, whispers.setUnread);
+      if (user || guestMode) return;
+      const player = await client.resume();
+      if (!player) return;
+      if (guestMode || generation !== accountGeneration || !accountPanel()) return client.pause();
+      setUser(player);
+      await onSignedIn();
+      finishSplashSignIn(generation);
+      return;
+    }
     if (!client) {
       client = await createAccountClient({storageKey});
       client.auth.onAuthStateChange((_, session) => {
@@ -1415,8 +1481,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   async function loadPlayerId() {
     const owner = user.id;
     const generation = authGeneration;
-    // Older profile tables only have owner_id and handle.
-    const row = check(await client.from(profiles).select().eq("owner_id", owner).maybeSingle());
+    const row = check(await accountQuery(client, owner, "profile"));
     if (user?.id !== owner || authGeneration !== generation) return;
     playerName = row?.display_name;
     const next = row?.handle ?? null;
@@ -1430,8 +1495,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   async function savePlayerName(value) {
     const owner = user.id;
     const generation = authGeneration;
-    const response = await client.from(profiles).update({display_name: value})
-      .eq("owner_id", owner).select("display_name").single();
+    const response = await accountQuery(client, owner, "rename", value);
     if (user?.id !== owner || authGeneration !== generation) return;
     playerName = check(response).display_name;
     renderProfileName();
@@ -1442,7 +1506,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     const owner = user.id;
     const generation = authGeneration;
     const handle = value.toLowerCase();
-    const response = await client.from(profiles).insert({handle}).select("handle").single();
+    const response = await accountQuery(client, owner, "handle", handle);
     if (user?.id !== owner || generation !== authGeneration) return;
     if (response.error?.code === "23505") {
       // Another device may have set this account's permanent ID first.
@@ -1467,15 +1531,16 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
   async function signOut() {
     if (play?.valid() && !play.blocked()) {
       await synchronize(true);
-      if (syncState?.error && !["syncMissing", "importPending", "localWrite"].includes(syncState.key)) return;
+      if (!config.delegated && syncState?.error && !["syncMissing", "importPending", "localWrite"].includes(syncState.key)) return;
       await play.release();
     }
-    check(await client.auth.signOut({scope: "local"}));
+    if (config.delegated) await client.logout();
+    else check(await client.auth.signOut({scope: "local"}));
     setUser(undefined);
   }
 
-  function readRemote(owner, fields = metadata) {
-    return client.from(table).select(fields).eq("owner_id", owner).maybeSingle();
+  function readRemote(owner) {
+    return accountQuery(client, owner, "head");
   }
 
   async function loadRemote(owner) {
@@ -1599,7 +1664,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       if (row && base?.owner === owner && row.revision === base.revision) {
         cloudDigest = base.digest;
       } else if (row) {
-        const full = check(await readRemote(owner, metadata + ",save"));
+        const full = check(await accountQuery(client, owner, "save"));
         if (!current()) return;
         if (!full) {
           remote = undefined;
@@ -1683,7 +1748,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
           return;
         }
         if (!cloudSave) {
-          const full = check(await readRemote(owner, metadata + ",save"));
+          const full = check(await accountQuery(client, owner, "save"));
           if (!current()) return;
           if (full?.revision !== row.revision || !mayApply()) {
             lastSync = 0;
@@ -1873,10 +1938,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     const owner = user.id;
     const generation = accountGeneration;
     const previous = readLocal();
-    const fields = metadata + ",save";
-    const row = check(await (revision
-      ? client.from("ro_cloud_history").select(fields).eq("owner_id", owner).eq("revision", revision).maybeSingle()
-      : readRemote(owner, fields)));
+    const row = check(await accountQuery(client, owner, revision ? "revision" : "save", revision));
     if (!dialog.open || accountGeneration !== generation || user?.id !== owner) return;
     if (!row) {
       if (revision) await loadHistory();

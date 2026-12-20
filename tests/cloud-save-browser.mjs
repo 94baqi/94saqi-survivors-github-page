@@ -716,6 +716,70 @@ async function verifyImportantActions(base) {
   await page.context().close();
 }
 
+async function verifyCloudRefining(base) {
+  row = null;
+  const lease = randomUUID(), stashKey = "ro-survivors.account.v1";
+  const writes = [];
+  let takenOver = false;
+  const page = await startDevice(base, {width: 1100, height: 800}, oldCharacter, true, {
+    gameHook: "window.smithTest = {ore:Ut.phracon, open:id=>WU(id,()=>{})};",
+    rpc(name, args) {
+      if (name === "ro_cloud_claim") return {lease_id:lease, head:row && {revision:row.revision, updated_at:row.updated_at}};
+      assert.equal(name, "ro_cloud_commit");
+      assert.equal(args.p_lease, lease);
+      assert.equal(args.p_revision, row?.revision ?? null);
+      if (takenOver) return {locked:true};
+      const head = {revision:randomUUID(), updated_at:new Date().toISOString()};
+      row = {...head, save:args.p_save};
+      writes.push(row.save.data[stashKey]);
+      return head;
+    },
+  });
+  const key = accountKey(base, stashKey);
+  const ore = await page.evaluate(({key, stashKey}) => {
+    const ore = window.smithTest.ore;
+    const inventory = ["batch","handoff"].map(uid => ({uid, itemId:1105, tier:1, quality:0, refine:0, cards:[], affixes:[]}));
+    localStorage.setItem(key, JSON.stringify({materials:{[ore]:10}, inventory}));
+    localStorage.setItem(stashKey, JSON.stringify({materials:{[ore]:22}, inventory}));
+    return ore;
+  }, {key, stashKey});
+  const dialog = await passwordLogin(page, resetPassword);
+  await dialog.getByText(synced).waitFor();
+  await dialog.locator("#cloud-save-close").click();
+  await page.evaluate(id => window.smithTest.open(id), oldCharacter.id);
+  const auto = page.locator("#smith-auto"), confirm = page.locator("#npc-options button.primary");
+  const local = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), key);
+  const level = (stash, uid) => stash.inventory.find(item => item.uid === uid).refine;
+  await page.locator('#smith-list [data-uid="batch"]').click();
+  assert.equal(await page.locator("#smith-target").inputValue(), "4");
+  await auto.click();
+  // Disconnect in the same turn as the first step. Reconnecting must not resume the timer.
+  await confirm.evaluate(button => { button.click(); window.dispatchEvent(new Event("offline")); });
+  await page.waitForTimeout(450);
+  assert.equal(level(await local(), "batch"), 1);
+  assert.match(await page.locator("#smith-detail .ref-result").innerText(), /已停止/);
+  const saved = page.waitForResponse(r => r.url().endsWith("/rpc/ro_cloud_commit") &&
+    level(r.request().postDataJSON().p_save.data[stashKey],"batch") === 4, {timeout:8000});
+  await auto.click();
+  await confirm.click();
+  await saved;
+  assert.equal(writes.at(-1).materials[ore], 6);
+  for (const stash of writes) assert.equal(stash.materials[ore] + level(stash, "batch"), 10);
+  const guest = await page.evaluate(k => JSON.parse(localStorage.getItem(k)), stashKey);
+  assert.equal(guest.materials[ore], 22);
+  assert.equal(level(guest, "batch"), 0);
+  await page.locator('#smith-list [data-uid="handoff"]').click();
+  await auto.click();
+  takenOver = true;
+  await confirm.click();
+  await page.locator("#cloud-device[open]").waitFor({timeout:5000});
+  await page.waitForTimeout(450);
+  assert.equal(level(await local(), "handoff"), 1);
+  assert.equal((await local()).materials[ore], 5);
+  assert.equal(level(writes.at(-1), "handoff"), 0);
+  await page.context().close();
+}
+
 async function verifyProtectedSync(base) {
   row = null;
   const lease = randomUUID();
@@ -1499,6 +1563,8 @@ try {
   await verifyProtectedSaves(base);
   console.log("Checking immediate sales, consecutive refinements, run loot and large saves");
   await verifyImportantActions(base);
+  console.log("Checking auto-refinement, guest isolation, disconnection and loss of play rights");
+  await verifyCloudRefining(base);
   console.log("Checking lost save responses and a subsequent cross-device conflict during play");
   await verifyProtectedSync(base);
   console.log("Preserving unsynced changes from a linked legacy save at upgrade");

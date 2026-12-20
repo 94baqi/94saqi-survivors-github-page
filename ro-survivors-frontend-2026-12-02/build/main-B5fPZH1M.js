@@ -37,7 +37,7 @@ import { worldBossPlayerId, worldBossServer, askWorldBoss, createWorldBossRun, a
 import { ANT_NEST_STAGE, ANT_NEST_WORLD_LAYOUT, ANT_HELL_TRAITS, MAYA_ENRAGED_SPRITE, MAYA_PHASES, MAYA_ENRAGE, MAYA_EGGS, MAYA_PET, mayaWorldGear, mayaPhase, mayaEggSpots, mayaBurrowItem, WORLD_BOSS_BURROW_LOOT_CHANCE, MAYA_WORLD_LOOT_TIER, MAYA_WORLD_LOOT_LEVEL, MAYA_RELIC_QUALITY } from "../standalone-ant-hell.js";
 import { usesSweptMovement, canPyramidMeleeHit, canPyramidStep, pyramidClearance, keepPyramidPlayerOnSide, pyramidSummonId, pyramidChargeDistance, pyramidLootProtected, capturePyramidResource, restorePyramidResource, pyramidMoveDistance, updatePyramidPartyFlow, pyramidPartyChaseTarget } from "../standalone-pyramid.js";
 import { capturePyramidCombat, restorePyramidCombat, capturePyramidModifiers, restorePyramidModifiers } from "../standalone-stage-state.js";
-import { equipmentBaseStats, offhandTypes as dI, ActiveWeapon, talentRowRequirement, playMonkFury, playVermilionBurst } from "./soul_linker-JI7_ZzFw.js";
+import { equipmentBaseStats, offhandTypes as dI, ActiveWeapon, talentRowRequirement, playMonkFury, playVermilionBurst, isRangedPhysicalSkill } from "./soul_linker-JI7_ZzFw.js";
 import { advancedSkillsFor, advancedTalentIdsFor, isAdvancedSkill, registerAdvancedSkills, registerAdvancedTalents } from "../standalone-advanced-skills.js";
 import { hasFalcon as hasFalcon$ } from "../standalone-falcon.js";
 import { castMarionetteOnDodge, MARIONETTE_MIRROR, decoyFor as mirrorDecoyFor$, decoyPayload as mirrorPayload$, syncRemoteDecoy as mirrorSync$ } from "../standalone-mirror-image.js";
@@ -46,6 +46,7 @@ import { createStandalonePresets, STANDALONE_PRESET_SLOTS, standalonePresetHelp 
 import { createItemPages } from "../standalone-item-pages.js";
 import { createInventorySkills, skillCatalogue, itemBonuses } from "../standalone-inventory-skills.js";
 import { saveKey, sessionSave } from "../save-slots.js";
+import { canContinueCloudPlay } from "../cloud-save.js";
 import { installSaveTransfer } from "../save-transfer.js";
 import { createParadePool, paradeRoster, profilePortraits, loadParadeSheet } from "../standalone-parade.js";
 import { waitingStandalonePartyBattle } from "../standalone-party-ui.js";
@@ -325,7 +326,19 @@ function Xo(item, job, character) {
   const score = tI(item, job) + cards.reduce((sum, id) => sum + (id ? Wl(id, job) : 0), 0);
   return (Vo(Ae[item.itemId]) ? Math.round(score * oI) : score) + jewels;
 }
-function K5(a){const e=Ia(Oc(a));return yg(a).applyStats(e),Q0(e),Nm(e,_e(a.promotion??a.job).rank,a.promotion??a.job),e.damageReduction=Math.min(.6,e.damageReduction),e.flee=Math.min(.5,e.flee),Z0(e),e.maxHp=Math.max(30,Math.round(e.maxHp)),e}function Qs(a,e){if(a.pvpWeapon)return {...a.pvpWeapon.id?{weapon:a.pvpWeapon.id}:{},...a.pvpShield?{shield:2101}:{}};const t=n=>{var i;const o=a.equipped[n];return o?(i=a.inventory.find(r=>r.uid===o))==null?void 0:i.itemId:void 0},s={headTop:t("head_top"),headMid:t("head_mid"),headLow:t("head_low"),weapon:t("weapon"),shield:Dc(a)?t("shield"):void 0,offhand:Dc(a)?void 0:t("shield"),cart:$E.has(a.job)?EE(a.level):void 0,falcon:hasFalcon$(a)||void 0};return iI(a,s,e)}const my={head_top:"headTop",head_mid:"headMid",head_low:"headLow"};function iI(a,e,t=og(a.id)){var l,c;if(!Object.keys(t).length)return e;const s=CE(Cn(a)),n=a.look.gender,o=[];for(const u of TE){const h=t[u];if(h!==void 0){if(h===rm)e[my[u]]=void 0;else if(lm("head",s,n,h)){e[my[u]]=h;for(const m of _a[h].covers??[])o.push(m)}}}for(const u of o)e[my[u]]=void 0;const i=t.weapon;i&&e.weapon&&!e.offhand&&((l=Ae[e.weapon])==null?void 0:l.wtype)===((c=_a[i])==null?void 0:c.wtype)&&lm("weapon",s,n,i)&&(e.weapon=i);const r=t.shield;return r&&e.shield&&lm("shield",s,n,r)&&(e.shield=r),e}function bb(a){const e=AL[a.job];return e&&!a.equipped.weapon?e:null}function rI(a,e){const t=a;for(const[s,n]of Object.entries(e))typeof n=="number"&&(t[s]=(t[s]??0)+n)}function zo(a){const e=[];for(const{id:t}of ua){const s=a.equipped[t],n=s?a.inventory.find(i=>i.uid===s):void 0,o=n?Ae[n.itemId]:void 0;n&&o&&e.push({slot:t,inst:n,def:o})}return e}const lI={archer:.85},cI={swordsman:{oneHand:.75,twoHand:.915},merchant:{oneHand:.925,twoHand:1.475,cd:.05},thief:{oneHand:.35,twoHand:.5},acolyte:{oneHand:.25,twoHand:.25,reach:.25}};function yg(a){var y,p,b;const e={},t={},s=[],n=[],o=[],i=ao(a.job);
+function K5(a){const e=Ia(Oc(a));return yg(a).applyStats(e),Q0(e),Nm(e,_e(a.promotion??a.job).rank,a.promotion??a.job),e.damageReduction=Math.min(.6,e.damageReduction),e.flee=Math.min(.5,e.flee),Z0(e),e.maxHp=Math.max(30,Math.round(e.maxHp)),e}function Qs(a, cosmetics = og(a.id)) {
+  // Keep the shield sheet for the equipped stance, even when hidden.
+  const hidden = cosmetics.hideShield === true;
+  if (a.pvpWeapon) return {
+    ...a.pvpWeapon.id ? { weapon: a.pvpWeapon.id } : {},
+    ...a.pvpShield ? { shield: 2101 } : {},
+    ...hidden ? { hideShield: true } : {},
+  };
+  const t=n=>{var i;const o=a.equipped[n];return o?(i=a.inventory.find(r=>r.uid===o))==null?void 0:i.itemId:void 0},s={headTop:t("head_top"),headMid:t("head_mid"),headLow:t("head_low"),weapon:t("weapon"),shield:Dc(a)?t("shield"):void 0,offhand:Dc(a)?void 0:t("shield"),cart:$E.has(a.job)?EE(a.level):void 0,falcon:hasFalcon$(a)||void 0};
+  if (hidden) s.hideShield = true;
+  return iI(a, s, cosmetics);
+}
+const my={head_top:"headTop",head_mid:"headMid",head_low:"headLow"};function iI(a,e,t){var l,c;if(!Object.keys(t).length)return e;const s=CE(Cn(a)),n=a.look.gender,o=[];for(const u of TE){const h=t[u];if(h!==void 0){if(h===rm)e[my[u]]=void 0;else if(lm("head",s,n,h)){e[my[u]]=h;for(const m of _a[h].covers??[])o.push(m)}}}for(const u of o)e[my[u]]=void 0;const i=t.weapon;i&&e.weapon&&!e.offhand&&((l=Ae[e.weapon])==null?void 0:l.wtype)===((c=_a[i])==null?void 0:c.wtype)&&lm("weapon",s,n,i)&&(e.weapon=i);const r=t.shield;return r&&e.shield&&lm("shield",s,n,r)&&(e.shield=r),e}function bb(a){const e=AL[a.job];return e&&!a.equipped.weapon?e:null}function rI(a,e){const t=a;for(const[s,n]of Object.entries(e))typeof n=="number"&&(t[s]=(t[s]??0)+n)}function zo(a){const e=[];for(const{id:t}of ua){const s=a.equipped[t],n=s?a.inventory.find(i=>i.uid===s):void 0,o=n?Ae[n.itemId]:void 0;n&&o&&e.push({slot:t,inst:n,def:o})}return e}const lI={archer:.85},cI={swordsman:{oneHand:.75,twoHand:.915},merchant:{oneHand:.925,twoHand:1.475,cd:.05},thief:{oneHand:.35,twoHand:.5},acolyte:{oneHand:.25,twoHand:.25,reach:.25}};function yg(a){var y,p,b;const e={},t={},s=[],n=[],o=[],i=ao(a.job);
   const advancedTalents = activeAdvancedTalents(a);o.push(v=>{for(const{id:x}of da)v[x]+=a.stats[x]-1;v.intPoints=a.stats.int});const l=i.reduce((v,x)=>v*(lI[x]??1),1);l!==1&&o.push(v=>v.ext.jobDmg=l);const c=a.pvpWeapon?a.pvpWeapon.wtype:(y=zo(a).find(v=>v.slot==="weapon"))==null?void 0:y.def.wtype,u=a.pvpWeapon?!!a.pvpShield:Dc(a);for(const[v,x]of Object.entries(a.talents)){const k=It[v];
     if (k?.advanced && !advancedTalents.has(k)) continue;
     if(!(!k||x<=0||!i.includes(k.job))&&(k.learn&&n.push(k.learn),!!AE(k,c,u))){if(k.stat&&o.push(M=>k.stat(M,x)),(p=k.gearStat)!=null&&p.weapons.includes(c??"")&&o.push(M=>k.gearStat.stat(M,x)),k.mod)for(const M of[k.mod.skill,...k.mod.also??[]]){const E=e[M]??(e[M]=sc());for(const[$,C]of Object.entries(M===k.mod.skill&&k.mod.own?{...k.mod.per,...k.mod.own}:k.mod.per)){const L=E;$==="splashR"?L.splashR=Math.max(L.splashR,C):L[$]+=C*x}k.mod.hit&&rI(E.hit,k.mod.hit(x)),(t[M]??(t[M]=[])).push({name:k.name,text:k.desc(x)})}k.start&&s.push(k.start)}}const h=i.map(v=>cI[v]).find(Boolean);if(h&&!Xv.has(c??"")){const v=e[b=Nu]??(e[b]=sc());v.dmg+=Vo(a.pvpWeapon??Y5(a,"weapon"))?h.twoHand:h.oneHand,v.cd+=h.cd??0,v.reach+=h.reach??0}for(const{inst:v}of zo(a)){const x=kn(v);(x.atk||x.matk||x.def)&&o.push(k=>{k.atk+=x.atk,k.matk+=x.matk,k.def+=x.def});for(const k of Ri(v))o.push(M=>k.apply(M,1));for(const{skill:k,dmg:M}of ME(v.affixes,ed(v.refine)))(e[k]??(e[k]=sc())).dmg+=M,(t[k]??(t[k]=[])).push({name:ea(v),text:d("+{p}% de daño",{p:Math.round(M*100)})});for(const k of activeCardSlots(v,a)){const M=k?Zt[k]:void 0;if(M)for(const E of M.bonuses)o.push($=>E.apply($,1))}if(v.jewels){const k=[];applyEquippedJewels(v.jewels,Eh(v.itemId),a,e,k,t);for(const M of k)o.push(E=>M.apply(E,1))}}const m=Zn(a);if(m)for(const v of F5(m,a.pvpPets??Ln()))o.push(x=>v.apply(x,1));const f=zo(a).find(v=>v.slot==="weapon"),g=a.pvpWeapon?(a.pvpWeapon.id?{itemId:a.pvpWeapon.id,wtype:a.pvpWeapon.wtype}:null):f?{itemId:f.inst.itemId,wtype:f.def.wtype}:null;
@@ -500,11 +513,32 @@ function equipSoulLinkerRod(character) {
   character.equipped.weapon = rod.uid;
   return true;
 }
-function js(){const a=Pt(),e=Tn().map(BI),t=new Set(a.inventory.map(n=>n.uid));let s=VI(e);for(const n of e){if(n.inventory=a.inventory,n.cards=a.cards,Jm.set(n,Qr()),!n.starterGiven){rC(n);for(const r of n.inventory)t.add(r.uid);s=!0}const o=Object.keys(pt).find(r=>{var l;return pt[r].jobWeapon&&((l=n.stagesCleared)==null?void 0:l.includes(r))});for(const r of o?NI(n,o):[])n.inventory.push({...Lh(r.id,ig(r.id,r.quality)),quality:r.quality,affixes:r.affixes,ilvl:r.ilvl,tier:r.tier,isNew:!0}),s=!0;for(const[r,l]of Object.entries(n.equipped))l&&!t.has(l)&&(delete n.equipped[r],s=!0);if(equipSoulLinkerRod(n))s=!0;const i=n.inventory.find(r=>r.uid===n.equipped.weapon);n.equipped.shield&&Vo(i&&Ae[i.itemId])&&(delete n.equipped.shield,s=!0)}return WI(a.inventory,e)&&(s=!0),XI(a)&&(s=!0),s&&(Yo(a),sd(e)),e}function uC(a){for(let e=0;e<bg;e++)if(!(a&1<<e))return e;return-1}function VI(a){let e=0,t=!1;for(const o of a){const i=1<<o.slot;e&i&&(t=!0),e|=i}if(!t)return!1;let s=!1,n=0;for(const o of[...a].sort((i,r)=>(i.createdAt??0)-(r.createdAt??0))){if(n&1<<o.slot){const i=uC(e);if(i<0)continue;o.slot=i,e|=1<<i,s=!0}n|=1<<o.slot}return s}function WI(a,e){let t=!1;for(const s of a){const n=Ae[s.itemId];if(!n||n.starter||s.tier&&BL(s.affixes))continue;const o=En(s),i=e.find(r=>Object.values(r.equipped).includes(s.uid))??e[0];s.tier=o,s.affixes=Sh(s.quality??0,o,s.itemId,i==null?void 0:i.job),t=!0}return t}function XI(a){let e=!1;for(const t of a.inventory){const s=ig(t.itemId,t.quality??0);if(t.cards.length===s)continue;const n=t.cards.filter(o=>!!o);for(const o of n.splice(s))a.cards[o]=(a.cards[o]??0)+1;t.cards=Array.from({length:s},(o,i)=>n[i]??null),e=!0}return e}function st(a){return js().find(e=>e.id===a)}function sd(a){jw(xa(Cw),a.map(({inventory:e,cards:t,...s})=>s))}function YI(a){const e=Jm.get(a);if(e===void 0||e===Qr())return;const t=Pt();a.inventory=t.inventory,a.cards=t.cards,Jm.set(a,Qr())}function io(a,earnedJewels,earnedBalls){
+// Import the former equipment switch once. The wardrobe then owns the
+// character's preference, including when a different preset is applied.
+function migrateShieldVisibility(characters) {
+  let changed = false;
+  for (const character of characters) {
+    if (character.look.hideShield !== true) continue;
+    VP(character.id, "hideShield", true);
+    if (!og(character.id).hideShield) continue;
+    delete character.look.hideShield;
+    changed = true;
+  }
+  if (changed) sd(characters);
+}
+function js(){
+  const a = Pt(), characters = Tn();
+  migrateShieldVisibility(characters);
+  const e = characters.map(BI), t = new Set(a.inventory.map(n => n.uid));
+  let s = VI(e);
+  for(const n of e){if(n.inventory=a.inventory,n.cards=a.cards,Jm.set(n,Qr()),!n.starterGiven){rC(n);for(const r of n.inventory)t.add(r.uid);s=!0}const o=Object.keys(pt).find(r=>{var l;return pt[r].jobWeapon&&((l=n.stagesCleared)==null?void 0:l.includes(r))});for(const r of o?NI(n,o):[])n.inventory.push({...Lh(r.id,ig(r.id,r.quality)),quality:r.quality,affixes:r.affixes,ilvl:r.ilvl,tier:r.tier,isNew:!0}),s=!0;for(const[r,l]of Object.entries(n.equipped))l&&!t.has(l)&&(delete n.equipped[r],s=!0);if(equipSoulLinkerRod(n))s=!0;const i=n.inventory.find(r=>r.uid===n.equipped.weapon);n.equipped.shield&&Vo(i&&Ae[i.itemId])&&(delete n.equipped.shield,s=!0)}return WI(a.inventory,e)&&(s=!0),XI(a)&&(s=!0),s&&(Yo(a),sd(e)),e}function uC(a){for(let e=0;e<bg;e++)if(!(a&1<<e))return e;return-1}function VI(a){let e=0,t=!1;for(const o of a){const i=1<<o.slot;e&i&&(t=!0),e|=i}if(!t)return!1;let s=!1,n=0;for(const o of[...a].sort((i,r)=>(i.createdAt??0)-(r.createdAt??0))){if(n&1<<o.slot){const i=uC(e);if(i<0)continue;o.slot=i,e|=1<<i,s=!0}n|=1<<o.slot}return s}function WI(a,e){let t=!1;for(const s of a){const n=Ae[s.itemId];if(!n||n.starter||s.tier&&BL(s.affixes))continue;const o=En(s),i=e.find(r=>Object.values(r.equipped).includes(s.uid))??e[0];s.tier=o,s.affixes=Sh(s.quality??0,o,s.itemId,i==null?void 0:i.job),t=!0}return t}function XI(a){let e=!1;for(const t of a.inventory){const s=ig(t.itemId,t.quality??0);if(t.cards.length===s)continue;const n=t.cards.filter(o=>!!o);for(const o of n.splice(s))a.cards[o]=(a.cards[o]??0)+1;t.cards=Array.from({length:s},(o,i)=>n[i]??null),e=!0}return e}function st(a){return js().find(e=>e.id===a)}function sd(a){jw(xa(Cw),a.map(({inventory:e,cards:t,...s})=>s))}function YI(a){const e=Jm.get(a);if(e===void 0||e===Qr())return;const t=Pt();a.inventory=t.inventory,a.cards=t.cards,Jm.set(a,Qr())}function io(a,earnedJewels,earnedBalls){
+  saveCharacterWithStash(a, undefined, earnedJewels, earnedBalls);
+}
+function saveCharacterWithStash(a, source, earnedJewels, earnedBalls){
   const revision=Jm.get(a);
   if(revision===Qr()){
     equipSoulLinkerRod(a);
-    const stash={...Pt(),inventory:a.inventory,cards:a.cards};
+    const stash={...(source ?? Pt()),inventory:a.inventory,cards:a.cards};
     if(isStandaloneGame()&&Array.isArray(earnedJewels)&&earnedJewels.length){
       const jewels={...stash.jewels};
       for(const key of earnedJewels){
@@ -1444,7 +1478,7 @@ const xmasCardFx = {
   sound: name => H.play(name, .5, 2),
   meat: (game, x, y, share) => game.dropMeat(x, y, share / M7),
 };
-installXmasCardHooks(ns, xmasCardFx);
+installXmasCardHooks(ns, xmasCardFx, isRangedPhysicalSkill);
 function playTimeholderCard(game, target) {
   const dial = game.zoneDecal("clock");
   dial.x = target.x;
@@ -1891,7 +1925,11 @@ function glz(a,e,t,s,n,o){return(i,r,l)=>{const c=l.aim();Ze(r,c.x,c.y),r.setSta
   applyBuffDamage:Tp,revengeSpeed:1+Mo.buff,
   addCasterBrain:(game,enemy)=>game.addBrain(enemy,pz)
 };
-class Sz{constructor(e){w(this,"buffed",[]);w(this,"tick",0);w(this,"totems",[]);w(this,"casters",[]);w(this,"minute",0);w(this,"mvp",!1);this.g=e}update(e,t){var o;const s=this.g;if(this.tick+=e,this.tick<xz)return;this.tick=0;const n=s.time;for(let i=this.buffed.length-1;i>=0;i--){const r=this.buffed[i],l=r.dead||r.removed;!l&&r.revUntil>0&&r.revUntil<=n&&(r.revUntil=0,r.speedMult/=1+Mo.buff,Tp(r)),!l&&r.totUntil>0&&r.totUntil<=n&&(r.totUntil=0,Tp(r)),(l||r.revUntil===0&&r.totUntil===0)&&(this.buffed[i]=this.buffed[this.buffed.length-1],this.buffed.pop())}if(!(!t||this.mvp)){if(!s.isThrone()){for(const i of s.bosses)if(i.def.boss==="mvp"){this.mvp=!0;for(const r of this.totems)r.e.dead||s.forceKill(r.e);for(const r of this.casters)r.dead||s.forceKill(r);this.totems.length=this.casters.length=0;return}}this.turns();for(let i=this.totems.length-1;i>=0;i--){const r=this.totems[i];if(r.e.dead||r.e.removed){this.totems.splice(i,1);continue}n<r.next||(r.next=n+Au.every,this.pulse(r.e),(o=s.coop)==null||o.t3Pulse(r.e))}for(let i=this.casters.length-1;i>=0;i--)(this.casters[i].dead||this.casters[i].removed)&&this.casters.splice(i,1)}}turns(){const e=this.g,t=e.runLength(),s=Math.floor(e.runSecs()/60);for(;this.minute<s;){const n=++this.minute;if(!(n*60>=t)){if(n%2===1&&e.t3Totem){const o=this.spawn(oA,n);o&&this.totems.push({e:o,next:e.time+Au.every})}else if(n%2===0&&e.t3Caster){const o=this.spawn(mz,n);o&&(e.addBrain(o,pz),this.casters.push(o))}}}}pulse(e){const t=this.g,s=t.time;for(const n of t.enemies){if(n.dead||n.def.t3)continue;const o=n.totUntil<=0;o&&n.revUntil<=0&&this.buffed.push(n),n.totUntil=s+Au.secs,o&&Tp(n)}t.fxRoom(!0)&&t.addFx(ze("fx_blessing",e.x,e.y,{scale:1.6})),this.wave(e)}netPulse(e){this.pulse(e)}netRevenge(e,t,s){Cp=0;for(const n of e)!n.dead&&!n.def.t3&&this.avenge(n,!1);this.rageRing(t,s)}avenge(e,t){t&&!e.def.boss&&(e.hp=Math.min(e.maxHp,e.hp+e.maxHp*Mo.heal));const s=e.revUntil<=0;s&&(e.speedMult*=1+Mo.buff,e.totUntil<=0&&this.buffed.push(e)),e.revUntil=this.g.time+Mo.secs,s&&(Tp(e),Cp<vz&&this.g.fxRoom(!0)&&(Cp++,this.g.addFx(mc(aw(bz,e.x,e.y,wz),e))))}rageRing(e,t){const s=this.g;if(!s.fxRoom(!0))return;const n=s.zoneDecal("circle");n.setTint(.65,.3,.95),n.x=e,n.y=t,n.w=n.h=2*Mo.r;const o=s.time;s.addFx({view:new be,update:()=>{const i=(s.time-o)/kz;return i>=1?(n.dispose(),!0):(n.alpha=.4*(1-i*i),!1)}})}wave(e){const t=this.g,s=t.zoneDecal("circle");s.setTint(.45,.95,.55),s.x=e.x,s.y=e.y;const n=t.time;t.addFx({view:new be,update:()=>{const o=(t.time-n)/gz;return o>=1?(s.dispose(),!0):(s.w=s.h=2*(60+(fz-60)*o),s.alpha=.85*(1-o),!1)}})}spawn(e,t){var h;const s=this.g,n=s.farDoor();let o=0,i=0;if(n)({x:o,y:i}=n);else{const m=hz;let f=!1;for(let g=m.far,y=m.max;!f;y=g,g=Math.max(m.min,g-m.step)){for(let p=0;p<m.tries;p++){const b=ge()*Math.PI*2,v=g+ge()*(y-g);if(o=s.player.x+ee(b)*v,i=s.player.y+Q(b)*v,s.spawnable(o,i)){f=!0;break}}if(g===m.min)break}!f&&s.walk&&([o,i]=s.walk.nearestReachable(o,i,64)??s.walk.nearestReachable(s.player.x,s.player.y)??[s.player.x,s.player.y])}const r=s.spawnElite(e,o,i);if(!r)return null;const l=(h=s.coop)==null?void 0:h.partyScale(),c=Math.max(2,Math.ceil(s.runLength()/60)-1),u=Math.min(1,Math.max(0,(t-1)/(c-1)));return r.maxHp=r.hp=Math.round((Ky.from+(Ky.to-Ky.from)*u)*(l?l.hp:1)),s.events.onAnnounce(d("¡Ha aparecido un {name} en el mapa! Búscalo y mátalo",{name:d(r.def.name)})),r}onDeath(e){if(e.def.boss||e.def.t3||ge()>=Mo.chance)return;const t=this.g,s=Mo.r*Mo.r,n=t.coop?yz:null;n&&(n.length=0),Cp=0;for(const o of t.enemies){if(o.dead||o===e||o.def.t3)continue;const i=o.x-e.x,r=o.y-e.y;i*i+r*r>s||(this.avenge(o,!0),n&&o.nid&&n.length<iA&&n.push(o.nid))}n!=null&&n.length&&t.coop.t3Revenge(n,e.x,e.y),this.rageRing(e.x,e.y)}}const rA=999,Mz={guard:40,flee:50,double:50,speed:12,regen:12,targets:3,proj:5,repeat:3,pierce:5,lifesteal:10};function yv(a){return Mz[a]??rA}const $z={speed:3,regen:3,lifesteal:3,targets:15,proj:10,repeat:15,pierce:10},Ez=1.08;function Cz(a,e){return Math.ceil(($z[a]??1)*(e+1)*Ez**e)}const Al=500,ya=10,Z2=5,Tz=60,Az=120,Lz=8,jz=15,Pz=30,lA=3,Ap=10,eS=1500,qz={mob:10,mini:400,mvp:2500},_z=.1,tS=3,cA=20,Iz=.1,dA=3,Rz=.8;function Bz(a){const e=ju(a);return Math.round(Rz*e.basePerSecond*e.seconds*uA("mob",a))}function aS(a){return Math.min(dA,1+Math.floor(a/cA)*Iz)}function Dz(a,e){return uA(a,e)*(e>=Lu?Ci(1+Gz,e-Lu+1):1)}function uA(a,e){return qz[a]*(1+_z*(e-1))}const Lu=31,Nz=5,Oz=.04,sS=3e3,Fz=4e4,zz=.15,Hz=.3,Gz=.05,Vy=4,Uz=.25,Ps=We.filter(a=>a.map&&pt[a.id]&&!a.storyOnly&&!a.season&&a.tier<3);function hA(a){return pt[Ps[a].id].waves.map(t=>t.pool.filter(s=>Xe[s]&&!Xe[s].boss))}function pA(a){for(let e=a;e>=0;e--){const t=Ps[e],s=[...new Set(pt[t.id].bosses.map(n=>n.id))].filter(n=>n!==t.mvp.id&&Xe[n]);if(s.length)return s}return[]}function ju(a){const e=Math.min(Ps.length-1,Math.floor((a-1)/ya)),t=a-e*ya,s=Ps[e],n=hA(e),o=Math.min(n.length-1,Math.floor((t-1)/ya*n.length)),i=[...new Set([...n[o-1]??[],...n[o]])],r=pA(e),l=x=>r.length?r[x%r.length]:null,u=(t===ya?[s.mvp.id]:t===8?r.slice(0,3):t===5?[l(0),l(1)]:t===7?[l(1),l(2)]:t===3?[l(0)]:[]).filter(x=>!!x).map(x=>({id:x,mvp:x===s.mvp.id})),h=t===ya,m=Vc().mob,f=a>=Lu,g=f?m.hp*Ci(1+m.hpGrowth,a-1)*(1+Nz)*Ci(1+Oz,a-Lu):sS*Ci(Fz/sS,(a-1)/(Lu-2)),y=m.damage*Ci(1+m.dmgGrowth,a-1)*(f?1+zz:1),p=(x,k)=>9+k*.9+x*.6,b=h?0:Math.max(p(e,t),e?p(e-1,ya-1):0),v=x=>i.reduce((k,M)=>k+x(M),0)/Math.max(1,i.length);return{n:a,block:e,local:t,stage:s,pool:i,perSecond:b*(f?1+Hz:1),basePerSecond:b,hp:g/Math.max(1,v(x=>Xe[x].hp)),damage:y/Math.max(1,v(x=>Xe[x].damage)),mobHp:g,mobDmg:y,bosses:u,minis:r,mvp:h,seconds:h?Az:Tz}}const Kz={mob:{hp:1500,hpGrowth:.055,damage:16,dmgGrowth:.022},mini:{hp:50,damage:2.16},mvp:{hp:240,damage:2.2,speed:1.15}},Vc=lj("endless-tune",()=>structuredClone(Kz));function Pu(a){return!!a.promotion}const hs=a=>`${Math.round(a*1e4)/100}%`.replace(".",","),Vz=[{id:"dmg",name:"Daño"},{id:"pace",name:"Ritmo de ataque"},{id:"reach",name:"Alcance y objetivos"},{id:"survive",name:"Supervivencia"}],nS=.05,oS=.075,Rf=[{id:"damage",group:"dmg",name:"Daño",per:a=>d("+{v} de daño",{v:hs(nS*a)}),apply:(a,e)=>a.damageMult*=1+nS*e},{id:"crit",group:"dmg",name:"Crítico",per:a=>d("+{v} de probabilidad de crítico",{v:hs(.01*a)}),apply:(a,e)=>a.critChance+=.01*e},{id:"critDmg",group:"dmg",name:"Daño crítico",per:a=>d("+{v} de daño crítico",{v:hs(oS*a)}),apply:(a,e)=>a.critMult+=oS*e},{id:"boss",group:"dmg",name:"Daño a jefes y élites",per:a=>d("+{v} de daño a jefes y élites",{v:hs(.1*a)}),apply:(a,e)=>a.bossEliteMult+=.1*e},{id:"dot",group:"dmg",name:"Daño en el tiempo",per:a=>d("+{v} de daño en el tiempo",{v:hs(.3*a)}),apply:(a,e)=>a.dotDmg+=.3*e},{id:"haste",group:"pace",name:"Celeridad",per:a=>d("+{v} de Celeridad",{v:2*a}),apply:(a,e)=>a.haste+=.02*e},{id:"cast",group:"pace",name:"Rapidez de casteo",per:a=>d("+{v} de rapidez de casteo",{v:2*a}),apply:(a,e)=>a.castHaste+=.02*e},{id:"double",group:"pace",name:"Doble casteo",per:a=>d("+{v} de probabilidad de doble casteo",{v:hs(.02*a)}),apply:(a,e)=>a.doubleChance+=.02*e},{id:"area",group:"reach",name:"Área",per:a=>d("+{v} de área",{v:hs(.15*a)}),apply:(a,e)=>a.areaMult*=1+.15*e},{id:"reach",group:"reach",name:"Alcance cuerpo a cuerpo",per:a=>d("+{v} de alcance cuerpo a cuerpo",{v:hs(.1*a)}),apply:(a,e)=>a.reachMult+=.1*e},{id:"targets",group:"reach",name:"Objetivos",per:a=>d("+{v} objetivos",{v:a}),apply:(a,e)=>a.ext.towerTargets=e},{id:"proj",group:"reach",name:"Proyectiles",per:a=>d("+{v} proyectiles",{v:a}),apply:(a,e)=>a.ext.towerProj=e},{id:"repeat",group:"reach",name:"Pulsos",per:a=>d("+{v} pulsos",{v:a}),apply:(a,e)=>a.ext.towerRepeat=e},{id:"pierce",group:"reach",name:"Penetración",per:a=>d("+{v} de penetración",{v:hs(.1*a)}),apply:(a,e)=>a.ext.towerPierce=.1*e},{id:"hp",group:"survive",name:"Vida máxima",per:a=>d("+{v} de vida máxima",{v:hs(.1*a)}),apply:(a,e)=>a.maxHp*=1+.1*e},{id:"guard",group:"survive",name:"Aguante",per:a=>d("-{v} de daño recibido",{v:hs(.015*a)}),apply:(a,e)=>a.damageReduction+=.015*e},{id:"flee",group:"survive",name:"Esquiva",per:a=>d("+{v} de esquiva",{v:hs(.01*a)}),apply:(a,e)=>a.flee+=.01*e},{id:"regen",group:"survive",name:"Regeneración",per:a=>d("+{v} HP/s",{v:(.5*a).toFixed(1).replace(".",",")}),apply:(a,e)=>a.regen+=.5*e},{id:"lifesteal",group:"survive",name:"Robo de vida",per:a=>d("+{v} de robo de vida",{v:hs(1e-4*a)}),apply:(a,e)=>a.lifesteal+=1e-4*e},{id:"speed",group:"survive",name:"Velocidad",per:a=>d("+{v} de velocidad",{v:hs(.04*a)}),apply:(a,e)=>a.speedMult*=1+.04*e}];function iS(a,e){return Cz(a.id,e)}function mA(a){const e=(a-1)%ya+1;return 1+Math.floor((a-1)/ya)+(e===5?1:e===10?3:0)}function Xn(a){const e=a.endless??{};return{reached:e.reached??1,best:e.best??0,earned:e.earned??0,spent:e.spent??0,ups:{...e.ups??{}},skills:[...e.skills??[]]}}function qu(a,e){const t=st(a);if(!t)return null;const s=Xn(t);return e(s),t.endless=s,io(t),s}function fA(a){const e=a.mvpsDefeated??[];let t=0;for(const s of Ps){if(!Xm(e,s.mvp.id))break;t++}return t}function Wc(a){return Pu(a)?fA(a)*ya:0}function Lp(a){return a.earned-a.spent}function Wz(a,e){for(const t of Rf){const s=Math.max(0,Math.min(yv(t.id),Math.floor(e[t.id]??0)));s>0&&t.apply(a,s)}}function gA(a){const e=new Set;for(const o of a){const i=Math.min(Ps.length-1,Math.max(0,o));hA(i).flat().forEach(r=>e.add(r)),pA(i).forEach(r=>e.add(r)),e.add(Ps[i].mvp.id)}const t=new Set,s=new Set,n=(o,i)=>{if(typeof o=="string")!t.has(o)&&(re.manifest.sprites[o]?(t.add(o),Xe[o]&&n(Xe[o],0)):Xe[o]&&!s.has(Xe[o])&&n(Xe[o],0));else if(o&&typeof o=="object"&&i<6&&!s.has(o)){s.add(o);for(const r of Object.values(o))n(r,i+1)}};for(const o of e)n(o,0);return t}function rS(a){if(a<=1)return 0;const e=(a-2)%ya+1;return e===5||e===ya?lA:0}class Xz{constructor(e,t,s,n,o=null){w(this,"wave");w(this,"state","intro");w(this,"left",Vy);w(this,"acc",0);w(this,"nextSummon",0);w(this,"bossesIn",0);w(this,"bossList",[]);w(this,"warned",!1);w(this,"counted",new WeakMap);w(this,"points",0);w(this,"score",0);w(this,"waveScore",0);w(this,"quota",0);w(this,"failed",null);w(this,"combo",0);w(this,"bestCombo",0);w(this,"comboLeft",0);w(this,"offer",null);w(this,"picks",[]);w(this,"build",[]);w(this,"pending",[]);w(this,"scripted",null);w(this,"scriptedAt",0);w(this,"autoPicks",!1);w(this,"hurtMult",1);w(this,"cdMult",1);w(this,"floorTick",0);w(this,"themePending",-1);w(this,"comboEl");w(this,"shownCombo",0);w(this,"shownTier",0);w(this,"breakUntil",0);w(this,"cleared",0);w(this,"lastClearTick",0);w(this,"hud");w(this,"hudRows",0);w(this,"hudHtml","");w(this,"drawQueued",0);w(this,"drawNow",()=>{this.drawQueued=0,this.draw()});w(this,"speedText","");w(this,"speedOn",!1);w(this,"onSpeed",null);w(this,"theme",-1);w(this,"sheets",new Set);var c;this.g=e,this.startWave=t,this.lastWave=s,this.hooks=n,this.preset=o,this.wave=ju(t),this.hud=document.createElement("div"),this.hud.id="endless-hud",document.body.appendChild(this.hud),this.hud.addEventListener("pointerdown",u=>{var h,m,f;(m=(h=u.target).closest)!=null&&m.call(h,".eh-speed")&&(u.preventDefault(),u.stopPropagation(),(f=this.onSpeed)==null||f.call(this))}),(c=document.getElementById("timer-box"))==null||c.classList.add("hidden"),this.comboEl=document.createElement("div"),this.comboEl.id="endless-combo",this.comboEl.innerHTML=`<span class="ec-label">${d("Combo")}</span><b class="ec-num"></b><span class="ec-mult"></span><span class="ec-bar"><i></i></span>`,document.body.appendChild(this.comboEl),this.setTheme(this.wave.block,1.6);const i=e.towerDeitySkills();let r=i.length>0;const l=o;if(l){"rechoose"in l||(this.build=e.applyTowerPreset(l.cards),l.deity&&i.includes(l.deity)&&(e.setTowerDeity(l.deity),this.deityUps(),r=!1));for(let u=("rechoose"in l)?1:t;u<=t;u++)this.pending.push(u)}r?this.offerPick({kind:"deity",skills:i}):this.offerNext()}get floors(){return this.preset!==null}offerNext(){const e=this.pending.shift();e===void 0?this.offerCard():this.offerCard(rS(e),e)}skipFloor(){const e=this.wave;this.wave=ju(e.n+1),this.wave.block!==e.block&&this.g.towerDeityUp(),this.offerCard(rS(e.n+1),e.n+1)}deityUps(){for(let e=0;e<this.wave.block;e++)this.g.towerDeityUp()}destroy(){var e;this.drawQueued&&cancelAnimationFrame(this.drawQueued),this.drawQueued=0,this.hud.remove(),document.documentElement.style.removeProperty("--eh-h"),(e=document.getElementById("timer-box"))==null||e.classList.remove("hidden"),this.comboEl.remove()}offerPick(e){var t,s;this.offer=e,this.state="pick",this.floorTick=this.g.ticks,this.render(),(s=(t=this.hooks).onPick)==null||s.call(t,this)}offerCard(e=0,t=0){this.preset&&sw((this.g.seed^Math.imul(t,2654435761))>>>0);const s=this.g.towerCards(e);s.length?this.offerPick({kind:"card",cards:s}):this.afterPick()}choose(e){var s,n,o,i;const t=this.offer;return this.state!=="pick"||!t||!Number.isInteger(e)||e<0?!1:t.kind==="deity"?e>=t.skills.length?!1:(this.picks.push(this.g.ticks,e),this.offer=null,this.g.setTowerDeity(t.skills[e]),this.preset&&this.deityUps(),this.offerNext(),(n=(s=this.hooks).onPick)==null||n.call(s,this),!0):e>=t.cards.length?!1:(this.picks.push(this.g.ticks,e),this.offer=null,this.g.applyTowerCard(t.cards[e]),this.preset&&this.build.push(t.cards[e]),this.afterPick(),(i=(o=this.hooks).onPick)==null||i.call(o,this),!0)}afterPick(){if(this.pending.length)return this.offerNext();this.themePending>=0&&(this.setTheme(this.themePending,2.6),this.themePending=-1),this.state=this.cleared||this.wave.n>this.startWave?"rest":"intro",this.left=this.state==="intro"?Vy:Z2,this.floorTick=this.g.ticks,this.render()}beforeTick(){if(this.state!=="pick")return;const e=this.scripted;if(e&&this.scriptedAt+1<e.length)for(;this.scriptedAt+1<e.length&&e[this.scriptedAt]<=this.g.ticks&&this.state==="pick";)this.choose(e[this.scriptedAt+1]),this.scriptedAt+=2;else if(this.autoPicks)for(;this.state==="pick";)this.choose(0)}resumeTick(){return this.state==="pick"?this.g.ticks:this.floorTick}swapSheets(e,t){var n;if(zm)return;const s=gA(t?[e,e+1]:[e]);for(const o of this.g.enemies)o.dead||s.add(o.def.id);for(const o of this.sheets)s.has(o)||((n=re.sheets.get(o))==null||n.unload(),this.sheets.delete(o));for(const o of s)this.sheets.add(o);re.loadSheets(s)}setTheme(e,t){var o;if(e===this.theme)return;this.theme=e;const s=Ps[e],n=(o=this.g.map.themes.find(i=>i.id===s.id))==null?void 0:o.cells;n&&this.g.world3d.setGroundTheme(n,this.g.player.x,this.g.player.y,t,Jz[s.id]??11075528),this.g.world3d.setArenaTheme(s.id),this.swapSheets(e,!1),this.g.world3d.setGroundLight(Yz[s.id]??16777215),this.g.setStageMood(s.id),H.music("endless"),t>.1&&H.play("ef_portal",.6)}update(e){if(this.state==="done")return;if(this.combo>0&&(this.comboLeft-=e,this.comboLeft<=0&&(this.combo=0)),this.state==="pick"){this.render();return}if(this.state==="intro"||this.state==="rest"){this.left-=e,this.left<=0&&this.startWave_(),this.render();return}const t=this.wave;if(this.bossesIn<t.bosses.length&&this.left<=t.seconds-1.5){const o=t.bosses[this.bossesIn],i=this.bossesIn/t.bosses.length*Math.PI*2+ge()*.5,r=o.mvp?Vc().mvp:Vc().mini,l=this.g.endlessBoss(o.id,i,o.mvp,t.mobHp*r.hp,t.mobDmg*r.damage);l&&(this.counted.set(l,o.mvp?"mvp":"mini"),this.bossList.push(l),this.bossesIn++)}if(this.left-=e,t.mvp&&t.seconds-this.left>=this.nextSummon){this.nextSummon+=jz;const o=this.bossList.find(i=>!i.dead&&i.def.boss==="mvp");o&&(o.setState("attack"),this.summon(ez(o.def.id)??t.pool[Math.floor(ge()*t.pool.length)],o.x,o.y,Pz,170),H.play("mc_loud",.4))}this.acc+=e*t.perSecond;let s=-1;for(;this.acc>=1&&(s<0&&(s=this.g.enemies.reduce((r,l)=>r+(l.dead?0:1),0)),!(s>=eS));){this.acc-=1;const o=t.pool[Math.floor(ge()*t.pool.length)],i=this.g.endlessMob(o,t.hp,t.damage);if(!i)break;s++,this.counted.set(i,"mob")}this.acc>3&&(this.acc=3);const n=this.bossesIn<t.bosses.length||this.bossList.some(o=>!o.dead);!this.warned&&this.left<=Ap&&(n||this.waveScore<this.quota)&&(this.warned=!0,this.g.events.onAnnounce(n?d("¡{s} s para matar a los jefes!",{s:Ap}):d("¡{s} s para llegar a los puntos del piso!",{s:Ap}))),t.mvp&&!n?this.clearWave():this.left<=0&&(n?this.failFloor("boss"):this.waveScore<this.quota?this.failFloor("quota"):this.clearWave()),this.render()}failFloor(e){this.failed=e,this.state="done",this.g.endlessClear(),H.play("mc_loud",.5),this.g.events.onAnnounce(e==="boss"?d("¡Los jefes siguen vivos! Fin de la partida"):d("¡No has llegado a los puntos del piso! Fin de la partida")),this.render(),this.hooks.onComplete()}startWave_(){const e=this.wave;this.state="fight",this.bossesIn=0,this.bossList=[],this.warned=!1,this.acc=0,this.left=e.seconds,this.nextSummon=Lz,this.waveScore=0,this.quota=e.mvp?0:Bz(e.n),e.n%ya===ya-1&&this.swapSheets(e.block,!0),this.hooks.onStart(e.n);const t=e.bosses.find(s=>s.mvp);t&&H.music("boss"),H.play("mc_loud",.5),this.g.events.onAnnounce(t?d("¡Piso {n}! ¡MVP {name} ha aparecido!",{n:e.n,name:d(Xe[t.id].name)}):e.bosses.length?d("¡Piso {n}! ¡Jefes en camino!",{n:e.n}):d("¡Piso {n}!",{n:e.n}))}summon(e,t,s,n,o=110,power=1){const i=this.wave,r=Xe[e];if(!r||this.state!=="fight")return;let l=this.g.enemies.reduce((c,u)=>c+(u.dead?0:1),0);for(let c=0;c<n&&l<eS;c++){const u=c/n*Math.PI*2+ge()*.4,h=this.g.endlessMob(e,i.mobHp/Math.max(1,r.hp),i.mobDmg/Math.max(1,r.damage),!1,{x:t+ee(u)*o,y:s+Q(u)*o});h&&(empowerSummon(h,power),l++,this.counted.set(h,"mob"))}}onKill(e){const t=this.counted.get(e);if(!t||this.state!=="fight")return;this.counted.delete(e),this.combo++,this.comboLeft=tS,this.combo>this.bestCombo&&(this.bestCombo=this.combo);const s=Math.round(Dz(t,this.wave.n)*aS(this.combo));this.score+=s,this.waveScore+=s}clearWave(){var s;const e=this.wave,t=mA(e.n);if(this.points+=t,this.cleared++,this.lastClearTick=this.g.ticks,this.hooks.onCleared(e.n,t),this.g.fadeMobs(),this.g.healPlayer(this.g.stats.maxHp*Uz),H.play("ef_blessing",.5),e.n>=this.lastWave){this.state="done",this.g.events.onAnnounce(d("¡Has superado todos los pisos abiertos! +{p} puntos",{p:t})),this.render(),this.hooks.onComplete();return}if(this.wave=ju(e.n+1),this.g.events.onAnnounce(d("¡Piso {n} superado!",{n:e.n})),this.wave.block!==e.block){this.themePending=this.wave.block;const n=this.g.towerDeityUp();n&&this.g.events.onAnnounce(d("¡{skill} Deity sube a rango {r}!",{skill:((s=we[n])==null?void 0:s.name)??n,r:this.g.towerDeityRank()}))}H.music("endless"),this.offerCard(e.local===5||e.local===ya?lA:0,e.n+1)}renderCombo(e){const t=this.comboEl,s=this.g.time,n=o=>{t.classList.remove(o),t.offsetWidth,t.classList.add(o)};if(this.combo>=2){const o=Math.min(5,Math.floor((e-1)/.4)+1);if(this.combo!==this.shownCombo){if(t.querySelector(".ec-num").textContent=String(this.combo),t.querySelector(".ec-mult").textContent=`×${e.toFixed(1)}`,n("pop"),this.combo>this.shownCombo&&this.combo%cA===0&&e<=dA){n("burst");const i=document.createElement("span");i.className="ec-fly",i.textContent=`×${e.toFixed(1)}!`,t.appendChild(i),setTimeout(()=>i.remove(),1100)}this.shownCombo=this.combo}o!==this.shownTier&&(t.classList.remove(`t${this.shownTier}`),t.classList.add(`t${o}`),this.shownTier=o),t.classList.remove("broken"),t.classList.add("on"),t.querySelector(".ec-bar i").style.width=`${Math.round(Math.max(0,Math.min(1,this.comboLeft/tS))*100)}%`}else this.shownCombo>=2?(this.shownCombo>=10?(t.querySelector(".ec-num").textContent=d("¡Roto!"),n("broken"),this.breakUntil=s+.9):t.classList.remove("on"),this.shownCombo=0):this.breakUntil&&s>this.breakUntil&&(this.breakUntil=0,t.classList.remove("on","broken"))}render(){zm||this.drawQueued||(this.drawQueued=requestAnimationFrame(this.drawNow))}refresh(){this.render()}draw(){var M;const e=this.wave,t=Math.ceil(Math.max(0,this.left)),s=`${Math.floor(t/60)}:${String(t%60).padStart(2,"0")}`,n=new URL(`assets/stages/${e.stage.id}.jpg`,document.baseURI).href,o=this.state==="fight",i=o?e.seconds:this.state==="rest"?Z2:Vy,r=o||this.state==="rest"||this.state==="intro"?Math.max(0,Math.min(1,this.left/i)):0,l=e.bosses.length,c=o||this.state==="done"?this.bossList.filter(E=>E.dead).length:0,u=o&&(this.bossesIn<l||this.bossList.some(E=>!E.dead)),h=this.waveScore>=this.quota,m=o&&this.left<=Ap&&(u||!h),f=this.state==="pick"?((M=this.offer)==null?void 0:M.kind)==="deity"?d("Elige tu Deity"):d("Elige una carta"):this.state==="done"?this.failed?d("Fin de la partida"):d("¡Torre superada!"):o?s:d("Empieza en {s}",{s:t}),g=m?" danger":o?"":" wait",y=o||!!this.failed,p=y&&this.quota>0?`<div class="eh-bar eh-quota${h?" ok":m?" danger":""}"><i style="width:${Math.round(Math.min(1,this.waveScore/this.quota)*1e3)/10}%"></i><span>${h?"✓ ":""}${d("Puntos {a} / {b}",{a:this.waveScore.toLocaleString(),b:this.quota.toLocaleString()})}</span></div>`:"",b=y&&l?`<div class="eh-bar eh-boss${c>=l?" ok":m?" danger":""}"><i style="width:${Math.round(c/l*1e3)/10}%"></i><span>${c>=l?"✓ ":"☠ "}${d("Jefes {a} / {b}",{a:c,b:l})}</span></div>`:"",v=aS(this.combo);this.renderCombo(v);const x=`<div class="eh-panel">
+class Sz{constructor(e){w(this,"buffed",[]);w(this,"tick",0);w(this,"totems",[]);w(this,"casters",[]);w(this,"minute",0);w(this,"mvp",!1);this.g=e}update(e,t){var o;const s=this.g;if(this.tick+=e,this.tick<xz)return;this.tick=0;const n=s.time;for(let i=this.buffed.length-1;i>=0;i--){const r=this.buffed[i],l=r.dead||r.removed;!l&&r.revUntil>0&&r.revUntil<=n&&(r.revUntil=0,r.speedMult/=1+Mo.buff,Tp(r)),!l&&r.totUntil>0&&r.totUntil<=n&&(r.totUntil=0,Tp(r)),(l||r.revUntil===0&&r.totUntil===0)&&(this.buffed[i]=this.buffed[this.buffed.length-1],this.buffed.pop())}if(!(!t||this.mvp)){if(!s.isThrone()){for(const i of s.bosses)if(i.def.boss==="mvp"){this.mvp=!0;for(const r of this.totems)r.e.dead||s.forceKill(r.e);for(const r of this.casters)r.dead||s.forceKill(r);this.totems.length=this.casters.length=0;return}}this.turns();for(let i=this.totems.length-1;i>=0;i--){const r=this.totems[i];if(r.e.dead||r.e.removed){this.totems.splice(i,1);continue}n<r.next||(r.next=n+Au.every,this.pulse(r.e),(o=s.coop)==null||o.t3Pulse(r.e))}for(let i=this.casters.length-1;i>=0;i--)(this.casters[i].dead||this.casters[i].removed)&&this.casters.splice(i,1)}}turns(){const e=this.g,t=e.runLength(),s=Math.floor(e.runSecs()/60);for(;this.minute<s;){const n=++this.minute;if(!(n*60>=t)){if(n%2===1&&e.t3Totem){const o=this.spawn(oA,n);o&&this.totems.push({e:o,next:e.time+Au.every})}else if(n%2===0&&e.t3Caster){const o=this.spawn(mz,n);o&&(e.addBrain(o,pz),this.casters.push(o))}}}}pulse(e){const t=this.g,s=t.time;for(const n of t.enemies){if(n.dead||n.def.t3)continue;const o=n.totUntil<=0;o&&n.revUntil<=0&&this.buffed.push(n),n.totUntil=s+Au.secs,o&&Tp(n)}t.fxRoom(!0)&&t.addFx(ze("fx_blessing",e.x,e.y,{scale:1.6})),this.wave(e)}netPulse(e){this.pulse(e)}netRevenge(e,t,s){Cp=0;for(const n of e)!n.dead&&!n.def.t3&&this.avenge(n,!1);this.rageRing(t,s)}avenge(e,t){t&&!e.def.boss&&(e.hp=Math.min(e.maxHp,e.hp+e.maxHp*Mo.heal));const s=e.revUntil<=0;s&&(e.speedMult*=1+Mo.buff,e.totUntil<=0&&this.buffed.push(e)),e.revUntil=this.g.time+Mo.secs,s&&(Tp(e),Cp<vz&&this.g.fxRoom(!0)&&(Cp++,this.g.addFx(mc(aw(bz,e.x,e.y,wz),e))))}rageRing(e,t){const s=this.g;if(!s.fxRoom(!0))return;const n=s.zoneDecal("circle");n.setTint(.65,.3,.95),n.x=e,n.y=t,n.w=n.h=2*Mo.r;const o=s.time;s.addFx({view:new be,update:()=>{const i=(s.time-o)/kz;return i>=1?(n.dispose(),!0):(n.alpha=.4*(1-i*i),!1)}})}wave(e){const t=this.g,s=t.zoneDecal("circle");s.setTint(.45,.95,.55),s.x=e.x,s.y=e.y;const n=t.time;t.addFx({view:new be,update:()=>{const o=(t.time-n)/gz;return o>=1?(s.dispose(),!0):(s.w=s.h=2*(60+(fz-60)*o),s.alpha=.85*(1-o),!1)}})}spawn(e,t){var h;const s=this.g,n=s.farDoor();let o=0,i=0;if(n)({x:o,y:i}=n);else{const m=hz;let f=!1;for(let g=m.far,y=m.max;!f;y=g,g=Math.max(m.min,g-m.step)){for(let p=0;p<m.tries;p++){const b=ge()*Math.PI*2,v=g+ge()*(y-g);if(o=s.player.x+ee(b)*v,i=s.player.y+Q(b)*v,s.spawnable(o,i)){f=!0;break}}if(g===m.min)break}!f&&s.walk&&([o,i]=s.walk.nearestReachable(o,i,64)??s.walk.nearestReachable(s.player.x,s.player.y)??[s.player.x,s.player.y])}const r=s.spawnElite(e,o,i);if(!r)return null;const l=(h=s.coop)==null?void 0:h.partyScale(),c=Math.max(2,Math.ceil(s.runLength()/60)-1),u=Math.min(1,Math.max(0,(t-1)/(c-1)));return r.maxHp=r.hp=Math.round((Ky.from+(Ky.to-Ky.from)*u)*(l?l.hp:1)),s.events.onAnnounce(d("¡Ha aparecido un {name} en el mapa! Búscalo y mátalo",{name:d(r.def.name)})),r}onDeath(e){if(e.def.boss||e.def.t3||ge()>=Mo.chance)return;const t=this.g,s=Mo.r*Mo.r,n=t.coop?yz:null;n&&(n.length=0),Cp=0;for(const o of t.enemies){if(o.dead||o===e||o.def.t3)continue;const i=o.x-e.x,r=o.y-e.y;i*i+r*r>s||(this.avenge(o,!0),n&&o.nid&&n.length<iA&&n.push(o.nid))}n!=null&&n.length&&t.coop.t3Revenge(n,e.x,e.y),this.rageRing(e.x,e.y)}}const rA=999,Mz={guard:40,flee:50,double:50,speed:12,regen:12,targets:3,proj:5,repeat:3,pierce:5,lifesteal:10};function yv(a){return Mz[a]??rA}const $z={speed:3,regen:3,lifesteal:3,targets:15,proj:10,repeat:15,pierce:10},Ez=1.08;function Cz(a,e){return Math.ceil(($z[a]??1)*(e+1)*Ez**e)}const Al=500,ya=10,Z2=5,Tz=60,Az=120,Lz=8,jz=15,Pz=30,lA=3,Ap=10,eS=1500,qz={mob:10,mini:400,mvp:2500},_z=.1,tS=3,cA=20,Iz=.1,dA=3,Rz=.8;function Bz(a){const e=ju(a);return Math.round(Rz*e.basePerSecond*e.seconds*uA("mob",a))}function aS(a){return Math.min(dA,1+Math.floor(a/cA)*Iz)}function Dz(a,e){return uA(a,e)*(e>=Lu?Ci(1+Gz,e-Lu+1):1)}function uA(a,e){return qz[a]*(1+_z*(e-1))}const Lu=31,Nz=5,Oz=.04,sS=3e3,Fz=4e4,zz=.15,Hz=.3,Gz=.05,Vy=4,Uz=.25,Ps=We.filter(a=>a.map&&pt[a.id]&&!a.storyOnly&&!a.season&&a.tier<3);function hA(a){return pt[Ps[a].id].waves.map(t=>t.pool.filter(s=>Xe[s]&&!Xe[s].boss))}function pA(a){for(let e=a;e>=0;e--){const t=Ps[e],s=[...new Set(pt[t.id].bosses.map(n=>n.id))].filter(n=>n!==t.mvp.id&&Xe[n]);if(s.length)return s}return[]}function ju(a){const e=Math.min(Ps.length-1,Math.floor((a-1)/ya)),t=a-e*ya,s=Ps[e],n=hA(e),o=Math.min(n.length-1,Math.floor((t-1)/ya*n.length)),i=[...new Set([...n[o-1]??[],...n[o]])],r=pA(e),l=x=>r.length?r[x%r.length]:null,u=(t===ya?[s.mvp.id]:t===8?r.slice(0,3):t===5?[l(0),l(1)]:t===7?[l(1),l(2)]:t===3?[l(0)]:[]).filter(x=>!!x).map(x=>({id:x,mvp:x===s.mvp.id})),h=t===ya,m=Vc().mob,f=a>=Lu,g=f?m.hp*Ci(1+m.hpGrowth,a-1)*(1+Nz)*Ci(1+Oz,a-Lu):sS*Ci(Fz/sS,(a-1)/(Lu-2)),y=m.damage*Ci(1+m.dmgGrowth,a-1)*(f?1+zz:1),p=(x,k)=>9+k*.9+x*.6,b=h?0:Math.max(p(e,t),e?p(e-1,ya-1):0),v=x=>i.reduce((k,M)=>k+x(M),0)/Math.max(1,i.length);return{n:a,block:e,local:t,stage:s,pool:i,perSecond:b*(f?1+Hz:1),basePerSecond:b,hp:g/Math.max(1,v(x=>Xe[x].hp)),damage:y/Math.max(1,v(x=>Xe[x].damage)),mobHp:g,mobDmg:y,bosses:u,minis:r,mvp:h,seconds:h?Az:Tz}}const Kz={mob:{hp:1500,hpGrowth:.055,damage:16,dmgGrowth:.022},mini:{hp:50,damage:2.16},mvp:{hp:240,damage:2.2,speed:1.15}},Vc=lj("endless-tune",()=>structuredClone(Kz));
+function Pu(character){
+  return !!character.promotion || (isStandaloneGame() && awakened$(character));
+}
+const hs=a=>`${Math.round(a*1e4)/100}%`.replace(".",","),Vz=[{id:"dmg",name:"Daño"},{id:"pace",name:"Ritmo de ataque"},{id:"reach",name:"Alcance y objetivos"},{id:"survive",name:"Supervivencia"}],nS=.05,oS=.075,Rf=[{id:"damage",group:"dmg",name:"Daño",per:a=>d("+{v} de daño",{v:hs(nS*a)}),apply:(a,e)=>a.damageMult*=1+nS*e},{id:"crit",group:"dmg",name:"Crítico",per:a=>d("+{v} de probabilidad de crítico",{v:hs(.01*a)}),apply:(a,e)=>a.critChance+=.01*e},{id:"critDmg",group:"dmg",name:"Daño crítico",per:a=>d("+{v} de daño crítico",{v:hs(oS*a)}),apply:(a,e)=>a.critMult+=oS*e},{id:"boss",group:"dmg",name:"Daño a jefes y élites",per:a=>d("+{v} de daño a jefes y élites",{v:hs(.1*a)}),apply:(a,e)=>a.bossEliteMult+=.1*e},{id:"dot",group:"dmg",name:"Daño en el tiempo",per:a=>d("+{v} de daño en el tiempo",{v:hs(.3*a)}),apply:(a,e)=>a.dotDmg+=.3*e},{id:"haste",group:"pace",name:"Celeridad",per:a=>d("+{v} de Celeridad",{v:2*a}),apply:(a,e)=>a.haste+=.02*e},{id:"cast",group:"pace",name:"Rapidez de casteo",per:a=>d("+{v} de rapidez de casteo",{v:2*a}),apply:(a,e)=>a.castHaste+=.02*e},{id:"double",group:"pace",name:"Doble casteo",per:a=>d("+{v} de probabilidad de doble casteo",{v:hs(.02*a)}),apply:(a,e)=>a.doubleChance+=.02*e},{id:"area",group:"reach",name:"Área",per:a=>d("+{v} de área",{v:hs(.15*a)}),apply:(a,e)=>a.areaMult*=1+.15*e},{id:"reach",group:"reach",name:"Alcance cuerpo a cuerpo",per:a=>d("+{v} de alcance cuerpo a cuerpo",{v:hs(.1*a)}),apply:(a,e)=>a.reachMult+=.1*e},{id:"targets",group:"reach",name:"Objetivos",per:a=>d("+{v} objetivos",{v:a}),apply:(a,e)=>a.ext.towerTargets=e},{id:"proj",group:"reach",name:"Proyectiles",per:a=>d("+{v} proyectiles",{v:a}),apply:(a,e)=>a.ext.towerProj=e},{id:"repeat",group:"reach",name:"Pulsos",per:a=>d("+{v} pulsos",{v:a}),apply:(a,e)=>a.ext.towerRepeat=e},{id:"pierce",group:"reach",name:"Penetración",per:a=>d("+{v} de penetración",{v:hs(.1*a)}),apply:(a,e)=>a.ext.towerPierce=.1*e},{id:"hp",group:"survive",name:"Vida máxima",per:a=>d("+{v} de vida máxima",{v:hs(.1*a)}),apply:(a,e)=>a.maxHp*=1+.1*e},{id:"guard",group:"survive",name:"Aguante",per:a=>d("-{v} de daño recibido",{v:hs(.015*a)}),apply:(a,e)=>a.damageReduction+=.015*e},{id:"flee",group:"survive",name:"Esquiva",per:a=>d("+{v} de esquiva",{v:hs(.01*a)}),apply:(a,e)=>a.flee+=.01*e},{id:"regen",group:"survive",name:"Regeneración",per:a=>d("+{v} HP/s",{v:(.5*a).toFixed(1).replace(".",",")}),apply:(a,e)=>a.regen+=.5*e},{id:"lifesteal",group:"survive",name:"Robo de vida",per:a=>d("+{v} de robo de vida",{v:hs(1e-4*a)}),apply:(a,e)=>a.lifesteal+=1e-4*e},{id:"speed",group:"survive",name:"Velocidad",per:a=>d("+{v} de velocidad",{v:hs(.04*a)}),apply:(a,e)=>a.speedMult*=1+.04*e}];function iS(a,e){return Cz(a.id,e)}function mA(a){const e=(a-1)%ya+1;return 1+Math.floor((a-1)/ya)+(e===5?1:e===10?3:0)}function Xn(a){const e=a.endless??{};return{reached:e.reached??1,best:e.best??0,earned:e.earned??0,spent:e.spent??0,ups:{...e.ups??{}},skills:[...e.skills??[]]}}function qu(a,e){const t=st(a);if(!t)return null;const s=Xn(t);return e(s),t.endless=s,io(t),s}function fA(a){const e=a.mvpsDefeated??[];let t=0;for(const s of Ps){if(!Xm(e,s.mvp.id))break;t++}return t}function Wc(a){return Pu(a)?fA(a)*ya:0}function Lp(a){return a.earned-a.spent}function Wz(a,e){for(const t of Rf){const s=Math.max(0,Math.min(yv(t.id),Math.floor(e[t.id]??0)));s>0&&t.apply(a,s)}}function gA(a){const e=new Set;for(const o of a){const i=Math.min(Ps.length-1,Math.max(0,o));hA(i).flat().forEach(r=>e.add(r)),pA(i).forEach(r=>e.add(r)),e.add(Ps[i].mvp.id)}const t=new Set,s=new Set,n=(o,i)=>{if(typeof o=="string")!t.has(o)&&(re.manifest.sprites[o]?(t.add(o),Xe[o]&&n(Xe[o],0)):Xe[o]&&!s.has(Xe[o])&&n(Xe[o],0));else if(o&&typeof o=="object"&&i<6&&!s.has(o)){s.add(o);for(const r of Object.values(o))n(r,i+1)}};for(const o of e)n(o,0);return t}function rS(a){if(a<=1)return 0;const e=(a-2)%ya+1;return e===5||e===ya?lA:0}class Xz{constructor(e,t,s,n,o=null){w(this,"wave");w(this,"state","intro");w(this,"left",Vy);w(this,"acc",0);w(this,"nextSummon",0);w(this,"bossesIn",0);w(this,"bossList",[]);w(this,"warned",!1);w(this,"counted",new WeakMap);w(this,"points",0);w(this,"score",0);w(this,"waveScore",0);w(this,"quota",0);w(this,"failed",null);w(this,"combo",0);w(this,"bestCombo",0);w(this,"comboLeft",0);w(this,"offer",null);w(this,"picks",[]);w(this,"build",[]);w(this,"pending",[]);w(this,"scripted",null);w(this,"scriptedAt",0);w(this,"autoPicks",!1);w(this,"hurtMult",1);w(this,"cdMult",1);w(this,"floorTick",0);w(this,"themePending",-1);w(this,"comboEl");w(this,"shownCombo",0);w(this,"shownTier",0);w(this,"breakUntil",0);w(this,"cleared",0);w(this,"lastClearTick",0);w(this,"hud");w(this,"hudRows",0);w(this,"hudHtml","");w(this,"drawQueued",0);w(this,"drawNow",()=>{this.drawQueued=0,this.draw()});w(this,"speedText","");w(this,"speedOn",!1);w(this,"onSpeed",null);w(this,"theme",-1);w(this,"sheets",new Set);var c;this.g=e,this.startWave=t,this.lastWave=s,this.hooks=n,this.preset=o,this.wave=ju(t),this.hud=document.createElement("div"),this.hud.id="endless-hud",document.body.appendChild(this.hud),this.hud.addEventListener("pointerdown",u=>{var h,m,f;(m=(h=u.target).closest)!=null&&m.call(h,".eh-speed")&&(u.preventDefault(),u.stopPropagation(),(f=this.onSpeed)==null||f.call(this))}),(c=document.getElementById("timer-box"))==null||c.classList.add("hidden"),this.comboEl=document.createElement("div"),this.comboEl.id="endless-combo",this.comboEl.innerHTML=`<span class="ec-label">${d("Combo")}</span><b class="ec-num"></b><span class="ec-mult"></span><span class="ec-bar"><i></i></span>`,document.body.appendChild(this.comboEl),this.setTheme(this.wave.block,1.6);const i=e.towerDeitySkills();let r=i.length>0;const l=o;if(l){"rechoose"in l||(this.build=e.applyTowerPreset(l.cards),l.deity&&i.includes(l.deity)&&(e.setTowerDeity(l.deity),this.deityUps(),r=!1));for(let u=("rechoose"in l)?1:t;u<=t;u++)this.pending.push(u)}r?this.offerPick({kind:"deity",skills:i}):this.offerNext()}get floors(){return this.preset!==null}offerNext(){const e=this.pending.shift();e===void 0?this.offerCard():this.offerCard(rS(e),e)}skipFloor(){const e=this.wave;this.wave=ju(e.n+1),this.wave.block!==e.block&&this.g.towerDeityUp(),this.offerCard(rS(e.n+1),e.n+1)}deityUps(){for(let e=0;e<this.wave.block;e++)this.g.towerDeityUp()}destroy(){var e;this.drawQueued&&cancelAnimationFrame(this.drawQueued),this.drawQueued=0,this.hud.remove(),document.documentElement.style.removeProperty("--eh-h"),(e=document.getElementById("timer-box"))==null||e.classList.remove("hidden"),this.comboEl.remove()}offerPick(e){var t,s;this.offer=e,this.state="pick",this.floorTick=this.g.ticks,this.render(),(s=(t=this.hooks).onPick)==null||s.call(t,this)}offerCard(e=0,t=0){this.preset&&sw((this.g.seed^Math.imul(t,2654435761))>>>0);const s=this.g.towerCards(e);s.length?this.offerPick({kind:"card",cards:s}):this.afterPick()}choose(e){var s,n,o,i;const t=this.offer;return this.state!=="pick"||!t||!Number.isInteger(e)||e<0?!1:t.kind==="deity"?e>=t.skills.length?!1:(this.picks.push(this.g.ticks,e),this.offer=null,this.g.setTowerDeity(t.skills[e]),this.preset&&this.deityUps(),this.offerNext(),(n=(s=this.hooks).onPick)==null||n.call(s,this),!0):e>=t.cards.length?!1:(this.picks.push(this.g.ticks,e),this.offer=null,this.g.applyTowerCard(t.cards[e]),this.preset&&this.build.push(t.cards[e]),this.afterPick(),(i=(o=this.hooks).onPick)==null||i.call(o,this),!0)}afterPick(){if(this.pending.length)return this.offerNext();this.themePending>=0&&(this.setTheme(this.themePending,2.6),this.themePending=-1),this.state=this.cleared||this.wave.n>this.startWave?"rest":"intro",this.left=this.state==="intro"?Vy:Z2,this.floorTick=this.g.ticks,this.render()}beforeTick(){if(this.state!=="pick")return;const e=this.scripted;if(e&&this.scriptedAt+1<e.length)for(;this.scriptedAt+1<e.length&&e[this.scriptedAt]<=this.g.ticks&&this.state==="pick";)this.choose(e[this.scriptedAt+1]),this.scriptedAt+=2;else if(this.autoPicks)for(;this.state==="pick";)this.choose(0)}resumeTick(){return this.state==="pick"?this.g.ticks:this.floorTick}swapSheets(e,t){var n;if(zm)return;const s=gA(t?[e,e+1]:[e]);for(const o of this.g.enemies)o.dead||s.add(o.def.id);for(const o of this.sheets)s.has(o)||((n=re.sheets.get(o))==null||n.unload(),this.sheets.delete(o));for(const o of s)this.sheets.add(o);re.loadSheets(s)}setTheme(e,t){var o;if(e===this.theme)return;this.theme=e;const s=Ps[e],n=(o=this.g.map.themes.find(i=>i.id===s.id))==null?void 0:o.cells;n&&this.g.world3d.setGroundTheme(n,this.g.player.x,this.g.player.y,t,Jz[s.id]??11075528),this.g.world3d.setArenaTheme(s.id),this.swapSheets(e,!1),this.g.world3d.setGroundLight(Yz[s.id]??16777215),this.g.setStageMood(s.id),H.music("endless"),t>.1&&H.play("ef_portal",.6)}update(e){if(this.state==="done")return;if(this.combo>0&&(this.comboLeft-=e,this.comboLeft<=0&&(this.combo=0)),this.state==="pick"){this.render();return}if(this.state==="intro"||this.state==="rest"){this.left-=e,this.left<=0&&this.startWave_(),this.render();return}const t=this.wave;if(this.bossesIn<t.bosses.length&&this.left<=t.seconds-1.5){const o=t.bosses[this.bossesIn],i=this.bossesIn/t.bosses.length*Math.PI*2+ge()*.5,r=o.mvp?Vc().mvp:Vc().mini,l=this.g.endlessBoss(o.id,i,o.mvp,t.mobHp*r.hp,t.mobDmg*r.damage);l&&(this.counted.set(l,o.mvp?"mvp":"mini"),this.bossList.push(l),this.bossesIn++)}if(this.left-=e,t.mvp&&t.seconds-this.left>=this.nextSummon){this.nextSummon+=jz;const o=this.bossList.find(i=>!i.dead&&i.def.boss==="mvp");o&&(o.setState("attack"),this.summon(ez(o.def.id)??t.pool[Math.floor(ge()*t.pool.length)],o.x,o.y,Pz,170),H.play("mc_loud",.4))}this.acc+=e*t.perSecond;let s=-1;for(;this.acc>=1&&(s<0&&(s=this.g.enemies.reduce((r,l)=>r+(l.dead?0:1),0)),!(s>=eS));){this.acc-=1;const o=t.pool[Math.floor(ge()*t.pool.length)],i=this.g.endlessMob(o,t.hp,t.damage);if(!i)break;s++,this.counted.set(i,"mob")}this.acc>3&&(this.acc=3);const n=this.bossesIn<t.bosses.length||this.bossList.some(o=>!o.dead);!this.warned&&this.left<=Ap&&(n||this.waveScore<this.quota)&&(this.warned=!0,this.g.events.onAnnounce(n?d("¡{s} s para matar a los jefes!",{s:Ap}):d("¡{s} s para llegar a los puntos del piso!",{s:Ap}))),t.mvp&&!n?this.clearWave():this.left<=0&&(n?this.failFloor("boss"):this.waveScore<this.quota?this.failFloor("quota"):this.clearWave()),this.render()}failFloor(e){this.failed=e,this.state="done",this.g.endlessClear(),H.play("mc_loud",.5),this.g.events.onAnnounce(e==="boss"?d("¡Los jefes siguen vivos! Fin de la partida"):d("¡No has llegado a los puntos del piso! Fin de la partida")),this.render(),this.hooks.onComplete()}startWave_(){const e=this.wave;this.state="fight",this.bossesIn=0,this.bossList=[],this.warned=!1,this.acc=0,this.left=e.seconds,this.nextSummon=Lz,this.waveScore=0,this.quota=e.mvp?0:Bz(e.n),e.n%ya===ya-1&&this.swapSheets(e.block,!0),this.hooks.onStart(e.n);const t=e.bosses.find(s=>s.mvp);t&&H.music("boss"),H.play("mc_loud",.5),this.g.events.onAnnounce(t?d("¡Piso {n}! ¡MVP {name} ha aparecido!",{n:e.n,name:d(Xe[t.id].name)}):e.bosses.length?d("¡Piso {n}! ¡Jefes en camino!",{n:e.n}):d("¡Piso {n}!",{n:e.n}))}summon(e,t,s,n,o=110,power=1){const i=this.wave,r=Xe[e];if(!r||this.state!=="fight")return;let l=this.g.enemies.reduce((c,u)=>c+(u.dead?0:1),0);for(let c=0;c<n&&l<eS;c++){const u=c/n*Math.PI*2+ge()*.4,h=this.g.endlessMob(e,i.mobHp/Math.max(1,r.hp),i.mobDmg/Math.max(1,r.damage),!1,{x:t+ee(u)*o,y:s+Q(u)*o});h&&(empowerSummon(h,power),l++,this.counted.set(h,"mob"))}}onKill(e){const t=this.counted.get(e);if(!t||this.state!=="fight")return;this.counted.delete(e),this.combo++,this.comboLeft=tS,this.combo>this.bestCombo&&(this.bestCombo=this.combo);const s=Math.round(Dz(t,this.wave.n)*aS(this.combo));this.score+=s,this.waveScore+=s}clearWave(){var s;const e=this.wave,t=mA(e.n);if(this.points+=t,this.cleared++,this.lastClearTick=this.g.ticks,this.hooks.onCleared(e.n,t),this.g.fadeMobs(),this.g.healPlayer(this.g.stats.maxHp*Uz),H.play("ef_blessing",.5),e.n>=this.lastWave){this.state="done",this.g.events.onAnnounce(d("¡Has superado todos los pisos abiertos! +{p} puntos",{p:t})),this.render(),this.hooks.onComplete();return}if(this.wave=ju(e.n+1),this.g.events.onAnnounce(d("¡Piso {n} superado!",{n:e.n})),this.wave.block!==e.block){this.themePending=this.wave.block;const n=this.g.towerDeityUp();n&&this.g.events.onAnnounce(d("¡{skill} Deity sube a rango {r}!",{skill:((s=we[n])==null?void 0:s.name)??n,r:this.g.towerDeityRank()}))}H.music("endless"),this.offerCard(e.local===5||e.local===ya?lA:0,e.n+1)}renderCombo(e){const t=this.comboEl,s=this.g.time,n=o=>{t.classList.remove(o),t.offsetWidth,t.classList.add(o)};if(this.combo>=2){const o=Math.min(5,Math.floor((e-1)/.4)+1);if(this.combo!==this.shownCombo){if(t.querySelector(".ec-num").textContent=String(this.combo),t.querySelector(".ec-mult").textContent=`×${e.toFixed(1)}`,n("pop"),this.combo>this.shownCombo&&this.combo%cA===0&&e<=dA){n("burst");const i=document.createElement("span");i.className="ec-fly",i.textContent=`×${e.toFixed(1)}!`,t.appendChild(i),setTimeout(()=>i.remove(),1100)}this.shownCombo=this.combo}o!==this.shownTier&&(t.classList.remove(`t${this.shownTier}`),t.classList.add(`t${o}`),this.shownTier=o),t.classList.remove("broken"),t.classList.add("on"),t.querySelector(".ec-bar i").style.width=`${Math.round(Math.max(0,Math.min(1,this.comboLeft/tS))*100)}%`}else this.shownCombo>=2?(this.shownCombo>=10?(t.querySelector(".ec-num").textContent=d("¡Roto!"),n("broken"),this.breakUntil=s+.9):t.classList.remove("on"),this.shownCombo=0):this.breakUntil&&s>this.breakUntil&&(this.breakUntil=0,t.classList.remove("on","broken"))}render(){zm||this.drawQueued||(this.drawQueued=requestAnimationFrame(this.drawNow))}refresh(){this.render()}draw(){var M;const e=this.wave,t=Math.ceil(Math.max(0,this.left)),s=`${Math.floor(t/60)}:${String(t%60).padStart(2,"0")}`,n=new URL(`assets/stages/${e.stage.id}.jpg`,document.baseURI).href,o=this.state==="fight",i=o?e.seconds:this.state==="rest"?Z2:Vy,r=o||this.state==="rest"||this.state==="intro"?Math.max(0,Math.min(1,this.left/i)):0,l=e.bosses.length,c=o||this.state==="done"?this.bossList.filter(E=>E.dead).length:0,u=o&&(this.bossesIn<l||this.bossList.some(E=>!E.dead)),h=this.waveScore>=this.quota,m=o&&this.left<=Ap&&(u||!h),f=this.state==="pick"?((M=this.offer)==null?void 0:M.kind)==="deity"?d("Elige tu Deity"):d("Elige una carta"):this.state==="done"?this.failed?d("Fin de la partida"):d("¡Torre superada!"):o?s:d("Empieza en {s}",{s:t}),g=m?" danger":o?"":" wait",y=o||!!this.failed,p=y&&this.quota>0?`<div class="eh-bar eh-quota${h?" ok":m?" danger":""}"><i style="width:${Math.round(Math.min(1,this.waveScore/this.quota)*1e3)/10}%"></i><span>${h?"✓ ":""}${d("Puntos {a} / {b}",{a:this.waveScore.toLocaleString(),b:this.quota.toLocaleString()})}</span></div>`:"",b=y&&l?`<div class="eh-bar eh-boss${c>=l?" ok":m?" danger":""}"><i style="width:${Math.round(c/l*1e3)/10}%"></i><span>${c>=l?"✓ ":"☠ "}${d("Jefes {a} / {b}",{a:c,b:l})}</span></div>`:"",v=aS(this.combo);this.renderCombo(v);const x=`<div class="eh-panel">
         <div class="eh-wave" style="--art:url('${n}')"><small>${d("Piso")}</small><b>${e.n}</b><i>${e.stage.name} · ${e.local}/${ya}</i></div>
         <div class="eh-main">
           <div class="eh-top"><span class="eh-score">${this.preset?d("Por pisos"):this.score.toLocaleString()}</span>${this.speedText?`<button class="eh-speed${this.speedOn?" on":""}" title="${d("Velocidad (V): solo en los pisos que ya tienes superados")}">${this.speedText}</button>`:""}</div>
@@ -3519,9 +3557,102 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       <div class="eq-name"><b>${ot(Aa(ae.id))}</b>${pe?`<span class="gs">GS <b>${U5(ae.id,t.job)}</b></span>`:""}</div>
       <span class="muted">${Ge}</span>
       ${Pe}
-    </div></div>`,(Je=Z.querySelector("[data-pet-use]"))==null||Je.addEventListener("click",()=>{t.pet=t.pet===ae.id?void 0:ae.id,H.ui("ef_blessing",.3),n(),De(),zh()})});let he="head_top";const He=zP.filter(I=>Object.values(_a).some(P=>P.slot===I));let zt;const la=I=>{var P;if(!zt){zt=new Set;for(const X of We){for(const Z of X.monsters)zt.add(Z);for(const Z of X.minis)zt.add(Z.id);zt.add(X.mvp.id)}}return(P=_a[I].drop)==null?void 0:P.find(X=>zt.has(X))},ii=I=>{const P=_a[I];return!!(P.tower||P.kills||P.ball!==void 0||P.drop&&la(I))};let us;const Q1=I=>ua.find(P=>P.id===I).name,Z1=I=>{var X;const P=_a[I];if(P.slot==="weapon"){const Z=(X=zo(t).find(ae=>ae.slot==="weapon"))==null?void 0:X.def;if((Z==null?void 0:Z.wtype)!==P.wtype)return d("Se ve con un arma de tipo {w} equipada.",{w:Hm(P.wtype)});if(t.equipped.shield&&!Dc(t))return d("No se ve llevando un arma en cada mano.")}else if(P.slot==="shield"&&!Dc(t))return d("Se ve con un escudo equipado.");return lm(P.slot.startsWith("head")?"head":P.slot,CE(Cn(t)),t.look.gender,I)?null:d("No tiene aspecto para tu job.")},B3=I=>{var pe,de;const P=_a[I];if(P.tower)return d("Se consigue al superar el piso {n} de la Endless Tower.",{n:P.tower});if(P.ball!==void 0)return XMAS_BALL_IDS.includes(P.ball)?d("Sale en el {ball}: ábrelo con Papá Noel en la plaza.",{ball:d(Xs[P.ball])}):d("Sale en la {ball}: ábrela con la Anfitriona del Festival de la plaza.",{ball:d(Xs[P.ball])});if(P.drop){const le=la(I);return le?d("Se consigue al conseguir la pieza: la suelta {m}.",{m:d(((pe=Xe[le])==null?void 0:pe.name)??le)}):""}if(!P.kills)return"";const X=wa().kills,Z=P.kills.reduce((le,Ge)=>le+(X[Ge]??0),0),ae=P.kills.length>1?"Tarou":((de=Xe[P.kills[0]])==null?void 0:de.name)??P.kills[0];return d("Logro del Cronista: mata {n} veces a {m} (llevas {k}).",{n:Fu,m:d(ae),k:Math.min(Z,Fu)})},yl=rt("cos",()=>{var bl;oC(),KP(t.inventory);const I=Jv(),P=og(t.id);let X=0;for(const mt in _a)(I.has(+mt)||ii(+mt))&&X++;Se("cp-cos-count").textContent=`${I.size}/${X}`,Se("cp-cos-filters").innerHTML=He.map(mt=>{const Pn=[...I].filter(vl=>_a[vl].slot===mt).length;return`<button class="inv-chip${mt===he?" active":""}" data-s="${mt}">${Q1(mt)} <small>${Pn}</small></button>`}).join(""),Se("cp-cos-filters").querySelectorAll(".inv-chip").forEach(mt=>{mt.onclick=()=>{he=mt.dataset.s,us=void 0,yl()}});const Z=P[he]??null;us===void 0&&(us=Z);const ae=Qs(t,{})[{head_top:"headTop",head_mid:"headMid",head_low:"headLow",weapon:"weapon",shield:"shield"}[he]],pe=(mt,Pn,vl,xe="")=>`<div class="item-cell cos-cell${String(us)===mt?" sel":""}${String(Z)===mt?" equipped":""}${xe}" data-cos="${mt}" title="${ot(vl)}">${Pn}</div>`,de=[pe("null",ae?`<img src="${Ee(ae)}" alt="">`:'<span class="cos-mark">—</span>',d("Tu equipo"))];TE.includes(he)&&de.push(pe(String(rm),'<span class="cos-mark">✕</span>',d("Ocultar")));const le=Object.keys(_a).map(Number).filter(mt=>_a[mt].slot===he);for(const mt of le)I.has(mt)&&de.push(pe(String(mt),`<img src="${Ee(mt)}" alt="">`,kt(mt),Z1(mt)?" locked":""));for(const mt of le)!I.has(mt)&&ii(mt)&&de.push(pe(String(mt),`<img src="${Ee(mt)}" alt="">`,kt(mt)," locked cos-todo"));Se("cp-cos").innerHTML=de.join(""),Se("cp-cos").querySelectorAll(".cos-cell").forEach(mt=>{mt.onclick=()=>{const Pn=mt.dataset.cos;us=Pn==="null"?null:Number(Pn),yl()}});const Ge=us??null,Pe=Ge===null?d("Tu equipo"):Ge===rm?d("Ocultar"):ot(kt(Ge)),Je=!Ge||I.has(Ge),Ye=Je?Ge?Z1(Ge):null:B3(Ge),$t=Ge?(_a[Ge].covers??[]).map(Q1):[],Ce=Ge===null?ae?ot(kt(ae)):d("Nada equipado"):Ge===rm?d("No se dibuja la pieza que lleves en esa ranura."):[$t.length?d("Tapa también: {s}.",{s:$t.join(", ")}):"",Ye??""].filter(Boolean).join(" "),wt=Ge===Z,ha=Je&&!wt,jn=I.size?"":`<div class="empty-note">${d("Aún no tienes cosméticos.")}</div>`;Se("cp-cos-detail").innerHTML=`<div class="eq-name"><b>${Pe}</b></div>${Ce?`<div class="muted">${Ce}</div>`:""}
-      <div class="btn-row"><button class="ro-btn small${ha?" primary":""}" data-cos-use${ha?"":" disabled"}>${wt?d("Puesto"):d("Ponérselo")}</button></div>
-      ${jn}${Mt()?'<div class="btn-row dev-jobs"><span class="muted">dev:</span><button class="ro-btn small" data-cos-dev>Dar todos</button></div>':""}<div class="muted">${d("Los cosméticos solo cambian cómo se ve: las estadísticas son las de tu equipo. Son de la cuenta y no se comercian.")}</div>`,Se("cp-cos-detail").querySelector("[data-cos-use]").onclick=()=>{VP(t.id,he,Ge),H.ui("ef_blessing",.3),yl()},(bl=Se("cp-cos-detail").querySelector("[data-cos-dev]"))==null||bl.addEventListener("click",()=>{jE(Object.keys(_a).map(Number)),yl()}),Wh(n5(P,he,Ge))}),Fh=(I,P)=>{let X=!1;for(let Z=0;Z<Math.abs(P);Z++){if(P>0&&bu(t.level,t.stats,I))t.stats[I]++;else if(P<0&&t.stats[I]>el)t.stats[I]--;else break;X=!0}X&&(H.ui(P>0?"ef_blessing":"player_clothes",.25),n(),r(),zh(Math.sign(P)),z())};let Ug=new Map;const zh=(I=0)=>{const P=L(),X=_r(t.level,t.stats);Se("cp-prim-left").textContent=String(X),Se("cp-radar").innerHTML=AG(t.stats,P);const Z=Se("cp-prim");Z.innerHTML=da.map(({id:de,name:le,desc:Ge})=>{const Pe=t.stats[de],Je=P[de]-Pe,Ye=Pe<ul?lw(Pe):0;return`<div class="prim-row" title="${ot(Ge)}"><b class="prim-name">${le}</b><span class="prim-val">${Pe}${Je?`<span class="prim-bonus"> +${Je}</span>`:""}</span>
+    </div></div>`,(Je=Z.querySelector("[data-pet-use]"))==null||Je.addEventListener("click",()=>{t.pet=t.pet===ae.id?void 0:ae.id,H.ui("ef_blessing",.3),n(),De(),zh()})});let he="head_top";const He=zP.filter(I=>Object.values(_a).some(P=>P.slot===I));let zt;const la=I=>{var P;if(!zt){zt=new Set;for(const X of We){for(const Z of X.monsters)zt.add(Z);for(const Z of X.minis)zt.add(Z.id);zt.add(X.mvp.id)}}return(P=_a[I].drop)==null?void 0:P.find(X=>zt.has(X))},ii=I=>{const P=_a[I];return!!(P.tower||P.kills||P.ball!==void 0||P.drop&&la(I))};let us;const Q1=I=>ua.find(P=>P.id===I).name,Z1=I=>{var X;const P=_a[I];if(P.slot==="weapon"){const Z=(X=zo(t).find(ae=>ae.slot==="weapon"))==null?void 0:X.def;if((Z==null?void 0:Z.wtype)!==P.wtype)return d("Se ve con un arma de tipo {w} equipada.",{w:Hm(P.wtype)});if(t.equipped.shield&&!Dc(t))return d("No se ve llevando un arma en cada mano.")}else if(P.slot==="shield"&&!Dc(t))return d("Se ve con un escudo equipado.");return lm(P.slot.startsWith("head")?"head":P.slot,CE(Cn(t)),t.look.gender,I)?null:d("No tiene aspecto para tu job.")},B3=I=>{var pe,de;const P=_a[I];if(P.tower)return d("Se consigue al superar el piso {n} de la Endless Tower.",{n:P.tower});if(P.ball!==void 0)return XMAS_BALL_IDS.includes(P.ball)?d("Sale en el {ball}: ábrelo con Papá Noel en la plaza.",{ball:d(Xs[P.ball])}):d("Sale en la {ball}: ábrela con la Anfitriona del Festival de la plaza.",{ball:d(Xs[P.ball])});if(P.drop){const le=la(I);return le?d("Se consigue al conseguir la pieza: la suelta {m}.",{m:d(((pe=Xe[le])==null?void 0:pe.name)??le)}):""}if(!P.kills)return"";const X=wa().kills,Z=P.kills.reduce((le,Ge)=>le+(X[Ge]??0),0),ae=P.kills.length>1?"Tarou":((de=Xe[P.kills[0]])==null?void 0:de.name)??P.kills[0];return d("Logro del Cronista: mata {n} veces a {m} (llevas {k}).",{n:Fu,m:d(ae),k:Math.min(Z,Fu)})},yl=rt("cos",()=>{
+    oC();
+    KP(t.inventory);
+    const unlocked = Jv(), wardrobe = og(t.id);
+    const available = Object.keys(_a).filter(id => unlocked.has(+id) || ii(+id)).length;
+    Se("cp-cos-count").textContent = `${unlocked.size}/${available}`;
+    const filters = Se("cp-cos-filters");
+    filters.innerHTML = He.map(slot => {
+      const count = [...unlocked].filter(id => _a[id].slot === slot).length;
+      return `<button class="inv-chip${slot === he ? " active" : ""}" data-s="${slot}">${Q1(slot)} <small>${count}</small></button>`;
+    }).join("");
+    filters.querySelectorAll(".inv-chip").forEach(button => {
+      button.onclick = () => { he = button.dataset.s; us = undefined; yl(); };
+    });
+    const wornId = wardrobe[he] ?? null;
+    if (us === undefined) us = wornId;
+    const equippedId = Qs(t, {})[my[he] ?? he];
+    const shieldTab = he === "shield";
+    const currentLabel = shieldTab ? S("Usar equipo", "Use equipped", "依照裝備", "Usar equipado", "装備に合わせる") : d("Tu equipo");
+    const cellMarkup = (id, content, label, extra = "") => {
+      const selected = String(us) === id, worn = String(wornId) === id;
+      const classes = "item-cell cos-cell" + (selected ? " sel" : "") + (worn ? " equipped" : "") + extra;
+      return `<div class="${classes}" data-cos="${id}" title="${ot(label)}">${content}</div>`;
+    };
+    const cells = [cellMarkup("null", equippedId ? `<img src="${Ee(equippedId)}" alt="">` : '<span class="cos-mark">—</span>', currentLabel)];
+    if (TE.includes(he)) cells.push(cellMarkup(String(rm), '<span class="cos-mark">✕</span>', d("Ocultar")));
+    const skins = Object.keys(_a).map(Number).filter(id => _a[id].slot === he);
+    const skinCell = (id, classes) => cellMarkup(String(id), `<img src="${Ee(id)}" alt="">`, kt(id), classes);
+    for (const id of skins) if (unlocked.has(id)) cells.push(skinCell(id, Z1(id) ? " locked" : ""));
+    for (const id of skins) if (!unlocked.has(id) && ii(id)) cells.push(skinCell(id, " locked cos-todo"));
+    Se("cp-cos").innerHTML = cells.join("");
+    Se("cp-cos").querySelectorAll(".cos-cell").forEach(cell => {
+      cell.onclick = () => {
+        const id = cell.dataset.cos;
+        us = id === "null" ? null : Number(id);
+        yl();
+      };
+    });
+    const previewId = us ?? null;
+    const title = previewId === null ? currentLabel : previewId === rm ? d("Ocultar") : ot(kt(previewId));
+    const owned = !previewId || unlocked.has(previewId);
+    const reason = owned ? (previewId ? Z1(previewId) : null) : B3(previewId);
+    const covers = previewId ? (_a[previewId].covers ?? []).map(Q1) : [];
+    const description = previewId === null ? (equippedId ? ot(kt(equippedId)) : d("Nada equipado"))
+      : previewId === rm ? d("No se dibuja la pieza que lleves en esa ranura.")
+      : [covers.length ? d("Tapa también: {s}.", {s:covers.join(", ")}) : "", reason ?? ""].filter(Boolean).join(" ");
+    const applied = previewId === wornId, canApply = owned && !applied;
+    const action = shieldTab ? S("Aplicar", "Apply", "套用", "Aplicar", "適用") : (applied ? d("Puesto") : d("Ponérselo"));
+    const detail = Se("cp-cos-detail");
+    const panel = detail.closest(".cos-detail");
+    const heading = panel.querySelector(".box-title");
+    let eye = heading.querySelector("#cp-cos-shield-eye");
+    if (!shieldTab) eye?.remove();
+    else {
+      if (!eye) {
+        eye = document.createElement("button");
+        eye.id = "cp-cos-shield-eye";
+        eye.type = "button";
+        eye.setAttribute("role", "switch");
+        eye.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 12Q6 5 12 5T22 12Q18 19 12 19T2 12Z"/><circle cx="12" cy="12" r="3"/>
+          <path class="eye-slash" d="M3 3L21 21"/>
+        </svg>`;
+        heading.append(eye);
+      }
+      const show = S("Mostrar escudo", "Show shield", "顯示盾牌", "Mostrar escudo", "盾を表示");
+      const hide = S("Ocultar escudo", "Hide shield", "隱藏盾牌", "Ocultar escudo", "盾を非表示");
+      eye.setAttribute("aria-label", show);
+      eye.setAttribute("aria-checked", String(!wardrobe.hideShield));
+      eye.title = wardrobe.hideShield ? show : hide;
+      eye.onclick = () => {
+        // Toggle only visibility. A skin being previewed is still uncommitted.
+        VP(t.id, "hideShield", wardrobe.hideShield ? null : true);
+        yl();
+        panel.scrollIntoView({ block: "nearest" });
+      };
+    }
+    const empty = unlocked.size || shieldTab ? "" : `<div class="empty-note">${d("Aún no tienes cosméticos.")}</div>`;
+    detail.innerHTML = `<div class="eq-name"><b>${title}</b></div>${description ? `<div class="muted">${description}</div>` : ""}
+      ${shieldTab && applied ? "" : `<div class="btn-row"><button class="ro-btn small${canApply ? " primary" : ""}" data-cos-use${canApply ? "" : " disabled"}>${action}</button></div>`}
+      ${empty}${Mt()?'<div class="btn-row dev-jobs"><span class="muted">dev:</span><button class="ro-btn small" data-cos-dev>Dar todos</button></div>':""}<div class="muted">${shieldTab
+        ? (wardrobe.hideShield
+          ? S("Escudo oculto", "Shield hidden", "盾牌已隱藏", "Escudo oculto", "盾は非表示です")
+          : S("Se guarda por personaje.", "Saved per character.", "設定依角色儲存。", "Salvo por personagem.", "キャラクターごとに保存されます。"))
+        : d("Los cosméticos solo cambian cómo se ve: las estadísticas son las de tu equipo. Son de la cuenta y no se comercian.")}</div>`;
+    detail.querySelector("[data-cos-use]")?.addEventListener("click", () => {
+      VP(t.id, he, previewId);
+      H.ui("ef_blessing", .3);
+      yl();
+    });
+    detail.querySelector("[data-cos-dev]")?.addEventListener("click", () => {
+      jE(Object.keys(_a).map(Number));
+      yl();
+    });
+    Wh(n5(wardrobe, he, previewId));
+  }),Fh=(I,P)=>{let X=!1;for(let Z=0;Z<Math.abs(P);Z++){if(P>0&&bu(t.level,t.stats,I))t.stats[I]++;else if(P<0&&t.stats[I]>el)t.stats[I]--;else break;X=!0}X&&(H.ui(P>0?"ef_blessing":"player_clothes",.25),n(),r(),zh(Math.sign(P)),z())};let Ug=new Map;const zh=(I=0)=>{const P=L(),X=_r(t.level,t.stats);Se("cp-prim-left").textContent=String(X),Se("cp-radar").innerHTML=AG(t.stats,P);const Z=Se("cp-prim");Z.innerHTML=da.map(({id:de,name:le,desc:Ge})=>{const Pe=t.stats[de],Je=P[de]-Pe,Ye=Pe<ul?lw(Pe):0;return`<div class="prim-row" title="${ot(Ge)}"><b class="prim-name">${le}</b><span class="prim-val">${Pe}${Je?`<span class="prim-bonus"> +${Je}</span>`:""}</span>
         <button class="prim-btn" data-s="${de}" data-d="-1" ${Pe>el?"":"disabled"}>−</button>
         <button class="prim-btn" data-s="${de}" data-d="1" ${bu(t.level,t.stats,de)?"":"disabled"}>+</button>
         <span class="prim-cost">${Ye?`${d("coste")} ${Ye}`:d("máx.")}</span></div>`}).join(""),Z.querySelectorAll(".prim-btn").forEach(de=>{const le=de.dataset.s,Ge=Number(de.dataset.d);de.onclick=()=>Fh(le,Ge),de.oncontextmenu=Pe=>{Pe.preventDefault(),Fh(le,Ge*10)}});const ae=zA(P),pe=I>0?"up":"down";Se("cp-derived").innerHTML=ae.map(([de,le])=>I!==0&&Ug.has(de)&&Ug.get(de)!==le?`<span class="hit ${pe}">${d(de)}</span><b class="hit ${pe}">${I>0?"▲":"▼"} ${le}</b>`:`<span>${d(de)}</span><b>${le}</b>`).join(""),Ug=new Map(ae)};
@@ -3565,7 +3696,15 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     if (!de && X === "inv" && I.dy && inventoryPages.step(I.dy)) {
       de = Ya(`${Z} .item-cell`).at(I.dy > 0 ? 0 : -1);
     }
-    return de?(de.click(),Ct(pe()??de),!0):!1}return I.kind==="A"?(P.classList.contains("sel")||P.click(),Ct(Ya(`${ae} button`)[0]??pe()),!0):!1}if(P!=null&&P.closest(ae)&&I.kind==="B")return Ct(pe()),!0;if(P&&I.kind==="move"&&!P.closest(ae)){const de=Un(Ya("#charpanel .item-cell, #charpanel button, #charpanel input"),P,I.dx,I.dy);if(de!=null&&de.matches(".item-cell")&&de.closest(Z))return de.click(),Ct(pe()??de),!0}return!1},H3=I=>{const P=nk(),X=[["B","Cerrar"]];if(P==="equip"&&(I!=null&&I.classList.contains("equip-slot"))){const Z=h(t.equipped[Da]);return[["A","Piezas"],...Z?[["X","Quitar"]]:[],...Z!=null&&Z.cards.length?[["Y","Cartas"]]:[],...X]}if(P==="equip"&&(I!=null&&I.closest("#cp-eq-list"))){const Z=I.closest(".cand");return[...Z&&!Z.classList.contains("worn")?[["A","Equipar"]]:[],["↑/↓","Comparar"],["B","Volver"]]}if(P==="stats"&&(I!=null&&I.closest("#cp-prim .prim-row")))return[["←/→","−1 / +1"],["X","+10"],...X];if(P==="talents"&&(I!=null&&I.classList.contains("talent")))return[["A","Subir"],["X","Bajar"],...X];if(P&&ir[P]){const[Z,ae]=ir[P];if(I!=null&&I.matches(".item-cell")&&I.closest(Z))return[...Ya(`${ae} button`).length?[["A","Acciones"]]:[],...X];if(I!=null&&I.closest(ae))return[["A","Elegir"],["B","Volver"]]}return null},G3=I=>{if(I==="equip"){const P=Ya("#charpanel .equip-slot")[0];return P?Kh(P):!1}if(I&&ir[I]){const P=Ya(`${ir[I][0]} .item-cell`)[0];return P?(P.classList.contains("sel")||P.click(),Ct(document.querySelector(`${ir[I][0]} .item-cell.sel`)??P),!0):!1}if(I==="stats"){const P=[...document.querySelectorAll("#cp-prim .prim-row")].map(Wg).find(Boolean);return P&&Ct(P),!!P}if(I==="talents"){const P=Ya("#cp-trees .talent")[0];return P&&Ct(P),!!P}return!1};ro("charpanel",I=>{const P=I.focused,X=nk();return I.kind==="enter"?G3(X):X==="equip"?O3(I,P):X==="stats"?F3(I,P):X&&ir[X]?z3(I,P,X):!1},H3);const cd=()=>document.querySelector("#cp-sock-body .sock.sel");ro("cp-sock",I=>{var X;const P=I.focused;if(P!=null&&P.classList.contains("sock")){if(I.kind==="move"&&I.dx){const Z=Un(Ya("#cp-sock-body .sock"),P,I.dx,0);return Z&&(Z.click(),Ct(cd())),!0}if(I.kind==="move"&&I.dy>0||I.kind==="A"){const Z=Ya("#cp-sock-body .sock-card")[0];return Z?(Ct(Z),!0):I.kind==="A"}return I.kind==="X"?((X=document.getElementById("cp-sock-remove"))==null||X.click(),Ct(cd()),!0):!1}if(P!=null&&P.classList.contains("sock-card")){if(I.kind==="move"&&I.dy)return Ct(Un(Ya("#cp-sock-body .sock-card"),P,0,I.dy)??(I.dy<0?cd():P)),!0;if(I.kind==="A")return P.click(),Ct(cd()),!0;if(I.kind==="B")return Ct(cd()),!0}return!1},I=>I!=null&&I.classList.contains("sock")?[["←/→","Hueco"],["A","Cartas"],...I.classList.contains("filled")?[["X","Quitar carta"]]:[],["B","Cerrar"]]:I!=null&&I.classList.contains("sock-card")?[["A","Encajar"],["B","Volver"]]:null);let dd=null,Vh="",Xg=null,ud=-1;const Wh=async I=>{const P=Qs(t,I),X=JSON.stringify(P);if(X===Vh)return;Vh=X;const Z=await Ta(Cn(t),characterSpriteLook(t),P);X===Vh&&(dd=Z,ud=-1)};let Yg=0;const U3=()=>{for(const Z of["cp-avatar","cp-cos-avatar"]){const ae=Se(Z);ae.getContext("2d").imageSmoothingEnabled=!1,ae.onclick=()=>{Yg=(Yg+1)%8,ud=-1},ae.title=d("Clic para girar")}let I=!1;const P=performance.now(),X=Z=>{if(I)return;const ae=Math.floor((Z-P)/120);if(Xg&&ae!==ud){ud=ae;const pe=Xg,de=pe.getContext("2d");de.clearRect(0,0,pe.width,pe.height),dd&&Ui(de,dd,dd.weapon||dd.shield?"ready":"walk",Yg,ae,pe.width/2,pe.height*.76,1.5)}requestAnimationFrame(X)};requestAnimationFrame(X),s=()=>I=!0},Ja=()=>{r(),z(),J(),ht(),De(),yl(),zh(),Uh()};Hd&&window.removeEventListener("ro-save-replaced",Hd);const Xh=()=>{var P;if((P=document.getElementById("charpanel"))!=null&&P.classList.contains("hidden"))return;const I=st(a);I&&(t=I,Ja())};Hd=Xh,window.addEventListener("ro-save-replaced",Xh),tn(Se("cp-inventory"),"[data-uid], [data-ore]",I=>{if(I.dataset.ore){const Z=Number(I.dataset.ore);return`<div class="tip-item"><img class="tip-icon" src="${Ee(Z)}" alt=""><div><b>${ot(kt(Z))}</b>
+    return de?(de.click(),Ct(pe()??de),!0):!1}return I.kind==="A"?(P.classList.contains("sel")||P.click(),Ct(Ya(`${ae} button`)[0]??pe()),!0):!1}if(P!=null&&P.closest(ae)&&I.kind==="B")return Ct(pe()),!0;if(P&&I.kind==="move"&&!P.closest(ae)){const de=Un(Ya("#charpanel .item-cell, #charpanel button, #charpanel input"),P,I.dx,I.dy);if(de!=null&&de.matches(".item-cell")&&de.closest(Z))return de.click(),Ct(pe()??de),!0}return!1},H3=I=>{const P=nk(),X=[["B","Cerrar"]];if(P==="equip"&&(I!=null&&I.classList.contains("equip-slot"))){const Z=h(t.equipped[Da]);return[["A","Piezas"],...Z?[["X","Quitar"]]:[],...Z!=null&&Z.cards.length?[["Y","Cartas"]]:[],...X]}if(P==="equip"&&(I!=null&&I.closest("#cp-eq-list"))){const Z=I.closest(".cand");return[...Z&&!Z.classList.contains("worn")?[["A","Equipar"]]:[],["↑/↓","Comparar"],["B","Volver"]]}if(P==="stats"&&(I!=null&&I.closest("#cp-prim .prim-row")))return[["←/→","−1 / +1"],["X","+10"],...X];if(P==="talents"&&(I!=null&&I.classList.contains("talent")))return[["A","Subir"],["X","Bajar"],...X];if(P&&ir[P]){const[Z,ae]=ir[P];if(I!=null&&I.matches(".item-cell")&&I.closest(Z))return[...Ya(`${ae} button`).length?[["A","Acciones"]]:[],...X];if(I!=null&&I.closest(ae))return[["A","Elegir"],["B","Volver"]]}return null},G3=I=>{if(I==="equip"){const P=Ya("#charpanel .equip-slot")[0];return P?Kh(P):!1}if(I&&ir[I]){const P=Ya(`${ir[I][0]} .item-cell`)[0];return P?(P.classList.contains("sel")||P.click(),Ct(document.querySelector(`${ir[I][0]} .item-cell.sel`)??P),!0):!1}if(I==="stats"){const P=[...document.querySelectorAll("#cp-prim .prim-row")].map(Wg).find(Boolean);return P&&Ct(P),!!P}if(I==="talents"){const P=Ya("#cp-trees .talent")[0];return P&&Ct(P),!!P}return!1};ro("charpanel",I=>{const P=I.focused,X=nk();return I.kind==="enter"?G3(X):X==="equip"?O3(I,P):X==="stats"?F3(I,P):X&&ir[X]?z3(I,P,X):!1},H3);const cd=()=>document.querySelector("#cp-sock-body .sock.sel");ro("cp-sock",I=>{var X;const P=I.focused;if(P!=null&&P.classList.contains("sock")){if(I.kind==="move"&&I.dx){const Z=Un(Ya("#cp-sock-body .sock"),P,I.dx,0);return Z&&(Z.click(),Ct(cd())),!0}if(I.kind==="move"&&I.dy>0||I.kind==="A"){const Z=Ya("#cp-sock-body .sock-card")[0];return Z?(Ct(Z),!0):I.kind==="A"}return I.kind==="X"?((X=document.getElementById("cp-sock-remove"))==null||X.click(),Ct(cd()),!0):!1}if(P!=null&&P.classList.contains("sock-card")){if(I.kind==="move"&&I.dy)return Ct(Un(Ya("#cp-sock-body .sock-card"),P,0,I.dy)??(I.dy<0?cd():P)),!0;if(I.kind==="A")return P.click(),Ct(cd()),!0;if(I.kind==="B")return Ct(cd()),!0}return!1},I=>I!=null&&I.classList.contains("sock")?[["←/→","Hueco"],["A","Cartas"],...I.classList.contains("filled")?[["X","Quitar carta"]]:[],["B","Cerrar"]]:I!=null&&I.classList.contains("sock-card")?[["A","Encajar"],["B","Volver"]]:null);let dd=null,Vh="",Xg=null,ud=-1;const Wh = async cosmetics => {
+    const job = Cn(t), look = characterSpriteLook(t), gear = Qs(t, cosmetics);
+    const key = JSON.stringify([job, look, gear]);
+    if (key === Vh) return;
+    Vh = key;
+    const parts = await Ta(job, look, gear);
+    if (key === Vh) { dd = parts; ud = -1; }
+  };
+  let Yg=0;const U3=()=>{for(const Z of["cp-avatar","cp-cos-avatar"]){const ae=Se(Z);ae.getContext("2d").imageSmoothingEnabled=!1,ae.onclick=()=>{Yg=(Yg+1)%8,ud=-1},ae.title=d("Clic para girar")}let I=!1;const P=performance.now(),X=Z=>{if(I)return;const ae=Math.floor((Z-P)/120);if(Xg&&ae!==ud){ud=ae;const pe=Xg,de=pe.getContext("2d");de.clearRect(0,0,pe.width,pe.height),dd&&Ui(de,dd,dd.weapon||dd.shield?"ready":"walk",Yg,ae,pe.width/2,pe.height*.76,1.5)}requestAnimationFrame(X)};requestAnimationFrame(X),s=()=>I=!0},Ja=()=>{r(),z(),J(),ht(),De(),yl(),zh(),Uh()};Hd&&window.removeEventListener("ro-save-replaced",Hd);const Xh=()=>{var P;if((P=document.getElementById("charpanel"))!=null&&P.classList.contains("hidden"))return;const I=st(a);I&&(t=I,Ja())};Hd=Xh,window.addEventListener("ro-save-replaced",Xh),tn(Se("cp-inventory"),"[data-uid], [data-ore]",I=>{if(I.dataset.ore){const Z=Number(I.dataset.ore);return`<div class="tip-item"><img class="tip-icon" src="${Ee(Z)}" alt=""><div><b>${ot(kt(Z))}</b>
         <div class="muted">${d(mb[Z]??"")}</div></div></div>`}const P=h(I.dataset.uid);if(!P||!Ae[P.itemId])return"";const X=nu(t).get(P.uid);return gl(P,Jn(t,P.uid)?`<div class="worn-note">${d("Equipado")}</div>`:X?`<div class="worn-note">${d("lo lleva {who}",{who:ot(X)})}</div>`:Ao(t,Ae[P.itemId])?"":`<div class="error">${d("Tu job no puede usar este objeto.")}</div>`,t)}),tn(Se("cp-cards"),"[data-card]",I=>{const P=Number(I.dataset.card);return rd(P,`<div class="muted">${d("Tienes {n} en el álbum",{n:t.cards[P]??0})}</div>${AM(P,t.cards[P]??0)}`)});const K3=()=>{inventorySkills.close();window.removeEventListener("ro-save-replaced",Xh),Hd===Xh&&(Hd=null),s(),po(),ll(),ve("cp-sock"),ve("charpanel")};Se("cp-back").onclick=()=>{K3(),e.onBack()},Se("cp-reset").onclick=()=>{const I=i(),P=Object.keys(t.talents).filter(X=>{var Z;return((Z=It[X])==null?void 0:Z.job)===I});P.length&&ga(d("Reiniciar talentos"),d("¿Reiniciar todos los talentos? Recuperas todos los puntos."),d("Reiniciar"),()=>{for(const X of P)delete t.talents[X];n(),Ja()})},Se("cp-spec-reset").onclick=()=>{const I=chosenSpecializations(t);if(!I.length)return;const P=d("Reiniciar especialización"),X=Mt()?0:Sb,Z=Ho(),ae=specializationLimit(t)===2 ? S(
       `¿Reiniciar las especializaciones por ${X} Puntos Kafra? Recuperas tus puntos de talento y puedes volver a elegir dos ramas. Tienes ${Z}.`,
       `Reset specializations for ${X} Kafra Points? Points spent in your specializations are refunded and you can choose two branches again. You have ${Z}.`,
@@ -3842,13 +3981,29 @@ function WU(a,e){
     return `<span class="card-gems${filled?" has":""}">${"◆".repeat(filled)}${"◇".repeat(slots-filled)}</span>`;
   };
   const list=xo("smith-list"),filters=xo("smith-filters");
+  const parts = xo("smith-parts"), single = xo("smith-go"), auto = xo("smith-auto"), target = xo("smith-target");
+  const slotKey = saveKey(Ir);
+  const selectionKey = saveKey(a);
+  const mineKey = saveKey("ro-survivors.smith-mine");
+  let mine = false, part = "", batch = null;
+  try { mine = localStorage.getItem(mineKey) === "1"; } catch {}
+  const armorParts = [
+    ["", S("Todas las partes", "All slots", "全部部位", "Todas as partes", "全部位")],
+    ["head_top", S("Arriba", "Top", "頭上", "Superior", "上段")],
+    ["head_mid", S("Medio", "Middle", "頭中", "Meio", "中段")],
+    ["head_low", S("Abajo", "Lower", "頭下", "Inferior", "下段")],
+    ["armor", d("Armadura")], ["shield", d("Escudo")], ["garment", d("Capa")],
+    ["shoes", d("Calzado")], ["acc", d("Accesorios")],
+  ];
+  parts.setAttribute("aria-label", d("Armaduras"));
   const skillOptions = gearSkillOptions(t);
   const smithSkills = createInventorySkills({
     ...skillOptions, root: xo("smith-skills"),
     redraw() {
+      stopBatch();
       if (s && !smithSkills.matches(r(s))) {
         s = null;
-        j$.delete(a);
+        j$.delete(selectionKey);
         n = "";
         o = false;
         renderDetail();
@@ -3877,8 +4032,10 @@ function WU(a,e){
     return Ns(label) + (bonus ? ` · <span class="skill-bonus">${bonus}</span>` : "");
   }
   const emptyList=()=>`<div class="empty-note">${d("No tienes nada que se pueda refinar.")}</div>`;
-  const matches = (entry, filter) =>
+  const matchesCategory = (entry, filter) =>
     (filter.weapon === null || entry.weapon === filter.weapon) && smithSkills.matches(entry.item);
+  const matches = (entry, filter) => matchesCategory(entry, filter) &&
+    (filter.id !== "armor" || !part || Ae[entry.item.itemId].slot === part);
   const activeFilter=()=>j0.find(filter=>filter.id===L$)??j0[0];
   // Preserve inventory order for ties even after a piece moves up the list.
   const compare=(left,right)=>right.equipped-left.equipped||right.score-left.score||left.order-right.order;
@@ -3886,12 +4043,50 @@ function WU(a,e){
   function renderFilters(){
     smithSkills.refresh(candidates.map(entry => entry.item));
     filters.innerHTML=j0.map(filter=>{
-      const count=candidates.filter(entry=>matches(entry,filter)).length;
+      const count=candidates.filter(entry=>matchesCategory(entry,filter)).length;
       return `<button class="inv-chip${filter.id===L$?" active":""}" data-f="${filter.id}"${count||filter.id==="all"?"":" disabled"}>${d(filter.name)} <small>${count}</small></button>`;
-    }).join("");
-    for(const chip of filters.children)chip.onclick=()=>{
+    }).join("") + `<label class="inv-mine"><input type="checkbox" id="smith-mine"${mine ? " checked" : ""}> ${d("Solo mi job")}</label>`;
+    xo("smith-mine").onchange = event => {
+      stopBatch();
+      mine = event.target.checked;
+      try { localStorage.setItem(mineKey, mine ? "1" : "0"); } catch {}
+      list.scrollTop = 0;
+      refreshSmith();
+    };
+    for(const chip of filters.querySelectorAll("[data-f]"))chip.onclick=()=>{
       if(chip.dataset.f===L$)return;
+      stopBatch();
+      part = "";
       L$=chip.dataset.f;
+      list.scrollTop = 0;
+      renderList();
+    };
+    parts.hidden = L$ !== "armor";
+    if (parts.hidden) return;
+    const counts = new Map();
+    for (const entry of candidates) {
+      if (entry.weapon || !smithSkills.matches(entry.item)) continue;
+      const key = Ae[entry.item.itemId].slot;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      counts.set("", (counts.get("") ?? 0) + 1);
+    }
+    if (!counts.has(part)) part = "";
+    parts.innerHTML = armorParts.map(([key, label]) => {
+      const count = counts.get(key) ?? 0;
+      return `<button type="button" class="inv-chip${part === key ? " active" : ""}" data-part="${key}" aria-pressed="${part === key}"${!count && key ? " disabled" : ""}>${Ns(label)} <small>${count}</small></button>`;
+    }).join("");
+    for (const chip of parts.children) chip.onclick = () => {
+      if (part === chip.dataset.part) return;
+      stopBatch();
+      part = chip.dataset.part;
+      if (s && part && Ae[r(s).itemId].slot !== part) {
+        s = null;
+        j$.delete(selectionKey);
+        n = "";
+        o = false;
+        renderDetail();
+      }
+      list.scrollTop = 0;
       renderList();
     };
   }
@@ -3907,13 +4102,16 @@ function WU(a,e){
     }).join(""):emptyList();
     // Gamepad navigation discovers selectable rows through their onclick property.
     for(const row of list.querySelectorAll(".cand"))row.onclick=selectPiece;
+    updateTarget();
   }
   function selectPiece(event){
     const row=event.currentTarget;
+    if (s !== row.dataset.uid) stopBatch();
+    else if (batch) return;
     list.querySelector(".cand.sel")?.classList.remove("sel");
     row.classList.add("sel");
     s=row.dataset.uid;
-    j$.set(a,s);
+    j$.set(selectionKey,s);
     n="";
     o=false;
     renderDetail();
@@ -3921,9 +4119,13 @@ function WU(a,e){
   function refreshSmith(){
     if(!i)return;
     const taken=nu(t);
-    candidates=t.inventory.filter(item=>Lo(t,item)&&au(Ae[item.itemId])&&!taken.has(item.uid))
+    candidates=t.inventory.filter(item=>Lo(t,item)&&au(Ae[item.itemId])&&!taken.has(item.uid)&&(!mine||Ao(t,Ae[item.itemId])))
       .map((item,order)=>({item,order,score:c(item),equipped:Jn(t,item.uid),weapon:Ae[item.itemId].slot==="weapon"}));
-    if(!candidates.some(entry=>entry.item.uid===s))s=null;
+    if(!candidates.some(entry=>entry.item.uid===s)){
+      s=null;
+      j$.delete(selectionKey);
+      if (!o) n="";
+    }
     renderList();
     renderDetail();
   }
@@ -3937,8 +4139,11 @@ function WU(a,e){
       candidates.splice(position,1);
       row?.remove();
       if(!list.childElementCount)list.innerHTML=emptyList();
-      renderFilters();
       s=null;
+      j$.delete(selectionKey);
+      // Removing the last piece of a slot can return the filter to all armor.
+      if (part) renderList();
+      else renderFilters();
     }else{
       const entry=candidates[position];
       entry.item=item;
@@ -3958,7 +4163,7 @@ function WU(a,e){
     }
     renderDetail();
   }
-  const renderDetail=()=>{const M=xo("smith-detail"),E=xo("smith-go"),$=r(s),C=$&&Ae[$.itemId],L=C&&au(C);if(!$||!C||!L){M.innerHTML=o?`<div class="ref-result fail">${n}</div>`:`<div class="empty-note">${d("Elige la pieza que quieres refinar.")}</div>`,E.disabled=!0,E.textContent=d("Refinar");return}const T=$.refine??0,q=T>=zs,j=Pt().materials,N=pb(L,Math.min(zs,T+1)),D=j_(),R=j[N]??0,B=`<div class="ref-ore sel"><img src="${Ee(N)}"><span class="cand-info"><b>${Ns(kt(N))}</b><small>${d("tienes {n}",{n:R})}</small></span>${q?"":`<span class="pct">${ic(T+1)}%</span>`}</div>`,U=Array.from({length:zs},(F,V)=>{const J=V+1,ne=ic(J);return`<span class="${[J<=T?"done":"",J===T+1?"next":"",ne<100?"risk":""].filter(Boolean).join(" ")}">+${J}<b>${ne}%</b></span>`}).join(""),z=kn($,T);let Y="";if(!q){const F=kn($,T+1),V=kn($,zs),J=[],ne=(ht,Me,fe,De)=>{Me!==De&&J.push({k:ht,x:Me,y:fe,same:Me===fe})};ne("ATK",`${z.atk}`,`${F.atk}`,`${V.atk}`),ne("MATK",`${z.matk}`,`${F.matk}`,`${V.matk}`),ne("DEF",Qe(z.def,1),Qe(F.def,1),Qe(V.def,1));const oe=refineLines($,T),Ie=refineLines($,T+1),rt=refineLines($,zs);oe.forEach((ht,Me)=>ne("",Ns(ht),Ns(Ie[Me]),Ns(rt[Me]))),Y=J.length?`<div class="box-title">${d("Al subir a +{n}",{n:T+1})}</div><div class="ref-gain">${J.map(({k:ht,x:Me,y:fe,same:De})=>`<span${De?' class="same"':""}>${ht?`<b>${ht}</b> `:""}${Me}</span><span${De?' class="same"':""}>▶</span><i${De?' class="same"':""}>${fe}</i>`).join("")}</div>`:""}const G=q?0:ic(T+1),O=q?`<div class="ref-safe">${d("Ya está al máximo (+{n}).",{n:zs})}</div>`:G>=100?`<div class="ref-safe">${d("Seguro hasta +{n}: no puede fallar.",{n:D})}</div>`:`<div class="ref-warn">${d("{p}% de éxito. Si falla, la pieza se rompe y se pierde junto con sus cartas.",{p:G})}${A$($)?` ${d("También se pierden sus gemas.")}`:""}</div>`,A=[z.atk?`+${z.atk} ATK`:"",z.matk?`+${z.matk} MATK`:"",z.def?`DEF ${Qe(z.def,1)}`:""].filter(Boolean).join(" · "),_=`${L==="armor"?d("Armadura"):d("Arma")} · Tier ${En($)}`;M.innerHTML=`<div class="eq-item"><img class="big" src="${Ee($.itemId)}"><div class="eq-info">
+  const renderPiece=()=>{const M=xo("smith-detail"),E=xo("smith-go"),$=r(s),C=$&&Ae[$.itemId],L=C&&au(C);if(!$||!C||!L){M.innerHTML=o?`<div class="ref-result fail" role="alert">${n}</div>`:`<div class="empty-note">${d("Elige la pieza que quieres refinar.")}</div>`,E.disabled=!0,E.textContent=d("Refinar");return}const T=$.refine??0,q=T>=zs,j=Pt().materials,N=pb(L,Math.min(zs,T+1)),D=j_(),R=j[N]??0,B=`<div class="ref-ore sel"><img src="${Ee(N)}"><span class="cand-info"><b>${Ns(kt(N))}</b><small>${d("tienes {n}",{n:R})}</small></span>${q?"":`<span class="pct">${ic(T+1)}%</span>`}</div>`,U=Array.from({length:zs},(F,V)=>{const J=V+1,ne=ic(J);return`<span class="${[J<=T?"done":"",J===T+1?"next":"",ne<100?"risk":""].filter(Boolean).join(" ")}">+${J}<b>${ne}%</b></span>`}).join(""),z=kn($,T);let Y="";if(!q){const F=kn($,T+1),V=kn($,zs),J=[],ne=(ht,Me,fe,De)=>{Me!==De&&J.push({k:ht,x:Me,y:fe,same:Me===fe})};ne("ATK",`${z.atk}`,`${F.atk}`,`${V.atk}`),ne("MATK",`${z.matk}`,`${F.matk}`,`${V.matk}`),ne("DEF",Qe(z.def,1),Qe(F.def,1),Qe(V.def,1));const oe=refineLines($,T),Ie=refineLines($,T+1),rt=refineLines($,zs);oe.forEach((ht,Me)=>ne("",Ns(ht),Ns(Ie[Me]),Ns(rt[Me]))),Y=J.length?`<div class="box-title">${d("Al subir a +{n}",{n:T+1})}</div><div class="ref-gain">${J.map(({k:ht,x:Me,y:fe,same:De})=>`<span${De?' class="same"':""}>${ht?`<b>${ht}</b> `:""}${Me}</span><span${De?' class="same"':""}>▶</span><i${De?' class="same"':""}>${fe}</i>`).join("")}</div>`:""}const G=q?0:ic(T+1),O=q?`<div class="ref-safe">${d("Ya está al máximo (+{n}).",{n:zs})}</div>`:G>=100?`<div class="ref-safe">${d("Seguro hasta +{n}: no puede fallar.",{n:D})}</div>`:`<div class="ref-warn">${d("{p}% de éxito. Si falla, la pieza se rompe y se pierde junto con sus cartas.",{p:G})}${A$($)?` ${d("También se pierden sus gemas.")}`:""}</div>`,A=[z.atk?`+${z.atk} ATK`:"",z.matk?`+${z.matk} MATK`:"",z.def?`DEF ${Qe(z.def,1)}`:""].filter(Boolean).join(" · "),_=`${L==="armor"?d("Armadura"):d("Arma")} · Tier ${En($)}`;M.innerHTML=`<div class="eq-item"><img class="big" src="${Ee($.itemId)}"><div class="eq-info">
         <div class="eq-name"><b style="color:${l($)}">${Ns(ea($))}</b>${u($)}<span class="gs">GS <b>${c($)}</b></span></div>
         <span class="muted">${$.quality?`${Ue[$.quality].name} · `:""}${_} · ${d("Seguro hasta +{n}",{n:D})}</span>
         ${A?`<div class="base-stats">${A}</div>`:""}</div></div>
@@ -3966,7 +4171,194 @@ function WU(a,e){
       <div class="ref-ores">${B}</div>
       <div class="ref-ladder">${U}</div>
       ${O}${Y}
-      <div class="ref-result ok">${n}</div>`,E.disabled=q||!(R>0)||Bl,E.textContent=q?d("Refinar"):d("Refinar a +{n}",{n:T+1})},y=(M,E,$)=>{if(!i){So==null||So();return}H.ui(M?"bs_refinesuccess":"bs_refinefailed",.6),M?n=d("+{n}: ¡refine con éxito!",{n:$}):(o=!0,n=d("El refine ha fallado: {what} se ha roto.",{what:`<b>${Ns(E)}</b>`})),t=st(a),refreshSmith()},p=M=>{if(!i||Bl||M!==s)return;const E=r(M),$=E&&au(Ae[E.itemId]);if(!E||!$||(E.refine??0)>=zs)return;const C=pb($,(E.refine??0)+1),L=Pt();if(!(L.materials[C]>0))return;const T=ea(E);if(en()){Bl=!0,xo("smith-go").disabled=!0,jB(E.uid).then(q=>{Bl=!1,y(q,T,q?(E.refine??0)+1:0)}).catch(q=>{if(Bl=!1,!i)return So==null?void 0:So();n=Ns(q.message),refreshSmith()});return}L.materials[C]--,L.materials[C]<=0&&delete L.materials[C],Yo(L),D_(E)?(H.ui("bs_refinesuccess",.6),n=d("+{n}: ¡refine con éxito!",{n:E.refine??0})):(H.ui("bs_refinefailed",.6),E.cards=E.cards.map(()=>null),J5(t,E.uid),o=!0,n=d("El refine ha fallado: {what} se ha roto.",{what:`<b>${Ns(T)}</b>`})),io(t),t=st(a),refreshLocalPiece()};xo("smith-go").onclick=()=>{const M=r(s),E=M&&au(Ae[M.itemId]);if(!M||!E||Bl)return;const $=M.uid,C=ic((M.refine??0)+1);if(C>=100)return p($);const L=`<b style="color:${l(M)}">${Ns(ea(M))}</b>${M.quality?` (${Ns(Ue[M.quality].name)})`:""}`,T=`<div class="confirm-piece"><div class="item-cell${M.quality?` q${M.quality}`:""}"><img src="${Ee(M.itemId)}"></div><span>${L}${u(M)}</span></div>`;ga(d("Refinar"),`${T}${d("{p}% de éxito. Si falla, {what} se rompe y se pierde con sus cartas. ¿Seguro?",{p:C,what:L})}${A$(M)?`<div class="ref-warn">${d("También se pierden sus gemas.")}</div>`:""}`,d("Refinar"),()=>p($))};const b=()=>{smithSkills.close();i=!1,So===x&&(So=null),window.removeEventListener("keydown",v),ve("smith"),e()},v=M=>{M.key==="Escape"&&document.getElementById("npc-dialog").classList.contains("hidden")&&b()};window.addEventListener("keydown",v),xo("smith-close").onclick=b;const x=()=>{t=st(a),refreshSmith()};So=x;s=j$.get(a)??null,refreshSmith(),gt("smith")}
+      <div class="ref-result ok" role="status">${n}</div>`,E.disabled=q||!(R>0)||Bl,E.textContent=q?d("Refinar"):d("Refinar a +{n}",{n:T+1})};
+  const batchName = S("Refinado automático", "Auto-refine", "連續衝裝", "Refino automático", "連続精錬");
+  const stopped = S("Refinado detenido", "Auto-refine stopped", "已停止連續衝裝", "Refino interrompido", "連続精錬を停止しました");
+  const interrupted = S("Refinado detenido. Comprueba la sincronización.", "Auto-refine stopped. Check cloud sync.",
+    "已停止連續衝裝，請確認雲端同步狀態。", "Refino interrompido. Verifique a sincronização.", "連続精錬を停止しました。同期状態を確認してください。");
+  const batchControls = xo("smith-batch");
+  batchControls.hidden = !isStandaloneGame();
+  batchControls.querySelector("label").textContent = S("Objetivo", "Target", "目標", "Meta", "目標");
+  function updateTarget() {
+    const goal = Number(target.value);
+    target.classList.toggle("risk", goal > j_());
+    auto.disabled = !batch && (single.disabled || !goal || !list.querySelector(".cand.sel"));
+  }
+  function renderControls() {
+    const item = r(s), level = item?.refine ?? 0;
+    if (batch) single.disabled = true;
+    auto.classList.toggle("running", !!batch);
+    auto.textContent = batch ? S("Parar", "Stop", "停止", "Parar", "停止") + " · +" + level : batchName;
+    const validLevel = Number.isInteger(level) && level >= 0 && level <= zs;
+    target.disabled = !item || !validLevel || level >= zs || !!batch;
+    if (!validLevel) single.disabled = true;
+    if (!batch) {
+      // A safe default never escalates to a risky target when switching gear.
+      target.replaceChildren();
+      if (!validLevel) return updateTarget();
+      if (level >= j_()) target.add(new Option(level >= zs ? "+" + zs :
+        S("Elegir", "Select", "請選擇", "Escolher", "選択"), ""));
+      for (let k = level + 1; k <= zs; k++) target.add(new Option("+" + k, String(k)));
+      target.value = level < j_() ? String(j_()) : "";
+    }
+    updateTarget();
+  }
+  target.onchange = updateTarget;
+  function renderDetail() {
+    renderPiece();
+    renderControls();
+  }
+  function clearBatch() {
+    if (batch) clearTimeout(batch.timer);
+    batch = null;
+  }
+  function stopBatch(message = stopped) {
+    if (!batch) return;
+    clearBatch();
+    n = Ns(message);
+    if (i) renderDetail();
+  }
+  function outcome(success, name, level) {
+    H.ui(success ? "bs_refinesuccess" : "bs_refinefailed", .6);
+    o = !success;
+    n = success ? d("+{n}: ¡refine con éxito!", {n:level}) :
+      d("El refine ha fallado: {what} se ha roto.", {what:`<b>${Ns(name)}</b>`});
+  }
+  // Keep the original online game's one-step request separate from standalone saves.
+  async function refineOnline(item) {
+    Bl = true;
+    single.disabled = auto.disabled = true;
+    try {
+      const success = await jB(item.uid);
+      if (i) outcome(success, ea(item), (item.refine ?? 0) + 1);
+    } catch (error) {
+      if (i) n = Ns(error.message);
+    } finally {
+      Bl = false;
+      if (i) reloadSmith();
+      else So?.();
+    }
+  }
+  function reloadSmith() {
+    clearBatch();
+    t = st(a);
+    if (t) refreshSmith();
+    else closeSmith();
+  }
+  function refineStep(expected) {
+    if (!i || Bl || s !== expected.uid || slotKey !== saveKey(Ir) || cloudPlayBlocked ||
+        xo("smith").classList.contains("hidden")) return stopBatch();
+    if (batch && (!canContinueCloudPlay() || document.hidden || en())) return stopBatch(interrupted);
+    const level = expected.refine ?? 0;
+    const kind = au(Ae[expected.itemId]);
+    if (!kind || !Number.isInteger(level) || level < 0 || level >= zs) return stopBatch();
+    if (en()) return refineOnline(expected);
+
+    const stash = Pt();
+    const item = stash.inventory.find(piece => piece.uid === expected.uid);
+    // Another tab or a restore may have changed the piece since confirmation.
+    if (!item || JSON.stringify(item) !== JSON.stringify(expected) || !Lo(t, item) ||
+        nu(t).has(item.uid) || Jm.get(t) !== Qr()) {
+      n = Ns(stopped);
+      return reloadSmith();
+    }
+    const material = pb(kind, level + 1);
+    if (!(stash.materials[material] >= 1)) {
+      clearBatch();
+      n = Ns(S("Falta mineral", "Not enough ore", "礦石不足", "Minério insuficiente", "鉱石不足") + " · " + kt(material));
+      return renderDetail();
+    }
+
+    // Commit the ore and the result together. No intermediate ore-only save.
+    const name = ea(item);
+    if (--stash.materials[material] === 0) delete stash.materials[material];
+    t.inventory = stash.inventory;
+    t.cards = stash.cards;
+    const success = D_(item);
+    if (!success) {
+      item.cards = item.cards.map(() => null);
+      J5(t, item.uid);
+    }
+    saveCharacterWithStash(t, stash);
+    t = st(a);
+    const saved = r(s);
+    if (success ? saved?.refine !== level + 1 : !!saved) {
+      clearBatch();
+      n = Ns(S("No se pudo guardar.", "Could not save.", "無法儲存精煉結果。", "Não foi possível salvar.", "保存できませんでした。"));
+      return refreshSmith();
+    }
+    outcome(success, name, level + 1);
+    if (batch) {
+      if (!success || saved.refine >= batch.goal) clearBatch();
+      else batch.timer = setTimeout(() => refineStep(saved), 320);
+    }
+    refreshLocalPiece();
+  }
+  function confirmRefine(continuous) {
+    const item = r(s);
+    if (!i || !item || Bl || batch || single.disabled || !au(Ae[item.itemId])) return;
+    const level = item.refine ?? 0;
+    const goal = continuous ? Number(target.value) : level + 1;
+    if (!Number.isInteger(goal) || goal <= level || goal > zs) return;
+    if (continuous && (auto.disabled || !isStandaloneGame() || en())) return;
+    if (!continuous && ic(goal) >= 100) return refineStep(item);
+    const label = `<b style="color:${l(item)}">${Ns(ea(item))}</b>${item.quality ? ` (${Ns(Ue[item.quality].name)})` : ""}`;
+    const piece = `<div class="confirm-piece"><div class="item-cell${item.quality ? ` q${item.quality}` : ""}"><img src="${Ee(item.itemId)}"></div><span>${label}${u(item)}</span></div>`;
+    const title = continuous ? batchName : d("Refinar");
+    let prompt = piece;
+    if (continuous) {
+      const costs = new Map();
+      let chance = 100;
+      for (let k = level + 1; k <= goal; k++) {
+        const material = pb(au(Ae[item.itemId]), k);
+        costs.set(material, (costs.get(material) ?? 0) + 1);
+        chance *= ic(k) / 100;
+      }
+      prompt += `<b>+${level} → +${goal}</b> · ${S("Máximo", "Up to", "最多消耗", "Até", "最大消費")} ` +
+        [...costs].map(([id, count]) => Ns(kt(id)) + " × " + count).join(" · ");
+      prompt += goal <= j_() ? `<div class="ref-safe">${d("Seguro hasta +{n}: no puede fallar.", {n:j_()})}</div>` :
+        `<div class="ref-warn">${d("{p}% de éxito. Si falla, la pieza se rompe y se pierde junto con sus cartas.", {p:Qe(chance, 2)})}</div>`;
+    } else {
+      prompt += d("{p}% de éxito. Si falla, {what} se rompe y se pierde con sus cartas. ¿Seguro?", {p:ic(goal), what:label});
+    }
+    if (goal > j_() && A$(item)) prompt += `<div class="ref-warn">${d("También se pierden sus gemas.")}</div>`;
+    ga(title, prompt, continuous ? S("Empezar", "Start", "開始衝裝", "Iniciar", "開始") : title, () => {
+      if (!i || batch || Bl || item !== r(s) || (continuous && Number(target.value) !== goal)) return;
+      if (continuous) batch = {goal};
+      refineStep(item);
+    });
+  }
+  single.onclick = () => confirmRefine(false);
+  auto.onclick = () => batch ? stopBatch() : confirmRefine(true);
+
+  const listeners = new AbortController();
+  const options = {signal:listeners.signal};
+  function closeSmith() {
+    if (!i) return;
+    i = false;
+    clearBatch();
+    listeners.abort();
+    smithSkills.close();
+    if (So === reloadSmith) So = null;
+    ve("smith");
+    e();
+  }
+  window.addEventListener("keydown", event => {
+    if (event.key === "Escape" && xo("npc-dialog").classList.contains("hidden")) closeSmith();
+  }, options);
+  window.addEventListener("offline", () => {
+    if (document.body.classList.contains("cloud-player")) stopBatch(interrupted);
+  }, options);
+  window.addEventListener("ro-cloud-play-blocked", () => stopBatch(interrupted), options);
+  window.addEventListener("ro-local-save-imported", closeSmith, options);
+  window.addEventListener("pagehide", () => stopBatch(), options);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stopBatch(); }, options);
+  xo("smith-close").onclick = closeSmith;
+  So = reloadSmith;
+  s = j$.get(selectionKey) ?? null;
+  refreshSmith();
+  gt("smith");
+}
 const Dt=a=>document.getElementById(a),Yt=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),Dl=a=>a.toLocaleString(d("es-ES")),XU="Joyero";let Nl="set",Wp="all";const YU=450;let br=!1;const pu=a=>re.icons.get(_s[a].icon)??"",Xp=a=>`<div class="item-cell q${a.quality} jw-cell"><img src="${pu(a.color)}" alt=""></div>`,JA=a=>a?ia(a):"inherit",vr=a=>`<b style="color:${JA(a.quality)}">${Yt(Yn(a))}</b>`;function saveLocalJewelSocket(characterId,uid,hole,key){
   const character=st(characterId);
   const stash=Pt();
@@ -4085,7 +4477,8 @@ function nativeTowerSkills(character,manual){
     return (!skill.needsShield||loadout.shield)&&(!skill.weapons||skill.weapons.includes(loadout.weapon?.wtype??""));
   }).map(({id})=>id);
   const starts=loadout.starts.map(entry=>entry.skill).filter(id=>we[id]?.create);
-  return towerSkillSelection(available,starts,manual,GE(job.rank));
+  const rank=awakenRank$(job.rank,{awakened:awakened$(character)});
+  return towerSkillSelection(available,starts,manual,GE(rank));
 }
 function renderTowerSkills(root,plan,change,{locked=false,title=d("Skills para la torre"),hint}={}){
   const {pool,chosen,fixed,max,equipped}=plan;
@@ -4123,8 +4516,22 @@ function renderTowerSkills(root,plan,change,{locked=false,title=d("Skills para l
     };
   }
 }
+function towerJobRequirement(){
+  if(!isStandaloneGame())return d("La torre solo abre sus puertas a quien ha ascendido a 2nd job. Supera la historia del Castillo de Prontera con este personaje y vuelve a hablar conmigo.");
+  return S(
+    "Completa la historia del Castillo de Prontera. Ninja y Gunslinger deben despertar y las demás clases deben pasar al 2nd job.",
+    "Clear the Prontera Castle story. Ninjas and Gunslingers must awaken. Other classes must advance to their second job.",
+    "請先完成普隆德拉城劇情。忍者和神槍手需完成覺醒，其他職業需完成二轉。",
+    "Conclua a história do Castelo de Prontera. Ninjas e Justiceiros precisam despertar e as demais classes devem avançar para a segunda classe.",
+    "プロンテラ城のストーリーをクリアし、忍者とガンスリンガーは覚醒、ほかの職業は二次職への転職を済ませてください。"
+  );
+}
+function towerEntryHint(character,maxFloor){
+  if(!Pu(character))return towerJobRequirement();
+  return maxFloor>0?"":d("La torre está cerrada para ti. Supera el MVP de {stage} con este personaje para abrir sus 10 primeros pisos.",{stage:Ps[0].name});
+}
 function m9(a,e){if(isStandaloneGame())syncStandaloneTowerDyes();if(!st(a))return;let s="tower",n="",o=null;const i=u9()||isStandaloneGame();let r="";const l=()=>{const j=st(a);if(!o)return j;const N=o.verified;return{...j,...N?{level:N.level,jobLevel:N.jobLevel,mvpsDefeated:[...N.mvps],promotion:N.promotion??void 0}:{},endless:{...o.progress,ups:{...o.progress.ups},skills:[...o.progress.skills]}}},c=()=>{const j=l();return nativeTowerSkills(j,Xn(j).skills)},u=()=>{const j=l(),N=Xn(j),D=c(),R=v==null?void 0:v.me[0],B=Y=>`<span class="stg-face tk-face">${Y}</span>`,U=Y=>Y?`<img src="${Y}" alt="">`:"",z=[{id:"tower",face:B(U(re.icons.get("tk_tower")??"")),name:d("Endless Tower"),sub:o!=null&&o.bestScore?d("Mejor: {n}",{n:o.bestScore.toLocaleString()}):d("Pisos sin fin"),pill:o!=null&&o.suspended?d("Guardada"):void 0},...o!=null&&o.floors?[{id:"floors",face:B(U(re.icons.get("tk_tower")??"")),name:d("Por pisos"),sub:d("Sigues en el piso {n}",{n:o.floors.next})}]:[],{id:"skills",face:B(U(re.icons.get("tk_skills")??"")),name:d("Skills"),sub:d("{n} de {max} elegidas",{n:D.chosen.length+D.fixed.length,max:D.max})},{id:"ups",face:B(U(re.icons.get("tk_ups")??"")),name:d("Mejoras"),sub:d("{n} puntos libres",{n:Lp(N)})},{id:"ladder",face:B(U(re.icons.get("tk_ladder")??"")),name:d("Ladder"),sub:R?d("Puesto {n} este mes",{n:R.rank}):d("Clasificación mensual")}];Nt("tk-nav").innerHTML=z.filter(entry=>!isStandaloneGame()||entry.id!=="ladder").map(Y=>`<button class="stg-card tk-nav-card${Y.id===s?" sel":""}" data-tab="${Y.id}">${Y.face}
-          <span class="stg-card-info"><b>${Y.name}</b><small>${Y.sub}</small></span>${Y.pill?`<span class="tk-pill">${Y.pill}</span>`:""}</button>`).join(""),Nt("tk-nav").querySelectorAll("[data-tab]").forEach(Y=>Y.onclick=()=>L(Y.dataset.tab))},h=()=>{const j=l(),N=Xn(j),D=Wc(j);if(i&&!o){Nt("tk-detail").innerHTML=`<div class="info-panel">${r||d("Consultando la torre en el servidor…")}</div>`;return}const R=o==null?void 0:o.verified,B=st(a),U=[];i||U.push(d("La Endless Tower necesita una cuenta registrada: el servidor comprueba cada partida para las puntuaciones. Crea una o entra en la tuya desde la portada.")),R&&(R.level<B.level||R.jobLevel<B.jobLevel)&&U.push(d("En la torre cuenta lo que el servidor ha podido comprobar de tus partidas: Base Lv {lv} y Job Lv {job}.",{lv:R.level,job:R.jobLevel}));const z=Pu(j)&&D>0&&(i||!1),Y=(o==null?void 0:o.suspended)??null,G=(ne,oe)=>`<span class="tk-chip"><small>${ne}</small><b>${oe}</b></span>`,O=ne=>{const oe=Math.max(0,Math.floor((Date.now()-ne)/36e5));return oe<1?d("hace un momento"):oe<48?d("hace {n} h",{n:oe}):d("hace {n} días",{n:Math.floor(oe/24)})},A=Pu(j)?D<=0?d("La torre está cerrada para ti. Supera el MVP de {stage} con este personaje para abrir sus 10 primeros pisos.",{stage:Ps[0].name}):"":d("La torre solo abre sus puertas a quien ha ascendido a 2nd job. Supera la historia del Castillo de Prontera con este personaje y vuelve a hablar conmigo."),_=Ps.map((ne,oe)=>{const Ie=oe*ya+1,rt=Ie+ya-1,ht=oe<fA(j);return`<div class="tk-floor${ht?"":" locked"}" style="--art:url('${Zp(ne.id)}')" title="${Pa(ht?ne.name:d("Supera {stage}",{stage:ne.name}))}">
+          <span class="stg-card-info"><b>${Y.name}</b><small>${Y.sub}</small></span>${Y.pill?`<span class="tk-pill">${Y.pill}</span>`:""}</button>`).join(""),Nt("tk-nav").querySelectorAll("[data-tab]").forEach(Y=>Y.onclick=()=>L(Y.dataset.tab))},h=()=>{const j=l(),N=Xn(j),D=Wc(j);if(i&&!o){Nt("tk-detail").innerHTML=`<div class="info-panel">${r||d("Consultando la torre en el servidor…")}</div>`;return}const R=o==null?void 0:o.verified,B=st(a),U=[];i||U.push(d("La Endless Tower necesita una cuenta registrada: el servidor comprueba cada partida para las puntuaciones. Crea una o entra en la tuya desde la portada.")),R&&(R.level<B.level||R.jobLevel<B.jobLevel)&&U.push(d("En la torre cuenta lo que el servidor ha podido comprobar de tus partidas: Base Lv {lv} y Job Lv {job}.",{lv:R.level,job:R.jobLevel}));const z=Pu(j)&&D>0&&(i||!1),Y=(o==null?void 0:o.suspended)??null,G=(ne,oe)=>`<span class="tk-chip"><small>${ne}</small><b>${oe}</b></span>`,O=ne=>{const oe=Math.max(0,Math.floor((Date.now()-ne)/36e5));return oe<1?d("hace un momento"):oe<48?d("hace {n} h",{n:oe}):d("hace {n} días",{n:Math.floor(oe/24)})},A=towerEntryHint(j,D),_=Ps.map((ne,oe)=>{const Ie=oe*ya+1,rt=Ie+ya-1,ht=oe<fA(j);return`<div class="tk-floor${ht?"":" locked"}" style="--art:url('${Zp(ne.id)}')" title="${Pa(ht?ne.name:d("Supera {stage}",{stage:ne.name}))}">
         <b>${Pa(ne.name)}</b><small>${d("Pisos {a}–{b}",{a:Ie,b:rt})}</small><i>${ht?N.best>=rt?"✓":"":"🔒"}</i></div>`}).join("");Nt("tk-detail").innerHTML=`
       <div class="stg-banner tk-banner" style="--art:url('${Zp("endless")}')">
         <span class="stg-banner-lv">${d("Pisos de 1 minuto")}</span>
@@ -4147,7 +4554,7 @@ function m9(a,e){if(isStandaloneGame())syncStandaloneTowerDyes();if(!st(a))retur
           ${R>1?`<button class="tkt-mini" id="tk-floor-pick">${d("Volver a elegir cartas")}</button><button class="tkt-mini" id="tk-floor-reset">${d("Empezar de nuevo")}</button>`:""}
           <button class="tkt-mini tkp-help" id="tk-floor-help" title="${Pa(d("Cómo funciona"))}">?</button>
         </div>
-        <div class="tkp-bar"><button class="tk-go primary" id="tk-floor"${Y?"":" disabled"}><b>${d("Jugar el piso {n}",{n:R})}</b><small>${Y?R>1?d("Con tu Deity y {n} cartas",{n:N.cards}):d("Eliges Deity y carta al entrar"):d("Has superado todos los pisos abiertos. Supera más stages para abrir los siguientes.")}</small></button></div>
+        <div class="tkp-bar"><button class="tk-go primary" id="tk-floor"${Y?"":" disabled"}><b>${d("Jugar el piso {n}",{n:R})}</b><small>${Y?R>1?d("Con tu Deity y {n} cartas",{n:N.cards}):d("Eliges Deity y carta al entrar"):towerEntryHint(j,D)||d("Has superado todos los pisos abiertos. Supera más stages para abrir los siguientes.")}</small></button></div>
       </div>`;const G=Nt("tkp"),O=Nt("tkp-scroll"),A=Nt("tkp-bg"),_=Nt("tkp-card"),F=O.querySelector(".tkp-slot").offsetHeight,V=1376/768;let J=-1;const ne=fe=>{const De=ju(fe),he=U(fe),He=De.bosses.map(ii=>{var us;return Pa(d(((us=Xe[ii.id])==null?void 0:us.name)??ii.id))}),zt=De.mvp?d("MVP: {name}",{name:He[0]??""}):He.length?d("Jefes: {names}",{names:He.join(", ")}):d("Sin jefes"),la=he==="now"?d("Tu piso: aquí empiezas"):he==="done"?d("Superado"):he==="open"?d("Se abre al superar el piso {n}",{n:fe-1}):d("Supera {stage} para abrirlo",{stage:Ps[Math.min(Ps.length-1,De.block)].name});_.className=`tkp-card ${he}`,_.innerHTML=`<div class="tkp-card-art" style="--art:url('${Zp(De.stage.id)}')"><small>${Pa(De.stage.name)} · ${De.local}/${ya}</small><b>${d("Piso {n}",{n:fe})}</b></div>
         <div class="tkp-card-body"><span>${zt}</span><span>${d("Da {p} puntos de la torre",{p:mA(fe)})}</span><em>${la}</em></div>`};let oe=0;const Ie=()=>{var zt,la;oe=0;const fe=O.scrollTop,De=Math.max(1,O.scrollHeight-O.clientHeight),he=G.clientWidth*V;A.style.transform=`translate3d(0, ${-(Math.max(0,he-G.clientHeight)*fe)/De}px, 0)`;const He=Math.max(1,Math.min(B,B-Math.round(fe/F)));He!==J&&((zt=O.querySelector(".tkp-slot.focus"))==null||zt.classList.remove("focus"),(la=O.querySelector(`[data-floor="${He}"]`))==null||la.classList.add("focus"),J=He,ne(He))};O.addEventListener("scroll",()=>oe||(oe=requestAnimationFrame(Ie)),{passive:!0}),O.onclick=fe=>{const De=fe.target.closest("[data-floor]");De&&O.scrollTo({top:(B-Number(De.dataset.floor))*F,behavior:"smooth"})},O.scrollTop=(B-Math.min(R,B))*F,Ie();const rt=fe=>{T(),e(void 0,{rechoose:fe})};Nt("tk-floor").onclick=()=>rt(!1);const ht=document.getElementById("tk-floor-pick");ht&&(ht.onclick=()=>rt(!0)),Nt("tk-floor-help").onclick=()=>qe(d("Por pisos"),"<p>"+d("Sube con calma: empiezas en el piso en el que te quedaste, con tu Deity y tus cartas, y sigues piso a piso. Si caes o sales, la próxima vez vuelves a ese piso. Sin puntuación ni ladder; cada piso superado da sus puntos de la torre y cuenta para tu mejor piso (velocidad x2/x4, tintes y cosméticos).")+"</p>",[{label:d("Vale"),primary:!0}]);const Me=document.getElementById("tk-floor-reset");Me&&(Me.onclick=()=>qe(d("Empezar de nuevo"),"<p>"+d("Vuelves al piso 1 del modo por pisos, sin Deity ni cartas. Tu mejor piso, tus puntos y lo desbloqueado se quedan.")+"</p>",[{label:d("Cancelar")},{label:d("Empezar de nuevo"),primary:!0,run:async()=>{try{const fe=await cB(a);o&&(o.floors=fe.floors)}catch{n=d("No se ha podido conectar con el servidor.")}C()}}]))},f=()=>renderTowerSkills(Nt("tk-detail"),c(),async skills=>{
     if(i)try{o.progress=(await dB(a,skills)).progress}catch{return}
@@ -4457,7 +4864,8 @@ async function i3(){
   Te("wk-search").disabled=Te("wk-select").disabled=Te("wk-back").disabled=Te("wk-home").disabled=true;
   gt("wiki");
   Ei=()=>{Ei=null;pending.abort();ve("wiki")};
-  Te("wk-close").addEventListener("click",o3,{signal});
+  // The loading handler must be distinct from openWiki's listener when pending is aborted.
+  Te("wk-close").addEventListener("click",()=>o3(),{signal});
   window.addEventListener("keydown",event=>{
     if(event.key==="Escape"){event.stopPropagation();o3()}
   },{capture:true,signal});
@@ -8791,8 +9199,12 @@ function isStandaloneGame() {
 // The native inspection overlay normally opens above the map. Hide the selector
 // (including its Enter shortcut) until the native close or Escape handler runs.
 let inspectingFromSelect = false;
-function inspectFriend(name,look,profile) {
+function inspectFriend(name,look,profile,onClose) {
   QG(name,look,profile);
+  if (onClose) {
+    const cleanup = Cv;
+    Cv = () => { cleanup(); queueMicrotask(onClose); };
+  }
   if (!gi("charselect")) return;
   inspectingFromSelect = true;
   ve("charselect");
@@ -9162,7 +9574,10 @@ async function LV(){var c;const offline=isStandaloneGame();if(offline)installPar
         returnToSelect() { if (ce && !W) { Ws(); jc(); } },
         jobs:()=>new Set([...Wt,...za].map(job=>job.id)),
       },
-      setPlayBlocked: blocked => { cloudPlayBlocked = blocked; },
+      setPlayBlocked: blocked => {
+        cloudPlayBlocked = blocked;
+        if (blocked) window.dispatchEvent(new Event("ro-cloud-play-blocked"));
+      },
       checkpointRun: () => { if (W && !Ot) Ts(); },
       translate:S,
       dialog:qe,
@@ -9340,7 +9755,11 @@ function RV(a){if(gi("npc-dialog"))return a.stopImmediatePropagation(),ve("npc-d
   }
 }async function tc(a){const e=st(a);!e||!ce||(ce.setAvatar(await Ta(Cn(e),characterSpriteLook(e),Qs(e)),Yf(e),WA(e)),ce.setPet(Zn(e)&&oo(Zn(e))))}function Yf(a){
   const {gender,hair,hairColor,cloth,advancedOutfit} = characterSpriteLook(a);
-  return{job:a.job,...a.promotion?{promotion:a.promotion}:{},...cC(a)?{peco:!0}:{},gender,hair,hairColor,cloth,...advancedOutfit?{advancedOutfit:true}:{},equip:Qs(a),...Zn(a)?{pet:oo(Zn(a),a.pvpPets??Ln())}:{}}}function Ws(){closePracticeSetup?.();closePracticeSetup=undefined;leaveTownExtensions?.();leaveTownExtensions=undefined;ce&&(ve("npc-dialog"),ve("shop"),ve("chronicle"),ve("petkeeper"),ve("presets"),ve("festival"),ve("mailbox"),t3(),o3()),clearInterval(Dv),Dv=0,ce==null||ce.destroy(),ce=null,pc=null,re.entryMedia?.pauseMenu(),document.body.classList.remove("in-lobby")}const BV=3e3,mE="ro-survivors.gl-reload";function DV(){const a=new Set;let e=0;const t=()=>{clearTimeout(e),a.size&&(document.hidden||(e=window.setTimeout(()=>{for(const n of a)n.isConnected||a.delete(n);if(!a.size)return;let s=0;try{s=Number(sessionStorage.getItem(mE))||0,sessionStorage.setItem(mE,String(Date.now()))}catch{}if(Date.now()-s<3e4){yt==null||yt.toast(d("Se han perdido los gráficos. Recarga la página para recuperarlos."));return}Ts(),ah("webgl"),location.reload()},BV)))};document.addEventListener("webglcontextlost",s=>{var n;Jo(`WebGL perdido (${(n=s.target.classList)!=null&&n.contains("world3d")?"mundo 3D":"capa 2D"})`),a.add(s.target),t()},!0),document.addEventListener("webglcontextrestored",s=>{Jo("WebGL recuperado"),a.delete(s.target),t()},!0),document.addEventListener("visibilitychange",t)}const V0=10;let om=null,W0=0,fE=0;function NV(a){if(a.isSkillTest)return;if(Ot&&!a.standaloneParty&&Ht&&!Js&&a.state!=="over"){const e=performance.now();e>=fE&&(fE=e+V0*1e3,k3(Ht.id))}(om==null?void 0:om.deref())!==a&&(om=new WeakRef(a),W0=a.time+V0),!(a.state!=="playing"||a.time<W0)&&(W0=a.time+V0,Ts())}function Ts(){if(W?.guildWar||W?.isSkillTest)return false;return Ot&&W&&!W.standaloneParty&&Ht&&!Js&&W.state!=="over"&&(W.player.dead?k3(Ht.id):$V(Ht.id,{...W.snapshot(),...Jx()})),Ot||!W||!Ht||Ht.id==="dev"||Js||W.state==="over"||W.player.dead||W.story||W.endless?!1:(kI(Ht.id,{...W.snapshot(),...Jx()}),!0)}function OV(a){const e=st(a);e&&(EG(e,t=>{var n;const s=st(a);if(s){if(ce!=null&&ce.inParty()&&((n=pt[t])!=null&&n.story))return qe(d("Grupo"),d("Las historias se juegan en solitario: sal del grupo para jugarla."),[{label:d("Vale"),primary:!0}]);if(ce!=null&&ce.inParty())return U1(s,t);K1(s,t)}},{canSkip:t=>P3(a,t),onSkip:t=>void aW(a,t)}),ce==null||ce.setNpcAlert("captain",!1))}function FV(a){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,"louyang");K1(e,"louyang")}}
+  // Send only visible layers to town and party clients, including older ones.
+  const {hideShield, ...equip} = Qs(a);
+  if (hideShield) delete equip.shield;
+  return{job:a.job,...a.promotion?{promotion:a.promotion}:{},...cC(a)?{peco:!0}:{},gender,hair,hairColor,cloth,...advancedOutfit?{advancedOutfit:true}:{},...hideShield===true?{hideShield:true}:{},equip,...Zn(a)?{pet:oo(Zn(a),a.pvpPets??Ln())}:{}}}
+function Ws(){closePracticeSetup?.();closePracticeSetup=undefined;leaveTownExtensions?.();leaveTownExtensions=undefined;ce&&(ve("npc-dialog"),ve("shop"),ve("chronicle"),ve("petkeeper"),ve("presets"),ve("festival"),ve("mailbox"),t3(),o3()),clearInterval(Dv),Dv=0,ce==null||ce.destroy(),ce=null,pc=null,re.entryMedia?.pauseMenu(),document.body.classList.remove("in-lobby")}const BV=3e3,mE="ro-survivors.gl-reload";function DV(){const a=new Set;let e=0;const t=()=>{clearTimeout(e),a.size&&(document.hidden||(e=window.setTimeout(()=>{for(const n of a)n.isConnected||a.delete(n);if(!a.size)return;let s=0;try{s=Number(sessionStorage.getItem(mE))||0,sessionStorage.setItem(mE,String(Date.now()))}catch{}if(Date.now()-s<3e4){yt==null||yt.toast(d("Se han perdido los gráficos. Recarga la página para recuperarlos."));return}Ts(),ah("webgl"),location.reload()},BV)))};document.addEventListener("webglcontextlost",s=>{var n;Jo(`WebGL perdido (${(n=s.target.classList)!=null&&n.contains("world3d")?"mundo 3D":"capa 2D"})`),a.add(s.target),t()},!0),document.addEventListener("webglcontextrestored",s=>{Jo("WebGL recuperado"),a.delete(s.target),t()},!0),document.addEventListener("visibilitychange",t)}const V0=10;let om=null,W0=0,fE=0;function NV(a){if(a.isSkillTest)return;if(Ot&&!a.standaloneParty&&Ht&&!Js&&a.state!=="over"){const e=performance.now();e>=fE&&(fE=e+V0*1e3,k3(Ht.id))}(om==null?void 0:om.deref())!==a&&(om=new WeakRef(a),W0=a.time+V0),!(a.state!=="playing"||a.time<W0)&&(W0=a.time+V0,Ts())}function Ts(){if(W?.guildWar||W?.isSkillTest)return false;return Ot&&W&&!W.standaloneParty&&Ht&&!Js&&W.state!=="over"&&(W.player.dead?k3(Ht.id):$V(Ht.id,{...W.snapshot(),...Jx()})),Ot||!W||!Ht||Ht.id==="dev"||Js||W.state==="over"||W.player.dead||W.story||W.endless?!1:(kI(Ht.id,{...W.snapshot(),...Jx()}),!0)}function OV(a){const e=st(a);e&&(EG(e,t=>{var n;const s=st(a);if(s){if(ce!=null&&ce.inParty()&&((n=pt[t])!=null&&n.story))return qe(d("Grupo"),d("Las historias se juegan en solitario: sal del grupo para jugarla."),[{label:d("Vale"),primary:!0}]);if(ce!=null&&ce.inParty())return U1(s,t);K1(s,t)}},{canSkip:t=>P3(a,t),onSkip:t=>void aW(a,t)}),ce==null||ce.setNpcAlert("captain",!1))}function FV(a){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,"louyang");K1(e,"louyang")}}
 function xmasPanel(a){x9(isStandaloneGame()?xmasFestivalControls:null,()=>xmasTrip(a),"gacha",XMAS_PANEL)}
 function xmasTrip(a){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,XMAS_STAGE);K1(e,XMAS_STAGE)}}function specialDungeonNpcName(){return isStandaloneGame()?S("Mazmorra especial","Special Dungeon","特殊副本","Masmorra especial","特殊ダンジョン"):aE}
 function specialDungeonPrizeClaimed(){try{return Pt().unlocks.includes(STANDALONE_ARENA_PRIZE_UNLOCK)}catch{return!1}}
@@ -9806,7 +10225,8 @@ const standaloneTower=createStandaloneTowerStore({isStandalone:isStandaloneGame,
 function localTowerMessage(error){
   if(error?.code==="expired")return S("La partida guardada ha caducado (7 días).","The saved run expired after 7 days.","塔的續玩存檔已超過七天期限。","A partida salva expirou após 7 dias.","保存したランは7日間の期限を過ぎています。");
   if(error?.code==="funds")return d("Ya no tienes lo necesario para hacerlo.");
-  if(["locked","floorslocked","job"].includes(error?.code))return cW(error.code);
+  if(error?.code==="job")return towerJobRequirement();
+  if(["locked","floorslocked"].includes(error?.code))return cW(error.code);
   return S("No se pudo leer o guardar el progreso local de la torre. Exporta tu partida antes de recargar.","Local tower progress could not be read or saved. Export your save before reloading.","無法讀取或儲存本機塔進度，請先匯出存檔再重新載入。","Não foi possível ler ou salvar o progresso local da torre. Exporte o save antes de recarregar.","ローカルの塔進行を読み込み・保存できませんでした。セーブをエクスポートしてから再読み込みしてください。");
 }
 async function towerLaunchFailed(id, error) {
