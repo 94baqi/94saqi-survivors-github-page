@@ -113,6 +113,59 @@ body:has(:is(#shop, #smith, #charpanel):not(.hidden)) .sp-top {
   opacity: 1;
 }
 
+#cp-shield-visibility {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  color: var(--ro-blue-3);
+  background: var(--ro-panel-2);
+  border: 1px solid var(--ro-line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+#cp-shield-visibility svg {
+  width: 20px;
+  height: 20px;
+}
+
+#cp-shield-visibility span,
+#cp-shield-visibility[aria-checked="true"] .eye-slash {
+  display: none;
+}
+
+#cp-shield-visibility[aria-checked="false"] {
+  color: #fff;
+  background: var(--ro-blue-2);
+  border-color: var(--ro-blue-3);
+}
+
+#cp-shield-visibility:is(:hover, :focus-visible) {
+  outline: 2px solid var(--ro-blue-1);
+  outline-offset: 1px;
+}
+
+/* Leave the whole slot for the shield name, sockets and score on small screens. */
+@media (max-width: 480px) {
+  #cp-tab-equip .equip-layout { position: relative; }
+  #cp-shield-visibility {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    width: auto;
+    height: 36px;
+    gap: 4px;
+    padding-inline: 8px;
+    font: inherit;
+    font-weight: 700;
+  }
+  #cp-shield-visibility span { display: inline; }
+}
+
 #cp-inv-head .inv-chip,
 #cp-inv-detail [data-equip-slot] {
   min-height: 24px;

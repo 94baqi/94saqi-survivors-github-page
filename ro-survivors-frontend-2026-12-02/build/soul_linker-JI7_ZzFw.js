@@ -5472,8 +5472,8 @@ Dr.kobold_axe=4091;Dr.kobold_mace=95092;Dr.kobold_hammer=95093;Dr.gef_dragon_fly
     loadOptional(falcon === true ? characters.falcon : undefined),
     ...[equip.headLow,equip.headMid,equip.headTop].map(id=>loadOptional(equipment?.headgear[id]?.[gender])),
   ]);
-  // Peco riders keep their equipped stance, but have no mounted shield sprites.
-  const hideShield = bodyJob.endsWith("_peco");
+  // Keep the equipped stance even when the player hides the shield or rides a Peco.
+  const hideShield = look.hideShield === true || bodyJob.endsWith("_peco");
   return {
     body,head,weapon:weaponSheet,shield:shieldSheet,hideShield,cart:cartSheet,falcon:falconSheet,
     weaponType:weapon?af(weapon):undefined,headgear:headgear.filter(Boolean),

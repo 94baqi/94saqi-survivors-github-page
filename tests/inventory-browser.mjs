@@ -41,6 +41,23 @@ try {
           st("seller");
         },
         panel: () => A3("seller"),
+        equipShield() {
+          const hero = st("seller"), shield = Lh(2103);
+          hero.inventory.push(shield);
+          hero.equipped.shield = shield.uid;
+          io(hero);
+        },
+        async shieldState() {
+          const hero = st("seller"), gear = Qs(hero);
+          const parts = await Ta(Cn(hero), characterSpriteLook(hero), gear);
+          const poses = Array.from({length: 8}, (_, dir) => RE(parts, "ready", dir, 0, 0).layers);
+          return {
+            equipped: hero.equipped, def: K5(hero).def, score: hl(hero), shieldSkill: NA(hero),
+            weapons: poses.filter(layers => layers.some(layer => layer.role === "weapon")).length,
+            shields: poses.filter(layers => layers.some(layer => layer.role.startsWith("shield"))).length,
+            shared: Yf(hero).equip.shield ?? null,
+          };
+        },
         snapshot() {
           const { inventory, cards, kafra } = Pt();
           return { count: inventory.length, first: inventory.slice(0, 3).map(item => item.uid),
@@ -149,8 +166,40 @@ try {
   await click("#shop-close");
   assert.ok(await page.locator("#charselect").isVisible());
   assert.ok(await page.locator("#lobby-ui").isHidden());
+
+  await page.evaluate(() => { window.stockTest.equipShield(); window.stockTest.panel(); });
+  const visibility = page.getByRole("switch", { name: "顯示盾牌外觀" });
+  const shieldState = () => page.evaluate(() => window.stockTest.shieldState());
+  const visible = await shieldState();
+  assert.equal(visible.shields, 8);
+  assert.equal(visible.weapons, 8);
+  assert.equal(visible.shieldSkill, true);
+  assert.equal(visible.shared, 2103);
+  assert.equal(await visibility.getAttribute("aria-checked"), "true");
+  await visibility.click();
+  const hidden = { ...visible, shields: 0, shared: null };
+  assert.deepEqual(await shieldState(), hidden);
+  assert.equal(await visibility.getAttribute("aria-checked"), "false");
+  assert.equal(await count('#cp-slots-right [data-slot="weapon"].sel'), 1, "the toggle preserves slot selection");
+
+  await page.setViewportSize({width: 1200, height: 850});
+  await click('#cp-slots-right [data-slot="shield"]');
+  await click("#cp-unequip");
+  assert.equal(await visibility.count(), 0);
+  await click("#cp-eq-list .cand-eq");
+  assert.equal(await visibility.getAttribute("aria-checked"), "false", "re-equipping keeps the preference");
+
+  await page.reload({waitUntil: "domcontentloaded", timeout: 60000});
+  await page.locator("#sp-play:enabled").waitFor({timeout: 90000});
+  await click("#sp-play");
+  await page.locator("#charselect:not(.hidden)").waitFor();
+  await page.evaluate(() => window.stockTest.panel());
+  assert.equal(await visibility.getAttribute("aria-checked"), "false");
+  assert.deepEqual(await shieldState(), hidden);
+  await visibility.press("Space");
+  assert.deepEqual(await shieldState(), visible);
   assert.deepEqual(errors, []);
-  console.log("Large inventory, paged equipment, mobile shop, protected gear and cross-page sales passed.");
+  console.log("Large inventory, paged equipment, shield visibility, mobile shop, protected gear and cross-page sales passed.");
 } finally {
   await browser?.close();
   server.kill();

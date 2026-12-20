@@ -22,6 +22,7 @@ export async function verifyInventoryEquip(page) {
     t.LG(hero.id, { onBack() {} });
   });
   const inventory = page.locator('#charpanel [data-tab="inv"]');
+  const visibility = page.locator("#cp-shield-visibility");
   const filter = id => page.locator(`#cp-inv-filters [data-f="${id}"]`);
   const cell = uid => page.locator(`#cp-inventory [data-uid="${uid}"]`);
   const targets = () => page.locator("#cp-inv-detail [data-equip-slot]").evaluateAll(
@@ -34,6 +35,7 @@ export async function verifyInventoryEquip(page) {
     return { ...hero.equipped, ring: cards("ring"), dagger: cards("dagger"), shieldCards: cards("shield") };
   });
 
+  assert.equal(await visibility.count(), 0, "a second weapon is not a shield");
   await inventory.click();
   await filter("acc").click();
   await cell("ring").click();
@@ -66,10 +68,18 @@ export async function verifyInventoryEquip(page) {
   assert.deepEqual(await targets(), ["shield"]);
   await equip("shield");
   assert.equal((await state()).shield, "shield");
+  await page.locator('#charpanel [data-tab="equip"]').click();
+  await visibility.click();
+  await inventory.click();
   await cell("sword").click();
   await equip("shield");
   assert.deepEqual((await state()).shieldCards, [4322], "a shield card stays on its shield");
   assert.equal((await state()).shield, "sword");
+  assert.equal(await visibility.count(), 0);
+  assert.equal(await page.evaluate(() => {
+    const t = window.__roTest;
+    return t.Qs(t.st("inventory-assassin")).offhand;
+  }), 1105, "hiding shields keeps the off-hand sword visible");
 
   await filter("weapon").click();
   await cell("off").click();
@@ -95,6 +105,9 @@ export async function verifyInventoryEquip(page) {
   await inventory.click();
   await filter("shield").click();
   assert.equal(await cell("sword").count(), 0);
+  await cell("shield").click();
+  await equip("shield");
+  assert.equal(await visibility.getAttribute("aria-checked"), "true", "another character shows the same shield by default");
   await filter("weapon").click();
   await cell("sword").click();
   assert.deepEqual(await targets(), ["weapon"]);
