@@ -232,6 +232,10 @@ async function writeBackup(client, owner, revision, save) {
     .select(metadata).maybeSingle());
 }
 
+// Automated actions must recheck the current lease before spending more items.
+// Guest saves remain available offline, including on sites without cloud saves.
+export let canContinueCloudPlay = () => true;
+
 export async function installCloudSave({translate, canManage, canRestore, readLocal, readGuest, refresh, snapshot, hasLocal, validate, summarize, restore, setPlayBlocked, checkpointRun, friendGame}) {
   const dialog = document.getElementById("cloud-save");
   if (!dialog) return;
@@ -320,6 +324,9 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     retry: () => run(() => synchronize(true)),
     exit: () => run(signOut),
   }) : null;
+  canContinueCloudPlay = () => !user || (navigator.onLine &&
+    (!play || (play.valid() && !play.blocked() && !play.transferring())) &&
+    (!syncState || syncState.key === "synced" || syncState.key === "syncBusy"));
   const whispers = createWhispers({
     translate,getLease:()=>play?.friendLease(),getClient:()=>client,
     place:key=>friends?.place(key),
@@ -349,6 +356,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     ready: () => play.valid() && !play.transferring(),
     whispers,
     sendWhisper: (self, member, text, messageId) => friends?.whisperGuild(self, member, text, messageId),
+    inspectApplicant: contact => friends?.inspectApplicant(contact),
     openAccount: openGuildAccount,
     game: friendGame,
   }) : null;

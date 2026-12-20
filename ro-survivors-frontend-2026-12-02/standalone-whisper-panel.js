@@ -33,7 +33,8 @@ function el(tag, text, cls) {
 
 // Each roster authorizes its own sends. Both show the same account-pair thread.
 // On servers without the migration, retain the original relationship-scoped IDs.
-const key=peer=>peer.whisper_id ?? peer.request_id ?? peer.member_id;
+const key=peer=>peer.application_id ? peer.application_id+":"+peer.reviewer_id
+  : peer.whisper_id ?? peer.request_id ?? peer.member_id;
 
 export function createWhispers({getLease,getClient,translate,place}) {
   const panels=[];
@@ -213,7 +214,7 @@ export function createWhispers({getLease,getClient,translate,place}) {
     whisper.id=friend?"friend-chat":"guild-whisper";
     draft.id=friend?"friend-message":"guild-message";
     dialog.append(whisper);
-    back.title=friend?t("friends"):t("members");
+    back.title=friend?t("friends"):member.application_id ? "返回申請與邀請" : t("members");
     const close=whisper.querySelector("#guild-whisper-close");
     close.title=close.ariaLabel=t("close");
     log.ariaLabel=t("log");
