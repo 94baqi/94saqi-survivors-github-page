@@ -36,7 +36,7 @@ import { worldBossPlayerId, worldBossServer, askWorldBoss, createWorldBossRun, a
 import { ANT_NEST_STAGE, ANT_NEST_WORLD_LAYOUT, ANT_HELL_TRAITS, MAYA_ENRAGED_SPRITE, MAYA_PHASES, MAYA_ENRAGE, MAYA_EGGS, MAYA_PET, mayaWorldGear, mayaPhase, mayaEggSpots, mayaBurrowItem, WORLD_BOSS_BURROW_LOOT_CHANCE, MAYA_WORLD_LOOT_TIER, MAYA_WORLD_LOOT_LEVEL, MAYA_RELIC_QUALITY } from "../standalone-ant-hell.js";
 import { usesSweptMovement, canPyramidMeleeHit, canPyramidStep, pyramidClearance, keepPyramidPlayerOnSide, pyramidSummonId, pyramidChargeDistance, pyramidLootProtected, capturePyramidResource, restorePyramidResource, pyramidMoveDistance, updatePyramidPartyFlow, pyramidPartyChaseTarget } from "../standalone-pyramid.js";
 import { capturePyramidCombat, restorePyramidCombat, capturePyramidModifiers, restorePyramidModifiers } from "../standalone-stage-state.js";
-import { equipmentBaseStats, offhandTypes as dI, ActiveWeapon, talentRowRequirement, playMonkFury, playVermilionBurst } from "./soul_linker-JI7_ZzFw.js";
+import { equipmentBaseStats, offhandTypes as dI, ActiveWeapon, talentRowRequirement, playMonkFury, playVermilionBurst, isRangedPhysicalSkill } from "./soul_linker-JI7_ZzFw.js";
 import { advancedSkillsFor, advancedTalentIdsFor, isAdvancedSkill, registerAdvancedSkills, registerAdvancedTalents } from "../standalone-advanced-skills.js";
 import { hasFalcon as hasFalcon$ } from "../standalone-falcon.js";
 import { castMarionetteOnDodge, MARIONETTE_MIRROR, decoyFor as mirrorDecoyFor$, decoyPayload as mirrorPayload$, syncRemoteDecoy as mirrorSync$ } from "../standalone-mirror-image.js";
@@ -1442,7 +1442,7 @@ const xmasCardFx = {
   sound: name => H.play(name, .5, 2),
   meat: (game, x, y, share) => game.dropMeat(x, y, share / M7),
 };
-installXmasCardHooks(ns, xmasCardFx);
+installXmasCardHooks(ns, xmasCardFx, isRangedPhysicalSkill);
 function playTimeholderCard(game, target) {
   const dial = game.zoneDecal("clock");
   dial.x = target.x;
