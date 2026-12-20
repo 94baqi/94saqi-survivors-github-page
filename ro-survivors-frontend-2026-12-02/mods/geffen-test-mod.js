@@ -21,7 +21,7 @@
   var AN = cap(/:\{\.\.\.(\w+)\};if\(t\)return t\(B\)/, "預設難度")[1];
   var RE = cap(/(\w+)\.icons\.get\(we\[a\.classDef\.start\]\.icon\)/, "圖示庫")[1];
   var XE = cap(/const n=(\w+)\[e\],o=this\.spawnEnemy\(e,this\.mobHp,!1,\{x:t,y:s\}\)/, "怪物表")[1];
-  var END = cap(/function (\w+)\(a,e=!1\)\{var \w+;if\(!(\w+)\|\|!(\w+)\)return;if\(\2\.endless\)/, "結算函式")[1];
+  var END = cap(/function (\w+)\(a,e=!1\)\{var \w+;(?:if\(\w+\?\.isSkillTest\)return \w+\.exitPractice\(\);)?if\(!(\w+)\|\|!(\w+)\)return;if\(\2\.endless\)/, "結算函式")[1];
 
   var REFS = "{WE:" + WE + ",D:" + D + ",XS:" + XS + ",ZI:" + ZI + ",NR:" + NR + ",CL:" + CL + ",OS:" + OS + ",WS:" + WS + ",AN:" + AN + ",RE:" + RE + ",XE:" + XE + ",END:" + END + ",ST:isStandaloneGame}";
 
