@@ -4731,7 +4731,8 @@ async function i3(){
   Te("wk-search").disabled=Te("wk-select").disabled=Te("wk-back").disabled=Te("wk-home").disabled=true;
   gt("wiki");
   Ei=()=>{Ei=null;pending.abort();ve("wiki")};
-  Te("wk-close").addEventListener("click",o3,{signal});
+  // The loading handler must be distinct from openWiki's listener when pending is aborted.
+  Te("wk-close").addEventListener("click",()=>o3(),{signal});
   window.addEventListener("keydown",event=>{
     if(event.key==="Escape"){event.stopPropagation();o3()}
   },{capture:true,signal});
