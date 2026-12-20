@@ -833,14 +833,20 @@
         <div class="ro-body smith-body">
           <div class="smith-side">
             <div id="smith-filters" class="inv-filters"></div>
+            <div id="smith-parts" class="inv-filters" role="group" hidden></div>
             <div id="smith-skills" class="gear-skills" hidden></div>
             <div id="smith-list" class="cand-list"></div>
           </div>
           <div id="smith-detail" class="smith-detail"></div>
         </div>
-        <div class="btn-row pad">
+        <div class="btn-row pad smith-actions">
           <button class="ro-btn" id="smith-close">Cerrar</button>
           <span class="spacer"></span>
+          <div id="smith-batch">
+            <label for="smith-target"></label>
+            <select id="smith-target" disabled></select>
+            <button class="ro-btn" type="button" id="smith-auto" disabled></button>
+          </div>
           <button class="ro-btn primary" id="smith-go">Refinar</button>
         </div>
       </div>
