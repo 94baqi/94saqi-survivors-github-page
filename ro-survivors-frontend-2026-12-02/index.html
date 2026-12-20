@@ -42,6 +42,7 @@
     <link rel="stylesheet" crossorigin href="./build/main-hOcO6pzu.css">
     <link rel="stylesheet" href="./standalone-content.css">
     <template data-scene-styles>
+      <link rel="stylesheet" href="./standalone-wiki.css">
       <link rel="stylesheet" href="./standalone-inventory-skills.css">
       <link rel="stylesheet" href="./save-transfer.css">
     </template>
@@ -811,11 +812,15 @@
         <div class="ro-body stages-body wiki-body">
           <div class="stg-side">
             <input id="wk-search" class="wk-search" type="search" autocomplete="off" spellcheck="false" placeholder="Buscar en la wiki…" />
+            <select id="wk-select"></select>
             <div id="wk-nav" class="stg-list wk-nav"></div>
           </div>
-          <div id="wk-detail" class="stg-detail wk-detail"></div>
+          <div id="wk-detail" class="stg-detail wk-detail" tabindex="0"></div>
         </div>
         <div class="btn-row pad">
+          <button class="ro-btn" type="button" id="wk-back"></button>
+          <button class="ro-btn" type="button" id="wk-home"></button>
+          <span class="spacer" id="wk-status" role="status"></span>
           <span class="spacer"></span>
           <button class="ro-btn" id="wk-close">Cerrar</button>
         </div>
