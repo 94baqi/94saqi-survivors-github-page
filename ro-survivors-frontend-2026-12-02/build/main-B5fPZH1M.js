@@ -1,4 +1,5 @@
 import { MAYA_WORLD_LOOT } from "../standalone-world-boss-protocol.js";
+import { SKILL_TEST, practiceStage, practiceBattle, openPractice, mountPractice } from "../standalone-skill-test.js";
 import { extendStealth, buffKey, effectiveBuff, visibleBuffs } from "../standalone-stealth.js";
 import { XMAS_STAGE, XMAS_STAGE_ENTRY, XMAS_NPC, XMAS_BALLS, XMAS_BALL_IDS, XMAS_PANEL, XMAS_STOCKING, XMAS_BLIND, xmasBlindStep, extendFestivalTables, applyXmasWeather, drawXmasSnow, xmasIceStep, xmasIceFriction, addXmasIce, XMAS_GARM_EGG, XMAS_GARM_PET } from "../standalone-xmas.js";
 import { renderCharacterSlot } from "../standalone-character-previews.js";
@@ -1403,6 +1404,7 @@ function subtractEnemyHp(game, enemy, amount) {
     game.guildWar.strike(enemy,amount);
     return;
   }
+  if (game.isSkillTest) game.recordHit(enemy.hp, amount);
   enemy.hp -= amount;
   if (enemy.def.boss && !enemy.tierFury && enemy.hp <= enemy.maxHp / 2) triggerBossFury(game, enemy);
 }
@@ -2336,7 +2338,7 @@ tick(e){var t;hm(this.runCtx);const pyramidX=this.player.x,pyramidY=this.player.
       }
       return;
     }
-    if(!(o||this.endless)){if(this.pvp)return;if(this.story){this.story.update(e);return}if((G=this.coop)!=null&&G.replica){this.lootUntil<0&&this.time>=this.timeUp&&this.meteorRain(e);return}this.closeAt<0&&!this.rareWait&&this.nextBoss>=this.script.bosses.length&&!this.enemies.some(A=>A.def.boss&&!A.dead)&&(this.closeAt=this.lootUntil=this.time+ny,this.stageId==="pyramid"&&this.clearMobs(),H.music(this.script.bgm),this.events.onAnnounce(d("¡Victoria! Tienes {n} s para recoger el botín",{n:ny})),(O=this.coop)==null||O.victory(ny));
+    if(!(o||this.endless)){if(this.pvp||this.isSkillTest)return;if(this.story){this.story.update(e);return}if((G=this.coop)!=null&&G.replica){this.lootUntil<0&&this.time>=this.timeUp&&this.meteorRain(e);return}this.closeAt<0&&!this.rareWait&&this.nextBoss>=this.script.bosses.length&&!this.enemies.some(A=>A.def.boss&&!A.dead)&&(this.closeAt=this.lootUntil=this.time+ny,this.stageId==="pyramid"&&this.clearMobs(),H.music(this.script.bgm),this.events.onAnnounce(d("¡Victoria! Tienes {n} s para recoger el botín",{n:ny})),(O=this.coop)==null||O.victory(ny));
       if (this.closeAt >= 0) {
         if (this.time >= this.closeAt) {
           this.state = "over";
@@ -8385,6 +8387,7 @@ const standalonePvpBuildAccess=createPvpBuildAccess({builds:standalonePvpBuilds,
   onError:error=>{qe("PVP 配置",error.message,[{label:"確定",primary:true}]);},
 });
 function openStandalonePvpBuild(characterId,callbacks={}){
+  if (W?.isSkillTest) return null;
   const character=st(characterId);
   if(!character)return null;
   if(pvpCharacterBattle(standalonePartyLaunch?.room)){
@@ -8744,7 +8747,7 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
 
 function mountStandaloneBattleShortcuts(game,hud) {
   return mountBattleControls({
-    game, enabled:isStandaloneGame(), text:S,
+    game, enabled:isStandaloneGame() && !game.isSkillTest, text:S,
     getSpeed:()=>qc,
     setSpeed:speed=>{if(W===game&&!Ot&&!Ko)oW(speed)},
     pickLevel:dE, pickChest:uE,
@@ -8897,6 +8900,94 @@ function warCharacter({name,look},build) {
   return hero;
 }
 
+const SkillTestBattle = practiceBattle(Is, ns.kill);
+const practiceCatalog = {
+  skills: we, items: Rs, translate: d,
+  icon: id => re.icons.get(we[id].icon) ?? "",
+  itemText: (item, vals) => so.itemText(item, vals),
+  cardText: (game, upgrade) => c4(game, {id:game.config.skill, upgrade}),
+};
+let closePracticeSetup;
+let loadingPractice = false;
+const practicing = () => loadingPractice || !!W?.isSkillTest;
+
+function offerPractice(characterId) {
+  if (W || X0 || !ce || cloudPlayBlocked) return;
+  if (ce.inParty() || standalonePartyLaunch) {
+    qe("技能測試場","請先離開隊伍再進行單人測試。", [{label:"確定", primary:true}]);
+    return;
+  }
+  closePracticeSetup?.();
+  const plaza = ce;
+  closePracticeSetup = openPractice(practiceCatalog, config => {
+    if (ce === plaza && !plaza.inParty() && !cloudPlayBlocked) void startPractice(characterId, config);
+  });
+}
+
+// A separate scene keeps the expedition admission, progress, extensions and
+// settlement paths out of practice, including retries and failed asset loads.
+async function startPractice(characterId, config) {
+  if (!isStandaloneGame() || W || X0 || standalonePartyLaunch) return;
+  const hero = structuredClone(st(characterId));
+  if (!hero) return;
+  const stage = practiceStage(pt.prontera, config.count);
+  X0 = loadingPractice = true;
+  let game;
+  const exit = async (again = false) => {
+    if (!game || game !== W) return;
+    cl();
+    if (again === true) await startPractice(characterId, config);
+    else await os(characterId);
+  };
+  try {
+    H.unlock();
+    Ws();
+    Gt.hide();
+    r5();
+    W1();
+    document.querySelector("#loading .loading-text").textContent = "正在進入技能測試場…";
+    gt("loading");
+    re.releaseScene([stage.map, Hf]);
+    re.parkMap(Hf);
+    void collisionLoader.preload();
+    const look = characterSpriteLook(hero), equip = Qs(hero);
+    const loadout = {...yg(hero), starts:[], missingWeapon:null};
+    const sheets = eW(stage);
+    if (loadout.pet) sheets.add(Wo(loadout.petLook ?? oo(loadout.pet)));
+    const [parts] = await Promise.all([
+      Ta(Cn(hero), look, equip), re.loadMap(stage.map), re.loadBattle(),
+      requireSheets(re, [...sheets, "fx_angelwing", "fx_angelfeather"]),
+    ]);
+    const ignore = () => {};
+    const events = {onLevelUp:ignore, onChest:ignore, onLoot:ignore, onDrop:ignore,
+      onBosses:ignore, onBanhammer:ignore, onAnnounce:ignore, onGameOver:() => queueMicrotask(exit)};
+    sw(Gk());
+    game = W = new SkillTestBattle(Es, Oc(hero), parts, loadout, events, SKILL_TEST, stage);
+    game.exitPractice = exit;
+    game.state = "levelup";
+    Ht = hero;
+    Js = false;
+    game.look = {look, equip, promotion:hero.promotion, awakened:awakened$(hero)};
+    game.charExp = new Iw(hero, {charExp:0, jobExp:0});
+    game.jobLabel = Ju(hero);
+    game.setDifficulty({...An, pace:1});
+    game.prepare(config, Rs);
+    yt = new J6(game, hero.name, parts);
+    await game.world3d.whenReady();
+    if (W !== game) return;
+    ve("loading");
+    mountPractice(game, practiceCatalog, exit);
+  } catch (error) {
+    console.error("Skill test failed", error);
+    if (game && W === game) cl();
+    ve("loading");
+    await os(characterId);
+    qe("技能測試場", "無法載入測試場，請重新進入。", [{label:"確定", primary:true}]);
+  } finally {
+    X0 = loadingPractice = false;
+  }
+}
+
 // Use the ordinary expedition runtime, stage, world renderer, local input
 // and HUD. Only the loadout, network rules and lifecycle differ for a siege.
 function launchGuildWar({session,build,create,quit,active,takeParty}) {
@@ -9031,6 +9122,7 @@ function notifyCloudCheckpoint() {
   }
 }
 function checkpointImportantRun(game) {
+  if (game.isSkillTest) return;
   if (checkpointQueued || !document.body.classList.contains("cloud-player")) return;
   checkpointQueued = true;
   // Finish applying all rewards in this tick before taking a resumable snapshot.
@@ -9042,6 +9134,7 @@ function checkpointImportantRun(game) {
 async function LV(){var c;const offline=isStandaloneGame();if(offline)installPartyInvitationHint();if(!offline&&!Zc())return u_();
   if(offline){
     installSaveTransfer({
+      pauseProgressSync: practicing,
       friendGame: {
         scene:friendScene, appearance:friendAppearance, profile:WA, inspect:inspectFriend,
         war: {
@@ -9126,7 +9219,7 @@ window.addEventListener("ro-perf-toggle",()=>{
              W.endless?.state === "pick" || (Ot && gi("pause"))) battleEffects.suspend();
     else battleEffects.frame(u.elapsedMS);
   }
-  Ko?Ko.frame(u.deltaMS/1e3):!er&&(Ot||!W.world3d.loading)&&(tr>0&&W.endless?W.advance(u.deltaMS/1e3*lW(W)):W.advance(u.deltaMS/1e3,qc)),NV(W),Ot==null||Ot.update(u.deltaMS/1e3);W.guildWar?.update(u.deltaMS/1e3);const f=performance.now();W.renderWorld();const g=performance.now();GR(u.deltaMS,f-h,g-f,W),yt==null||yt.update(),r==null||r.frame(u.deltaMS,f-h+(performance.now()-g),g-f,W)}catch(f){pE("partida",f)}}),Sq(d1),pN(),window.addEventListener("keydown",u=>{if(Y7()){u.key==="Escape"&&mh();return}const h=u.target;if(!((h==null?void 0:h.tagName)==="INPUT"&&h.type!=="checkbox"&&h.type!=="range")){if(u.key==="Escape")return RV(u);if(u.key===" "||u.code==="Space")return expeditionSpace(u);u.ctrlKey||u.metaKey||u.altKey||(u.key.toLowerCase()==="c"&&ce&&pc&&!document.querySelector(".overlay:not(.hidden)")&&A3(pc),u.key.toLowerCase()==="x"&&ce&&!document.querySelector(".overlay:not(.hidden)")&&document.getElementById("lobby-switch").click(),u.key.toLowerCase()==="m"&&H.toggleMute())}}),window.addEventListener("ro-pause",()=>_c()),window.addEventListener("ro-lang",()=>{pc&&os(pc)}),document.addEventListener("visibilitychange",()=>{document.hidden&&Be.autoPause&&(W==null?void 0:W.state)==="playing"&&!Ot&&!Ko&&_c()}),document.getElementById("btn-resume").onclick=()=>_c(),document.getElementById("btn-pause-options").onclick=()=>Df(),document.getElementById("lobby-options").onclick=()=>Df(),document.getElementById("btn-endrun").onclick=()=>{ve("pause"),Pc(!1,!0)},document.getElementById("btn-quit").onclick=()=>{if(ve("pause"),W!=null&&W.endless&&Qt&&!W.player.dead)return yh||W.endless.floors?Pc(!1,!0):void QV();if(!Ts())return Pc(!1,!0);const u=Ht.id,returnTo=W?.southGateReturn;cl(),returnTo?returnTo():os(u)},window.addEventListener("pagehide",()=>{ah("closed"),Ts();if(W?.endless&&Qt){if(Qt.local&&(W.player.dead||yh||W.endless.floors))Qt.finish(Gg(W.endless));else if(!W.player.dead&&!yh)Qt.suspendNow(Gg(W.endless),W.endless.resumeTick())}}),DV(),ec)return void sW(ec);document.addEventListener("visibilitychange",()=>{document.hidden?ah("hidden"):VR(),document.hidden&&Ts()}),new URLSearchParams(location.search).has("diag")&&a.then(()=>tW()),IV();const l=qR();l&&(window.addEventListener("pointerdown",()=>{H.unlock(),ce&&H.music("prontera")},{once:!0}),$d().then(()=>Ov(()=>void os(l))));
+  Ko?Ko.frame(u.deltaMS/1e3):!er&&(Ot||!W.world3d.loading)&&(tr>0&&W.endless?W.advance(u.deltaMS/1e3*lW(W)):W.advance(u.deltaMS/1e3,qc)),NV(W),Ot==null||Ot.update(u.deltaMS/1e3);W.guildWar?.update(u.deltaMS/1e3);const f=performance.now();W.renderWorld();const g=performance.now();GR(u.deltaMS,f-h,g-f,W),yt==null||yt.update(),r==null||r.frame(u.deltaMS,f-h+(performance.now()-g),g-f,W)}catch(f){pE("partida",f)}}),Sq(d1),pN(),window.addEventListener("keydown",u=>{if(Y7()){u.key==="Escape"&&mh();return}const h=u.target;if(!((h==null?void 0:h.tagName)==="INPUT"&&h.type!=="checkbox"&&h.type!=="range")){if(u.key==="Escape")return RV(u);if(u.key===" "||u.code==="Space")return expeditionSpace(u);u.ctrlKey||u.metaKey||u.altKey||(u.key.toLowerCase()==="c"&&ce&&pc&&!document.querySelector(".overlay:not(.hidden)")&&A3(pc),u.key.toLowerCase()==="x"&&ce&&!document.querySelector(".overlay:not(.hidden)")&&document.getElementById("lobby-switch").click(),u.key.toLowerCase()==="m"&&H.toggleMute())}}),window.addEventListener("ro-pause",()=>_c()),window.addEventListener("ro-lang",()=>{pc&&os(pc)}),document.addEventListener("visibilitychange",()=>{document.hidden&&Be.autoPause&&(W==null?void 0:W.state)==="playing"&&!Ot&&!Ko&&_c()}),document.getElementById("btn-resume").onclick=()=>_c(),document.getElementById("btn-pause-options").onclick=()=>Df(),document.getElementById("lobby-options").onclick=()=>Df(),document.getElementById("btn-endrun").onclick=()=>{ve("pause"),Pc(!1,!0)},document.getElementById("btn-quit").onclick=()=>{if(W?.isSkillTest)return W.exitPractice();if(ve("pause"),W!=null&&W.endless&&Qt&&!W.player.dead)return yh||W.endless.floors?Pc(!1,!0):void QV();if(!Ts())return Pc(!1,!0);const u=Ht.id,returnTo=W?.southGateReturn;cl(),returnTo?returnTo():os(u)},window.addEventListener("pagehide",()=>{ah("closed"),Ts();if(W?.endless&&Qt){if(Qt.local&&(W.player.dead||yh||W.endless.floors))Qt.finish(Gg(W.endless));else if(!W.player.dead&&!yh)Qt.suspendNow(Gg(W.endless),W.endless.resumeTick())}}),DV(),ec)return void sW(ec);document.addEventListener("visibilitychange",()=>{document.hidden?ah("hidden"):VR(),document.hidden&&Ts()}),new URLSearchParams(location.search).has("diag")&&a.then(()=>tW()),IV();const l=qR();l&&(window.addEventListener("pointerdown",()=>{H.unlock(),ce&&H.music("prontera")},{once:!0}),$d().then(()=>Ov(()=>void os(l))));
   const startGuest = town => { H.unlock(); r5(); $d().then(() => Ov(() => jc(town))); };
   Gt.ready(() => startGuest(false));
   // Read only the local roster. Never block the title or load parts for empty saves.
@@ -9218,6 +9311,7 @@ function RV(a){if(gi("npc-dialog"))return a.stopImmediatePropagation(),ve("npc-d
     }
   }
   Gt.hide(),Ws();const i=ce=new mU(n,Oc(e),o,e.name,Es);ce.setPet(Zn(e)&&oo(Zn(e)));const r=ce.world3d.whenReady();if(r.then(()=>{if(ce===i){ve("loading");mountTownExtensions(Hf,a)}}),e.dev||r.then(()=>ce===i&&i.goOnline(e.name,Yf(e),WA(e))),e.dev||(Dv=window.setInterval(()=>{if(ce!==i||XB()<CV)return;Ws(),WB(),Yc(),playEntryMusic(),Gt.welcome(),qe(d("Ausente"),`<p>${d("Has estado 5 minutos sin moverte y has salido del juego. Pulsa Jugar para volver; si el servidor está lleno, entrarás por la cola.")}</p>`,[{label:d("Aceptar"),primary:!0}]);const l=document.getElementById("npc-dialog");l.classList.add("over-splash"),od().then(()=>l.classList.remove("over-splash"))},TV)),Fv=!1,ce.ipLimitHook=l=>{if(ce!==i)return;Ws(),Yc(),playEntryMusic(),Gt.welcome();const c=l.startsWith("wait:");(l==="max"||c)&&qe(d("Otra cuenta de tu red"),c?`<p>${d("Otra cuenta de tu misma red (la misma conexión a internet) ha entrado hace poco. Para evitar granjas de cuentas, entre una cuenta y la siguiente tienen que pasar {m} minutos.",{m:10})}</p>`:`<p>${d("Desde tu misma red (la misma conexión a internet) ya hay {n} cuentas jugando, el máximo a la vez.",{n:3})}</p><p><b>${d("Entrarás solo cuando una de ellas lleve {m} minutos fuera del juego.",{m:5})}</b></p>`,[{label:d("Aceptar"),primary:!0}]),Ov(jc)},ce.partyHooks={describe:l=>GV(a,l),start:l=>UV(a,l),blocked:l=>L3(a,l),view:l=>KV(a,l)},pc=a,document.body.classList.add("in-lobby"),ce.addNpc("vendor","npc_vendor",d("Vendedor de minerales"),d("Hablar con el vendedor"),475,584,3,()=>KU(()=>{},a)),ce.addNpc("armory","npc_weapons",d(YA),d("Hablar con el armero"),362,720,3,()=>VU(a)),ce.addNpc("smith","npc_smith",d("Herrero Hollgrehenn"),d("Hablar con el herrero"),652,408,3,()=>WU(a,()=>void tc(a))),ce.addNpc("jeweler","npc_jeweler",d(XU),d("Hablar con el joyero"),560,496,3,()=>QU(a,()=>void tc(a))),ce.addNpc("captain","npc_knight",d("Capitán de expediciones"),d("Hablar con el capitán"),141,378,0,()=>OV(a)),ce.setNpcAlert("captain",$G(e)),ce.addNpc("chronicle","npc_minister",d("Cronista de hazañas"),d("Hablar con el cronista"),-153,384,6,()=>RG(()=>ce==null?void 0:ce.setNpcAlert("chronicle",!1))),ce.setNpcAlert("chronicle",AI().length>0),ce.addNpc("petkeeper","npc_petkeeper",d("Cuidadora de pets"),d("Hablar con la cuidadora"),-250,352,6,()=>f9(()=>void tc(a))),ce.addNpc("festival","npc_lantern_girl",d("Anfitriona del Festival"),d("Hablar con la anfitriona"),377,135,0,()=>x9(e.dev?null:isStandaloneGame()?localFestivalControls:{info:cT,roll:(l,c)=>$B(l,a,c),craft:EB,lit:dT,light:uT},()=>FV(a))),ce.addNpc(XMAS_NPC.id,XMAS_NPC.sprite,d(XMAS_NPC.name),d(XMAS_NPC.talk),XMAS_NPC.x,XMAS_NPC.y,XMAS_NPC.dir,()=>xmasPanel(a)),e.dev||(ce.addNpc("presets","npc_kafra",d("Kafra de presets"),d("Hablar con la Kafra"),-362,720,5,()=>talkToPresetKafra(a)),ce.setNpcAlert("presets",!presetKafraSeen)),ce.addNpc("stylist","npc_stylist",d("Estilista"),d("Hablar con el estilista"),-475,584,5,()=>b9(a,()=>void tc(a))),ce.addNpc("librarian","npc_librarian",d("Bibliotecario"),d("Hablar con el bibliotecario"),-211,910,0,()=>i3()),!e.dev){const l=ce;ce.addNpc("postman","npc_postman",d("Cartero"),d("Mirar el correo"),211,910,0,()=>C9(c=>ce==null?void 0:ce.setNpcAlert("postman",c))),ce.mailHook=()=>ce==null?void 0:ce.setNpcAlert("postman",!0),M9().then(c=>{ce===l&&l.setNpcAlert("postman",c)})}ce.addNpc("tower","npc_tower",d("Guardián de la Torre"),d("Hablar con el guardián"),-652,408,7,()=>m9(a,(l,c)=>{const u=st(a);u&&(Ws(),Zi(u,void 0,{...An},"endless",null,1,null,l??null,c??null))}));{const l=ce;Ta(eV,aV,sV).then(c=>{ce===l&&l.addAvatarNpc("event",_e(tV),c,specialDungeonNpcName(),d("Hablar con {name}",{name:specialDungeonNpcName()}),259,257,0,()=>zV(a))}).catch(()=>{})}document.getElementById("lobby-char").onclick=()=>A3(a),Ah(a)&&j3(e,null),document.getElementById("lobby-switch").onclick=()=>{Ws(),jc()};
+  if (isStandaloneGame()) ce.addNpc("skilltest", "npc_librarian", "技能測試場", "與技能測試場交談", 320, 440, 3, () => offerPractice(a));
   const townEntry = document.getElementById("lobby-town");
   townEntry.hidden = !isStandaloneGame();
   townEntry.onclick = () => {
@@ -9246,7 +9340,7 @@ function RV(a){if(gi("npc-dialog"))return a.stopImmediatePropagation(),ve("npc-d
   }
 }async function tc(a){const e=st(a);!e||!ce||(ce.setAvatar(await Ta(Cn(e),characterSpriteLook(e),Qs(e)),Yf(e),WA(e)),ce.setPet(Zn(e)&&oo(Zn(e))))}function Yf(a){
   const {gender,hair,hairColor,cloth,advancedOutfit} = characterSpriteLook(a);
-  return{job:a.job,...a.promotion?{promotion:a.promotion}:{},...cC(a)?{peco:!0}:{},gender,hair,hairColor,cloth,...advancedOutfit?{advancedOutfit:true}:{},equip:Qs(a),...Zn(a)?{pet:oo(Zn(a),a.pvpPets??Ln())}:{}}}function Ws(){leaveTownExtensions?.();leaveTownExtensions=undefined;ce&&(ve("npc-dialog"),ve("shop"),ve("chronicle"),ve("petkeeper"),ve("presets"),ve("festival"),ve("mailbox"),t3(),o3()),clearInterval(Dv),Dv=0,ce==null||ce.destroy(),ce=null,pc=null,re.entryMedia?.pauseMenu(),document.body.classList.remove("in-lobby")}const BV=3e3,mE="ro-survivors.gl-reload";function DV(){const a=new Set;let e=0;const t=()=>{clearTimeout(e),a.size&&(document.hidden||(e=window.setTimeout(()=>{for(const n of a)n.isConnected||a.delete(n);if(!a.size)return;let s=0;try{s=Number(sessionStorage.getItem(mE))||0,sessionStorage.setItem(mE,String(Date.now()))}catch{}if(Date.now()-s<3e4){yt==null||yt.toast(d("Se han perdido los gráficos. Recarga la página para recuperarlos."));return}Ts(),ah("webgl"),location.reload()},BV)))};document.addEventListener("webglcontextlost",s=>{var n;Jo(`WebGL perdido (${(n=s.target.classList)!=null&&n.contains("world3d")?"mundo 3D":"capa 2D"})`),a.add(s.target),t()},!0),document.addEventListener("webglcontextrestored",s=>{Jo("WebGL recuperado"),a.delete(s.target),t()},!0),document.addEventListener("visibilitychange",t)}const V0=10;let om=null,W0=0,fE=0;function NV(a){if(Ot&&!a.standaloneParty&&Ht&&!Js&&a.state!=="over"){const e=performance.now();e>=fE&&(fE=e+V0*1e3,k3(Ht.id))}(om==null?void 0:om.deref())!==a&&(om=new WeakRef(a),W0=a.time+V0),!(a.state!=="playing"||a.time<W0)&&(W0=a.time+V0,Ts())}function Ts(){if(W?.guildWar)return false;return Ot&&W&&!W.standaloneParty&&Ht&&!Js&&W.state!=="over"&&(W.player.dead?k3(Ht.id):$V(Ht.id,{...W.snapshot(),...Jx()})),Ot||!W||!Ht||Ht.id==="dev"||Js||W.state==="over"||W.player.dead||W.story||W.endless?!1:(kI(Ht.id,{...W.snapshot(),...Jx()}),!0)}function OV(a){const e=st(a);e&&(EG(e,t=>{var n;const s=st(a);if(s){if(ce!=null&&ce.inParty()&&((n=pt[t])!=null&&n.story))return qe(d("Grupo"),d("Las historias se juegan en solitario: sal del grupo para jugarla."),[{label:d("Vale"),primary:!0}]);if(ce!=null&&ce.inParty())return U1(s,t);K1(s,t)}},{canSkip:t=>P3(a,t),onSkip:t=>void aW(a,t)}),ce==null||ce.setNpcAlert("captain",!1))}function FV(a){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,"louyang");K1(e,"louyang")}}
+  return{job:a.job,...a.promotion?{promotion:a.promotion}:{},...cC(a)?{peco:!0}:{},gender,hair,hairColor,cloth,...advancedOutfit?{advancedOutfit:true}:{},equip:Qs(a),...Zn(a)?{pet:oo(Zn(a),a.pvpPets??Ln())}:{}}}function Ws(){closePracticeSetup?.();closePracticeSetup=undefined;leaveTownExtensions?.();leaveTownExtensions=undefined;ce&&(ve("npc-dialog"),ve("shop"),ve("chronicle"),ve("petkeeper"),ve("presets"),ve("festival"),ve("mailbox"),t3(),o3()),clearInterval(Dv),Dv=0,ce==null||ce.destroy(),ce=null,pc=null,re.entryMedia?.pauseMenu(),document.body.classList.remove("in-lobby")}const BV=3e3,mE="ro-survivors.gl-reload";function DV(){const a=new Set;let e=0;const t=()=>{clearTimeout(e),a.size&&(document.hidden||(e=window.setTimeout(()=>{for(const n of a)n.isConnected||a.delete(n);if(!a.size)return;let s=0;try{s=Number(sessionStorage.getItem(mE))||0,sessionStorage.setItem(mE,String(Date.now()))}catch{}if(Date.now()-s<3e4){yt==null||yt.toast(d("Se han perdido los gráficos. Recarga la página para recuperarlos."));return}Ts(),ah("webgl"),location.reload()},BV)))};document.addEventListener("webglcontextlost",s=>{var n;Jo(`WebGL perdido (${(n=s.target.classList)!=null&&n.contains("world3d")?"mundo 3D":"capa 2D"})`),a.add(s.target),t()},!0),document.addEventListener("webglcontextrestored",s=>{Jo("WebGL recuperado"),a.delete(s.target),t()},!0),document.addEventListener("visibilitychange",t)}const V0=10;let om=null,W0=0,fE=0;function NV(a){if(a.isSkillTest)return;if(Ot&&!a.standaloneParty&&Ht&&!Js&&a.state!=="over"){const e=performance.now();e>=fE&&(fE=e+V0*1e3,k3(Ht.id))}(om==null?void 0:om.deref())!==a&&(om=new WeakRef(a),W0=a.time+V0),!(a.state!=="playing"||a.time<W0)&&(W0=a.time+V0,Ts())}function Ts(){if(W?.guildWar||W?.isSkillTest)return false;return Ot&&W&&!W.standaloneParty&&Ht&&!Js&&W.state!=="over"&&(W.player.dead?k3(Ht.id):$V(Ht.id,{...W.snapshot(),...Jx()})),Ot||!W||!Ht||Ht.id==="dev"||Js||W.state==="over"||W.player.dead||W.story||W.endless?!1:(kI(Ht.id,{...W.snapshot(),...Jx()}),!0)}function OV(a){const e=st(a);e&&(EG(e,t=>{var n;const s=st(a);if(s){if(ce!=null&&ce.inParty()&&((n=pt[t])!=null&&n.story))return qe(d("Grupo"),d("Las historias se juegan en solitario: sal del grupo para jugarla."),[{label:d("Vale"),primary:!0}]);if(ce!=null&&ce.inParty())return U1(s,t);K1(s,t)}},{canSkip:t=>P3(a,t),onSkip:t=>void aW(a,t)}),ce==null||ce.setNpcAlert("captain",!1))}function FV(a){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,"louyang");K1(e,"louyang")}}
 function xmasPanel(a){x9(isStandaloneGame()?xmasFestivalControls:null,()=>xmasTrip(a),"gacha",XMAS_PANEL)}
 function xmasTrip(a){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,XMAS_STAGE);K1(e,XMAS_STAGE)}}function specialDungeonNpcName(){return isStandaloneGame()?S("Mazmorra especial","Special Dungeon","特殊副本","Masmorra especial","特殊ダンジョン"):aE}
 function specialDungeonPrizeClaimed(){try{return Pt().unlocks.includes(STANDALONE_ARENA_PRIZE_UNLOCK)}catch{return!1}}
@@ -9631,7 +9725,7 @@ let er=!1;async function JV(a){const e=W;if(!(e!=null&&e.endless))return;const t
   else if (i || glast) os(t.id);
   else if (e === BIOLAB_STORY_ID) OV(t.id);
 }
-function standaloneRevivePrice(a){return 50*(a.level+vg(a))}function standaloneReviveOffer(a,e){const g=W;if(a||e||Js||Ot||Ko||er||en()||!g||!Ht||Ht.id==="dev"||g.reviveDeclined||g.glastStory?.escortTimedOut||g.trapAt===-2||!((g.perksLeft.revive??0)>0))return!1;g.state="over",DC(g,!1,null,Ht,()=>{});const c=standaloneRevivePrice(Ht),f=v=>v.toLocaleString(d("es-ES")),t=Te("btn-restart"),s=document.createElement("button"),p=document.createElement("p");s.className="ro-btn primary",s.id="btn-revive",s.textContent=`👼 ${d("Revivir")} · ${f(c)} ${d("Puntos Kafra")}`,t.className="ro-btn",t.textContent=d("Terminar partida"),t.before(s),p.className="muted go-revive-note",Te("go-stats").append(p);const r=()=>{const k=Ho();s.disabled=k<c,p.innerHTML=d("Tienes {n}",{n:Xc(k,f)})+(k<c?` <span class="error">${d("No tienes Puntos Kafra suficientes.")}</span>`:"")};r();const n=()=>{s.remove(),p.remove(),t.className="ro-btn primary",window.removeEventListener("pagehide",o)},o=()=>{W===g&&!Js&&(n(),g.reviveDeclined=!0,Pc(!1))};window.addEventListener("pagehide",o),s.onclick=()=>{if(W!==g||Js)return;const k=Pt();if(!Number.isSafeInteger(k.kafra)||k.kafra<c)return r();const x={...k,kafra:k.kafra-c};if(Yo(x),Pt().kafra!==x.kafra)return r();n(),ve("gameover"),g.perksLeft.revive--,g.perkRevive(),Ts()},t.onclick=o;return!0}function Pc(a,e=!1){var g;if(!W||!Ht)return;if(W.endless)return Js?void 0:dW(a,e);if(standaloneReviveOffer(a,e))return;
+function standaloneRevivePrice(a){return 50*(a.level+vg(a))}function standaloneReviveOffer(a,e){const g=W;if(a||e||Js||Ot||Ko||er||en()||!g||!Ht||Ht.id==="dev"||g.reviveDeclined||g.glastStory?.escortTimedOut||g.trapAt===-2||!((g.perksLeft.revive??0)>0))return!1;g.state="over",DC(g,!1,null,Ht,()=>{});const c=standaloneRevivePrice(Ht),f=v=>v.toLocaleString(d("es-ES")),t=Te("btn-restart"),s=document.createElement("button"),p=document.createElement("p");s.className="ro-btn primary",s.id="btn-revive",s.textContent=`👼 ${d("Revivir")} · ${f(c)} ${d("Puntos Kafra")}`,t.className="ro-btn",t.textContent=d("Terminar partida"),t.before(s),p.className="muted go-revive-note",Te("go-stats").append(p);const r=()=>{const k=Ho();s.disabled=k<c,p.innerHTML=d("Tienes {n}",{n:Xc(k,f)})+(k<c?` <span class="error">${d("No tienes Puntos Kafra suficientes.")}</span>`:"")};r();const n=()=>{s.remove(),p.remove(),t.className="ro-btn primary",window.removeEventListener("pagehide",o)},o=()=>{W===g&&!Js&&(n(),g.reviveDeclined=!0,Pc(!1))};window.addEventListener("pagehide",o),s.onclick=()=>{if(W!==g||Js)return;const k=Pt();if(!Number.isSafeInteger(k.kafra)||k.kafra<c)return r();const x={...k,kafra:k.kafra-c};if(Yo(x),Pt().kafra!==x.kafra)return r();n(),ve("gameover"),g.perksLeft.revive--,g.perkRevive(),Ts()},t.onclick=o;return!0}function Pc(a,e=!1){var g;if(W?.isSkillTest)return W.exitPractice();if(!W||!Ht)return;if(W.endless)return Js?void 0:dW(a,e);if(standaloneReviveOffer(a,e))return;
   // Keep the run and its transport alive until the last shared pickup has
   // reached netGot. This also precedes abandon(), which closes the link.
   if(!Js && W.standaloneParty && !W.pvp && Ot){
@@ -9769,4 +9863,4 @@ function cW(a){return d({auth:"Tu sesión ha caducado: vuelve a entrar en tu cue
     gi("pause")?ve("pause"):gt("pause");
     return;
   }
-  if(Ko)return Ko.toggle();if(Ot){W.standaloneParty&&(document.getElementById("btn-quit").textContent=W.standaloneParty.fromPlaza?"離開戰鬥並返回噴泉廣場":"離開戰鬥並返回南門");document.getElementById("pause").classList.contains("hidden")?gt("pause"):ve("pause");return}if(W.state==="playing"){W.state="paused";const e=!!W.endless&&!!Qt,t=!!((a=W.endless)!=null&&a.floors);document.getElementById("btn-quit").textContent=e?t?d("Salir (sigues en este piso)"):yh?d("Terminar y salir"):d("Guardar y salir (solo una vez)"):W.southGateReturn?W.story?"結束遠征並返回南門":"儲存並返回南門":d("Salir al menú"),document.getElementById("btn-endrun").classList.toggle("hidden",!W.endless||t),gt("pause")}else W.state==="paused"&&(W.state="playing",ve("pause"))}}LV().catch(a=>{console.error(a),Gt==null||Gt.fail(d("No se pudo cargar el juego. Pulsa para reintentar."))});export{u5 as A,t_ as B,l5 as C,Iq as R,Lq as S,h5 as V,fm as a,Dq as b,gW as l,Aq as u};
+  if(Ko)return Ko.toggle();if(Ot){W.standaloneParty&&(document.getElementById("btn-quit").textContent=W.standaloneParty.fromPlaza?"離開戰鬥並返回噴泉廣場":"離開戰鬥並返回南門");document.getElementById("pause").classList.contains("hidden")?gt("pause"):ve("pause");return}if(W.state==="playing"){W.state="paused";const e=!!W.endless&&!!Qt,t=!!((a=W.endless)!=null&&a.floors);document.getElementById("btn-quit").textContent=e?t?d("Salir (sigues en este piso)"):yh?d("Terminar y salir"):d("Guardar y salir (solo una vez)"):W.isSkillTest?"結束測試並返回廣場":W.southGateReturn?W.story?"結束遠征並返回南門":"儲存並返回南門":d("Salir al menú"),document.getElementById("btn-endrun").classList.toggle("hidden",!W.endless||t),gt("pause")}else W.state==="paused"&&(W.state="playing",ve("pause"))}}LV().catch(a=>{console.error(a),Gt==null||Gt.fail(d("No se pudo cargar el juego. Pulsa para reintentar."))});export{u5 as A,t_ as B,l5 as C,Iq as R,Lq as S,h5 as V,fm as a,Dq as b,gW as l,Aq as u};

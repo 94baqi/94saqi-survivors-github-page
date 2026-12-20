@@ -610,6 +610,16 @@ async function verifyImportantActions(base) {
       window.shopTest = {
         ore: Ut.phracon,
         smith: id => WU(id, () => {}),
+        async practice(id) {
+          Gt.hide(); Es.ticker.stop();
+          await startPractice(id, {skill:"coldbolt",count:1,items:{}});
+          if (!W?.isSkillTest) throw Error("Missing practice scene");
+          for(let i=0;i<15;i++) document.querySelector(".practice-card").click();
+          for(let i=0;i<250;i++) W.tick(.05);
+          checkpointImportantRun(W);
+          return Ts();
+        },
+        closePractice: () => cl(),
         async start(id) {
           cl(); Gt.hide(); Es.ticker.stop();
           await Zi(st(id), undefined, {...An, pace:1}, "prontera");
@@ -670,6 +680,26 @@ async function verifyImportantActions(base) {
   }
   assert.equal(writes.length, before + 2, "never save the ore deduction without its refinement");
   await page.locator("#smith-close").click();
+  // Keep a real, unsynced local change pending so a sync attempt would commit.
+  const beforePractice = writes.length;
+  assert.equal(await page.evaluate(id => window.shopTest.practice(id), oldCharacter.id), false);
+  await page.evaluate(key => {
+    const stash = JSON.parse(localStorage.getItem(key));
+    stash.kafra++;
+    localStorage.setItem(key, JSON.stringify(stash));
+    window.dispatchEvent(new Event("ro-save-important"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("pagehide"));
+  }, accountKey(base, stashKey));
+  await page.waitForTimeout(4200); // include one full automatic sync cycle
+  assert.equal(writes.length, beforePractice);
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), accountKey(base, runKey)), null);
+  const resumed = await commit(() => page.evaluate(() => {
+    window.shopTest.closePractice();
+    window.dispatchEvent(new Event("ro-save-important"));
+  }));
+  assert.equal(resumed[runKey], undefined);
+  assert.equal(resumed[stashKey].kafra, writes[beforePractice-1][stashKey].kafra + 1);
   await page.evaluate(id => window.shopTest.start(id), oldCharacter.id);
   const loot = await commit(() => page.evaluate(() => window.shopTest.collect()), data => data[runKey]?.runLoot.length);
   assert.equal(loot[runKey].runLoot.at(-1).id, 2311);
