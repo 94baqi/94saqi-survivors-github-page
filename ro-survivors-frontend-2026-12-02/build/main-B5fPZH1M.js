@@ -8807,8 +8807,12 @@ function isStandaloneGame() {
 // The native inspection overlay normally opens above the map. Hide the selector
 // (including its Enter shortcut) until the native close or Escape handler runs.
 let inspectingFromSelect = false;
-function inspectFriend(name,look,profile) {
+function inspectFriend(name,look,profile,onClose) {
   QG(name,look,profile);
+  if (onClose) {
+    const cleanup = Cv;
+    Cv = () => { cleanup(); queueMicrotask(onClose); };
+  }
   if (!gi("charselect")) return;
   inspectingFromSelect = true;
   ve("charselect");

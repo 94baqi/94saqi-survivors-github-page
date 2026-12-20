@@ -102,6 +102,8 @@
 
 先套用含玩家名稱的 [friend-presence.sql](../server/friend-presence.sql) 與公會等級遷移，再執行 [guild-members.sql](../server/guild-members.sql)。更新前端與遊戲防護服務後，公會密語會使用獨立的流量限制。尚未套用資料庫更新的站台仍可讀取原有名單及管理會員。
 
+完成 `guild-members.sql` 後，執行 [guild-request-names.sql](../server/guild-request-names.sql)，讓「申請與邀請」顯示玩家名稱和 ID。未設定名稱或尚未套用此遷移時，公會方只會看到玩家 ID。玩家方仍會看到公會名稱和會徽。
+
 公會名單沿用遊玩權限與角色狀態。伺服器保留最近一次進入噴泉廣場、南門或戰鬥的角色名，停在主選單或切換選角不會覆蓋這筆紀錄。升級時只從既有的遊玩狀態補入已知角色，沒有可信紀錄時顯示「尚無遊玩紀錄」。同公會成員可看到在線角色和場景。離線時只提供最後角色名，不提供先前的位置、裝備或密語金鑰。
 
 從「好友」或「公會 → 成員」點選「密語」會開啟同一串對話。按左上角的返回鍵或 Esc 會回到原名單。同一個分頁內，兩個入口共用每位玩家的草稿和未讀狀態。名單上的「密語」按鈕會顯示該成員的未讀則數。回看舊訊息時，按下方的新訊息提示即可跳到最新一則。
@@ -133,6 +135,14 @@
 完成公會研發遷移後，執行 [guild-directory.sql](../server/guild-directory.sql)，再更新 [game-guard](../server/game-guard/README.md) 和前端。新公會會記錄成立時間。舊公會原先沒有這筆紀錄，遷移時以現有會員最早的入會時間估算，之後退會或移交會長都不影響排序。
 
 已設定玩家 ID 且持有遊玩權限的玩家可透過 `ro_guild_directory` 讀取公會名稱、公開會徽、等級、會員人數和擴編後的上限，每頁 5 筆。申請仍由 `ro_guild_action` 檢查會籍、名額和重複申請。尚未套用列表遷移的站台仍可輸入完整公會名申請。
+
+### 入會申請密語與裝備
+
+完成公會研發和 [guild-request-names.sql](../server/guild-request-names.sql) 後，套用 [guild-application-chat.sql](../server/guild-application-chat.sql)，再更新 [game-guard](../server/game-guard/README.md) 和前端。舊版資料庫仍可接受或拒絕申請，新增的「密語」和「查看」會停用。
+
+審核人和申請人透過 `ro_guild_application_packet` 在帳號私人頻道傳送加密訊息和裝備查詢。每次傳送都會核對待審申請、招募權限、審核人的本次會籍與雙方的遊玩連線。審核人先傳送密語，申請人才會看到他的回覆入口。查看裝備需要申請人已選擇角色，單純查看不會開放密語回覆。
+
+對話沿用好友與公會的密語視窗，每筆申請和每位審核人分開顯示。分頁內最多保留最近 100 則，不寫入好友或會員的密語紀錄。接受、拒絕、撤回或審核人退會時，資料庫會連帶刪除聯絡權限。可用 `npm run test:guilds` 驗證[權限與撤銷](../tests/guild-application-chat.sql)及兩個帳號的實際操作。
 
 ## 本機驗證
 

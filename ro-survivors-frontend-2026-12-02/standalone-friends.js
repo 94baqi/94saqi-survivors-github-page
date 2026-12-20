@@ -694,8 +694,12 @@ export function installGameFriends({whispers,translate, getClient, getOwner, get
       await connect();
       return connection?.whisperGuild(self,member,text,messageId);
     },
+    async inspectApplicant(contact) {
+      await connect();
+      return connection?.inspectApplicant(contact);
+    },
     receiveTown(event) {
-      if (event?.kind === "packet" || event?.kind === "guild_whisper") {
+      if (event?.kind === "packet" || event?.kind === "guild_whisper" || event?.kind === "guild_application") {
         void connection?.receive(event);
         return;
       }
