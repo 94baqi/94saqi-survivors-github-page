@@ -327,7 +327,7 @@ function Xo(item, job, character) {
 }
 function K5(a){const e=Ia(Oc(a));return yg(a).applyStats(e),Q0(e),Nm(e,_e(a.promotion??a.job).rank,a.promotion??a.job),e.damageReduction=Math.min(.6,e.damageReduction),e.flee=Math.min(.5,e.flee),Z0(e),e.maxHp=Math.max(30,Math.round(e.maxHp)),e}function Qs(a, cosmetics = og(a.id)) {
   // Keep the shield sheet for the equipped stance, even when hidden.
-  const hidden = cosmetics.shield === rm;
+  const hidden = cosmetics.hideShield === true;
   if (a.pvpWeapon) return {
     ...a.pvpWeapon.id ? { weapon: a.pvpWeapon.id } : {},
     ...a.pvpShield ? { shield: 2101 } : {},
@@ -518,8 +518,8 @@ function migrateShieldVisibility(characters) {
   let changed = false;
   for (const character of characters) {
     if (character.look.hideShield !== true) continue;
-    VP(character.id, "shield", rm);
-    if (og(character.id).shield !== rm) continue;
+    VP(character.id, "hideShield", true);
+    if (!og(character.id).hideShield) continue;
     delete character.look.hideShield;
     changed = true;
   }
@@ -3574,22 +3574,13 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     const equippedId = Qs(t, {})[my[he] ?? he];
     const shieldTab = he === "shield";
     const currentLabel = shieldTab ? S("Usar equipo", "Use equipped", "依照裝備", "Usar equipado", "装備に合わせる") : d("Tu equipo");
-    const hiddenLabel = shieldTab ? S("Ocultar escudo", "Hide shield", "隱藏盾牌", "Ocultar escudo", "盾を非表示") : d("Ocultar");
     const cellMarkup = (id, content, label, extra = "") => {
       const selected = String(us) === id, worn = String(wornId) === id;
       const classes = "item-cell cos-cell" + (selected ? " sel" : "") + (worn ? " equipped" : "") + extra;
-      if (shieldTab && (id === "null" || id === String(rm))) {
-        return `<button type="button" class="${classes}" data-cos="${id}" aria-label="${ot(label)}" aria-pressed="${selected}" aria-current="${worn}">${ot(label)}</button>`;
-      }
       return `<div class="${classes}" data-cos="${id}" title="${ot(label)}">${content}</div>`;
     };
-    const cells = [];
-    if (shieldTab) {
-      cells.push(`<div class="shield-display">${cellMarkup("null", "", currentLabel)}${cellMarkup(String(rm), "", hiddenLabel)}</div>`);
-    } else {
-      cells.push(cellMarkup("null", equippedId ? `<img src="${Ee(equippedId)}" alt="">` : '<span class="cos-mark">—</span>', currentLabel));
-      if (TE.includes(he)) cells.push(cellMarkup(String(rm), '<span class="cos-mark">✕</span>', hiddenLabel));
-    }
+    const cells = [cellMarkup("null", equippedId ? `<img src="${Ee(equippedId)}" alt="">` : '<span class="cos-mark">—</span>', currentLabel)];
+    if (TE.includes(he)) cells.push(cellMarkup(String(rm), '<span class="cos-mark">✕</span>', d("Ocultar")));
     const skins = Object.keys(_a).map(Number).filter(id => _a[id].slot === he);
     const skinCell = (id, classes) => cellMarkup(String(id), `<img src="${Ee(id)}" alt="">`, kt(id), classes);
     for (const id of skins) if (unlocked.has(id)) cells.push(skinCell(id, Z1(id) ? " locked" : ""));
@@ -3598,36 +3589,63 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     Se("cp-cos").querySelectorAll(".cos-cell").forEach(cell => {
       cell.onclick = () => {
         const id = cell.dataset.cos;
-        const restoreFocus = cell.matches(":focus-visible");
         us = id === "null" ? null : Number(id);
         yl();
-        if (restoreFocus) Se("cp-cos").querySelector(".sel")?.focus({preventScroll:true});
       };
     });
     const previewId = us ?? null;
-    const title = previewId === null ? currentLabel : previewId === rm ? hiddenLabel : ot(kt(previewId));
+    const title = previewId === null ? currentLabel : previewId === rm ? d("Ocultar") : ot(kt(previewId));
     const owned = !previewId || unlocked.has(previewId);
     const reason = owned ? (previewId ? Z1(previewId) : null) : B3(previewId);
     const covers = previewId ? (_a[previewId].covers ?? []).map(Q1) : [];
     const description = previewId === null ? (equippedId ? ot(kt(equippedId)) : d("Nada equipado"))
-      : previewId === rm ? (shieldTab ? S("También se ocultarán los demás escudos.", "Stays hidden when you switch shields.", "換盾後也會保持隱藏。", "Continua oculto ao trocar de escudo.", "盾を替えても非表示のままです。") : d("No se dibuja la pieza que lleves en esa ranura."))
+      : previewId === rm ? d("No se dibuja la pieza que lleves en esa ranura.")
       : [covers.length ? d("Tapa también: {s}.", {s:covers.join(", ")}) : "", reason ?? ""].filter(Boolean).join(" ");
     const applied = previewId === wornId, canApply = owned && !applied;
-    const action = shieldTab
-      ? (applied ? S("Aplicado", "Applied", "已套用", "Aplicado", "適用中") : S("Aplicar", "Apply", "套用", "Aplicar", "適用"))
-      : (applied ? d("Puesto") : d("Ponérselo"));
+    const action = shieldTab ? S("Aplicar", "Apply", "套用", "Aplicar", "適用") : (applied ? d("Puesto") : d("Ponérselo"));
+    const detail = Se("cp-cos-detail");
+    const panel = detail.closest(".cos-detail");
+    const heading = panel.querySelector(".box-title");
+    let eye = heading.querySelector("#cp-cos-shield-eye");
+    if (!shieldTab) eye?.remove();
+    else {
+      if (!eye) {
+        eye = document.createElement("button");
+        eye.id = "cp-cos-shield-eye";
+        eye.type = "button";
+        eye.setAttribute("role", "switch");
+        eye.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 12Q6 5 12 5T22 12Q18 19 12 19T2 12Z"/><circle cx="12" cy="12" r="3"/>
+          <path class="eye-slash" d="M3 3L21 21"/>
+        </svg>`;
+        heading.append(eye);
+      }
+      const show = S("Mostrar escudo", "Show shield", "顯示盾牌", "Mostrar escudo", "盾を表示");
+      const hide = S("Ocultar escudo", "Hide shield", "隱藏盾牌", "Ocultar escudo", "盾を非表示");
+      eye.setAttribute("aria-label", show);
+      eye.setAttribute("aria-checked", String(!wardrobe.hideShield));
+      eye.title = wardrobe.hideShield ? show : hide;
+      eye.onclick = () => {
+        // Toggle only visibility. A skin being previewed is still uncommitted.
+        VP(t.id, "hideShield", wardrobe.hideShield ? null : true);
+        yl();
+        panel.scrollIntoView({ block: "nearest" });
+      };
+    }
     const empty = unlocked.size || shieldTab ? "" : `<div class="empty-note">${d("Aún no tienes cosméticos.")}</div>`;
-    Se("cp-cos-detail").innerHTML = `<div class="eq-name"><b>${title}</b></div>${description ? `<div class="muted">${description}</div>` : ""}
-      <div class="btn-row"><button class="ro-btn small${canApply ? " primary" : ""}" data-cos-use${canApply ? "" : " disabled"}>${action}</button></div>
+    detail.innerHTML = `<div class="eq-name"><b>${title}</b></div>${description ? `<div class="muted">${description}</div>` : ""}
+      ${shieldTab && applied ? "" : `<div class="btn-row"><button class="ro-btn small${canApply ? " primary" : ""}" data-cos-use${canApply ? "" : " disabled"}>${action}</button></div>`}
       ${empty}${Mt()?'<div class="btn-row dev-jobs"><span class="muted">dev:</span><button class="ro-btn small" data-cos-dev>Dar todos</button></div>':""}<div class="muted">${shieldTab
-        ? S("Se guarda por personaje y no cambia los efectos del equipo.", "Saved per character. Equipment effects stay the same.", "角色各自儲存，屬性不變。", "Salvo por personagem, sem alterar os efeitos do equipamento.", "キャラクターごとに保存され、装備効果は変わりません。")
+        ? (wardrobe.hideShield
+          ? S("Escudo oculto", "Shield hidden", "盾牌已隱藏", "Escudo oculto", "盾は非表示です")
+          : S("Se guarda por personaje.", "Saved per character.", "設定依角色儲存。", "Salvo por personagem.", "キャラクターごとに保存されます。"))
         : d("Los cosméticos solo cambian cómo se ve: las estadísticas son las de tu equipo. Son de la cuenta y no se comercian.")}</div>`;
-    Se("cp-cos-detail").querySelector("[data-cos-use]").onclick = () => {
+    detail.querySelector("[data-cos-use]")?.addEventListener("click", () => {
       VP(t.id, he, previewId);
       H.ui("ef_blessing", .3);
       yl();
-    };
-    Se("cp-cos-detail").querySelector("[data-cos-dev]")?.addEventListener("click", () => {
+    });
+    detail.querySelector("[data-cos-dev]")?.addEventListener("click", () => {
       jE(Object.keys(_a).map(Number));
       yl();
     });
@@ -9445,7 +9463,7 @@ async function LV(){var c;const offline=isStandaloneGame();if(offline)installPar
             const {headTop,headMid,headLow,cart,falcon}=equip;
             const {weapon,shield}=og(character.id);
             return {...look,job:job==="novice"?"swordsman":job,
-              equip:{headTop,headMid,headLow,cart,falcon,weapon,shield:shield===rm?undefined:shield}};
+              equip:{headTop,headMid,headLow,cart,falcon,weapon,shield}};
           },
           trees:{...standalonePvpBuilds.adapter,
             skillLeft:(hero,job)=>UP(hero.job,hero.jobLevel,hero.talents,job),spent:rb},

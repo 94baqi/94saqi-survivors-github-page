@@ -71,8 +71,7 @@ export async function verifyInventoryEquip(page) {
   await equip("shield");
   assert.equal((await state()).shield, "shield");
   await openShields();
-  await page.locator('#cp-cos [data-cos="0"]').click();
-  await page.locator("#cp-cos-detail [data-cos-use]").click();
+  await page.locator("#cp-cos-shield-eye").click();
   await inventory.click();
   await cell("sword").click();
   await equip("shield");
@@ -111,7 +110,7 @@ export async function verifyInventoryEquip(page) {
   await cell("shield").click();
   await equip("shield");
   await openShields();
-  assert.equal(await page.locator('#cp-cos [data-cos="null"]').getAttribute("aria-pressed"), "true",
+  assert.equal(await page.locator("#cp-cos-shield-eye").getAttribute("aria-checked"), "true",
     "another character shows the same shield by default");
   await inventory.click();
   await filter("weapon").click();
