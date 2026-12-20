@@ -45,6 +45,7 @@ import { createStandalonePresets, STANDALONE_PRESET_SLOTS, standalonePresetHelp 
 import { createItemPages } from "../standalone-item-pages.js";
 import { createInventorySkills, skillCatalogue, itemBonuses } from "../standalone-inventory-skills.js";
 import { saveKey, sessionSave } from "../save-slots.js";
+import { canContinueCloudPlay } from "../cloud-save.js";
 import { installSaveTransfer } from "../save-transfer.js";
 import { createParadePool, paradeRoster, profilePortraits, loadParadeSheet } from "../standalone-parade.js";
 import { waitingStandalonePartyBattle } from "../standalone-party-ui.js";
@@ -500,10 +501,13 @@ function equipSoulLinkerRod(character) {
   return true;
 }
 function js(){const a=Pt(),e=Tn().map(BI),t=new Set(a.inventory.map(n=>n.uid));let s=VI(e);for(const n of e){if(n.inventory=a.inventory,n.cards=a.cards,Jm.set(n,Qr()),!n.starterGiven){rC(n);for(const r of n.inventory)t.add(r.uid);s=!0}const o=Object.keys(pt).find(r=>{var l;return pt[r].jobWeapon&&((l=n.stagesCleared)==null?void 0:l.includes(r))});for(const r of o?NI(n,o):[])n.inventory.push({...Lh(r.id,ig(r.id,r.quality)),quality:r.quality,affixes:r.affixes,ilvl:r.ilvl,tier:r.tier,isNew:!0}),s=!0;for(const[r,l]of Object.entries(n.equipped))l&&!t.has(l)&&(delete n.equipped[r],s=!0);if(equipSoulLinkerRod(n))s=!0;const i=n.inventory.find(r=>r.uid===n.equipped.weapon);n.equipped.shield&&Vo(i&&Ae[i.itemId])&&(delete n.equipped.shield,s=!0)}return WI(a.inventory,e)&&(s=!0),XI(a)&&(s=!0),s&&(Yo(a),sd(e)),e}function uC(a){for(let e=0;e<bg;e++)if(!(a&1<<e))return e;return-1}function VI(a){let e=0,t=!1;for(const o of a){const i=1<<o.slot;e&i&&(t=!0),e|=i}if(!t)return!1;let s=!1,n=0;for(const o of[...a].sort((i,r)=>(i.createdAt??0)-(r.createdAt??0))){if(n&1<<o.slot){const i=uC(e);if(i<0)continue;o.slot=i,e|=1<<i,s=!0}n|=1<<o.slot}return s}function WI(a,e){let t=!1;for(const s of a){const n=Ae[s.itemId];if(!n||n.starter||s.tier&&BL(s.affixes))continue;const o=En(s),i=e.find(r=>Object.values(r.equipped).includes(s.uid))??e[0];s.tier=o,s.affixes=Sh(s.quality??0,o,s.itemId,i==null?void 0:i.job),t=!0}return t}function XI(a){let e=!1;for(const t of a.inventory){const s=ig(t.itemId,t.quality??0);if(t.cards.length===s)continue;const n=t.cards.filter(o=>!!o);for(const o of n.splice(s))a.cards[o]=(a.cards[o]??0)+1;t.cards=Array.from({length:s},(o,i)=>n[i]??null),e=!0}return e}function st(a){return js().find(e=>e.id===a)}function sd(a){jw(xa(Cw),a.map(({inventory:e,cards:t,...s})=>s))}function YI(a){const e=Jm.get(a);if(e===void 0||e===Qr())return;const t=Pt();a.inventory=t.inventory,a.cards=t.cards,Jm.set(a,Qr())}function io(a,earnedJewels,earnedBalls){
+  saveCharacterWithStash(a, undefined, earnedJewels, earnedBalls);
+}
+function saveCharacterWithStash(a, source, earnedJewels, earnedBalls){
   const revision=Jm.get(a);
   if(revision===Qr()){
     equipSoulLinkerRod(a);
-    const stash={...Pt(),inventory:a.inventory,cards:a.cards};
+    const stash={...(source ?? Pt()),inventory:a.inventory,cards:a.cards};
     if(isStandaloneGame()&&Array.isArray(earnedJewels)&&earnedJewels.length){
       const jewels={...stash.jewels};
       for(const key of earnedJewels){
@@ -3840,13 +3844,29 @@ function WU(a,e){
     return `<span class="card-gems${filled?" has":""}">${"◆".repeat(filled)}${"◇".repeat(slots-filled)}</span>`;
   };
   const list=xo("smith-list"),filters=xo("smith-filters");
+  const parts = xo("smith-parts"), single = xo("smith-go"), auto = xo("smith-auto"), target = xo("smith-target");
+  const slotKey = saveKey(Ir);
+  const selectionKey = saveKey(a);
+  const mineKey = saveKey("ro-survivors.smith-mine");
+  let mine = false, part = "", batch = null;
+  try { mine = localStorage.getItem(mineKey) === "1"; } catch {}
+  const armorParts = [
+    ["", S("Todas las partes", "All slots", "全部部位", "Todas as partes", "全部位")],
+    ["head_top", S("Arriba", "Top", "頭上", "Superior", "上段")],
+    ["head_mid", S("Medio", "Middle", "頭中", "Meio", "中段")],
+    ["head_low", S("Abajo", "Lower", "頭下", "Inferior", "下段")],
+    ["armor", d("Armadura")], ["shield", d("Escudo")], ["garment", d("Capa")],
+    ["shoes", d("Calzado")], ["acc", d("Accesorios")],
+  ];
+  parts.setAttribute("aria-label", d("Armaduras"));
   const skillOptions = gearSkillOptions(t);
   const smithSkills = createInventorySkills({
     ...skillOptions, root: xo("smith-skills"),
     redraw() {
+      stopBatch();
       if (s && !smithSkills.matches(r(s))) {
         s = null;
-        j$.delete(a);
+        j$.delete(selectionKey);
         n = "";
         o = false;
         renderDetail();
@@ -3875,8 +3895,10 @@ function WU(a,e){
     return Ns(label) + (bonus ? ` · <span class="skill-bonus">${bonus}</span>` : "");
   }
   const emptyList=()=>`<div class="empty-note">${d("No tienes nada que se pueda refinar.")}</div>`;
-  const matches = (entry, filter) =>
+  const matchesCategory = (entry, filter) =>
     (filter.weapon === null || entry.weapon === filter.weapon) && smithSkills.matches(entry.item);
+  const matches = (entry, filter) => matchesCategory(entry, filter) &&
+    (filter.id !== "armor" || !part || Ae[entry.item.itemId].slot === part);
   const activeFilter=()=>j0.find(filter=>filter.id===L$)??j0[0];
   // Preserve inventory order for ties even after a piece moves up the list.
   const compare=(left,right)=>right.equipped-left.equipped||right.score-left.score||left.order-right.order;
@@ -3884,12 +3906,50 @@ function WU(a,e){
   function renderFilters(){
     smithSkills.refresh(candidates.map(entry => entry.item));
     filters.innerHTML=j0.map(filter=>{
-      const count=candidates.filter(entry=>matches(entry,filter)).length;
+      const count=candidates.filter(entry=>matchesCategory(entry,filter)).length;
       return `<button class="inv-chip${filter.id===L$?" active":""}" data-f="${filter.id}"${count||filter.id==="all"?"":" disabled"}>${d(filter.name)} <small>${count}</small></button>`;
-    }).join("");
-    for(const chip of filters.children)chip.onclick=()=>{
+    }).join("") + `<label class="inv-mine"><input type="checkbox" id="smith-mine"${mine ? " checked" : ""}> ${d("Solo mi job")}</label>`;
+    xo("smith-mine").onchange = event => {
+      stopBatch();
+      mine = event.target.checked;
+      try { localStorage.setItem(mineKey, mine ? "1" : "0"); } catch {}
+      list.scrollTop = 0;
+      refreshSmith();
+    };
+    for(const chip of filters.querySelectorAll("[data-f]"))chip.onclick=()=>{
       if(chip.dataset.f===L$)return;
+      stopBatch();
+      part = "";
       L$=chip.dataset.f;
+      list.scrollTop = 0;
+      renderList();
+    };
+    parts.hidden = L$ !== "armor";
+    if (parts.hidden) return;
+    const counts = new Map();
+    for (const entry of candidates) {
+      if (entry.weapon || !smithSkills.matches(entry.item)) continue;
+      const key = Ae[entry.item.itemId].slot;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      counts.set("", (counts.get("") ?? 0) + 1);
+    }
+    if (!counts.has(part)) part = "";
+    parts.innerHTML = armorParts.map(([key, label]) => {
+      const count = counts.get(key) ?? 0;
+      return `<button type="button" class="inv-chip${part === key ? " active" : ""}" data-part="${key}" aria-pressed="${part === key}"${!count && key ? " disabled" : ""}>${Ns(label)} <small>${count}</small></button>`;
+    }).join("");
+    for (const chip of parts.children) chip.onclick = () => {
+      if (part === chip.dataset.part) return;
+      stopBatch();
+      part = chip.dataset.part;
+      if (s && part && Ae[r(s).itemId].slot !== part) {
+        s = null;
+        j$.delete(selectionKey);
+        n = "";
+        o = false;
+        renderDetail();
+      }
+      list.scrollTop = 0;
       renderList();
     };
   }
@@ -3905,13 +3965,16 @@ function WU(a,e){
     }).join(""):emptyList();
     // Gamepad navigation discovers selectable rows through their onclick property.
     for(const row of list.querySelectorAll(".cand"))row.onclick=selectPiece;
+    updateTarget();
   }
   function selectPiece(event){
     const row=event.currentTarget;
+    if (s !== row.dataset.uid) stopBatch();
+    else if (batch) return;
     list.querySelector(".cand.sel")?.classList.remove("sel");
     row.classList.add("sel");
     s=row.dataset.uid;
-    j$.set(a,s);
+    j$.set(selectionKey,s);
     n="";
     o=false;
     renderDetail();
@@ -3919,9 +3982,13 @@ function WU(a,e){
   function refreshSmith(){
     if(!i)return;
     const taken=nu(t);
-    candidates=t.inventory.filter(item=>Lo(t,item)&&au(Ae[item.itemId])&&!taken.has(item.uid))
+    candidates=t.inventory.filter(item=>Lo(t,item)&&au(Ae[item.itemId])&&!taken.has(item.uid)&&(!mine||Ao(t,Ae[item.itemId])))
       .map((item,order)=>({item,order,score:c(item),equipped:Jn(t,item.uid),weapon:Ae[item.itemId].slot==="weapon"}));
-    if(!candidates.some(entry=>entry.item.uid===s))s=null;
+    if(!candidates.some(entry=>entry.item.uid===s)){
+      s=null;
+      j$.delete(selectionKey);
+      if (!o) n="";
+    }
     renderList();
     renderDetail();
   }
@@ -3935,8 +4002,11 @@ function WU(a,e){
       candidates.splice(position,1);
       row?.remove();
       if(!list.childElementCount)list.innerHTML=emptyList();
-      renderFilters();
       s=null;
+      j$.delete(selectionKey);
+      // Removing the last piece of a slot can return the filter to all armor.
+      if (part) renderList();
+      else renderFilters();
     }else{
       const entry=candidates[position];
       entry.item=item;
@@ -3956,7 +4026,7 @@ function WU(a,e){
     }
     renderDetail();
   }
-  const renderDetail=()=>{const M=xo("smith-detail"),E=xo("smith-go"),$=r(s),C=$&&Ae[$.itemId],L=C&&au(C);if(!$||!C||!L){M.innerHTML=o?`<div class="ref-result fail">${n}</div>`:`<div class="empty-note">${d("Elige la pieza que quieres refinar.")}</div>`,E.disabled=!0,E.textContent=d("Refinar");return}const T=$.refine??0,q=T>=zs,j=Pt().materials,N=pb(L,Math.min(zs,T+1)),D=j_(),R=j[N]??0,B=`<div class="ref-ore sel"><img src="${Ee(N)}"><span class="cand-info"><b>${Ns(kt(N))}</b><small>${d("tienes {n}",{n:R})}</small></span>${q?"":`<span class="pct">${ic(T+1)}%</span>`}</div>`,U=Array.from({length:zs},(F,V)=>{const J=V+1,ne=ic(J);return`<span class="${[J<=T?"done":"",J===T+1?"next":"",ne<100?"risk":""].filter(Boolean).join(" ")}">+${J}<b>${ne}%</b></span>`}).join(""),z=kn($,T);let Y="";if(!q){const F=kn($,T+1),V=kn($,zs),J=[],ne=(ht,Me,fe,De)=>{Me!==De&&J.push({k:ht,x:Me,y:fe,same:Me===fe})};ne("ATK",`${z.atk}`,`${F.atk}`,`${V.atk}`),ne("MATK",`${z.matk}`,`${F.matk}`,`${V.matk}`),ne("DEF",Qe(z.def,1),Qe(F.def,1),Qe(V.def,1));const oe=refineLines($,T),Ie=refineLines($,T+1),rt=refineLines($,zs);oe.forEach((ht,Me)=>ne("",Ns(ht),Ns(Ie[Me]),Ns(rt[Me]))),Y=J.length?`<div class="box-title">${d("Al subir a +{n}",{n:T+1})}</div><div class="ref-gain">${J.map(({k:ht,x:Me,y:fe,same:De})=>`<span${De?' class="same"':""}>${ht?`<b>${ht}</b> `:""}${Me}</span><span${De?' class="same"':""}>▶</span><i${De?' class="same"':""}>${fe}</i>`).join("")}</div>`:""}const G=q?0:ic(T+1),O=q?`<div class="ref-safe">${d("Ya está al máximo (+{n}).",{n:zs})}</div>`:G>=100?`<div class="ref-safe">${d("Seguro hasta +{n}: no puede fallar.",{n:D})}</div>`:`<div class="ref-warn">${d("{p}% de éxito. Si falla, la pieza se rompe y se pierde junto con sus cartas.",{p:G})}${A$($)?` ${d("También se pierden sus gemas.")}`:""}</div>`,A=[z.atk?`+${z.atk} ATK`:"",z.matk?`+${z.matk} MATK`:"",z.def?`DEF ${Qe(z.def,1)}`:""].filter(Boolean).join(" · "),_=`${L==="armor"?d("Armadura"):d("Arma")} · Tier ${En($)}`;M.innerHTML=`<div class="eq-item"><img class="big" src="${Ee($.itemId)}"><div class="eq-info">
+  const renderPiece=()=>{const M=xo("smith-detail"),E=xo("smith-go"),$=r(s),C=$&&Ae[$.itemId],L=C&&au(C);if(!$||!C||!L){M.innerHTML=o?`<div class="ref-result fail" role="alert">${n}</div>`:`<div class="empty-note">${d("Elige la pieza que quieres refinar.")}</div>`,E.disabled=!0,E.textContent=d("Refinar");return}const T=$.refine??0,q=T>=zs,j=Pt().materials,N=pb(L,Math.min(zs,T+1)),D=j_(),R=j[N]??0,B=`<div class="ref-ore sel"><img src="${Ee(N)}"><span class="cand-info"><b>${Ns(kt(N))}</b><small>${d("tienes {n}",{n:R})}</small></span>${q?"":`<span class="pct">${ic(T+1)}%</span>`}</div>`,U=Array.from({length:zs},(F,V)=>{const J=V+1,ne=ic(J);return`<span class="${[J<=T?"done":"",J===T+1?"next":"",ne<100?"risk":""].filter(Boolean).join(" ")}">+${J}<b>${ne}%</b></span>`}).join(""),z=kn($,T);let Y="";if(!q){const F=kn($,T+1),V=kn($,zs),J=[],ne=(ht,Me,fe,De)=>{Me!==De&&J.push({k:ht,x:Me,y:fe,same:Me===fe})};ne("ATK",`${z.atk}`,`${F.atk}`,`${V.atk}`),ne("MATK",`${z.matk}`,`${F.matk}`,`${V.matk}`),ne("DEF",Qe(z.def,1),Qe(F.def,1),Qe(V.def,1));const oe=refineLines($,T),Ie=refineLines($,T+1),rt=refineLines($,zs);oe.forEach((ht,Me)=>ne("",Ns(ht),Ns(Ie[Me]),Ns(rt[Me]))),Y=J.length?`<div class="box-title">${d("Al subir a +{n}",{n:T+1})}</div><div class="ref-gain">${J.map(({k:ht,x:Me,y:fe,same:De})=>`<span${De?' class="same"':""}>${ht?`<b>${ht}</b> `:""}${Me}</span><span${De?' class="same"':""}>▶</span><i${De?' class="same"':""}>${fe}</i>`).join("")}</div>`:""}const G=q?0:ic(T+1),O=q?`<div class="ref-safe">${d("Ya está al máximo (+{n}).",{n:zs})}</div>`:G>=100?`<div class="ref-safe">${d("Seguro hasta +{n}: no puede fallar.",{n:D})}</div>`:`<div class="ref-warn">${d("{p}% de éxito. Si falla, la pieza se rompe y se pierde junto con sus cartas.",{p:G})}${A$($)?` ${d("También se pierden sus gemas.")}`:""}</div>`,A=[z.atk?`+${z.atk} ATK`:"",z.matk?`+${z.matk} MATK`:"",z.def?`DEF ${Qe(z.def,1)}`:""].filter(Boolean).join(" · "),_=`${L==="armor"?d("Armadura"):d("Arma")} · Tier ${En($)}`;M.innerHTML=`<div class="eq-item"><img class="big" src="${Ee($.itemId)}"><div class="eq-info">
         <div class="eq-name"><b style="color:${l($)}">${Ns(ea($))}</b>${u($)}<span class="gs">GS <b>${c($)}</b></span></div>
         <span class="muted">${$.quality?`${Ue[$.quality].name} · `:""}${_} · ${d("Seguro hasta +{n}",{n:D})}</span>
         ${A?`<div class="base-stats">${A}</div>`:""}</div></div>
@@ -3964,7 +4034,194 @@ function WU(a,e){
       <div class="ref-ores">${B}</div>
       <div class="ref-ladder">${U}</div>
       ${O}${Y}
-      <div class="ref-result ok">${n}</div>`,E.disabled=q||!(R>0)||Bl,E.textContent=q?d("Refinar"):d("Refinar a +{n}",{n:T+1})},y=(M,E,$)=>{if(!i){So==null||So();return}H.ui(M?"bs_refinesuccess":"bs_refinefailed",.6),M?n=d("+{n}: ¡refine con éxito!",{n:$}):(o=!0,n=d("El refine ha fallado: {what} se ha roto.",{what:`<b>${Ns(E)}</b>`})),t=st(a),refreshSmith()},p=M=>{if(!i||Bl||M!==s)return;const E=r(M),$=E&&au(Ae[E.itemId]);if(!E||!$||(E.refine??0)>=zs)return;const C=pb($,(E.refine??0)+1),L=Pt();if(!(L.materials[C]>0))return;const T=ea(E);if(en()){Bl=!0,xo("smith-go").disabled=!0,jB(E.uid).then(q=>{Bl=!1,y(q,T,q?(E.refine??0)+1:0)}).catch(q=>{if(Bl=!1,!i)return So==null?void 0:So();n=Ns(q.message),refreshSmith()});return}L.materials[C]--,L.materials[C]<=0&&delete L.materials[C],Yo(L),D_(E)?(H.ui("bs_refinesuccess",.6),n=d("+{n}: ¡refine con éxito!",{n:E.refine??0})):(H.ui("bs_refinefailed",.6),E.cards=E.cards.map(()=>null),J5(t,E.uid),o=!0,n=d("El refine ha fallado: {what} se ha roto.",{what:`<b>${Ns(T)}</b>`})),io(t),t=st(a),refreshLocalPiece()};xo("smith-go").onclick=()=>{const M=r(s),E=M&&au(Ae[M.itemId]);if(!M||!E||Bl)return;const $=M.uid,C=ic((M.refine??0)+1);if(C>=100)return p($);const L=`<b style="color:${l(M)}">${Ns(ea(M))}</b>${M.quality?` (${Ns(Ue[M.quality].name)})`:""}`,T=`<div class="confirm-piece"><div class="item-cell${M.quality?` q${M.quality}`:""}"><img src="${Ee(M.itemId)}"></div><span>${L}${u(M)}</span></div>`;ga(d("Refinar"),`${T}${d("{p}% de éxito. Si falla, {what} se rompe y se pierde con sus cartas. ¿Seguro?",{p:C,what:L})}${A$(M)?`<div class="ref-warn">${d("También se pierden sus gemas.")}</div>`:""}`,d("Refinar"),()=>p($))};const b=()=>{smithSkills.close();i=!1,So===x&&(So=null),window.removeEventListener("keydown",v),ve("smith"),e()},v=M=>{M.key==="Escape"&&document.getElementById("npc-dialog").classList.contains("hidden")&&b()};window.addEventListener("keydown",v),xo("smith-close").onclick=b;const x=()=>{t=st(a),refreshSmith()};So=x;s=j$.get(a)??null,refreshSmith(),gt("smith")}
+      <div class="ref-result ok" role="status">${n}</div>`,E.disabled=q||!(R>0)||Bl,E.textContent=q?d("Refinar"):d("Refinar a +{n}",{n:T+1})};
+  const batchName = S("Refinado automático", "Auto-refine", "連續衝裝", "Refino automático", "連続精錬");
+  const stopped = S("Refinado detenido", "Auto-refine stopped", "已停止連續衝裝", "Refino interrompido", "連続精錬を停止しました");
+  const interrupted = S("Refinado detenido. Comprueba la sincronización.", "Auto-refine stopped. Check cloud sync.",
+    "已停止連續衝裝，請確認雲端同步狀態。", "Refino interrompido. Verifique a sincronização.", "連続精錬を停止しました。同期状態を確認してください。");
+  const batchControls = xo("smith-batch");
+  batchControls.hidden = !isStandaloneGame();
+  batchControls.querySelector("label").textContent = S("Objetivo", "Target", "目標", "Meta", "目標");
+  function updateTarget() {
+    const goal = Number(target.value);
+    target.classList.toggle("risk", goal > j_());
+    auto.disabled = !batch && (single.disabled || !goal || !list.querySelector(".cand.sel"));
+  }
+  function renderControls() {
+    const item = r(s), level = item?.refine ?? 0;
+    if (batch) single.disabled = true;
+    auto.classList.toggle("running", !!batch);
+    auto.textContent = batch ? S("Parar", "Stop", "停止", "Parar", "停止") + " · +" + level : batchName;
+    const validLevel = Number.isInteger(level) && level >= 0 && level <= zs;
+    target.disabled = !item || !validLevel || level >= zs || !!batch;
+    if (!validLevel) single.disabled = true;
+    if (!batch) {
+      // A safe default never escalates to a risky target when switching gear.
+      target.replaceChildren();
+      if (!validLevel) return updateTarget();
+      if (level >= j_()) target.add(new Option(level >= zs ? "+" + zs :
+        S("Elegir", "Select", "請選擇", "Escolher", "選択"), ""));
+      for (let k = level + 1; k <= zs; k++) target.add(new Option("+" + k, String(k)));
+      target.value = level < j_() ? String(j_()) : "";
+    }
+    updateTarget();
+  }
+  target.onchange = updateTarget;
+  function renderDetail() {
+    renderPiece();
+    renderControls();
+  }
+  function clearBatch() {
+    if (batch) clearTimeout(batch.timer);
+    batch = null;
+  }
+  function stopBatch(message = stopped) {
+    if (!batch) return;
+    clearBatch();
+    n = Ns(message);
+    if (i) renderDetail();
+  }
+  function outcome(success, name, level) {
+    H.ui(success ? "bs_refinesuccess" : "bs_refinefailed", .6);
+    o = !success;
+    n = success ? d("+{n}: ¡refine con éxito!", {n:level}) :
+      d("El refine ha fallado: {what} se ha roto.", {what:`<b>${Ns(name)}</b>`});
+  }
+  // Keep the original online game's one-step request separate from standalone saves.
+  async function refineOnline(item) {
+    Bl = true;
+    single.disabled = auto.disabled = true;
+    try {
+      const success = await jB(item.uid);
+      if (i) outcome(success, ea(item), (item.refine ?? 0) + 1);
+    } catch (error) {
+      if (i) n = Ns(error.message);
+    } finally {
+      Bl = false;
+      if (i) reloadSmith();
+      else So?.();
+    }
+  }
+  function reloadSmith() {
+    clearBatch();
+    t = st(a);
+    if (t) refreshSmith();
+    else closeSmith();
+  }
+  function refineStep(expected) {
+    if (!i || Bl || s !== expected.uid || slotKey !== saveKey(Ir) || cloudPlayBlocked ||
+        xo("smith").classList.contains("hidden")) return stopBatch();
+    if (batch && (!canContinueCloudPlay() || document.hidden || en())) return stopBatch(interrupted);
+    const level = expected.refine ?? 0;
+    const kind = au(Ae[expected.itemId]);
+    if (!kind || !Number.isInteger(level) || level < 0 || level >= zs) return stopBatch();
+    if (en()) return refineOnline(expected);
+
+    const stash = Pt();
+    const item = stash.inventory.find(piece => piece.uid === expected.uid);
+    // Another tab or a restore may have changed the piece since confirmation.
+    if (!item || JSON.stringify(item) !== JSON.stringify(expected) || !Lo(t, item) ||
+        nu(t).has(item.uid) || Jm.get(t) !== Qr()) {
+      n = Ns(stopped);
+      return reloadSmith();
+    }
+    const material = pb(kind, level + 1);
+    if (!(stash.materials[material] >= 1)) {
+      clearBatch();
+      n = Ns(S("Falta mineral", "Not enough ore", "礦石不足", "Minério insuficiente", "鉱石不足") + " · " + kt(material));
+      return renderDetail();
+    }
+
+    // Commit the ore and the result together. No intermediate ore-only save.
+    const name = ea(item);
+    if (--stash.materials[material] === 0) delete stash.materials[material];
+    t.inventory = stash.inventory;
+    t.cards = stash.cards;
+    const success = D_(item);
+    if (!success) {
+      item.cards = item.cards.map(() => null);
+      J5(t, item.uid);
+    }
+    saveCharacterWithStash(t, stash);
+    t = st(a);
+    const saved = r(s);
+    if (success ? saved?.refine !== level + 1 : !!saved) {
+      clearBatch();
+      n = Ns(S("No se pudo guardar.", "Could not save.", "無法儲存精煉結果。", "Não foi possível salvar.", "保存できませんでした。"));
+      return refreshSmith();
+    }
+    outcome(success, name, level + 1);
+    if (batch) {
+      if (!success || saved.refine >= batch.goal) clearBatch();
+      else batch.timer = setTimeout(() => refineStep(saved), 320);
+    }
+    refreshLocalPiece();
+  }
+  function confirmRefine(continuous) {
+    const item = r(s);
+    if (!i || !item || Bl || batch || single.disabled || !au(Ae[item.itemId])) return;
+    const level = item.refine ?? 0;
+    const goal = continuous ? Number(target.value) : level + 1;
+    if (!Number.isInteger(goal) || goal <= level || goal > zs) return;
+    if (continuous && (auto.disabled || !isStandaloneGame() || en())) return;
+    if (!continuous && ic(goal) >= 100) return refineStep(item);
+    const label = `<b style="color:${l(item)}">${Ns(ea(item))}</b>${item.quality ? ` (${Ns(Ue[item.quality].name)})` : ""}`;
+    const piece = `<div class="confirm-piece"><div class="item-cell${item.quality ? ` q${item.quality}` : ""}"><img src="${Ee(item.itemId)}"></div><span>${label}${u(item)}</span></div>`;
+    const title = continuous ? batchName : d("Refinar");
+    let prompt = piece;
+    if (continuous) {
+      const costs = new Map();
+      let chance = 100;
+      for (let k = level + 1; k <= goal; k++) {
+        const material = pb(au(Ae[item.itemId]), k);
+        costs.set(material, (costs.get(material) ?? 0) + 1);
+        chance *= ic(k) / 100;
+      }
+      prompt += `<b>+${level} → +${goal}</b> · ${S("Máximo", "Up to", "最多消耗", "Até", "最大消費")} ` +
+        [...costs].map(([id, count]) => Ns(kt(id)) + " × " + count).join(" · ");
+      prompt += goal <= j_() ? `<div class="ref-safe">${d("Seguro hasta +{n}: no puede fallar.", {n:j_()})}</div>` :
+        `<div class="ref-warn">${d("{p}% de éxito. Si falla, la pieza se rompe y se pierde junto con sus cartas.", {p:Qe(chance, 2)})}</div>`;
+    } else {
+      prompt += d("{p}% de éxito. Si falla, {what} se rompe y se pierde con sus cartas. ¿Seguro?", {p:ic(goal), what:label});
+    }
+    if (goal > j_() && A$(item)) prompt += `<div class="ref-warn">${d("También se pierden sus gemas.")}</div>`;
+    ga(title, prompt, continuous ? S("Empezar", "Start", "開始衝裝", "Iniciar", "開始") : title, () => {
+      if (!i || batch || Bl || item !== r(s) || (continuous && Number(target.value) !== goal)) return;
+      if (continuous) batch = {goal};
+      refineStep(item);
+    });
+  }
+  single.onclick = () => confirmRefine(false);
+  auto.onclick = () => batch ? stopBatch() : confirmRefine(true);
+
+  const listeners = new AbortController();
+  const options = {signal:listeners.signal};
+  function closeSmith() {
+    if (!i) return;
+    i = false;
+    clearBatch();
+    listeners.abort();
+    smithSkills.close();
+    if (So === reloadSmith) So = null;
+    ve("smith");
+    e();
+  }
+  window.addEventListener("keydown", event => {
+    if (event.key === "Escape" && xo("npc-dialog").classList.contains("hidden")) closeSmith();
+  }, options);
+  window.addEventListener("offline", () => {
+    if (document.body.classList.contains("cloud-player")) stopBatch(interrupted);
+  }, options);
+  window.addEventListener("ro-cloud-play-blocked", () => stopBatch(interrupted), options);
+  window.addEventListener("ro-local-save-imported", closeSmith, options);
+  window.addEventListener("pagehide", () => stopBatch(), options);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) stopBatch(); }, options);
+  xo("smith-close").onclick = closeSmith;
+  So = reloadSmith;
+  s = j$.get(selectionKey) ?? null;
+  refreshSmith();
+  gt("smith");
+}
 const Dt=a=>document.getElementById(a),Yt=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),Dl=a=>a.toLocaleString(d("es-ES")),XU="Joyero";let Nl="set",Wp="all";const YU=450;let br=!1;const pu=a=>re.icons.get(_s[a].icon)??"",Xp=a=>`<div class="item-cell q${a.quality} jw-cell"><img src="${pu(a.color)}" alt=""></div>`,JA=a=>a?ia(a):"inherit",vr=a=>`<b style="color:${JA(a.quality)}">${Yt(Yn(a))}</b>`;function saveLocalJewelSocket(characterId,uid,hole,key){
   const character=st(characterId);
   const stash=Pt();
@@ -9069,7 +9326,10 @@ async function LV(){var c;const offline=isStandaloneGame();if(offline)installPar
         returnToSelect() { if (ce && !W) { Ws(); jc(); } },
         jobs:()=>new Set([...Wt,...za].map(job=>job.id)),
       },
-      setPlayBlocked: blocked => { cloudPlayBlocked = blocked; },
+      setPlayBlocked: blocked => {
+        cloudPlayBlocked = blocked;
+        if (blocked) window.dispatchEvent(new Event("ro-cloud-play-blocked"));
+      },
       checkpointRun: () => { if (W && !Ot) Ts(); },
       translate:S,
       dialog:qe,
