@@ -9,6 +9,8 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 ## 存檔
 
+自己架站的玩家可參考[自架帳號與雲端存檔](#自架帳號與雲端存檔)，讓朋友在你的網站註冊、登入和跨裝置續玩。
+
 - 首頁可切換「訪客」、「登入」和「註冊」分頁。新玩家以 Email、密碼和信件驗證碼註冊。登入後帳號進度以雲端為主，換裝置時用同一 Email 登入即可續玩。只有本機有新進度時會自動補傳。兩邊都更新時，遊戲會嘗試將本機進度備份到「存檔紀錄」。即使備份失敗，仍會自動載入雲端存檔，未上傳的進度可能無法找回。[雲端存檔說明](docs/cloud-save.md)
 - 賣裝、精煉、關卡結算和可續玩的單人關卡掉寶都會立即排入同步。大量連續變更會合併上傳。換裝置前，建議在角色選擇畫面確認「進度已同步」。
 - 同一個瀏覽器內，訪客和每個登入帳號各有自己的角色、倉庫、關卡進度及存檔紀錄。首頁切到「訪客」會暫停帳號同步。切回「登入」可繼續使用仍有效的登入狀態。共用裝置請在離開前按「登出」。
@@ -110,6 +112,8 @@ RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選�
 
 ![GitHub Pages 發布成功後的網站網址和 Visit site 按鈕](https://github.com/user-attachments/assets/61e44a0a-001b-435a-8226-959319f3d812)
 
+只玩訪客模式，到這裡就完成了。新架的網站若顯示「帳號功能即將推出」，站長可以依照[自架帳號與雲端存檔](#自架帳號與雲端存檔)開放註冊。
+
 ### 之後如何更新？
 
 Auto Sync 啟用後，約每 20 分鐘會檢查一次（GitHub 排程可能延遲）。上游的 `main` 只放正式版本，有新版本時 Auto Sync 會把你的 `main` 更新到這個版本並重新部署。想立即更新時，到 **Actions → Auto Sync → Run workflow**，保留 `main` 執行即可。也可以直接在 **Code** 按 **Sync fork → Update branch**，網站會自動重新部署。
@@ -139,6 +143,113 @@ Auto Sync 啟用後，約每 20 分鐘會檢查一次（GitHub 排程可能延�
 - **網站暫時顯示 404**：確認 deploy 已成功，等幾分鐘後再從 **Settings → Pages → Visit site** 開啟。
 
 其他情況見[發布與同步說明](docs/ci-publication.md)。
+
+## 自架帳號與雲端存檔
+
+先用 GitHub Pages 架好遊戲，準備好自己的遊戲網址和能寄驗證信的 SMTP 服務。以下步驟都能在瀏覽器完成，只需修改 fork 裡的一個 JSON 檔，不用改遊戲程式、另架遊戲伺服器或請原站開放網域。
+
+完成後，玩家可以用 Email 註冊、登入、重設密碼和同步角色。**帳號和雲端存檔都保存在你的 Supabase 專案**，原站玩家要在你的站重新註冊。建議先[匯出重要的訪客存檔](#存檔)再測試。
+
+### 1. 建立 Supabase 專案
+
+1. 登入 [Supabase Dashboard](https://supabase.com/dashboard)，按 **New project**。選擇組織、填寫專案名稱、產生並妥善保存資料庫密碼，選擇靠近玩家的地區，再按 **Create new project**。
+2. 等專案建立完成，按上方的 **Connect**，記下 **Project URL** 和 **Publishable key**，稍後修改 JSON 時會用到。也可以在 **Settings → API Keys** 找到[公開金鑰](https://supabase.com/docs/guides/getting-started/api-keys#find-your-keys)。
+3. 在 **Authentication → [Sign In / Providers](https://supabase.com/dashboard/project/_/auth/providers)** 開啟 **Allow new users to sign up**、**Confirm email** 和 **Email** 登入方式，儲存變更。
+4. 到 **Authentication → [URL Configuration](https://supabase.com/dashboard/project/_/auth/url-configuration)**，把 **Site URL** 設成剛才按 **Visit site** 開啟的完整遊戲網址，例如 `https://alice.github.io/ro-survivors-github-page/`，按 **Save changes**。
+
+### 2. 建立存檔和玩家 ID 資料表
+
+在同一個 Supabase 專案打開 **SQL Editor → New query**。依序點開下表的兩個檔案，在 GitHub 按 **Copy raw file** 複製完整內容，貼到 SQL Editor 後按 **Run**。第一份成功後，再開一個新查詢執行第二份。
+
+| 順序 | 要複製的檔案 | 執行後會建立 |
+| --- | --- | --- |
+| 1 | [server/cloud-save.sql](server/cloud-save.sql) | `ro_cloud_saves`，保存帳號進度 |
+| 2 | [server/player-profiles.sql](server/player-profiles.sql) | `ro_player_profiles`，保存玩家 ID |
+
+到 **Table Editor** 選 `public`，確認能看到這兩張表。空表是正常的。再到 **Integrations → [Data API](https://supabase.com/dashboard/project/_/integrations/data_api/settings)**，確認 Data API 已啟用且 **Exposed schemas** 包含 `public`，遊戲才能讀寫存檔。
+
+兩份 SQL 已設定玩家只能存取自己資料的權限，請保留 **Row Level Security（RLS）**。每份只需成功執行一次，日後更新遊戲不必重跑。
+
+### 3. 設定寄件者與驗證碼
+
+Supabase 的[預設寄信服務](https://supabase.com/docs/guides/auth/auth-smtp)只寄給專案團隊成員。要讓其他玩家也能收到驗證碼，請先設定自己的 SMTP 寄信服務。新建的免費專案使用預設寄信服務時，也會限制編輯[信件範本](https://supabase.com/docs/guides/auth/auth-email-templates)。
+
+1. 向寄信服務商取得可用的寄件信箱、SMTP 主機（Host）、連接埠（Port）、使用者名稱（Username）和密碼（Password）。
+2. 到 Supabase 的 **Authentication → [SMTP Settings](https://supabase.com/dashboard/project/_/auth/smtp)**，開啟 **Enable custom SMTP**。填入寄件信箱、玩家會看到的寄件者名稱和上述四個 SMTP 欄位，儲存設定。
+
+<details>
+<summary>使用 Resend 寄信時，SMTP 欄位怎麼填？</summary>
+
+依照 [Resend 的 Supabase 設定說明](https://resend.com/docs/send-with-supabase-smtp)驗證自己的寄信網域並建立 API key。假設你已驗證 `example.com`，在 Supabase 填入下列資料。
+
+| 欄位 | 填寫內容 |
+| --- | --- |
+| Sender email | `noreply@example.com`，換成你已驗證網域下的信箱 |
+| Sender name | 你的遊戲站名 |
+| Host | `smtp.resend.com` |
+| Port | `465` |
+| Username | `resend` |
+| Password | 你的 Resend API key，僅填在 Supabase 的 SMTP 設定 |
+
+</details>
+
+接著打開 **Authentication → [Email Templates](https://supabase.com/dashboard/project/_/auth/templates)**，分別編輯並儲存以下兩份範本。玩家需要在遊戲裡輸入數字驗證碼，兩份信件的 **Body** 都可以貼上同一段 HTML。
+
+| 範本 | 遊戲何時使用 | 建議主旨（Subject） |
+| --- | --- | --- |
+| **Confirm sign up** | 註冊與重寄註冊信 | RO Survivors 註冊驗證碼 |
+| **Magic link or OTP** | 忘記密碼或登入後變更密碼 | RO Survivors 密碼驗證碼 |
+
+```html
+<p>你的 RO Survivors 驗證碼是 <strong>{{ .Token }}</strong></p>
+<p>請回到遊戲輸入驗證碼。請勿將驗證碼提供給他人。</p>
+```
+
+保留 `{{ .Token }}` 的大括號和句點，Supabase 寄出時會自動換成驗證碼。遊戲的「忘記密碼」使用 **Magic link or OTP**，只改 **Reset password** 範本不會生效。
+
+### 4. 修改自己的 fork 並重新部署
+
+回到**你自己的 fork**，在 **Code** 選 `main`，進入 `ro-survivors-frontend-2026-12-02` 資料夾，打開 [cloud-save-config.json](ro-survivors-frontend-2026-12-02/cloud-save-config.json) 並按鉛筆圖示。用下面的範例**取代整份檔案**，再換成自己的三個值。請勿沿用原站的寄信網址、Turnstile 或進階功能設定。
+
+```json
+{
+  "supabaseUrl": "https://your-project-ref.supabase.co",
+  "publishableKey": "sb_publishable_REPLACE_ME",
+  "allowedOrigins": ["https://alice.github.io"]
+}
+```
+
+| 欄位 | 怎麼填 |
+| --- | --- |
+| `supabaseUrl` | 第 1 步的 **Project URL**，保留 `https://`，不加 `/rest/v1`。 |
+| `publishableKey` | 同一專案的 **Publishable key**，完整複製以 `sb_publishable_` 開頭的字串。 |
+| `allowedOrigins` | 玩家開啟遊戲時網址列的協定和網域。保留方括號，省略路徑和結尾的 `/`。自訂網域例如 `["https://play.example.com"]`。 |
+
+例如遊戲網址是 `https://alice.github.io/ro-survivors-github-page/`，Supabase 的 **Site URL** 填完整網址，這裡的 `allowedOrigins` 只填 `["https://alice.github.io"]`。這個清單控制前端是否顯示登入介面，玩家資料由第 2 步的資料庫權限保護。
+
+> **這份 JSON 會公開。** 請勿填入 `sb_secret_` 開頭的金鑰、`service_role`、資料庫密碼、SMTP 密碼或寄信服務的 API key。
+
+按 **Commit changes**，將變更提交到自己的 `main`。到 **Actions → Deploy RO Survivors to GitHub Pages**，等這次的 **deploy** 出現綠色勾勾，再從 **Settings → Pages → Visit site** 開啟遊戲。
+
+### 5. 實測註冊、登入與跨裝置同步
+
+1. 確認首頁顯示「訪客／登入／註冊」。用一個能收信、且不屬於 Supabase 專案團隊的信箱，在「註冊」輸入 Email 和至少 8 個字元的密碼，確認密碼後按「註冊帳號」。
+2. 收到信後回遊戲輸入驗證碼，按「驗證並註冊」。建立一個測試角色，等角色選擇畫面顯示「進度已同步」，再按「雲端存檔 → 登出」。
+3. 用另一台裝置或無痕視窗打開**同一個遊戲網址**，用剛才的 Email 和密碼登入。看到同一個角色就代表雲端存檔已能上傳和下載。
+4. 要測試密碼重設，可登出後按「忘記密碼」，輸入同一信箱，確認能收到第二種驗證碼並設定新密碼，再用新密碼登入。
+
+已有訪客角色的玩家，請在原本遊玩的瀏覽器登入，開啟「雲端存檔 → 轉移訪客進度」。確認後會用訪客進度取代帳號的整份存檔，訪客原檔會保留。詳見[轉移訪客進度](docs/cloud-save.md#切換身分與轉移訪客進度)。
+
+### 自架帳號常見問題
+
+| 遇到的狀況 | 先檢查這些地方 |
+| --- | --- |
+| 還是顯示「帳號功能即將推出」 | 用無痕視窗開啟遊戲網址，在最後的 `/` 後加上 `cloud-save-config.json`，確認看到剛部署的內容。核對 JSON 的雙引號、逗號、公開金鑰和 `allowedOrigins`。先別清除網站資料，以免刪掉訪客存檔。 |
+| 站長收得到信，其他人收不到 | 確認自訂 SMTP 已啟用、寄件信箱已通過服務商驗證，再查看服務商的寄送紀錄、寄信額度和收件匣的垃圾郵件。 |
+| 信裡只有連結，沒有數字 | 回到第 3 步，確認兩份範本的 Body 都有 `{{ .Token }}` 並已儲存。等倒數結束後重新寄送。 |
+| 能登入，卻無法同步 | 確認第 2 步的兩張表、Data API 和第 4 步的網址、金鑰屬於同一個專案。檢查設定檔是否只保留範例中的三個欄位，尤其不要沿用原站的 `"saveProtection": true`。 |
+
+這份設定先啟用帳號、玩家 ID 和雲端存檔。若要再開放好友、雲端歷史備份、跨裝置接管或公會，請依照[進階設定](docs/cloud-save.md#啟用)和[公會服務](docs/cloud-save.md#公會服務)補齊對應的資料表和服務後，再開啟功能。
 
 ## 參與開發
 
