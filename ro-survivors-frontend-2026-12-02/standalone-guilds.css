@@ -161,7 +161,7 @@
 #guild-content .guild-member details[open] .guild-row { margin-block:8px; }
 /* The conversation occupies the same dialog as the roster. Keep the header
    and composer inside the visible viewport when a phone keyboard opens. */
-:is(#game-guild,#game-friends).in-whisper {
+:is(#game-guild,#game-friends,#town-whispers).in-whisper {
   width:min(472px,calc(100% - 20px));max-height:calc(100dvh - 24px);
   font-size:15px;line-height:1.5;
   container:whisper-chat / size;
@@ -169,11 +169,11 @@
   inset-block:var(--view-top) calc(100% - var(--view-top) - var(--view-height));
   height:min(568px,calc(var(--view-height) - 24px));
 }
-:is(#game-guild,#game-friends).in-whisper > :not(.whisper-panel) { display:none; }
+:is(#game-guild,#game-friends,#town-whispers).in-whisper > :not(.whisper-panel) { display:none; }
 :is(#game-guild,#game-friends) .whisper-panel .ro-btn { margin:0; }
 .whisper-status { padding:0 16px 12px;color:#a23125; }
 .whisper-status:empty { display:none; }
-:is(#game-guild,#game-friends).in-whisper .whisper-panel:not([hidden]) {
+:is(#game-guild,#game-friends,#town-whispers).in-whisper .whisper-panel:not([hidden]) {
   gap:0;align-items:stretch;
   flex:1;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;
   grid-template-columns:minmax(0,1fr);
@@ -364,3 +364,14 @@
   .guild-research .tree-head { margin-bottom:3px; }
   .guild-tech-detail { padding:5px 8px; }
 }
+
+/* Keep the authenticated frame mounted while switching between rosters. */
+#official-whispers {
+  position:fixed; margin:auto; padding:0; border:0; border-radius:14px;
+  width:min(472px,calc(100% - 20px)); max-width:none; max-height:none;
+  inset-block:var(--view-top,0px) calc(100% - var(--view-top,0px) - var(--view-height,100dvh));
+  height:min(568px,calc(var(--view-height,100dvh) - 24px));
+  box-shadow:0 14px 48px #101f475c; overflow:hidden; background:#edf3fc;
+}
+#official-whispers::backdrop { background:rgb(12 20 44 / 54%); }
+#official-whispers iframe { display:block; border:0; width:100%; height:100%; }
