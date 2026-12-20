@@ -1,4 +1,4 @@
-/* RO Survivors「衝鋒／影步類技能開關」MOD v1（MOD Loader 格式）
+/* RO Survivors「衝鋒／影步類技能開關」MOD v2（MOD Loader 格式）
  *
  * 玩家反應：衝鋒、影步這類「會把角色帶走」的技能，有時候不想讓它自動施放。
  * 這個 MOD 讓這些技能可以隨時開關：
@@ -6,6 +6,12 @@
  *   ・手機：直接點下方技能列上的技能圖示。
  *   ・關閉中的技能圖示會變灰並顯示紅色「OFF」，冷卻照樣保持就緒，打開後立刻可以施放。
  *   ・開關狀態會記住，下一場、重新整理後都一樣。
+ *   ・每場戰鬥第一次拿到這類技能時，技能列正上方會短暫跳出一行提示（約 5 秒後淡出），
+ *     不擋聊天室、不擋操作（滑鼠和手指都點得穿）。
+ *
+ * 有作用的技能（遊戲裡所有會讓角色瞬移或衝刺的技能，共 7 個）：
+ *   影步（盜賊）、背刺（流氓）、新月踢（拳聖）、衝鋒攻擊（騎士）、
+ *   盾擊（十字軍）、手推車衝撞（商人）、後跳射擊（弓箭手）
  *
  * 想調整：改下面的「設定區」。停用整個 MOD：網址加 ?nomod=movetoggle
  */
@@ -25,6 +31,7 @@
   };
   var HOTKEY = "f";        // 電腦快捷鍵（一次切換全部）；設成 "" 就不用快捷鍵
   var START_OFF = false;   // 第一次使用時的預設：false = 預設開啟，true = 預設關閉
+  var HINT_SECONDS = 5;    // 技能列上方提示顯示幾秒；0 = 不顯示提示
   // ────────────────────────────────────────────────────────
 
   function get(u) { var x = new XMLHttpRequest(); x.open("GET", u, false); x.send(); return (x.status === 200 || x.status === 0) ? x.responseText : ""; }
@@ -42,7 +49,7 @@
   var B_OLD = "onLowHp(a){return this.lowHp<=0||";
   var B_NEW = B_OLD + "(window.__roMoveOff&&window.__roMoveOff(this.id))||";
 
-  var js = "(" + function (SKILLS, HOTKEY, START_OFF) {
+  var js = "(" + function (SKILLS, HOTKEY, START_OFF, HINT_SECONDS) {
     var KEY = "ro-move-toggle-off";
     var off = Object.create(null);
     try {
@@ -59,16 +66,48 @@
       var b = bar(); if (!b) return [];
       return Array.prototype.filter.call(b.querySelectorAll(".skill-slot[data-skill]"), function (el) { return !!SKILLS[el.dataset.skill]; });
     }
+    // 開場提示：每場戰鬥第一次出現這類技能時，在技能列上方顯示一行，幾秒後淡出
+    var hintEl = null, hintT = 0, hinted = Object.create(null);
+    function hint(ids) {
+      if (!(HINT_SECONDS > 0)) return;
+      if (!hintEl) { hintEl = document.createElement("div"); hintEl.id = "mvt-hint"; document.body.appendChild(hintEl); }
+      var names = ids.map(function (id) { return SKILLS[id] + (off[id] ? "（關閉中）" : ""); }).join("、");
+      var touch = document.documentElement.classList.contains("touch");   // 手機不顯示按鍵
+      hintEl.textContent = "「" + names + "」可開關：" + (HOTKEY && !touch ? "按 " + HOTKEY.toUpperCase() + " 或" : "") + "點擊技能圖示";
+      placeAbove(hintEl, 8);
+      hintEl.classList.add("show");
+      clearTimeout(hintT); hintT = setTimeout(function () { hintEl.classList.remove("show"); }, HINT_SECONDS * 1000);
+    }
     function paint() {
-      slotsOnBar().forEach(function (el) {
+      var slots = slotsOnBar();
+      if (!slots.length) hinted = Object.create(null);   // 技能列清空 = 新的一場，下次再提示
+      var fresh = [];
+      slots.forEach(function (el) { var id = el.dataset.skill; if (!hinted[id] && fresh.indexOf(id) < 0) fresh.push(id); });
+      if (fresh.length) {
+        fresh.forEach(function (id) { hinted[id] = 1; });
+        setTimeout(function () { var b = bar(); if (b && b.getClientRects().length) hint(fresh); }, 300);
+      }
+      slots.forEach(function (el) {
         el.classList.add("mvt-slot");
         el.classList.toggle("mvt-off", !!off[el.dataset.skill]);
         el.title = SKILLS[el.dataset.skill] + "：" + (off[el.dataset.skill] ? "已關閉" : "已開啟") + "（點一下切換" + (HOTKEY ? "，或按 " + HOTKEY.toUpperCase() : "") + "）";
       });
     }
+    // 讓提示永遠貼在技能列正上方（技能列在不同裝置、不同模式下高度會變）
+    function placeAbove(el, gap) {
+      var b = bar(); if (!b) return;
+      var r = b.getBoundingClientRect(), top = r.top;
+      // 技能列上面那排道具格子（藥水、料理…）也讓開，提示放在最上面
+      var items = document.getElementById("runitems");
+      if (items && items.getClientRects().length) { var ir = items.getBoundingClientRect(); if (ir.height > 0 && ir.top < top && top - ir.bottom < 60) top = ir.top; }
+      el.style.left = (r.left + r.width / 2) + "px";
+      el.style.bottom = (window.innerHeight - top + gap) + "px";
+    }
     var toastEl = null, toastT = 0;
     function toast(text, isOff) {
       if (!toastEl) { toastEl = document.createElement("div"); toastEl.id = "mvt-toast"; document.body.appendChild(toastEl); }
+      if (hintEl) hintEl.classList.remove("show");   // 切換時收起開場提示，避免兩行疊在一起
+      placeAbove(toastEl, 8);
       toastEl.textContent = text;
       toastEl.classList.toggle("off", !!isOff);
       toastEl.classList.add("show");
@@ -126,7 +165,7 @@
       paint();
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch); else watch();
-  }.toString() + ")(" + JSON.stringify(MOVE_SKILLS) + "," + JSON.stringify(String(HOTKEY || "").toLowerCase()) + "," + (START_OFF ? "true" : "false") + ");";
+  }.toString() + ")(" + JSON.stringify(MOVE_SKILLS) + "," + JSON.stringify(String(HOTKEY || "").toLowerCase()) + "," + (START_OFF ? "true" : "false") + "," + (Number(HINT_SECONDS) || 0) + ");";
 
   var css =
     "html.touch #skillbar .skill-slot.mvt-slot{pointer-events:auto}" +
@@ -137,9 +176,12 @@
     "#skillbar .skill-slot.mvt-off .cd,#skillbar .skill-slot.mvt-off .cdt{display:none}" +
     "#skillbar .skill-slot.mvt-off::after{content:'OFF';position:absolute;left:0;right:0;top:50%;transform:translateY(-50%) rotate(-12deg);text-align:center;font:900 11px/1 system-ui,sans-serif;color:#fff;background:#c62828e6;padding:2px 0;pointer-events:none;z-index:3}" +
     "#skillbar .skill-slot.mvt-off{box-shadow:inset 0 0 0 2px #c62828}" +
-    "#mvt-toast{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:2147482000;font:700 14px/1.3 system-ui,sans-serif;color:#fff;background:#1e6b3aee;padding:6px 14px;border-radius:14px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}" +
+    "#mvt-toast,#mvt-hint{position:fixed;left:50%;bottom:120px;transform:translateX(-50%);z-index:50;font:700 14px/1.3 system-ui,sans-serif;color:#fff;padding:6px 14px;border-radius:14px;opacity:0;transition:opacity .4s;pointer-events:none;text-align:center;max-width:min(460px,70vw)}" +
+    "#mvt-toast{background:#1e6b3aee;white-space:nowrap}" +
+    "#mvt-hint{background:#1d2d57e0;font-weight:600;font-size:13px}" +
+    "#mvt-hint.show{opacity:1}" +
     "#mvt-toast.off{background:#b3261eee}#mvt-toast.show{opacity:1}";
 
   var files = {}; files[slPath] = { edits: [[A_OLD, A_NEW], [B_OLD, B_NEW]] };
-  ROMODS.register({ id: "movetoggle", name: "衝鋒／影步類技能開關", version: "1", data: { files: files, js: js, css: css } });
+  ROMODS.register({ id: "movetoggle", name: "衝鋒／影步類技能開關", version: "2", data: { files: files, js: js, css: css } });
 })();
