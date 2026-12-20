@@ -39,6 +39,12 @@ export function equipmentBaseStats(item,tier,quality){
 // Only these four Taekwon kicks share the stronger power path and 2.5 damage bonus.
 // Kicks scale from melee power (STR), or magic power when that is higher.
 const TAEKWON_KICK_IDS = new Set(["tornado_kick", "heel_drop", "roundhouse", "counter_kick"]);
+// Match the ranged ATK branch of skill power, including the Taekwon melee override.
+export function isRangedPhysicalSkill(id) {
+  const tags = rt[id]?.tags;
+  return !!tags?.includes("physical") && !tags.includes("melee") && !tags.includes("magic")
+    && !tags.includes("hybrid") && !TAEKWON_KICK_IDS.has(id);
+}
 // Second-job damage scale is at least 1.3; healing zones retain their original scale.
 const SECOND_JOB_MIN_DAMAGE_SCALE = 1.3;
 const SECOND_JOB_SKILL_IDS = new Set();
