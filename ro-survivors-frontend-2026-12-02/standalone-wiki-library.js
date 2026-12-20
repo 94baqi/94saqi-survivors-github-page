@@ -13,13 +13,10 @@ import { STANDALONE_TOWER_RESUME_WINDOW } from "./standalone-tower.js";
 
 const percent = value => Math.round(value * 100) + "%";
 const clock = seconds => Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-export const wikiLink = (id, text, target = "") =>
-  `<button type="button" class="wk-jump" data-wk-go="${id}" data-target="${target}">${text}</button>`;
-
 // Keep the original slot, stat and combat references alongside the standalone
 // guides. All names, portraits and tables are resolved in the current language.
 export function createWikiLibrary(data) {
-  const { tr, box, banner, paragraph: p, image, sprite, art, icon, item, card, mob, stages, jobs } = data;
+  const { tr, wikiLink, box, banner, paragraph: p, image, sprite, art, icon, item, card, mob, stages, jobs } = data;
   const t = (zh, en) => tr(en, en, zh, en, en);
   const pages = new Map(data.native.map(page => [page.id,{...page}]));
   const stage = id => stages.find(s => s.id === id);

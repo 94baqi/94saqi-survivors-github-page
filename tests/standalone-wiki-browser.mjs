@@ -34,10 +34,24 @@ try {
   await page.route("https://**", route => route.abort());
   await page.goto(url, { waitUntil:"domcontentloaded" });
   await page.waitForFunction(() => document.querySelector("#sp-play")?.disabled === false, null, { timeout:120000 });
+  assert.deepEqual(await page.evaluate(()=>performance.getEntriesByType("resource")
+    .filter(entry=>entry.name.includes("/standalone-wiki")).map(entry=>entry.name)),[]);
   const open = async () => {
     await page.click("#wiki-btn");
     await page.waitForSelector("#wiki:not(.hidden)");
+    await page.waitForSelector("#wk-search:enabled");
   };
+  // A slow first download must not reopen the guide after the reader left.
+  const {promise:request,resolve:intercept} = Promise.withResolvers();
+  await page.route("**/standalone-wiki-library.js",intercept,{times:1});
+  await page.click("#wiki-btn");
+  const pending = await request;
+  assert.ok(await page.locator("#wk-search").isDisabled());
+  await page.click("#wk-close");
+  await pending.continue();
+  await page.waitForFunction(()=>performance.getEntriesByType("resource")
+    .some(entry=>entry.name.endsWith("/standalone-wiki-library.js")));
+  assert.ok(await page.locator("#wiki").isHidden());
   await open();
   page.setDefaultTimeout(8000);
   const detail = page.locator("#wk-detail");
