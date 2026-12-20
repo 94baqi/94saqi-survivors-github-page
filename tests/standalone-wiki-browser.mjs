@@ -168,6 +168,9 @@ try {
   assert.ok(await detail.locator(".wk-creature.wk-found").isVisible());
   await back();
   assert.equal(await detail.locator('[data-filter][aria-pressed=true]').innerText(),"快速組隊");
+  await page.click("#wk-close");
+  await page.waitForSelector("#wiki.hidden",{state:"attached"});
+  await open();
   await page.keyboard.press("Escape");
   await page.waitForSelector("#wiki.hidden",{state:"attached"});
   await page.setViewportSize({width:1280,height:900});
@@ -180,6 +183,7 @@ try {
   await search.press("Enter");
   assert.match(await detail.locator(".wk-found").innerText(),/Timeholder/i);
   await page.click("#wk-close");
+  await page.waitForSelector("#wiki.hidden",{state:"attached"});
   assert.deepEqual(errors,[]);
   console.log("Wiki navigation, search, filters, calculator, mobile layout and language changes passed");
 } finally {
