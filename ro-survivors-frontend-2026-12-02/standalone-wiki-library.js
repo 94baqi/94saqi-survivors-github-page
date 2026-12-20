@@ -251,8 +251,8 @@ export function createWikiLibrary(data) {
     wikiLink("cards",card(data.arena.prize),String(data.arena.prize)));
 
   add("tower",t("無盡之塔","Endless Tower"),t("解鎖樓層、計分與逐層模式","Floors, score and progress"),"npc_tower","geffen",()=>
-    box(t("進場與解鎖","Entry and unlocks"),p(t("二轉後找噴泉廣場的塔之守護者。依序擊敗下列遠征 MVP 即可開放對應樓層。進度與最佳成績隨角色儲存，訪客也能挑戰。",
-      "After second job promotion, visit the Tower Keeper in the fountain plaza. Beat these expedition MVPs in order to unlock floors. Progress and personal best are saved per character, including guests.")) +
+    box(t("進場與解鎖","Entry and unlocks"),p(t("在普隆德拉城完成二轉後，找噴泉廣場的塔之守護者。跆拳可轉為拳聖或悟靈士，忍者與神槍手則在覺醒後進塔。依序擊敗下列遠征 MVP 即可開放對應樓層。進度與最佳成績隨角色儲存，訪客也能挑戰。",
+      "Visit the Tower Keeper in the fountain plaza after advancing at Prontera Castle. Taekwons can become Star Gladiators or Soul Linkers. Ninjas and Gunslingers enter after awakening. Beat these expedition MVPs in order to unlock floors. Progress and personal best are saved per character, including guests.")) +
       data.tower.map(({id,first,last,points})=>`<div class="wk-spawn"><b>${first}–${last}F</b>${wikiLink("stages",mob(stage(id).mvp.id).name,id)}<small>${points} pt</small></div>`).join("")) +
     article(t("通關條件與塔點數","Clears and tower points"),
       t("一般層限時一分鐘，達到最低分數並清掉頭目才能上樓。每十層限時兩分鐘，MVP 會召喚援軍。上表列出整段全通的塔點數，可向守護者購買技能與強化。",
