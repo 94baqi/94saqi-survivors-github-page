@@ -450,7 +450,7 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
       await review.getByRole("button",{name:"查看",exact:true}).click();
       await a.locator("#inspect:not(.hidden) #ins-title").getByText(/SameHero/).waitFor();
       await a.locator("#ins-head .gs-total").waitFor();
-      if (i===0 && process.env.GUILD_SCREENSHOTS) await a.screenshot({path:process.env.GUILD_SCREENSHOTS+"/application-gear.png"});
+      if (i===0 && process.env.GUILD_SCREENSHOTS) await a.screenshot({animations:"disabled",path:process.env.GUILD_SCREENSHOTS+"/application-gear.png"});
       await a.locator("#ins-close").click();
       await review.waitFor();
     }
