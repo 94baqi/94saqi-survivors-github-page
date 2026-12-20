@@ -46,6 +46,21 @@ try {
           hero.inventory.push(shield);
           hero.equipped.shield = shield.uid;
           io(hero);
+          jE([2107]);
+        },
+        saveOutfit: () => v9(st("seller")),
+        restoreOutfit: preset => w9(st("seller"), preset),
+        swapShield() {
+          const hero = st("seller"), shield = Lh(2102);
+          hero.inventory.push(shield);
+          X5(hero, shield.uid, "shield");
+          io(hero);
+          return hero.equipped.shield === shield.uid;
+        },
+        oldSwitch() {
+          const hero = st("seller");
+          hero.look.hideShield = true;
+          io(hero);
         },
         async shieldState() {
           const hero = st("seller"), gear = Qs(hero);
@@ -56,6 +71,9 @@ try {
             weapons: poses.filter(layers => layers.some(layer => layer.role === "weapon")).length,
             shields: poses.filter(layers => layers.some(layer => layer.role.startsWith("shield"))).length,
             shared: Yf(hero).equip.shield ?? null,
+            hidden: Yf(hero).hideShield === true,
+            legacy: "hideShield" in hero.look,
+            stance: !!parts.shield,
           };
         },
         snapshot() {
@@ -168,36 +186,87 @@ try {
   assert.ok(await page.locator("#lobby-ui").isHidden());
 
   await page.evaluate(() => { window.stockTest.equipShield(); window.stockTest.panel(); });
-  const visibility = page.getByRole("switch", { name: "顯示盾牌外觀" });
+  const equipTab = '#charpanel [data-tab="equip"]';
+  const openShields = async () => {
+    await click('#charpanel [data-tab="cos"]');
+    await click('#cp-cos-filters [data-s="shield"]');
+  };
+  const hide = page.locator('#cp-cos [data-cos="0"]');
+  const current = page.locator('#cp-cos [data-cos="null"]');
+  const apply = page.locator("#cp-cos-detail [data-cos-use]");
   const shieldState = () => page.evaluate(() => window.stockTest.shieldState());
   const visible = await shieldState();
   assert.equal(visible.shields, 8);
   assert.equal(visible.weapons, 8);
   assert.equal(visible.shieldSkill, true);
   assert.equal(visible.shared, 2103);
-  assert.equal(await visibility.getAttribute("aria-checked"), "true");
-  await visibility.click();
-  const hidden = { ...visible, shields: 0, shared: null };
+  assert.ok(visible.stance && !visible.hidden && !visible.legacy);
+  assert.equal(await count("#cp-shield-visibility"), 0);
+  await openShields();
+  assert.equal(await hide.innerText(), "隱藏盾牌");
+  assert.equal(await current.getAttribute("aria-pressed"), "true");
+  assert.ok(await apply.isDisabled());
+  await click('#cp-cos-filters [data-s="weapon"]');
+  assert.equal(await hide.count(), 0, "the shield setting is absent from weapons");
+  await click('#cp-cos-filters [data-s="head_top"]');
+  assert.equal(await hide.count(), 1, "headgear still offers the existing hide option");
+  await click('#cp-cos-filters [data-s="shield"]');
+  assert.ok((await hide.boundingBox()).height >= 44, "mobile tap target");
+  await hide.click();
+  assert.equal(await hide.getAttribute("aria-pressed"), "true");
+  assert.deepEqual(await shieldState(), visible, "a preview must not change the saved appearance");
+  await click(equipTab);
+  await openShields();
+  assert.equal(await current.getAttribute("aria-pressed"), "true", "leaving discards the preview");
+  await hide.click();
+  await apply.click();
+  const hidden = { ...visible, shields: 0, shared: null, hidden: true };
   assert.deepEqual(await shieldState(), hidden);
-  assert.equal(await visibility.getAttribute("aria-checked"), "false");
-  assert.equal(await count('#cp-slots-right [data-slot="weapon"].sel'), 1, "the toggle preserves slot selection");
+  assert.ok(await apply.isDisabled());
+  const preset = await page.evaluate(() => window.stockTest.saveOutfit());
+  assert.equal(preset.w.shield, 0, "a preset retains the hidden option");
 
   await page.setViewportSize({width: 1200, height: 850});
+  await click(equipTab);
   await click('#cp-slots-right [data-slot="shield"]');
   await click("#cp-unequip");
-  assert.equal(await visibility.count(), 0);
   await click("#cp-eq-list .cand-eq");
-  assert.equal(await visibility.getAttribute("aria-checked"), "false", "re-equipping keeps the preference");
-
+  assert.deepEqual(await shieldState(), hidden, "re-equipping keeps the preference");
   await page.reload({waitUntil: "domcontentloaded", timeout: 60000});
   await page.locator("#sp-play:enabled").waitFor({timeout: 90000});
   await click("#sp-play");
   await page.locator("#charselect:not(.hidden)").waitFor();
   await page.evaluate(() => window.stockTest.panel());
-  assert.equal(await visibility.getAttribute("aria-checked"), "false");
+  await openShields();
+  assert.equal(await hide.getAttribute("aria-pressed"), "true");
   assert.deepEqual(await shieldState(), hidden);
-  await visibility.press("Space");
+  await click('#cp-cos [data-cos="2107"]');
+  await apply.click();
+  assert.deepEqual(await shieldState(), { ...visible, shared: 2107 }, "a skin replaces the hidden option");
+  await current.press("Space");
+  await apply.press("Enter");
   assert.deepEqual(await shieldState(), visible);
+
+  await page.evaluate(outfit => window.stockTest.restoreOutfit(outfit), preset);
+  assert.deepEqual(await shieldState(), hidden);
+  await current.click();
+  await apply.click();
+  assert.deepEqual(await shieldState(), visible);
+  await page.evaluate(() => window.stockTest.oldSwitch());
+  assert.deepEqual(await shieldState(), hidden, "the previous switch is migrated into the wardrobe");
+  await click(equipTab);
+  await openShields();
+  assert.equal(await hide.getAttribute("aria-pressed"), "true");
+  await current.click();
+  await apply.click();
+  assert.deepEqual(await shieldState(), visible, "old saves can show the shield again");
+  await hide.click();
+  await apply.click();
+  assert.ok(await page.evaluate(() => window.stockTest.swapShield()), "a different shield is equipped");
+  const swapped = await shieldState();
+  assert.equal(swapped.shields, 0);
+  assert.equal(swapped.hidden, true);
+  assert.equal(swapped.shieldSkill, true);
   assert.deepEqual(errors, []);
   console.log("Large inventory, paged equipment, shield visibility, mobile shop, protected gear and cross-page sales passed.");
 } finally {
