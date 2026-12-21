@@ -69,6 +69,16 @@
 .wk-spawn time,.wk-spawn small { font-weight:800; color:#546894; font-variant-numeric:tabular-nums }
 #wk-detail .wk-spawn .wk-jump { padding:5px; background:none; border:0 }
 #wk-detail .wk-spawn .wk-jump:hover { text-decoration:underline }
+.wk-encounter { display:grid; grid-template-columns:46px 52px 1fr; gap:4px 8px; align-items:center; justify-items:start }
+.wk-encounter + .wk-encounter { padding-top:8px; border-top:1px dotted #cbd9f3 }
+.wk-encounter time { font-weight:800; font-variant-numeric:tabular-nums; color:#546894; justify-self:center }
+.wk-encounter span { display:grid; place-items:center; width:52px; height:52px }
+.wk-encounter img { max-width:52px; max-height:52px; image-rendering:pixelated }
+.wk-encounter .wk-p { grid-column:3 }
+@container (min-width:600px) {
+  .wk-encounter { grid-template-columns:46px 52px 148px 1fr }
+  .wk-encounter .wk-p { grid-column:4 }
+}
 .wk-creature-head { display:grid; grid-template-columns:62px minmax(0,1fr); gap:10px; align-items:center }
 .wk-creature-head span { display:grid; place-items:center; height:62px; background:radial-gradient(#fff,#dae8ff); border:1px solid #cbd9f3; border-radius:10px }
 .wk-creature-head img { max-width:58px; max-height:60px; image-rendering:pixelated }
@@ -100,6 +110,9 @@
 #wk-detail mark { background:#ffe9a4; color:inherit; border-radius:3px }
 #wk-detail .wk-found { outline:2px solid #dca344; outline-offset:-2px; border-radius:9px }
 #wk-next { align-self:center }
+@container (max-width:480px) {
+  .wk-encounter .wk-p { grid-column:1/-1 }
+}
 @container (max-width:640px) {
   .wk-directory { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .wk-featured { gap:5px }

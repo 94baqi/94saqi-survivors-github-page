@@ -59,7 +59,7 @@ try {
   const back = () => page.click("#wk-back");
   const chapter = id => page.click(`#wk-nav [data-sec="${id}"]`);
   const ids = await page.locator("#wk-nav [data-sec]").evaluateAll(nodes=>nodes.map(el=>el.dataset.sec));
-  assert.equal(new Set(ids).size,32);
+  assert.equal(new Set(ids).size,33);
   assert.equal(await detail.locator(".wk-featured button").count(),3);
   assert.equal(await detail.locator(".wk-directory button").count(),ids.length-1);
   const contents = new Map(), links = [];
@@ -84,6 +84,17 @@ try {
     if (id==="skills") {
       assert.equal(await detail.locator("[data-pane-tab]").count(),24);
       assert.equal(await detail.locator(".wk-advanced").count(),78);
+      for (const skill of ["storm_gust","lord_of_vermilion","meteor_storm"]) {
+        const desc = await detail.locator(`[data-wk-key="wizard-${skill}"] .wk-skill-desc`).textContent();
+        assert.match(desc,/每一擊.*所有敵人/);
+        assert.doesNotMatch(desc,/隨機落在/);
+      }
+    }
+    if (id==="knights") {
+      assert.match(result.text,/闇●獵人.*GS 580/);
+      assert.deepEqual(await detail.locator(".wk-encounter time").allTextContents(),["3:00","4:30","6:00","9:00"]);
+      assert.equal(await detail.locator('.wk-drops [data-wk-go="cards"]').count(),7);
+      assert.match(result.text,/910.*愛麗莎.*250/);
     }
     if (id==="more") assert.ok(await detail.locator(".wk-ach").count() >= 158);
     if (id==="stages") {
@@ -113,6 +124,21 @@ try {
   assert.deepEqual(broken,[]);
   console.log(`Wiki links verified: ${ids.length} chapters, ${links.length} links, ${contents.get("monsters").size} monsters`);
 
+  await chapter("stages");
+  await detail.locator('[data-wk-key="gl_knt01"] [data-wk-go="knights"]').click();
+  await detail.locator('.wk-drops [data-target="4169"]').click();
+  assert.match(await detail.locator(".wk-card.wk-found").innerText(),/迷幻之王/);
+  await back();
+  await detail.locator('[data-target="aliza"]').click();
+  assert.match(await detail.locator(".wk-found").innerText(),/愛麗莎/);
+  await detail.locator('[data-target="alice-guide"]').click();
+  assert.match(await detail.locator(".wk-found").innerText(),/親密度達 910/);
+  await chapter("skills");
+  await detail.locator('[data-target="skill-upgrades"]').click();
+  assert.deepEqual(await detail.locator(".wk-found tbody tr:last-child td").allTextContents(),["10","+25%","+50%"]);
+  await detail.locator('[data-target="wizard-storm_gust"]').click();
+  assert.ok(await detail.locator('[data-pane="wizard"].on .wk-found').isVisible());
+
   // Search must reveal the row on its own hidden tab, then restore the query.
   for (const [query,tab] of [["螺旋擊刺","knight"],["卡崙卡片","accessory"],["分身術","ninja"]]) {
     await search.fill(query);
@@ -129,6 +155,11 @@ try {
     assert.equal(await search.inputValue(),query);
     await back();
   }
+  await search.fill("十字槍陣");
+  await search.press("Enter");
+  assert.match(await detail.locator(".wk-found").innerText(),/迷幻之王/);
+  await back();
+  await back();
   await search.fill("單手劍使用熟練度");
   await search.press("Enter");
   assert.match(await detail.locator(".wk-talent.wk-found").innerText(),/Lv 5/);
@@ -166,6 +197,9 @@ try {
     await page.selectOption("#wk-select",id);
     assert.ok(await detail.evaluate(el=>el.scrollWidth<=el.clientWidth+1),id);
   }
+  await page.selectOption("#wk-select","knights");
+  await detail.locator('.wk-encounter [data-target="dark_illusion"]').click();
+  assert.match(await detail.locator(".wk-found").innerText(),/迷幻之王/);
   await page.selectOption("#wk-select","stages");
   await detail.getByRole("button",{name:"快速組隊",exact:true}).click();
   assert.equal(await detail.locator('.wk-map[data-quick="false"]:visible').count(),0);
@@ -182,6 +216,9 @@ try {
   await page.click(".sp-lang-btn");
   await page.click('#sp-lang [data-lang="en"]');
   await open();
+  await chapter("knights");
+  assert.match(await detail.innerText(),/Dark Hunter/);
+  assert.match(await detail.innerText(),/Alice and Aliza/i);
   await chapter("run");
   assert.equal(await detail.getByText("Difficulty settings",{exact:true}).count(),1);
   await search.fill("timeholder");
