@@ -31,17 +31,22 @@ export function createSupportMailbox({panel, translate:t, language, alert, onPub
   const title = t("Contacto", "Contact admin", "管理員信箱", "Contato", "運営への手紙");
   const pending = t("En espera","Awaiting reply","等待回覆","Aguardando resposta","返信待ち");
   const reply = t("Respuesta","Admin reply","管理員回覆","Resposta","運営からの返信");
+  const fromAdmin = t("Del administrador","From the game admin","遊戲管理員來信","Da administração","運営からのお知らせ");
   const gift = t("Recompensa","Reward","獎勵附件","Recompensa","報酬");
+  const read = t("Leído","Read","已讀","Lida","既読");
+  const unread = t("Sin leer","Unread","未讀","Não lida","未読");
+  const unclaimed = t("Sin recoger","Unclaimed","未領取","Não recebido","未受取");
   const claimed = t("Recogido","Claimed","已領取","Recebido","受取済み");
   const back = t("Volver","Back","返回信件列表","Voltar","一覧へ");
-  const minerals = {
+  const rewards = {
+    4168:t("Carta Dark Lord","Dark Lord Card","黑暗之王卡片","Carta Senhor das Trevas","ダークロードカード"),
     1010:"Phracon", 1011:"Emveretarcon", 984:"Oridecon", 985:"Elunium",
     7620:"Enriched Oridecon", 7619:"Enriched Elunium",
   };
-  if (language === "zh-TW") Object.assign(minerals, {
+  if (language === "zh-TW") Object.assign(rewards, {
     984:"神之金屬",985:"鋁",7620:"濃縮神之金屬",7619:"濃縮鋁",
   });
-  minerals.kafra = t("Puntos Kafra","Kafra Points","卡普拉點數","Pontos Kafra","カプラポイント");
+  rewards.kafra = t("Puntos Kafra","Kafra Points","卡普拉點數","Pontos Kafra","カプラポイント");
   let page = 1, waiting = 0, generation = 0, checking = false, destroyed = false;
   function update(count) {
     waiting = count;
@@ -107,15 +112,20 @@ export function createSupportMailbox({panel, translate:t, language, alert, onPub
       if (generation !== current) return;
       update(data.waiting);
       if (sent) status.textContent = t("Enviado.","Message sent.","信件已寄出。","Enviado.","送信しました。");
-      if (!data.total) content.append(node("p",t("Sin cartas.","No messages yet.","尚未寄出信件。","Sem cartas.","まだ手紙はありません。")));
+      if (!data.total) content.append(node("p",t("Sin cartas.","No messages yet.","目前沒有信件。","Sem cartas.","まだ手紙はありません。")));
       for (const row of data.items) {
         const item = node("button", "", "chr-ach mb-row");
         item.type = "button";
         const info = node("span", "", "chr-info");
-        info.append(node("b", row.subject),node("small",(row.reply ? reply : pending)+" · "+stamp(row.replied_at ?? row.sent_at)));
+        info.append(node("b", row.subject),node("small",(row.from_admin ? fromAdmin : row.reply ? reply : pending)+" · "+stamp(row.replied_at ?? row.sent_at)));
         item.append(info);
-        if (!row.claimed_at && Object.keys(row.reward).length) item.append(node("span",gift,"mb-tag"));
-        else if (row.reply && !row.read_at) item.append(node("span",t("Nuevo","New","新信","Nova","新着"),"mb-tag"));
+        if (row.reply) {
+          const flags = node("span","","support-flags");
+          flags.append(node("small",row.read_at ? read : unread,row.read_at ? "mb-meta" : "mb-tag"));
+          if (Object.keys(row.reward).length)
+            flags.append(node("small",row.claimed_at ? claimed : unclaimed,row.claimed_at ? "mb-meta" : "mb-tag"));
+          item.append(flags);
+        }
         item.onclick = () => show(row);
         content.append(item);
       }
@@ -173,10 +183,23 @@ export function createSupportMailbox({panel, translate:t, language, alert, onPub
   }
   async function show(row) {
     const current = screen(button(back,() => list()),node("div",row.subject,"mb-title"),
-      node("div",stamp(row.sent_at),"mb-meta"),node("p",row.body,"mb-body"));
+      node("div",stamp(row.sent_at),"mb-meta"));
+    if (!row.from_admin) content.append(node("p",row.body,"mb-body"));
     if (!row.reply) return content.append(node("strong",pending));
     const box = node("div","","info-panel");
-    box.append(node("strong",reply),node("div",stamp(row.replied_at),"mb-meta"),node("p",row.reply,"mb-body"));
+    box.append(node("strong",row.from_admin ? fromAdmin : reply));
+    if (!row.from_admin) box.append(node("div",stamp(row.replied_at),"mb-meta"));
+    const text = node("p","","mb-body");
+    // Keep the message plain text, except for a project invite on its own line.
+    const invite = "https://discord.gg/XMHsHVp2Vf";
+    for (const [i,line] of row.reply.split(/\r?\n/).entries()) {
+      if (i) text.append("\n");
+      if (line !== invite) { text.append(line); continue; }
+      const link = node("a",line);
+      Object.assign(link,{href:line,rel:"noopener noreferrer",target:"_blank"});
+      text.append(link);
+    }
+    box.append(text);
     content.append(box);
     const items = Object.entries(row.reward);
     if (items.length) {
@@ -196,7 +219,7 @@ export function createSupportMailbox({panel, translate:t, language, alert, onPub
         }
       },true);
       action.disabled = !!row.claimed_at;
-      box.append(node("b",gift),node("div",items.map(([key,n])=>minerals[key]+" × "+n).join(" · ")),action);
+      box.append(node("b",gift),node("div",items.map(([key,n])=>(rewards[key] ?? "#"+key)+" × "+n).join(" · ")),action);
     }
     if (!row.read_at) {
       try {

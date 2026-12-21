@@ -244,7 +244,8 @@
 }
 .support-mail .mb-row { display: flex; align-items: center; width: 100%; margin: 5px 0; }
 .support-mail .chr-info { flex: 1; min-width: 0; }
-.support-mail .mb-tag { flex-shrink: 0; }
+.support-mail .support-flags { display: grid; gap: 4px; justify-items: end; max-width: 45%; }
+.support-mail .support-flags .mb-tag { margin: 0; }
 .support-mail .mb-title { margin: 10px 0 4px; }
 .support-mail .mb-note:empty { display: none; }
 .support-mail .mb-body { margin: 8px 0 14px; user-select: text; }
