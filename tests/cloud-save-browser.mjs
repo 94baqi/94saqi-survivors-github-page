@@ -755,8 +755,11 @@ async function verifyPlayerMail(base) {
       const next = head();
       Object.assign(row,next);
       const stash = row.save.data[key];
-      stash.kafra += 42;
-      stash.materials = {"985":3};
+      if (message.from_admin) stash.cards = {"4168":1};
+      else {
+        stash.kafra += 42;
+        stash.materials = {"985":3};
+      }
       message.claimed_at = new Date().toISOString();
       return {...next,stash};
     },
@@ -779,10 +782,11 @@ async function verifyPlayerMail(base) {
   await box.getByText("等待回覆").waitFor();
   Object.assign(message,{reply:"<b>已補發</b>",replied_at:new Date().toISOString(),reward:{kafra:42,985:3}});
   await box.getByText("重新整理").click();
-  await box.getByText("獎勵附件").click();
+  await box.getByText("未讀",{exact:true}).waitFor();
+  await box.getByText("未領取",{exact:true}).click();
   await box.getByText("<b>已補發</b>").waitFor();
   assert.ok(await box.evaluate(el=>el.scrollWidth<=el.clientWidth));
-  await box.getByText("領取獎勵").click();
+  await box.getByRole("button",{name:"領取獎勵",exact:true}).click();
   await box.getByText("已領取",{exact:true}).waitFor({timeout:8000});
   const stash = await page.evaluate(async key => JSON.parse((await import("./save-storage.js")).progressStorage.getItem(key)),accountKey(base,key));
   assert.equal(stash.kafra,167);
@@ -790,9 +794,25 @@ async function verifyPlayerMail(base) {
   assert.deepEqual(row.save.data[key],stash);
   assert.ok(!JSON.stringify(row.save).includes(message.body));
   await box.getByText("返回信件列表").click();
+  await box.getByText("已讀",{exact:true}).waitFor();
+  await box.getByText("已領取",{exact:true}).waitFor();
   await box.getByText("任務獎勵").click();
   assert.ok(await box.getByText("已領取").isDisabled());
   assert.equal(claims,1);
+  message = {from_admin:true,id:randomUUID(),subject:"謝謝你陪我們冒險！",body:"遊戲管理員來信",
+    sent_at:new Date().toISOString(),replied_at:new Date().toISOString(),reward:{"4168":1},
+    reply:"謝謝你的支持！\nhttps://discord.gg/XMHsHVp2Vf\nhttps://example.org/untrusted"};
+  await box.getByText("返回信件列表").click();
+  await box.getByText("未領取",{exact:true}).click();
+  await box.getByText("黑暗之王卡片 × 1").waitFor();
+  assert.equal(await box.locator("a").count(),1);
+  assert.equal(await box.locator("a").getAttribute("href"),"https://discord.gg/XMHsHVp2Vf");
+  await box.getByRole("button",{name:"領取獎勵",exact:true}).click();
+  await box.getByText("已領取",{exact:true}).waitFor();
+  const updated = await page.evaluate(async k => JSON.parse((await import("./save-storage.js")).progressStorage.getItem(k)),accountKey(base,key));
+  assert.equal(updated.cards["4168"],1);
+  assert.equal(updated.materials["4168"],undefined);
+  assert.equal(claims,2);
   await page.locator("#mb-close").click();
   assert.equal(await box.textContent(),"");
   await page.context().close();
