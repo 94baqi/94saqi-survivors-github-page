@@ -100,7 +100,7 @@ export const profiles = {
   "grand_cross": {"type":"aoe","cd":12,"damage":91,"reach":160,"radius":160,"count":1,"school":"melee","self":true,"cast":5,"element":"holy"},
   "shield_boomerang": {"type":"projectile","cd":6,"damage":36.4,"reach":600,"radius":0,"count":1,"school":"melee","element":"neutral"},
   "auto_guard": {"type":"buff","cd":26,"damage":0,"reach":0,"radius":0,"count":1,"school":"ranged","element":"neutral"},
-  "advanced_martyr": {"type":"aoe","cd":8,"damage":78,"reach":175,"radius":106,"count":1,"school":"melee","element":"holy"},
+  "advanced_martyr": {"type":"aoe","cd":8,"damage":78,"reach":175,"radius":106,"count":1,"school":"melee","element":"holy","hpCostRatio":0.05,"damagePerHp":2},
   "advanced_defender": {"type":"buff","cd":17,"damage":0,"reach":0,"radius":0,"count":1,"school":"ranged","self":true,"duration":6,"element":"neutral","effects":{"reduction":0.2}},
   "advanced_pressure": {"type":"aoe","cd":9,"damage":83,"reach":400,"radius":90,"count":1,"school":"magic","cast":0.5,"element":"holy"},
   "advanced_gospel": {"type":"buff","cd":18,"damage":0,"reach":0,"radius":0,"count":1,"school":"ranged","self":true,"duration":6,"element":"holy","effects":{"reduction":0.12,"heal":0.1}},

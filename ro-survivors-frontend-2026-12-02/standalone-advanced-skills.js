@@ -18,18 +18,19 @@ const skills = {
   paladin: {
     id: "advanced_martyr", source: "PA_SACRIFICE", icon: "pa_sacrifice",
     name: ["Martyr's Reckoning", ORIGINAL_ADVANCED_SKILL_NAMES.PA_SACRIFICE],
-    description: ["Above 35% HP, spend 5% max HP to blast a target and nearby enemies. Each HP spent adds one point of damage. Nearby enemies take 70% damage.", "生命高於 35% 時，消耗最大 HP 的 5% 轟擊目標及周圍敵人，每消耗 1 HP 追加 1 點傷害。周圍敵人受到主目標傷害的 70%。"],
+    description: ["Above 35% HP, spend 5% of max HP to strike a target and nearby enemies. Each HP spent adds 2 base damage with no cap. Nearby enemies take 70% damage.", "生命高於 35% 時，消耗最大 HP 的 5% 轟擊目標及周圍敵人。每消耗 1 HP，追加 2 點基礎傷害，無上限。周圍敵人受到主目標傷害的 70%。"],
     type: "aoe", tags: ["physical", "melee", "area", "holy"],
     range: 175, radius: 106, damage: 78, cooldown: 8, color: 0xffcc67, sound: "ef_endure", noRepeat: true,
+    hpCostRatio: 0.05, damagePerHp: 2,
     canCast: game => game.hp > game.stats.maxHp * 0.35,
     cast({ game, enemy, point, area, visualOnly }) {
       let spentHp = 0;
       if (!visualOnly && !game.god) {
         const previousHp = game.hp;
-        game.hp = Math.max(1, previousHp - game.stats.maxHp * 0.05);
+        game.hp = Math.max(1, previousHp - game.stats.maxHp * this.hpCostRatio);
         spentHp = previousHp - game.hp;
       }
-      const strength = 1 + spentHp / 78;
+      const strength = 1 + spentHp * this.damagePerHp / this.damage;
       area(point, target => target === enemy ? strength : strength * 0.7);
     },
   },

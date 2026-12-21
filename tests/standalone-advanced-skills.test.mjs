@@ -185,10 +185,11 @@ test("solid walls block a shot and remote visuals cannot apply effects or spend 
   assert.deepEqual(priest.buffs, []);
 });
 
-test("Martyr converts HP actually spent into equal base damage at different HP totals", () => {
+test("Martyr adds two base damage per HP spent without a cap", () => {
   for (const { maxHp, spent, damage } of [
-    { maxHp: 1000, spent: 50, damage: 128 },
-    { maxHp: 10000, spent: 500, damage: 578 },
+    { maxHp: 1000, spent: 50, damage: 178 },
+    { maxHp: 10000, spent: 500, damage: 1078 },
+    { maxHp: 1000000, spent: 50000, damage: 100078 },
   ]) {
     const f = fixture(routes[1]);
     f.game.stats.maxHp = maxHp;
@@ -200,8 +201,7 @@ test("Martyr converts HP actually spent into equal base damage at different HP t
     assert.ok(Math.abs(f.hits.find(hit => hit.enemy === f.nearby).damage - damage * 0.7) < 1e-8);
   }
   const f = fixture(routes[1]);
-  assert.match(f.definition.desc(), /每消耗 1 HP 追加 1 點傷害/);
-  assert.doesNotMatch(f.definition.desc(), /最多|上限|1\.8%/);
+  assert.match(f.definition.desc(), /每消耗 1 HP，追加 2 點基礎傷害，無上限/);
 });
 
 test("Martyr's spent-HP damage benefits from mastery while free casts gain no HP contribution", () => {
@@ -209,7 +209,7 @@ test("Martyr's spent-HP damage benefits from mastery while free casts gain no HP
   enhanced.weapon.mod = () => ({ dmg: 0.4, area: 0, duration: 0, hit: { src: enhanced.weapon.id } });
   enhanced.run();
   assert.equal(enhanced.game.hp, 950);
-  assert.ok(Math.abs(enhanced.hits.find(hit => hit.enemy === enhanced.target).damage - 179.2) < 1e-8);
+  assert.ok(Math.abs(enhanced.hits.find(hit => hit.enemy === enhanced.target).damage - 178 * 1.4) < 1e-8);
 
   const free = fixture(routes[1]);
   free.game.god = true;
