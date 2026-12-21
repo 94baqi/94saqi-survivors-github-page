@@ -26,3 +26,142 @@ export const GLAST_HEIM_MINI_STATS = Object.freeze({
   skeleton_general: Object.freeze({ level: 54, hp: 1_400_000, damage: 94 }),
   abysmal_knight: Object.freeze({ level: 55, hp: 1_700_000, damage: 97 }),
 });
+
+// The southern hall of gl_knt01. Separate combat IDs keep the earlier
+// Clock Tower and Churchyard encounters (including their drops) unchanged.
+export const KNIGHTS_ID = "gl_knt01";
+export const KNIGHTS_NAME = "Caballería de Glast Heim 1F";
+export const KNIGHTS_HINT = "Esquiva las lanzas de lado o en diagonal si se cruzan. Sal de los círculos antes de que caigan los meteoros.";
+
+export const ALICE_EGG = 9027;
+export const ALICE_PET = Object.freeze({
+  petName: "Alice",
+  scale: .7,
+  fixedEggChance: .01,
+});
+export const ALIZA_EGG = 9120;
+export const ALIZA_PET = Object.freeze({
+  petName: "Aliza",
+  scale: .7,
+  loyaltyOnly: true,
+});
+
+export const KNIGHTS_MONSTERS = [
+  { id: "hall_rideword", name: "Hall Rideword", sprite: "rideword", level: 68, hp: 2770, speed: 148, damage: 36, exp: 18, radius: 15 },
+  { id: "raydric", name: "Raydric", level: 69, hp: 4430, speed: 109, damage: 44, exp: 22, radius: 19 },
+  { id: "raydric_archer", name: "Raydric Archer", level: 69, hp: 2880, speed: 98, damage: 38, exp: 20, radius: 17,
+    ranged: { range: 360, cd: 4.2, warn: 0, windup: .35, radius: 0, fx: "fx_arrow", arrow: 560 } },
+  { id: "alice", name: "Alice", level: 70, hp: 3460, speed: 138, damage: 39, exp: 21, radius: 16 },
+  { id: "hall_khalitzburg", name: "Hall Khalitzburg", sprite: "khalitzburg", level: 71, hp: 5100, speed: 98, damage: 46, exp: 24, radius: 20, undead: true },
+  { id: "whisper_boss", name: "Giant Whisper", level: 70, hp: 2695000, speed: 126, damage: 122, exp: 1450, radius: 29, scale: 1.45, boss: "mini" },
+  { id: "mighty_raydric", name: "Mighty Raydric", sprite: "raydric", level: 71, hp: 3410000, speed: 115, damage: 141, exp: 1800, radius: 30, scale: 1.65, boss: "mini",
+    bossMelee: { reach: 40, interval: 1.45, multiplier: .3, impact: 7/13 } },
+  { id: "dark_illusion", name: "Dark Illusion", level: 72, hp: 6780000, speed: 118, damage: 166, exp: 4600, radius: 42, scale: 1.35, boss: "mvp", undead: true, lootRolls: 2,
+    bossMelee: { reach: 40, interval: 1.6, multiplier: .32, impact: 36/57 } },
+];
+
+export const KNIGHTS_TRAITS = {
+  hall_rideword: ["formless", "neutral", "small"], raydric: ["demihuman", "shadow", "large"],
+  raydric_archer: ["demon", "shadow", "medium"], alice: ["demihuman", "neutral", "medium"],
+  hall_khalitzburg: ["undead", "undead", "large"], whisper_boss: ["demon", "ghost", "small"],
+  mighty_raydric: ["demihuman", "shadow", "large"], dark_illusion: ["demon", "undead", "large"],
+};
+
+export const KNIGHTS_STAGE = {
+  map: KNIGHTS_ID, bgm: "glast", runLength: 720, mvpTime: 180, jobCap: 100, jobExp: 4, mobExp: 3.15,
+  syncWaveStats: true,
+  // At opposite ends of the central aisle, in local north-up GAT cells.
+  start: [74, 102], mvpAt: [74, 50],
+  waves: [
+    { from: 0, to: 90, pool: ["raydric", "hall_rideword"], perSecond: 1.5, maxAlive: 66 },
+    { from: 90, to: 180, pool: ["raydric", "hall_rideword", "raydric", "raydric_archer"], perSecond: 2.2, maxAlive: 104 },
+    { from: 180, to: 360, pool: ["raydric", "hall_khalitzburg", "hall_rideword", "raydric_archer"], perSecond: 3, maxAlive: 150 },
+    { from: 360, to: 480, pool: ["raydric", "hall_khalitzburg", "raydric_archer", "raydric"], perSecond: 3.9, maxAlive: 205 },
+    { from: 480, to: 720, pool: ["hall_khalitzburg", "hall_rideword", "raydric", "raydric_archer", "hall_khalitzburg"], perSecond: 4.5, maxAlive: 230 },
+  ],
+  // The opening ring and hordes draw from the union of all wave pools.
+  rareMob: { id: "alice", t: 270, chance: .2 },
+  bosses: [{ t: 180, id: "whisper_boss" }, { t: 360, id: "mighty_raydric" }, { t: 540, id: "dark_illusion" }],
+  mobCurve: { like: "payon_cave", mult: 1.3 * 1.15 * 1.1 * 1.12 ** 8, hpMult: 1.21 },
+  ramp: { hp: .104, damage: .3, gems: .25, full: 450, early: { hp: .24, until: 60 } },
+  climb: 2.059, hpClimb: 2.091, mobHp: .791, mobAtk: .857, mobDmg: .75, gemExp: 1.38,
+};
+
+export const KNIGHTS_GEAR = {
+  hall_rideword: [{ id: 2367, rate: 20 }, { id: 2679, rate: 10 }],
+  raydric: [{ id: 2507, rate: 20 }, { id: 2614, rate: 10 }],
+  raydric_archer: [{ id: 2515, rate: 20 }, { id: 2678, rate: 10 }],
+  alice: [{ id: 2418, rate: 20 }, { id: 2679, rate: 10 }],
+  hall_khalitzburg: [{ id: 2353, rate: 20 }, { id: 2614, rate: 10 }],
+  whisper_boss: [{ id: 2509, rate: 200 }, { id: 1648, rate: 150 }, { id: 2616, rate: 100 }],
+  mighty_raydric: [{ id: 1166, rate: 200 }, { id: 2108, rate: 150 }, { id: 1722, rate: 100 }],
+  dark_illusion: [{ id: 1477, rate: 250 }, { id: 1189, rate: 200 }, { id: 2114, rate: 150 }, { id: 2615, rate: 100 }],
+};
+
+// Preserve clears and achievements for characters and saves made before
+// the hall MVP changed. Normalize on read without changing the original save.
+const oldMvp = "abyss_commander";
+const hallMvp = id => id === oldMvp ? "dark_illusion" : id;
+export function hallClearIds(ids) {
+  return ids?.includes(oldMvp) ? [...new Set(ids.map(hallMvp))] : ids;
+}
+
+export function hallChronicle(record) {
+  if (!record?.kills?.[oldMvp]) return record;
+  const kills = { ...record.kills };
+  kills.dark_illusion = (kills.dark_illusion ?? 0) + kills[oldMvp];
+  delete kills[oldMvp];
+  const seen = (record.seen ?? []).map(id => id.replace(/^mvp_abyss_commander_/, "mvp_dark_illusion_"));
+  return { ...record, kills, seen: [...new Set(seen)] };
+}
+
+export function resumeKnightsHall(save) {
+  return {
+    ...save,
+    bosses: save.bosses.map(boss => boss.id === oldMvp ? { ...boss, id: hallMvp(boss.id) } : boss),
+    mvpsKilled: hallClearIds(save.mvpsKilled),
+    killsBy: save.killsBy?.map(([id, count]) => [hallMvp(id), count]),
+  };
+}
+
+// Lock on once. Three rows of spectral lances run along the aisle, five
+// cells apart. The challenge variant adds a simultaneous transverse rank.
+export function lanceFormation({ x, y }, cross) {
+  const lanes = [];
+  for (const offset of [-160, 0, 160]) {
+    lanes.push({ kind: "line", x: x + offset, y: y - 480, ang: Math.PI / 2, len: 960, w: 72, overlay: true, purple: cross });
+    if (cross) lanes.push({ kind: "line", x: x - 480, y: y + offset, ang: 0, len: 960, w: 72, overlay: true, purple: true });
+  }
+  return lanes;
+}
+
+const names = {
+  [KNIGHTS_NAME]: ["Glast Heim Chivalry 1F", "古城騎士團 1 樓", "Cavalaria de Glast Heim 1F", "グラストヘイム騎士団 1F"],
+  "Salón sur": ["South Hall", "南側大廳", "Salão Sul", "南の大広間"],
+  [KNIGHTS_HINT]: [
+    "Sidestep between the lances. Move diagonally when they cross. Leave the circles before the meteors land.",
+    "幻影槍陣往側邊閃，十字槍陣斜走。迷幻之王施放隕石術時，快移出警示圈。",
+    "Desvie para o espaço entre as lanças ou na diagonal se elas se cruzarem. Saia dos círculos antes da queda dos meteoros.",
+    "槍の隙間へ横移動。十字に重なったら斜めに避けよう。隕石が落ちる前に警告円の外へ。",
+  ],
+  "Hall Rideword": ["Rideword", "飛行魔書", "Rideword", "ライドワード"],
+  Raydric: ["Raydric", "幽靈劍士", "Raydric", "レイドリック"],
+  "Raydric Archer": ["Raydric Archer", "幽靈弓箭手", "Raydric Arqueiro", "レイドリックアーチャー"],
+  Alice: ["Alice", "愛麗絲女僕", "Alice", "アリス"],
+  Aliza: ["Aliza", "愛麗莎", "Aliza", "エリザ"],
+  "Hall Khalitzburg": ["Khalitzburg", "卡利斯格", "Khalitzburg", "カーリッツバーグ"],
+  "Giant Whisper": ["Giant Whisper", "巨大白幽靈", "Sussurro Gigante", "巨大ウィスパー"],
+  "Mighty Raydric": ["Mighty Raydric", "雄壯幽靈劍士", "Raydric Poderoso", "剛腕のレイドリック"],
+  "Dark Illusion": ["Dark Illusion", "迷幻之王", "Ilusão das Trevas", "ダークイリュージョン"],
+  "Alarido espectral": ["Spectral Wail", "幽魂尖嘯", "Grito Espectral", "亡霊の叫び"],
+  "Fuegos fatuos": ["Will-o’-the-Wisps", "遊魂鬼火", "Fogos-fátuos", "鬼火"],
+  "Carga de la guardia": ["Guard Charge", "禁衛突進", "Investida da Guarda", "衛兵突撃"],
+  "Tajo de la guardia": ["Guard Slash", "禁衛橫斬", "Corte da Guarda", "衛兵の薙ぎ払い"],
+  "Carga ilusoria": ["Illusion Charge", "幻影突擊", "Investida Ilusória", "幻影突撃"],
+  "Lanzas ilusorias": ["Illusion Lances", "幻影槍陣", "Lanças Ilusórias", "幻影の槍陣"],
+  "Lanzas cruzadas": ["Crossed Lances", "十字槍陣", "Lanças Cruzadas", "十字槍陣"],
+};
+const languages = { en: 0, "zh-TW": 1, "pt-BR": 2, ja: 3 };
+export function knightsText(lang, key) {
+  return Object.hasOwn(names, key) ? names[key][languages[lang]] : undefined;
+}

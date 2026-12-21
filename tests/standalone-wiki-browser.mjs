@@ -87,7 +87,12 @@ try {
     }
     if (id==="more") assert.ok(await detail.locator(".wk-ach").count() >= 158);
     if (id==="stages") {
-      assert.equal(await detail.locator(".wk-map").count(),19);
+      assert.equal(await detail.locator(".wk-map").count(),20);
+      const hall = detail.locator('[data-wk-key="gl_knt01"]');
+      assert.match(await hall.innerText(),/GS 580/);
+      assert.match(await hall.innerText(),/4:30.*20%.*愛麗絲女僕.*1%/);
+      assert.equal(await hall.getAttribute("data-party"),"true");
+      assert.equal(await hall.getAttribute("data-quick"),"true");
       assert.match(await detail.locator('[data-wk-key="clock_tower"]').innerText(),/GS 520/);
       assert.equal(await detail.locator('[data-wk-key="sewer"]').getAttribute("data-party"),"true");
       assert.equal(await detail.locator('[data-wk-key="sewer"]').getAttribute("data-quick"),"false");
