@@ -1,6 +1,5 @@
 import {isProgressKey, progressStorage} from "./save-storage.js";
 import {maxFileBytes} from "./save-code.js";
-import {showCopyCode, showPasteCode} from "./save-code-ui.js";
 import {saveHistory} from "./save-history.js";
 import {guestPrefix, savePrefix, writeSaveJSON} from "./save-slots.js";
 
@@ -674,19 +673,36 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     }
   };
   historyButton.onclick = showHistory;
-  copyButton.onclick = () => {
+  // The code dialog is optional. Load it only after the player opens it,
+  // keeping the IndexedDB startup path within the title request budget.
+  async function openCodePanel(button) {
+    const prefix = savePrefix();
+    const panel = openPanel(button.textContent);
+    panel.textContent = translate("Cargando…", "Loading…", "載入中…", "Carregando…", "読み込み中…");
+    const active = () => panel.isConnected && isSelecting() && prefix === savePrefix();
     try {
-      const save = checkedSave(JSON.stringify(makeSave(readProgress(progressStorage))));
-      showCopyCode(openPanel(copyButton.textContent), save, translate);
+      const {showCopyCode, showPasteCode} = await import("./save-code-ui.js");
+      if (!active()) return;
+      panel.replaceChildren();
+      if (button === copyButton) {
+        const save = checkedSave(JSON.stringify(makeSave(readProgress(progressStorage))));
+        await showCopyCode(panel, save, translate);
+      } else {
+        showPasteCode(panel, previewText, translate);
+      }
     } catch (error) {
-      exportError(error);
+      if (!active()) return;
+      console.error("Save code panel", error);
+      panel.textContent = translate("Usa un archivo JSON.", "Use a JSON file instead.",
+        "暫時無法使用存檔碼，請改用 JSON 檔案。", "Use um arquivo JSON.", "JSON ファイルをご利用ください。");
     }
-  };
+  }
   function previewText(text) {
     const save = checkedSave(text);
     if (isSelecting()) preview(save, false);
   }
-  pasteButton.onclick = () => showPasteCode(openPanel(pasteButton.textContent), previewText, translate);
+  copyButton.onclick = () => openCodePanel(copyButton);
+  pasteButton.onclick = () => openCodePanel(pasteButton);
   importButton.onclick = () => input.click();
   input.onchange = async () => {
     const prefix = savePrefix();
