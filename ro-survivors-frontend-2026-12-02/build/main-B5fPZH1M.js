@@ -352,7 +352,18 @@ const my={head_top:"headTop",head_mid:"headMid",head_low:"headLow"};function iI(
     n.push(...advancedSkills);
     o.push(stats=>{ stats.ext.advancedJob = true; });
   }
-  return{applyStats:v=>o.forEach(x=>x(v)),mods:e,skillTalents:t,starts:s,learned:n,advancedSkills,advancedCatalog,missingWeapon:a.pvpWeapon?null:bb(a),weapon:g,shield:u,pet:m,petLook:m?oo(m,a.pvpPets??Ln()):null}}function Ao(a,e){var t;return(!e.jobs||!!((t=TL(e))!=null&&t.includes(a.job)))&&(!e.gender||e.gender===a.look.gender)}function Lo(a,e){return!e.owner||e.owner===a.id}function V5(a,e){var t;return!!e&&e.slot==="weapon"&&!!((t=dI[a])!=null&&t.includes(e.wtype??""))}function W5(a,e,t){var s;return((s=ua.find(n=>n.id===t))==null?void 0:s.gear)===e.slot||t==="shield"&&V5(a,e)}function Dc(a){return zo(a).some(e=>e.slot==="shield"&&e.def.slot==="shield")}function uI(a,e){return ua.filter(t=>t.gear===a.slot||e&&t.id==="shield"&&V5(e,a)).map(t=>t.id)}function resolveEquipSlot(character, definition, preferredSlot) {
+  return{applyStats:v=>o.forEach(x=>x(v)),mods:e,skillTalents:t,starts:s,learned:n,advancedSkills,advancedCatalog,missingWeapon:a.pvpWeapon?null:bb(a),weapon:g,shield:u,pet:m,petLook:m?oo(m,a.pvpPets??Ln()):null}}function Ao(character, item) {
+  if (item.gender && item.gender !== character.look?.gender) return false;
+  if (!item.jobs) return true;
+  // A suspended run can keep the base job in a promoted character's old save.
+  const { job, promotion } = character;
+  const promoted = promotion && promotion !== job && _e(promotion).base === job;
+  return TL(item).includes(promoted ? promotion : job);
+}
+function equipmentJobNames(item) {
+  return item.jobs.map(id => La(_e(id), item.gender)).join(", ");
+}
+function Lo(a,e){return!e.owner||e.owner===a.id}function V5(a,e){var t;return!!e&&e.slot==="weapon"&&!!((t=dI[a])!=null&&t.includes(e.wtype??""))}function W5(a,e,t){var s;return((s=ua.find(n=>n.id===t))==null?void 0:s.gear)===e.slot||t==="shield"&&V5(a,e)}function Dc(a){return zo(a).some(e=>e.slot==="shield"&&e.def.slot==="shield")}function uI(a,e){return ua.filter(t=>t.gear===a.slot||e&&t.id==="shield"&&V5(e,a)).map(t=>t.id)}function resolveEquipSlot(character, definition, preferredSlot) {
   const slots = uI(definition, character.job);
   if (slots.includes(preferredSlot)) return preferredSlot;
   if (definition.slot === "weapon") return "weapon";
@@ -495,10 +506,25 @@ function HI(a) {
   if (character && hasGlastAdvancement(character)) return Oa[3];
   return awakenJobCap$(character, Oa[_e(job).rank ?? 1]);
 }function jobRankOffset(a){let t=0;for(let s=1;s<a;s++)t+=Oa[s]??0;return t}function stageJobRank(a){var t;return(((t=We.find(s=>s.id===a||s.story===a))==null?void 0:t.tier)??1)>=3?2:1}const Jm=new WeakMap;function Lw(a){try{const e=ds.getItem(a);return e?JSON.parse(e):null}catch{return null}}function jw(a,e){
-  try { ds.setItem(a, JSON.stringify(e)); } catch { return; }
+  try { ds.setItem(a, JSON.stringify(e)); } catch { return false; }
   // Character and shared inventory writes include settlement, upgrades and crafting.
   if (a === Cw || a === Ir) notifyCloudCheckpoint();
-}function Tn(){const a=Lw(xa(Cw));return Array.isArray(a)?a.filter(e=>e&&e.id&&e.look):[]}function Pt(){var t;const a=Lw(xa(Ir));if(a){const s={inventory:a.inventory??[],cards:a.cards??{},kafra:a.kafra??0,materials:a.materials??{},unlocks:a.unlocks??[]};return a.jewels&&(s.jewels=a.jewels),a.dust!==void 0&&(s.dust=a.dust),a.prizeEnd&&(s.prizeEnd=a.prizeEnd),PL(a.prizeEnd),s}const e={inventory:[],cards:{},kafra:0,materials:{},unlocks:[]};if(xa(Ir)!==Ir)return e;for(const s of Tn()){for(const n of s.inventory??[])e.inventory.push((t=Ae[n.itemId])!=null&&t.starter?{...n,owner:s.id}:n);for(const[n,o]of Object.entries(s.cards??{}))e.cards[Number(n)]=(e.cards[Number(n)]??0)+o}return jw(xa(Ir),e),sd(Tn()),e}function Yo(a){KI(a.inventory),jw(xa(Ir),a),Qm=new Map;for(const e of a.inventory)e.owner||Qm.set(e.uid,e.itemId);Pw=Qr()}const su=new Set;function GI(a){su.add(a)}let Qm=null,Pw=-1,cx=0;const UI=3;function KI(a){var r;if(cx>=UI||!en())return void su.clear();let e=Pw===Qr()?Qm:null;if(!e){const l=(r=Lw(xa(Ir)))==null?void 0:r.inventory;e=new Map;for(const c of l??[])c.owner||e.set(c.uid,c.itemId)}if(!e.size)return void su.clear();const t=new Set;for(const l of a)t.add(l.uid);let s=0;const n=[];for(const[l,c]of e)!t.has(l)&&!su.has(l)&&(s++,n.length<6&&n.push(`falta ${c} ${l}`));if(su.clear(),!s)return;cx++;const o=String(new Error().stack??"").split(`
+  return true;
+}function Tn(){const a=Lw(xa(Cw));return Array.isArray(a)?a.filter(e=>e&&e.id&&e.look):[]}function Pt(){var t;const a=Lw(xa(Ir));if(a){const s={inventory:a.inventory??[],cards:a.cards??{},kafra:a.kafra??0,materials:a.materials??{},unlocks:a.unlocks??[]};return a.jewels&&(s.jewels=a.jewels),a.dust!==void 0&&(s.dust=a.dust),a.prizeEnd&&(s.prizeEnd=a.prizeEnd),PL(a.prizeEnd),s}const e={inventory:[],cards:{},kafra:0,materials:{},unlocks:[]};if(xa(Ir)!==Ir)return e;for(const s of Tn()){for(const n of s.inventory??[])e.inventory.push((t=Ae[n.itemId])!=null&&t.starter?{...n,owner:s.id}:n);for(const[n,o]of Object.entries(s.cards??{}))e.cards[Number(n)]=(e.cards[Number(n)]??0)+o}return jw(xa(Ir),e),sd(Tn()),e}function Yo(stash) {
+  KI(stash.inventory);
+  if (!jw(xa(Ir), stash)) return;
+  const previous = Pw === Qr() ? Qm : null;
+  const collected = [];
+  Qm = new Map();
+  for (const item of stash.inventory) {
+    if (!item.owner) Qm.set(item.uid, item.itemId);
+    // A player may sell a new whip before ever opening the wardrobe.
+    if (_a[item.itemId]?.collection && previous?.get(item.uid) !== item.itemId) collected.push(item);
+  }
+  Pw = Qr();
+  if (collected.length) KP(collected);
+}
+const su=new Set;function GI(a){su.add(a)}let Qm=null,Pw=-1,cx=0;const UI=3;function KI(a){var r;if(cx>=UI||!en())return void su.clear();let e=Pw===Qr()?Qm:null;if(!e){const l=(r=Lw(xa(Ir)))==null?void 0:r.inventory;e=new Map;for(const c of l??[])c.owner||e.set(c.uid,c.itemId)}if(!e.size)return void su.clear();const t=new Set;for(const l of a)t.add(l.uid);let s=0;const n=[];for(const[l,c]of e)!t.has(l)&&!su.has(l)&&(s++,n.length<6&&n.push(`falta ${c} ${l}`));if(su.clear(),!s)return;cx++;const o=String(new Error().stack??"").split(`
 `).slice(2,12).map(l=>l.trim().slice(0,160)),i=Array.from(document.querySelectorAll("body > [id]:not(.hidden)"),l=>l.id).slice(0,8).join(" ");QC({kind:"piezas que desaparecen",n:s,before:e.size,after:a.length,gen:Qr(),stage:i||"?",events:[...n,...o]})}function Ho(){return Pt().kafra}function dC(a){return Pt().unlocks.includes(a)}function qw(a){const e=Pt();e.kafra=Math.max(0,Math.round(e.kafra+a)),Yo(e)}function Zm(){const a=new Map;for(const e of Tn())for(const t of Object.values(e.equipped??{}))t&&a.set(t,e.name);return a}function nu(a){const e=new Map;for(const t of Tn())if(t.id!==a.id)for(const s of Object.values(t.equipped??{}))s&&e.set(s,t.name);return e}function _w(a,e){var t;return((t=Tn().find(s=>s.id!==a.id&&Object.values(s.equipped??{}).includes(e)))==null?void 0:t.name)??null}
 // On promotion or loading an older save, leave the knuckles and their
 // sockets intact in the bag. Only switch a now-incompatible weapon.
@@ -2828,7 +2854,7 @@ dropPickup(e,t,s,n,o=0,i=-1,r="",l=!1){if(e==="egg")this.partyEggs?.dropped.add(
     <b style="color:${a.quality?ia(a.quality):"inherit"}">${Tc(ea(a))}</b>
     <div class="muted">${a.quality?`${Ue[a.quality].name} · `:""}${t.starter?"":`Tier ${En(a)} · `}${i}${t.rare?` · ★ ${d("raro")}`:""}${t.starter?` · ${d("equipo inicial")}`:""}${t.season?` · ${d("Festival")}`:""}</div>${kv(t)}${wv(a)}${a.safe?`<span class="safe-chip">${d("Protegido")}</span>`:""}
   </div></div>
-  ${t.jobs?`<div class="muted">${t.jobs.map(l=>_e(l).name).join(", ")}</div>`:""}
+  ${t.jobs?`<div class="muted">${equipmentJobNames(t)}</div>`:""}
   ${n.length?`<div class="base-stats">${n.join(" · ")}</div>`:""}${o.length?`<div class="muted">${o.join(" · ")}</div>`:""}
   ${Am(a,character)}${a.unid?`<div class="muted">${d("Sin identificar: sus propiedades se revelan al cobrar la partida")}</div>`:""}
   ${a.cards.length?`<div class="muted">${d("Cartas")}: ${r.length?r.map(l=>Tc(jt(l))).join(", "):d("{n} huecos para cartas libres",{n:a.cards.length})}</div>`:""}
@@ -3331,6 +3357,70 @@ function createTalentPanel({read,board,tooltip,reset,specReset,onChange,onJob,on
   return {render,close};
 }
 function animateTalentChoice(I,P){I.querySelectorAll(".tree-col").forEach((X,Z)=>{var Je;if(P.reset!==void 0){!P.reset.includes(Z)&&((Je=X.querySelector(".tree-wrap"))==null||Je.insertAdjacentHTML("beforeend",OA("opening")));return}if(Z!==P.pick){const lock=X.querySelector(".spec-lock");if(lock)X.classList.add("locking"),lock.classList.add("lock-in");return}X.classList.add("unlocking");const ae=X.querySelector(".tree-wrap");if(!ae)return;const pe=X.getBoundingClientRect(),de=ae.getBoundingClientRect(),le=de.left-pe.left+de.width/2,Ge=de.top-pe.top+Math.min(de.height/2,PG),Pe=wG(X,I,le,Ge);X.querySelectorAll(".talent").forEach($t=>{const Ce=$t.getBoundingClientRect();$t.style.animationDelay=`${vG(Math.hypot(Ce.left+Ce.width/2-pe.left-le,Ce.top+Ce.height/2-pe.top-Ge),Pe).toFixed(2)}s`})})}
+function equipmentSaveError(stale = false) {
+  const message = stale ? S(
+    "El equipo ha cambiado. Vuelve a seleccionar el objeto.",
+    "Equipment has changed. Please select the item again.",
+    "裝備資料已變更，請重新選取物品。",
+    "O equipamento mudou. Selecione o item novamente.",
+    "装備が変更されました。アイテムを選び直してください。"
+  ) : S(
+    "No se pudo guardar el cambio. Comprueba el espacio disponible en el navegador y vuelve a intentarlo.",
+    "Could not save this change. Check your browser’s available storage and try again.",
+    "無法儲存這次變更。請確認瀏覽器有足夠的儲存空間後再試。",
+    "Não foi possível salvar a alteração. Verifique o espaço disponível no navegador e tente novamente.",
+    "変更を保存できませんでした。ブラウザの空き容量を確認してからもう一度お試しください。"
+  );
+  qe(d("Cambiar equipo"), message, [{ label: d("Vale"), primary: true }]);
+}
+
+// Work on the latest saved records. The ordinary autosave path ignores write
+// errors, which can leave transferred cards on a weapon that was never equipped.
+function saveEquipmentChange(hero, slot, uid, moveCards) {
+  if (Jm.get(hero) !== Qr()) return null;
+  const charactersKey = xa(Cw), stashKey = xa(Ir);
+  try {
+    const before = ds.getItem(charactersKey);
+    const characters = JSON.parse(before);
+    const saved = characters.find(row => row?.id === hero.id);
+    const previous = hero.equipped[slot];
+    if (!saved || saved.equipped?.[slot] !== previous) return null;
+    const draft = BI(saved);
+    let updatedStash;
+    if (uid) {
+      const stash = JSON.parse(ds.getItem(stashKey));
+      draft.inventory = stash.inventory;
+      if (!X5(draft, uid, slot)) return null;
+      const target = draft.inventory.find(item => item.uid === uid);
+      if (moveCards) {
+        // Do not transfer a different set of cards after a stale confirmation.
+        for (const id of [previous, uid]) {
+          const current = draft.inventory.find(item => item.uid === id);
+          const shown = hero.inventory.find(item => item.uid === id);
+          if (!current || !shown || JSON.stringify(current.cards) !== JSON.stringify(shown.cards)) return null;
+        }
+        if (!pI(draft, previous, uid)) return null;
+      }
+      if (moveCards || target.isNew) {
+        delete target.isNew;
+        updatedStash = JSON.stringify(stash);
+      }
+    } else {
+      hI(draft, slot);
+    }
+    saved.equipped = draft.equipped;
+    ds.setItem(charactersKey, JSON.stringify(characters));
+    if (updatedStash) {
+      try { ds.setItem(stashKey, updatedStash); }
+      catch {
+        ds.setItem(charactersKey, before);
+        return false;
+      }
+    }
+  } catch { return false; }
+  if (charactersKey === Cw) notifyCloudCheckpoint();
+  return true;
+}
 function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandalonePvpBuild(a);
   const inventoryPages = createItemPages(Se("cp-inventory"), S);
   const equipmentPages = createItemPages(Se("cp-eq-list"), S, 24);
@@ -3342,7 +3432,20 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     Ie.delete(tab);
     render();
   };
-  Se("cp-back").textContent=e.backLabel??d("Cambiar personaje");let t=st(a),s=()=>{};const n=()=>{io(t),t=st(a)};let o="";const i=()=>ao(t.job).includes(o)?o:t.job,r=()=>{Se("cp-title").textContent=`${t.name} · ${Ju(t)}`,Se("cp-level").textContent=`Base Lv ${t.level}`;const I=t.level>=kh,P=Zr(t.level);Se("cp-exp-fill").style.width=I?"100%":`${t.exp/P*100}%`,Se("cp-exp-text").textContent=I?d("Nivel máximo"):`${t.exp} / ${P} EXP`,Se("cp-job-level").textContent=`Job Lv ${vg(t)}`;const X=!!t.promotion&&!(isStandaloneGame()&&(_e(t.job).rank??1)===2),Z=!X&&t.jobLevel>=Wi(t.job,t),ae=xh(t.jobLevel,t);Se("cp-job-exp-fill").style.width=X?"0%":Z?"100%":`${t.jobExp/ae*100}%`,Se("cp-job-exp-text").textContent=X?"0 EXP":Z?d("Nivel máximo"):`${t.jobExp} / ${ae} EXP`;const pe=UP(t.job,t.jobLevel,t.talents,i());Se("cp-points").textContent=d(pe===1?"{n} punto de talento":"{n} puntos de talento",{n:pe}),Se("cp-points").classList.toggle("none",pe===0);const de=_r(t.level,t.stats);Se("cp-stat-points").textContent=d(de===1?"{n} punto de estado":"{n} puntos de estado",{n:de}),Se("cp-stat-points").classList.toggle("none",de===0)},l=I=>ea(I),c=I=>I.quality?ia(I.quality):"inherit",u=I=>ua.find(P=>P.id===I),h=I=>I?t.inventory.find(P=>P.uid===I):void 0,m=I=>Xo(I,t.job,t),f=I=>[...Ri(I),...activeCardSlots(I,t).flatMap(P=>{var X;return P?((X=Zt[P])==null?void 0:X.bonuses)??[]:[]})],g=I=>I.length?`<ul class="bon-list">${wn(I).map(P=>`<li>${P}</li>`).join("")}</ul>`:"",y=(I,P=0)=>`<span class="gs">GS <b>${I}</b>${P?`<i class="${P>0?"up":"down"}">${P>0?"▲":"▼"}${Math.abs(P)}</i>`:""}</span>`,p=I=>{const P=kn(I),X=[P.atk?`+${P.atk} ATK`:"",P.matk?`+${P.matk} MATK`:"",P.def?`DEF ${Qe(P.def,1)}`:""].filter(Boolean);return X.length?`<div class="base-stats">${X.join(" · ")}</div>`:""},b=I=>{var P;return(I.quality?`${Ue[I.quality].name} · `:"")+((P=Ae[I.itemId])!=null&&P.starter?"":`Tier ${En(I)} · `)},v=I=>{const X=Ae[I.itemId]?kn(I):{atk:0,matk:0,def:0};return[...[X.atk?`+${X.atk} ATK`:"",X.matk?`+${X.matk} MATK`:"",X.def?`DEF ${Qe(X.def,1)}`:""].filter(Boolean),...wn(f(I))].slice(0,3).join(" · ")},x=(I,P="")=>I.cards.length?`<div class="card-slots${P?" click":""}"${P?` id="${P}" title="${d("Añadir cartas")}"`:""}>${I.cards.map(X=>X?`<div class="card-slot filled" title="${ot(jt(X))}"><img src="${menuCard(X)}"></div>`:`<div class="card-slot" title="${d("Hueco libre")}">◇</div>`).join("")}</div>`:"",k=I=>t.inventory.some(P=>{var X;return P.isNew&&((X=Ae[P.itemId])==null?void 0:X.slot)===I&&Lo(t,P)&&Ao(t,Ae[P.itemId])&&!Jn(t,P.uid)}),M=I=>{const P=h(I);return P!=null&&P.isNew?(delete P.isNew,n(),!0):!1},E=`<span class="new-tag">${d("Nuevo")}</span>`,$=I=>{const P=h(t.equipped[I.id]),X=P?P.cards.filter(Boolean).length:0;return`<div class="equip-slot${Da===I.id?" sel":""}${P!=null&&P.quality?` q${P.quality}`:""}" data-slot="${I.id}">
+  Se("cp-back").textContent=e.backLabel??d("Cambiar personaje");let t=st(a),s=()=>{};const n=()=>{io(t),t=st(a)};let o="";const i=()=>ao(t.job).includes(o)?o:t.job,r=()=>{Se("cp-title").textContent=`${t.name} · ${Ju(t)}`,Se("cp-level").textContent=`Base Lv ${t.level}`;const I=t.level>=kh,P=Zr(t.level);Se("cp-exp-fill").style.width=I?"100%":`${t.exp/P*100}%`,Se("cp-exp-text").textContent=I?d("Nivel máximo"):`${t.exp} / ${P} EXP`,Se("cp-job-level").textContent=`Job Lv ${vg(t)}`;const X=!!t.promotion&&!(isStandaloneGame()&&(_e(t.job).rank??1)===2),Z=!X&&t.jobLevel>=Wi(t.job,t),ae=xh(t.jobLevel,t);Se("cp-job-exp-fill").style.width=X?"0%":Z?"100%":`${t.jobExp/ae*100}%`,Se("cp-job-exp-text").textContent=X?"0 EXP":Z?d("Nivel máximo"):`${t.jobExp} / ${ae} EXP`;const pe=UP(t.job,t.jobLevel,t.talents,i());Se("cp-points").textContent=d(pe===1?"{n} punto de talento":"{n} puntos de talento",{n:pe}),Se("cp-points").classList.toggle("none",pe===0);const de=_r(t.level,t.stats);Se("cp-stat-points").textContent=d(de===1?"{n} punto de estado":"{n} puntos de estado",{n:de}),Se("cp-stat-points").classList.toggle("none",de===0)},l=I=>ea(I),c=I=>I.quality?ia(I.quality):"inherit",u=I=>ua.find(P=>P.id===I),h=I=>I?t.inventory.find(P=>P.uid===I):void 0,m=I=>Xo(I,t.job,t),f=I=>[...Ri(I),...activeCardSlots(I,t).flatMap(P=>{var X;return P?((X=Zt[P])==null?void 0:X.bonuses)??[]:[]})],g=I=>I.length?`<ul class="bon-list">${wn(I).map(P=>`<li>${P}</li>`).join("")}</ul>`:"",y=(I,P=0)=>`<span class="gs">GS <b>${I}</b>${P?`<i class="${P>0?"up":"down"}">${P>0?"▲":"▼"}${Math.abs(P)}</i>`:""}</span>`,p=I=>{const P=kn(I),X=[P.atk?`+${P.atk} ATK`:"",P.matk?`+${P.matk} MATK`:"",P.def?`DEF ${Qe(P.def,1)}`:""].filter(Boolean);return X.length?`<div class="base-stats">${X.join(" · ")}</div>`:""},b=I=>{var P;return(I.quality?`${Ue[I.quality].name} · `:"")+((P=Ae[I.itemId])!=null&&P.starter?"":`Tier ${En(I)} · `)},v=I=>{const X=Ae[I.itemId]?kn(I):{atk:0,matk:0,def:0};return[...[X.atk?`+${X.atk} ATK`:"",X.matk?`+${X.matk} MATK`:"",X.def?`DEF ${Qe(X.def,1)}`:""].filter(Boolean),...wn(f(I))].slice(0,3).join(" · ")},x=(I,P="")=>I.cards.length?`<div class="card-slots${P?" click":""}"${P?` id="${P}" title="${d("Añadir cartas")}"`:""}>${I.cards.map(X=>X?`<div class="card-slot filled" title="${ot(jt(X))}"><img src="${menuCard(X)}"></div>`:`<div class="card-slot" title="${d("Hueco libre")}">◇</div>`).join("")}</div>`:"",k=I=>t.inventory.some(P=>{var X;return P.isNew&&((X=Ae[P.itemId])==null?void 0:X.slot)===I&&Lo(t,P)&&Ao(t,Ae[P.itemId])&&!Jn(t,P.uid)}),M = uid => {
+    const item = h(uid);
+    if (!item?.isNew) return false;
+    // Inspecting a new item only clears its badge. Never write the open
+    // panel's copy of the character or overwrite newer socket changes.
+    const key = xa(Ir), stash = Lw(key);
+    const saved = stash?.inventory?.find(entry => entry.uid === uid);
+    if (saved?.isNew && Jm.get(t) === Qr()) {
+      delete saved.isNew;
+      jw(key, stash);
+    }
+    delete item.isNew;
+    return true;
+  },E=`<span class="new-tag">${d("Nuevo")}</span>`,$=I=>{const P=h(t.equipped[I.id]),X=P?P.cards.filter(Boolean).length:0;return`<div class="equip-slot${Da===I.id?" sel":""}${P!=null&&P.quality?` q${P.quality}`:""}" data-slot="${I.id}">
       <div class="ico">${P?`<img src="${Ee(P.itemId)}">`:""}</div>
       <div><span class="lbl">${I.name}${k(I.gear)?E:""}</span><span class="nm">${P?ot(l(P)):"—"}</span></div>
       ${P?`<span class="slot-side">${P.cards.length?`<span class="cards">${"◆".repeat(X)}${"◇".repeat(P.cards.length-X)}</span>`:""}<span class="slot-gs">${m(P)}</span></span>`:""}
@@ -3354,7 +3457,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
         <span class="muted">${b(P)}${I.name}${Ye.starter?` · ${d("equipo inicial")}`:""}</span>${wv(P)}${kv(Ye)}
         ${p(P)}${Am(P,t)}${x(P,"cp-cur-sockets")}
         <div class="btn-row">${P.cards.length?`<button class="ro-btn small" id="cp-add-cards">${d("Añadir cartas")}</button>`:""}${P.cards.some($t=>$t)?`<button class="ro-btn small" id="cp-strip-cards">${d("Quitar cartas")}</button>`:""}<button class="ro-btn small" id="cp-unequip">${d("Quitar")}</button></div>
-      </div></div>`}const de=bb(t);de&&Da==="weapon"&&(pe+=`<div class="error">${d("¡Sin {what} no puedes atacar!",{what:d(de)})}</div>`),Se("cp-eq-current").innerHTML=pe,Se("cp-eq-cmp").innerHTML=`<div class="box-title">${d("Comparación")}</div>${ae?`<div class="cmp-head">${d("Si cambias por")} <b style="color:${c(ae.g)}">${ot(l(ae.g))}</b>${y(ae.s,ae.s-(P?m(compareGear(P)):0))}</div>${T(ae.g.uid)}`:`<div class="cmp-hint">${d(Z.length?"Pasa el ratón por un objeto de la lista (o tócalo) para ver qué ganas y qué pierdes.":"No tienes nada con lo que comparar.")}</div>`}`;const le=document.getElementById("cp-add-cards");le&&P&&(le.onclick=()=>O(P.uid));const Ge=document.getElementById("cp-strip-cards");Ge&&P&&(Ge.onclick=()=>{fy(t,P.uid)&&(H.ui("ef_coin",.4),n(),Ja())});const Pe=document.getElementById("cp-cur-sockets");Pe&&P&&(Pe.onclick=()=>O(P.uid));const Je=document.getElementById("cp-unequip");Je&&(Je.onclick=()=>{hI(t,Da),H.ui("player_clothes",.4),n(),Ja()})},R=()=>{const I=h(t.equipped[Da]),P=I?m(compareGear(I)):0,X=candidates;Se("cp-eq-list-title").textContent=`${d("Para esta ranura")} (${X.length})`;const Z=Se("cp-eq-list");
+      </div></div>`}const de=bb(t);de&&Da==="weapon"&&(pe+=`<div class="error">${d("¡Sin {what} no puedes atacar!",{what:d(de)})}</div>`),Se("cp-eq-current").innerHTML=pe,Se("cp-eq-cmp").innerHTML=`<div class="box-title">${d("Comparación")}</div>${ae?`<div class="cmp-head">${d("Si cambias por")} <b style="color:${c(ae.g)}">${ot(l(ae.g))}</b>${y(ae.s,ae.s-(P?m(compareGear(P)):0))}</div>${T(ae.g.uid)}`:`<div class="cmp-hint">${d(Z.length?"Pasa el ratón por un objeto de la lista (o tócalo) para ver qué ganas y qué pierdes.":"No tienes nada con lo que comparar.")}</div>`}`;const le=document.getElementById("cp-add-cards");le&&P&&(le.onclick=()=>O(P.uid));const Ge=document.getElementById("cp-strip-cards");Ge&&P&&(Ge.onclick=()=>{fy(t,P.uid)&&(H.ui("ef_coin",.4),n(),Ja())});const Pe=document.getElementById("cp-cur-sockets");Pe&&P&&(Pe.onclick=()=>O(P.uid));const Je=document.getElementById("cp-unequip");Je&&(Je.onclick=()=>changeEquipment(Da))},R=()=>{const I=h(t.equipped[Da]),P=I?m(compareGear(I)):0,X=candidates;Se("cp-eq-list-title").textContent=`${d("Para esta ranura")} (${X.length})`;const Z=Se("cp-eq-list");
     equipmentPages.show(X, Da, items => {
       Z.innerHTML=X.length?items.map(({g:ae,s:pe,by:de})=>`<div class="cand${ae.quality?` q${ae.quality}`:""}${ae.uid===j?" sel":""}${de?" worn":""}" data-uid="${ae.uid}">
         <div class="ico"><img src="${Ee(ae.itemId)}">${ae.isNew?E:""}${TM(ae)}</div>
@@ -3362,6 +3465,14 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
         <div class="cand-side">${y(pe,pe-P)}${de?"":`<button class="ro-btn small cand-eq">${d("Equipar")}</button>`}</div>
       </div>`).join(""):`<div class="empty-note">${d("No tienes nada para esta ranura.")}</div>`,Z.querySelectorAll(".cand").forEach(ae=>{const pe=ae.dataset.uid;ae.onpointerenter=le=>{le.pointerType!=="mouse"||q===pe||(q=pe,D())},ae.onclick=()=>{if(q=j=pe,M(pe))return J(),z();Z.querySelectorAll(".cand.sel").forEach(le=>le.classList.remove("sel")),ae.classList.add("sel"),D()},ae.ondblclick=()=>{ae.classList.contains("worn")||B(pe)};const de=ae.querySelector(".cand-eq");de&&(de.onclick=le=>{le.stopPropagation(),B(pe)})}),Z.onpointerleave=()=>{q!==j&&(q=j,D())}
     });
+  },
+  changeEquipment = (slot, uid, moveCards = false) => {
+    const saved = saveEquipmentChange(t, slot, uid, moveCards);
+    t = st(a) ?? t;
+    q = j = null;
+    Ja();
+    if (!saved) return equipmentSaveError(saved === null);
+    H.ui("player_clothes", .4);
   },
   B = (uid, slot = Da) => {
     const item = h(uid);
@@ -3377,13 +3488,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     if (!item) return;
     const equip = moveCards => {
       if (moveCards && t.equipped[slot] !== current.uid) return;
-      if (!X5(t, uid, slot)) return;
-      delete h(uid).isNew;
-      if (moveCards) pI(t, current.uid, uid);
-      H.ui("player_clothes", .4);
-      q = j = null;
-      n();
-      Ja();
+      changeEquipment(slot, uid, moveCards);
     };
     const fittedCards = current?.cards.filter(Boolean).length ?? 0;
     const freeSockets = item.cards.filter(card => card === null).length;
@@ -3401,7 +3506,12 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       <div class="sock-row">${Pe}</div>
       <div class="sock-hint">${Ge?`${d("Hueco {n}: elige otra carta para cambiarla o",{n:G+1})} <button class="ro-btn small" id="cp-sock-remove">${d("Quitar carta")}</button>${P.cards.filter(Ce=>Ce).length>1?` <button class="ro-btn small" id="cp-sock-strip">${d("Quitar todas")}</button>`:""}`:d("Elige la carta para el hueco {n}.",{n:G+1})}</div>
       <div class="box-title">${d("Cartas para {slot}",{slot:a$(de)})}</div>
-      <div class="sock-cards">${le.length?le.map(({id:Ce,n:wt,s:ha})=>`<div class="sock-card" data-id="${Ce}"><img src="${menuCard(Ce)}"><div class="cand-info"><b>${ot(jt(Ce))}</b><small>${wn(Zt[Ce].bonuses).join(" · ")}</small></div>${y(ha)}<span class="qty-tag">×${wt}</span></div>`).join(""):`<div class="empty-note">${d("No tienes cartas que encajen en este tipo de equipo.")}</div>`}</div>`,Z.scrollTop=ae,pe&&(Z.querySelector(".sock-cards").scrollTop=pe),Z.querySelectorAll(".sock").forEach(Ce=>{Ce.onclick=()=>{G=Number(Ce.dataset.i),A()}}),Z.querySelectorAll(".sock-card").forEach(Ce=>{Ce.onclick=()=>{var ha;if(vb(t,Y,G,Number(Ce.dataset.id)))return;H.ui("ef_coin",.4),n();const wt=((ha=h(Y))==null?void 0:ha.cards.indexOf(null))??-1;wt>=0&&(G=wt),A(),Ja()}});const Je=document.getElementById("cp-sock-remove");Je&&(Je.onclick=()=>{Xu(t,Y,G),n(),A(),Ja()});const Ye=document.getElementById("cp-sock-strip");Ye&&(Ye.onclick=()=>{fy(t,Y),G=0,n(),A(),Ja()})};Se("cp-sock-done").onclick=()=>ve("cp-sock");let _=null,F=null,headSlot="";const V=()=>{const I=Se("cp-inv-detail"),P=F===null?0:Pt().materials[F]??0;if(F===null||!(P>0)){F=null,I.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="empty-note">${d("Selecciona un material para ver para qué sirve.")}</div>`;return}const X=vi.indexOf(F);if(X>=0){I.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="eq-item"><img class="big" src="${Ee(F)}"><div class="eq-info">
+      <div class="sock-cards">${le.length?le.map(({id:Ce,n:wt,s:ha})=>`<div class="sock-card" data-id="${Ce}"><img src="${menuCard(Ce)}"><div class="cand-info"><b>${ot(jt(Ce))}</b><small>${wn(Zt[Ce].bonuses).join(" · ")}</small></div>${y(ha)}<span class="qty-tag">×${wt}</span></div>`).join(""):`<div class="empty-note">${d("No tienes cartas que encajen en este tipo de equipo.")}</div>`}</div>`,Z.scrollTop=ae,pe&&(Z.querySelector(".sock-cards").scrollTop=pe),Z.querySelectorAll(".sock").forEach(Ce=>{Ce.onclick=()=>{G=Number(Ce.dataset.i),A()}}),Z.querySelectorAll(".sock-card").forEach(Ce=>{Ce.onclick=()=>{var ha;if(vb(t,Y,G,Number(Ce.dataset.id)))return;H.ui("ef_coin",.4),n();const wt=((ha=h(Y))==null?void 0:ha.cards.indexOf(null))??-1;wt>=0&&(G=wt),A(),Ja()}});const Je=document.getElementById("cp-sock-remove");Je&&(Je.onclick=()=>{Xu(t,Y,G),n(),A(),Ja()});const Ye=document.getElementById("cp-sock-strip");Ye&&(Ye.onclick=()=>{fy(t,Y),G=0,n(),A(),Ja()})};Se("cp-sock-done").onclick=()=>ve("cp-sock");let _=null,F=null,headSlot="";
+  // Reading an item clears its badge immediately. Keep just that selection
+  // in the new-items view so the player can still inspect and equip it.
+  let viewedNewUid = null;
+  const listedAsNew = item => item.isNew || (t$ && item.uid === viewedNewUid && _ === item.uid);
+  const V=()=>{const I=Se("cp-inv-detail"),P=F===null?0:Pt().materials[F]??0;if(F===null||!(P>0)){F=null,I.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="empty-note">${d("Selecciona un material para ver para qué sirve.")}</div>`;return}const X=vi.indexOf(F);if(X>=0){I.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="eq-item"><img class="big" src="${Ee(F)}"><div class="eq-info">
         <div class="eq-name"><b>${ot(kt(F))}</b></div>
         <span class="muted">${d("Fragmento de la {ball}",{ball:d(Xs[X])})} · ${d("tienes {n}",{n:P.toLocaleString(d("es-ES"))})}</span>
         <div>${XMAS_BALL_IDS.includes(X)?d("Sale al repetir un cosmético de su regalo con Papá Noel."):d("Sale al repetir un cosmético de su bola. Con {n} se craftea un incienso en la Anfitriona del Festival.",{n:$b.incense[X]})}</div>
@@ -3423,7 +3533,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     }
     return u(slot).name;
   },
-  J=rt("inv",()=>{const stash=Pt();Se("cp-kafra").innerHTML=Xc(stash.kafra,xe=>xe.toLocaleString(d("es-ES")));const I=Se("cp-inventory"),P=t.inventory.filter(xe=>Lo(t,xe)&&Ae[xe.itemId]),X=M0?P.filter(xe=>Ao(t,Ae[xe.itemId])):P,Z=X.reduce((xe,At)=>At.isNew?xe+1:xe,0),ae=t$&&Z>0,pe=new Map;let de=0;for(const xe of X){const At=En(xe);pe.set(xe.uid,At),de|=1<<At}const le=[];for(let xe=1;xe<31;xe++)de&1<<xe&&le.push(xe);pi&&!(de&1<<pi)&&(pi=0);const Ge=ae?X.filter(xe=>xe.isNew):X,Pe=pi?Ge.filter(xe=>pe.get(xe.uid)===pi):Ge,Ye=k0.find(xe=>xe.id===S0)??k0[0];
+  J=rt("inv",()=>{const stash=Pt();Se("cp-kafra").innerHTML=Xc(stash.kafra,xe=>xe.toLocaleString(d("es-ES")));const I=Se("cp-inventory"),P=t.inventory.filter(xe=>Lo(t,xe)&&Ae[xe.itemId]),X=M0?P.filter(xe=>Ao(t,Ae[xe.itemId])):P,Z=X.reduce((xe,At)=>listedAsNew(At)?xe+1:xe,0),ae=t$&&Z>0,pe=new Map;let de=0;for(const xe of X){const At=En(xe);pe.set(xe.uid,At),de|=1<<At}const le=[];for(let xe=1;xe<31;xe++)de&1<<xe&&le.push(xe);pi&&!(de&1<<pi)&&(pi=0);const Ge=ae?X.filter(listedAsNew):X,Pe=pi?Ge.filter(xe=>pe.get(xe.uid)===pi):Ge,Ye=k0.find(xe=>xe.id===S0)??k0[0];
   const matchesCategory = (category, item) => {
     const definition = Ae[item.itemId];
     return !category.slots || category.slots.includes(definition.slot)
@@ -3469,7 +3579,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       };
     });
   }
-  const bl=document.getElementById("cp-only-mine");bl&&(bl.onchange=()=>{M0=bl.checked,J()});const mt=Se("cp-inv-sort");mt.classList.toggle("hidden",jn),jn||(mt.innerHTML=`<span class="inv-sort-label">${d("Ordenar")}</span>`+[...TG, { id: "skill" }].map(xe=>`<button type="button" class="inv-chip${xe.id===zd?" active":""}" data-s="${xe.id}" aria-pressed="${xe.id===zd}">${xe.id==="skill"?inventorySkills.sortLabel:d(xe.name)}</button>`).join("")+`<label class="inv-mine${Z?"":" off"}"><input type="checkbox" id="cp-only-new"${ae?" checked":""}${Z?"":" disabled"}> ${d("Solo lo nuevo")} <small>${Z}</small></label>`);const Pn=Se("cp-inv-tier"),vl=!jn&&le.length>1;if(Pn.classList.toggle("hidden",!vl),vl){let xe=`<span class="inv-sort-label">${d("Tier")}</span><button class="inv-chip${pi?"":" active"}" data-t="0">${d("Todo")}</button>`;for(const At of le){let Ma=0;for(const ri of Ge)pe.get(ri.uid)===At&&Ma++;xe+=`<button class="inv-chip${pi===At?" active":""}" data-t="${At}"${Ma?"":" disabled"}>T${At} <small>${Ma}</small></button>`}Pn.innerHTML=xe,Pn.querySelectorAll("[data-t]").forEach(At=>{At.onclick=()=>{pi=Number(At.dataset.t),J()}})}if(!jn){mt.querySelectorAll("[data-s]").forEach(At=>{At.onclick=()=>{zd=At.dataset.s,J()}});const xe=document.getElementById("cp-only-new");xe.onchange=()=>{t$=xe.checked,J()}}
+  const bl=document.getElementById("cp-only-mine");bl&&(bl.onchange=()=>{M0=bl.checked,J()});const mt=Se("cp-inv-sort");mt.classList.toggle("hidden",jn),jn||(mt.innerHTML=`<span class="inv-sort-label">${d("Ordenar")}</span>`+[...TG, { id: "skill" }].map(xe=>`<button type="button" class="inv-chip${xe.id===zd?" active":""}" data-s="${xe.id}" aria-pressed="${xe.id===zd}">${xe.id==="skill"?inventorySkills.sortLabel:d(xe.name)}</button>`).join("")+`<label class="inv-mine${Z?"":" off"}"><input type="checkbox" id="cp-only-new"${ae?" checked":""}${Z?"":" disabled"}> ${d("Solo lo nuevo")} <small>${Z}</small></label>`);const Pn=Se("cp-inv-tier"),vl=!jn&&le.length>1;if(Pn.classList.toggle("hidden",!vl),vl){let xe=`<span class="inv-sort-label">${d("Tier")}</span><button class="inv-chip${pi?"":" active"}" data-t="0">${d("Todo")}</button>`;for(const At of le){let Ma=0;for(const ri of Ge)pe.get(ri.uid)===At&&Ma++;xe+=`<button class="inv-chip${pi===At?" active":""}" data-t="${At}"${Ma?"":" disabled"}>T${At} <small>${Ma}</small></button>`}Pn.innerHTML=xe,Pn.querySelectorAll("[data-t]").forEach(At=>{At.onclick=()=>{pi=Number(At.dataset.t),J()}})}if(!jn){mt.querySelectorAll("[data-s]").forEach(At=>{At.onclick=()=>{zd=At.dataset.s,J()}});const xe=document.getElementById("cp-only-new");xe.onchange=()=>{viewedNewUid=null;t$=xe.checked;J()}}
   const scope = [S0, headSlot, pi, M0, t$, zd, inventorySkills.scope].join("/");
   if (jn) {
     inventorySkills.hide();
@@ -3496,10 +3606,17 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       if (!cells.length) {
         I.innerHTML = `<div class="empty-note">${d(P.length ? "Nada de este tipo." : "Vacío. Los minis y MVPs sueltan equipo durante la partida.")}</div>`;
       }
-      if (_ && !I.querySelector(".sel")) _ = null;
+      if (_ && !I.querySelector(".sel")) {
+        // Drop the previous page's read item before the next click, or the
+        // first item on this page will slide back a page as it is selected.
+        const pinned = ae && viewedNewUid === _;
+        _ = viewedNewUid = null;
+        if (pinned) return J();
+      }
       for (const cell of cells) cell.onclick = () => {
         _ = cell.dataset.uid;
         if (M(_)) {
+          viewedNewUid = ae ? _ : null;
           z();
           J();
           return;
@@ -3527,7 +3644,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
   I.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="eq-item"><img class="big" src="${Ee(P.itemId)}"><div class="eq-info">
       <div class="eq-name"><b style="color:${c(P)}">${ot(l(P))}</b>${y(m(P))}</div>
       <span class="muted">${b(P)}${pe}${X.rare?` · ★ ${d("raro")}`:""}${X.starter?` · ${d("equipo inicial")}`:""}${X.season?` · ${d("Festival")}`:""}</span>${wv(P)}${kv(X)}
-      ${X.jobs?`<div class="muted">${X.jobs.map(Ce=>_e(Ce).name).join(", ")}</div>`:""}
+      ${X.jobs?`<div class="muted">${equipmentJobNames(X)}</div>`:""}
       ${p(P)}${Am(P,t)}
       ${P.cards.length?`${x(P,Z?"":"cp-inv-sockets")}<div class="muted">${de.length?`${d("Cartas")}: ${de.join(", ")}`:d("{n} huecos para cartas libres",{n:P.cards.length})}</div>`:`<div class="muted">${d("Sin huecos para cartas.")}</div>`}
       ${le}
@@ -3556,9 +3673,15 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       <div class="eq-name"><b>${ot(Aa(ae.id))}</b>${pe?`<span class="gs">GS <b>${U5(ae.id,t.job)}</b></span>`:""}</div>
       <span class="muted">${Ge}</span>
       ${Pe}
-    </div></div>`,(Je=Z.querySelector("[data-pet-use]"))==null||Je.addEventListener("click",()=>{t.pet=t.pet===ae.id?void 0:ae.id,H.ui("ef_blessing",.3),n(),De(),zh()})});let he="head_top";const He=zP.filter(I=>Object.values(_a).some(P=>P.slot===I));let zt;const la=I=>{var P;if(!zt){zt=new Set;for(const X of We){for(const Z of X.monsters)zt.add(Z);for(const Z of X.minis)zt.add(Z.id);zt.add(X.mvp.id)}}return(P=_a[I].drop)==null?void 0:P.find(X=>zt.has(X))},ii=I=>{const P=_a[I];return!!(P.tower||P.kills||P.ball!==void 0||P.drop&&la(I))};let us;const Q1=I=>ua.find(P=>P.id===I).name,Z1=I=>{var X;const P=_a[I];if(P.slot==="weapon"){const Z=(X=zo(t).find(ae=>ae.slot==="weapon"))==null?void 0:X.def;if((Z==null?void 0:Z.wtype)!==P.wtype)return d("Se ve con un arma de tipo {w} equipada.",{w:Hm(P.wtype)});if(t.equipped.shield&&!Dc(t))return d("No se ve llevando un arma en cada mano.")}else if(P.slot==="shield"&&!Dc(t))return d("Se ve con un escudo equipado.");return lm(P.slot.startsWith("head")?"head":P.slot,CE(Cn(t)),t.look.gender,I)?null:d("No tiene aspecto para tu job.")},B3=I=>{var pe,de;const P=_a[I];if(P.tower)return d("Se consigue al superar el piso {n} de la Endless Tower.",{n:P.tower});if(P.ball!==void 0)return XMAS_BALL_IDS.includes(P.ball)?d("Sale en el {ball}: ábrelo con Papá Noel en la plaza.",{ball:d(Xs[P.ball])}):d("Sale en la {ball}: ábrela con la Anfitriona del Festival de la plaza.",{ball:d(Xs[P.ball])});if(P.drop){const le=la(I);return le?d("Se consigue al conseguir la pieza: la suelta {m}.",{m:d(((pe=Xe[le])==null?void 0:pe.name)??le)}):""}if(!P.kills)return"";const X=wa().kills,Z=P.kills.reduce((le,Ge)=>le+(X[Ge]??0),0),ae=P.kills.length>1?"Tarou":((de=Xe[P.kills[0]])==null?void 0:de.name)??P.kills[0];return d("Logro del Cronista: mata {n} veces a {m} (llevas {k}).",{n:Fu,m:d(ae),k:Math.min(Z,Fu)})},yl=rt("cos",()=>{
+    </div></div>`,(Je=Z.querySelector("[data-pet-use]"))==null||Je.addEventListener("click",()=>{t.pet=t.pet===ae.id?void 0:ae.id,H.ui("ef_blessing",.3),n(),De(),zh()})});let he="head_top";const He=zP.filter(I=>Object.values(_a).some(P=>P.slot===I));let zt;const la=I=>{var P;if(!zt){zt=new Set;for(const X of We){for(const Z of X.monsters)zt.add(Z);for(const Z of X.minis)zt.add(Z.id);zt.add(X.mvp.id)}}return(P=_a[I].drop)==null?void 0:P.find(X=>zt.has(X))},ii=I=>{const P=_a[I];return!!(P.collection||P.tower||P.kills||P.ball!==void 0||P.drop&&la(I))};let us;const Q1=I=>ua.find(P=>P.id===I).name,Z1=I=>{var X;const P=_a[I];if(P.slot==="weapon"){const Z=(X=zo(t).find(ae=>ae.slot==="weapon"))==null?void 0:X.def;if((Z==null?void 0:Z.wtype)!==P.wtype)return d("Se ve con un arma de tipo {w} equipada.",{w:Hm(P.wtype)});if(t.equipped.shield&&!Dc(t))return d("No se ve llevando un arma en cada mano.")}else if(P.slot==="shield"&&!Dc(t))return d("Se ve con un escudo equipado.");return lm(P.slot.startsWith("head")?"head":P.slot,CE(Cn(t)),t.look.gender,I)?null:d("No tiene aspecto para tu job.")},B3=I=>{var pe,de;const P=_a[I];if(P.tower)return d("Se consigue al superar el piso {n} de la Endless Tower.",{n:P.tower});if(P.ball!==void 0)return XMAS_BALL_IDS.includes(P.ball)?d("Sale en el {ball}: ábrelo con Papá Noel en la plaza.",{ball:d(Xs[P.ball])}):d("Sale en la {ball}: ábrela con la Anfitriona del Festival de la plaza.",{ball:d(Xs[P.ball])});if (P.collection && !la(I)) return S(
+    "Consigue esta arma en la tienda de colección de la plaza.",
+    "Get this weapon from the Collection shop in the plaza.",
+    "在噴泉廣場的收藏商店取得這把武器即可解鎖。",
+    "Obtenha esta arma na loja de coleção da praça.",
+    "広場のコレクションショップでこの武器を入手すると解放されます。");
+  if(P.drop){const le=la(I);return le?d("Se consigue al conseguir la pieza: la suelta {m}.",{m:d(((pe=Xe[le])==null?void 0:pe.name)??le)}):""}if(!P.kills)return"";const X=wa().kills,Z=P.kills.reduce((le,Ge)=>le+(X[Ge]??0),0),ae=P.kills.length>1?"Tarou":((de=Xe[P.kills[0]])==null?void 0:de.name)??P.kills[0];return d("Logro del Cronista: mata {n} veces a {m} (llevas {k}).",{n:Fu,m:d(ae),k:Math.min(Z,Fu)})},yl=rt("cos",()=>{
     oC();
-    KP(t.inventory);
+    if (!KP(t.inventory)) equipmentSaveError();
     const unlocked = Jv(), wardrobe = og(t.id);
     const available = Object.keys(_a).filter(id => unlocked.has(+id) || ii(+id)).length;
     Se("cp-cos-count").textContent = `${unlocked.size}/${available}`;
@@ -3628,7 +3751,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       eye.title = wardrobe.hideShield ? show : hide;
       eye.onclick = () => {
         // Toggle only visibility. A skin being previewed is still uncommitted.
-        VP(t.id, "hideShield", wardrobe.hideShield ? null : true);
+        if (!VP(t.id, "hideShield", wardrobe.hideShield ? null : true)) return equipmentSaveError();
         yl();
         panel.scrollIntoView({ block: "nearest" });
       };
@@ -3642,7 +3765,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
           : S("Se guarda por personaje.", "Saved per character.", "設定依角色儲存。", "Salvo por personagem.", "キャラクターごとに保存されます。"))
         : d("Los cosméticos solo cambian cómo se ve: las estadísticas son las de tu equipo. Son de la cuenta y no se comercian.")}</div>`;
     detail.querySelector("[data-cos-use]")?.addEventListener("click", () => {
-      VP(t.id, he, previewId);
+      if (!VP(t.id, he, previewId)) return equipmentSaveError();
       H.ui("ef_blessing", .3);
       yl();
     });
