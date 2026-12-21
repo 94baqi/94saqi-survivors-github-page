@@ -1088,7 +1088,7 @@ export const modifiers = {
   "monk.2.s2af": {"stats":[{"fin.field.asura_strike":1}]},
   "monk.2.s2b1": {"skill":"asura_strike","per":{"dmg":0.1}},
   "monk.2.s2bf": {"skill":"asura_strike","per":{"dmg":0.5}},
-  "assassin.0.p0": {"stats":[{"damageMult":0.03},{"damageMult":0.06},{"damageMult":0.09},{"damageMult":0.12},{"damageMult":0.15}],"weapons":[1252]},
+  "assassin.0.p0": {"stats":[{"damageMult":0.05},{"damageMult":0.1},{"damageMult":0.15000000000000002},{"damageMult":0.2},{"damageMult":0.25}],"weapons":[1252]},
   "assassin.0.p1": {"stats":[{"critChance":0.01},{"critChance":0.02},{"critChance":0.03},{"critChance":0.04},{"critChance":0.05}]},
   "assassin.0.p2": {"skill":"basic","per":{"dmg":0.05}},
   "assassin.0.p3": {"stats":[{"flee":0.01},{"flee":0.02},{"flee":0.03},{"flee":0.04},{"flee":0.05}]},
