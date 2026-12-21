@@ -1,4 +1,4 @@
-import {knightsHpFactor} from "./standalone-knights-cards.js";
+import {knightsHpFactor} from "./standalone-glast-heim.js";
 import {towerSkillSelection} from "./standalone-tower-skills.js";
 import {WAR_JOBS,WAR_CARDS,WAR_ACTIONS,WAR_MONSTERS,WAR_VISUALS,WAR_WEAPONS,WAR_DEFENSE,WAR_TALENTS} from "./standalone-guild-war-catalog.js";
 export {WAR_JOBS,WAR_CARDS,WAR_ACTIONS,WAR_MONSTERS,WAR_WEAPONS,WAR_TALENTS};

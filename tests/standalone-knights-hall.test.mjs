@@ -6,13 +6,11 @@ import {
   KNIGHTS_ID, KNIGHTS_NAME, KNIGHTS_STAGE as stage, KNIGHTS_MONSTERS as monsters,
   ALICE_EGG, ALIZA_EGG, ALIZA_PET,
   hallClearIds, hallChronicle, resumeKnightsHall,
+  applyKnightsCardStats, knightsHpFactor, variableCastFactor,
   KNIGHTS_GEAR as gear, KNIGHTS_TRAITS as traits, lanceFormation, knightsText,
 } from "../ro-survivors-frontend-2026-12-02/standalone-glast-heim.js";
 import { BIOLAB_STAGE } from "../ro-survivors-frontend-2026-12-02/standalone-biolab.js";
 import { usesSweptMovement } from "../ro-survivors-frontend-2026-12-02/standalone-pyramid.js";
-import {
-  applyKnightsCardStats, knightsHpFactor, variableCastFactor,
-} from "../ro-survivors-frontend-2026-12-02/standalone-knights-cards.js";
 
 const assets = new URL("../ro-survivors-frontend-2026-12-02/assets/", import.meta.url);
 const read = name => readFileSync(new URL(name, assets));

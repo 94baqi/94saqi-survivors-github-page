@@ -1,5 +1,5 @@
 import { BLEED_ON_HIT, HIT_DRAIN_FRACTION, METEOR_ON_HIT, NIGHTMARE_CURSE, createTriggeredSkill } from "./standalone-card-triggers.js";
-import { GIANT_WHISPER } from "./standalone-knights-cards.js";
+import { GIANT_WHISPER } from "./standalone-glast-heim.js";
 import { PUNK, TIMEHOLDER } from "./standalone-clock-tower-cards.js";
 import { COOKIE_FEAST, MARIN_CHILL, PUMPKIN, ICE_TITAN_GUARD, ANTONIO_GIFT, GOBLIN_SNOWBALL, STORM_GUST, GARM_HOWL } from "./standalone-xmas-cards.js";
 

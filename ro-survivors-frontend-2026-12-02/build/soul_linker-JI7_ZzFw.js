@@ -9,7 +9,6 @@ import { GameAudio } from "../standalone-audio.js";
 import { BIOLAB_AURA, updateBiolabAura, auraVertex, auraFragment } from "../standalone-biolab-aura.js";
 import { FURY_SECONDS, bossAttackRate } from "../standalone-boss-fury.js";
 import { clockFaceFragment, stoneFragment } from "../standalone-time-stop.js";
-import { registerKnightsCards, linkKnightsDrops, knightsHpFactor, variableCastFactor } from "../standalone-knights-cards.js";
 import { registerClockTowerCards, clockCardDamage } from "../standalone-clock-tower-cards.js";
 import { registerXmasCards, XMAS_UNIQUE_CARDS } from "../standalone-xmas-cards.js";
 import { BIOLAB_ID, BIOLAB_STORY_ID, BIOLAB_STAGE, BIOLAB_STORY, BIOLAB_MONSTERS, BIOLAB_GEAR, BIOLAB_NAME, biolabText } from "../standalone-biolab.js";
@@ -39,7 +38,7 @@ export function equipmentBaseStats(item,tier,quality){
   return magicWeaponTypes.has(item.wtype)?{atk:power*.4,matk:power,def:0}
     :{atk:power,matk:item.base?.matk?power:0,def:0};
 }
- import { jobExpLevel as awakenExpLevel$ } from "../standalone-awakening.js"; import { MARIONETTE_MIRROR, castMirrorImage as mirrorCast$, mirrorImageDesc as mirrorDesc$, setMirrorImageBuilders as mirrorBuilders$, MIRROR_IMAGE as MIRROR$, MIRROR_IMAGE_EFFECTS as mirrorEffects$ } from "../standalone-mirror-image.js"; import { GLAST_HEIM_WAVES, GLAST_HEIM_MOB_LEVELS, GLAST_HEIM_MINI_STATS, KNIGHTS_ID, KNIGHTS_NAME, KNIGHTS_MONSTERS, KNIGHTS_STAGE, KNIGHTS_GEAR, knightsText } from "../standalone-glast-heim.js"; import { animatePerchedFalcon as falconPerch$, createFalconFlight as falconFlight$, falconAway as falconAway$, falconRole as falconRole$, withoutFalcon as withoutFalcon$ } from "../standalone-falcon.js";
+ import { jobExpLevel as awakenExpLevel$ } from "../standalone-awakening.js"; import { MARIONETTE_MIRROR, castMirrorImage as mirrorCast$, mirrorImageDesc as mirrorDesc$, setMirrorImageBuilders as mirrorBuilders$, MIRROR_IMAGE as MIRROR$, MIRROR_IMAGE_EFFECTS as mirrorEffects$ } from "../standalone-mirror-image.js"; import { GLAST_HEIM_WAVES, GLAST_HEIM_MOB_LEVELS, GLAST_HEIM_MINI_STATS, KNIGHTS_ID, KNIGHTS_NAME, KNIGHTS_MONSTERS, KNIGHTS_STAGE, KNIGHTS_GEAR, knightsText, registerKnightsCards, linkKnightsDrops, knightsHpFactor, variableCastFactor } from "../standalone-glast-heim.js"; import { animatePerchedFalcon as falconPerch$, createFalconFlight as falconFlight$, falconAway as falconAway$, falconRole as falconRole$, withoutFalcon as withoutFalcon$ } from "../standalone-falcon.js";
 // Only these four Taekwon kicks share the stronger power path and 2.5 damage bonus.
 // Kicks scale from melee power (STR), or magic power when that is higher.
 const TAEKWON_KICK_IDS = new Set(["tornado_kick", "heel_drop", "roundhouse", "counter_kick"]);
