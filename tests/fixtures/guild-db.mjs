@@ -35,6 +35,7 @@ export function guildDatabase(accounts,channels,reviewer,warAdmin) {
     pg("","-f","server/guild-directory.sql");
     pg("","-f","server/guild-request-names.sql");
     pg("","-f","server/guild-application-chat.sql");
+    pg("","-f","server/guild-last-online.sql");
     pg("","-f","tests/guilds.sql");
     pg("","-f","tests/guild-directory.sql");
     pg("","-f","tests/guild-emblem-admin.sql");
@@ -166,7 +167,8 @@ export function guildDatabase(accounts,channels,reviewer,warAdmin) {
     notifyGuilds();
   }
   function setOffline(account,offline) {
-    pg("update public.ro_cloud_leases set expires_at=now()+:'duration'::interval where owner_id=:'id';",
+    return pg("update public.ro_cloud_leases set expires_at=now()+:'duration'::interval where owner_id=:'id' "+
+      "returning to_char(expires_at at time zone 'Asia/Taipei','YYYY/MM/DD HH24:MI');",
       "-v","id="+account.id,"-v","duration="+(offline?"-1 second":"60 seconds"));
   }
   function warProgress(account,captures,kills){

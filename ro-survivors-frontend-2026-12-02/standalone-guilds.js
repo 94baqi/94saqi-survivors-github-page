@@ -19,6 +19,10 @@ const errors = {
 const tabs = {info:"情報", members:"成員", roles:"職位", notice:"公告", research:"研發"};
 const places = {select:"角色選擇", menu:"主選單", town:"普隆德拉南門", plaza:"噴泉廣場",
   battle:"單人遠征", party:"組隊戰鬥", pvp:"對戰中"};
+const lastOnlineFormat = new Intl.DateTimeFormat("zh-TW", {
+  timeZone:"Asia/Taipei", year:"numeric", month:"2-digit", day:"2-digit",
+  hour:"2-digit", minute:"2-digit", hourCycle:"h23",
+});
 const permissions = {invite:"招募及審核",edit:"編輯公告",kick:"移除下級",cast_skill:"施放公會技能"};
 function el(tag, text, cls) {
   const node = document.createElement(tag);
@@ -740,45 +744,69 @@ export function installGuilds({getClient, getPublicClient, getOwner, whispers, r
       requests();
     }
     const online=g.members.filter(m=>m.online).length;
-    content.append(el("h3","公會成員　"+g.members.length+" / "+(g.research?.capacity??12)+" · 在線 "+online));
+    const roster = el("div",null,"guild-roster");
+    content.append(el("h3","公會成員　"+g.members.length+" / "+(g.research?.capacity??12)+" · 在線 "+online),roster);
     for (const member of g.members) {
       const target = member.member_id;
       const title = g.roles[member.rank].title;
       const self = target===g.member_id;
       const line = el("div",null,"guild-member fr-row"+(member.online?" on":""));
+      const header = el(self?"div":"summary",null,"guild-member-info");
       const name = el("b");
-      appendPlayerName(name,member,self);
-      line.append(el("i",null,"fr-dot"),name,el("span",title,"guild-rank"));
-      content.append(line);
-      if (self) continue;
+      const identity = el("span",null,"guild-member-name");
+      identity.append(name,el("span",title,"guild-rank"));
+      header.append(el("i",null,"fr-dot"),identity);
+      roster.append(line);
+      if (self) {
+        appendPlayerName(name,member,true);
+        line.append(header);
+        continue;
+      }
+      name.append(el("bdi",member.display_name || member.handle));
+      const manage = member.rank>g.rank && (g.rank===0 || rights().kick);
+      const menu = el("details");
+      header.title = manage ? "成員資料與管理" : "成員資料";
+      menu.append(header,el("small","玩家 ID · "+member.handle));
+      line.append(menu);
       const live = member.presence;
       const last = member.last_character ? "上次遊玩 · "+member.last_character : "尚無遊玩紀錄";
-      const state = member.online
-        ? ["在線",live?.name,places[live?.place],!live?.name && member.last_character && last]
-        : ["離線","last_character" in member && last];
-      line.append(el("small",state.filter(Boolean).join(" · "),"fr-where"));
+      const where = el("small",null,"fr-where");
+      const at = Date.parse(member.last_online_at);
+      if (member.online) {
+        where.textContent = ["在線",live?.name,places[live?.place],!live?.name && member.last_character && last]
+          .filter(Boolean).join(" · ");
+      } else if (Number.isFinite(at)) {
+        const time = el("time","上次上線 "+lastOnlineFormat.format(at));
+        time.dateTime = member.last_online_at;
+        time.title = "台灣時間";
+        where.append(time);
+        if ("last_character" in member) menu.append(el("small",last));
+      } else {
+        where.textContent = "last_character" in member ? "離線 · "+last : "離線";
+      }
+      header.append(where);
       const hasHistory=chat.has(member);
       if ("presence" in member || hasHistory) {
-        const talk=button(!live && hasHistory ? "查看密語" : "密語",()=>chat.open(member));
+        const talk=button("密語",()=>chat.open(member));
+        if (!live && hasHistory) talk.title=talk.ariaLabel="查看密語";
         talk.dataset.whisper=chat.id(member);
         talk.disabled=!live && !hasHistory;
         if (talk.disabled) talk.title=member.online?"對方尚未連上密語服務":"對方已離線";
         line.append(talk);
       }
-      if (member.rank>g.rank && (g.rank===0 || rights().kick)) {
-        const menu = el("details");
-        menu.append(el("summary","管理"));
+      if (manage) {
+        const actions = row();
         if (g.rank===0) {
           const select = el("select");
           select.setAttribute("aria-label",member.handle+" 的職位");
           for (const role of g.roles.slice(1)) select.add(new Option(role.title,role.rank,false,role.rank===member.rank));
-          menu.append(row(select,button("指派",()=>act("assign",{target,rank:Number(select.value)},"職位已更新。"))),
-            button("移交會長",()=>confirmAction("將會長移交給 "+member.handle+"？你將接任對方的職位。","確認移交",
-              ()=>act("transfer",{target},"已移交會長。"))));
+          menu.append(row(select,button("指派",()=>act("assign",{target,rank:Number(select.value)},"職位已更新。"))));
+          actions.append(button("移交會長",()=>confirmAction("將會長移交給 "+member.handle+"？你將接任對方的職位。","確認移交",
+            ()=>act("transfer",{target},"已移交會長。"))));
         }
-        if (rights().kick) menu.append(button("移除",()=>confirmAction("將 "+member.handle+" 移出公會？","確認移除",
+        if (rights().kick) actions.append(button("移除",()=>confirmAction("將 "+member.handle+" 移出公會？","確認移除",
           ()=>act("kick",{target},"已移除成員。"))));
-        line.append(menu);
+        menu.append(actions);
       }
     }
   }
