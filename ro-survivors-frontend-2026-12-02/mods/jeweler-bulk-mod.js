@@ -1,8 +1,8 @@
-/* RO Survivors「珠寶商大量製作」MOD v2（MOD Loader 格式）
+/* RO Survivors「珠寶商大量製作」MOD v3（MOD Loader 格式）
  * 在珠寶商的「製作」分頁加入「製作數量」：可直接輸入數量，或用 －／＋／+10／最大 按鈕調整，
  * 下方即時顯示這次會消耗的寶石粉與卡普拉點數（以及目前持有量，不夠時標紅並提示最多可做幾顆）。
- * 數量大於 1 時，按「製作 ×N」會先跳出確認框（寶石名稱、數量、消耗與剩餘），按「確認製作」才會真的製作；
- *   改數量或按取消都不會扣任何東西。做完顯示各品質各做出幾顆。
+ * 數量大於 1 時，按「製作 ×N」會先跳出確認小視窗（寶石名稱、數量、消耗與剩餘），按「確認製作」才會真的製作；
+ *   按取消不會扣任何東西。做完顯示各品質各做出幾顆。
  * 單機存檔：一次結算、只寫一次存檔，機率與原本單顆製作完全相同（35／30／20／11.5／3.5%）。
  * 線上帳號：逐顆送給伺服器製作，中途失敗會停下並顯示已完成的數量。 */
 (function () {
@@ -19,11 +19,10 @@
     window.__jwQty = Math.max(1, Math.min(9999, Math.floor(window.__jwQty || 1)));
     row.innerHTML = `<span>製作數量</span><button class="ro-btn small" data-jq="-1">－</button><input id="jw-qty" type="number" min="1" max="9999" step="1" inputmode="numeric" value="${window.__jwQty}"><button class="ro-btn small" data-jq="1">＋</button><button class="ro-btn small" data-jq="10">+10</button><button class="ro-btn small" data-jq="max">最大（${mx}）</button>`;
     const upd = () => {
-      const cf = Dt("jw-content")?.querySelector(".jw-confirm"); if (cf && Number(cf.dataset.q) !== window.__jwQty) { cf.remove(); n = ""; }
       const Q = window.__jwQty, nd = Tr * Q, nk = Ar * Q, okd = hd >= nd, okk = hk >= nk;
       cost.innerHTML = `消耗：<span class="${okd ? "" : "jw-short"}">寶石粉 ${Dl(nd)}</span> + <span class="${okk ? "" : "jw-short"}">卡普拉點數 ${Dl(nk)}</span><div class="jw-have">持有：寶石粉 ${Dl(hd)} · 卡普拉點數 ${Dl(hk)}${okd && okk ? "" : ` · <span class="jw-short">不足，最多可製作 ${Math.max(0, can)} 顆</span>`}</div>`;
       ht.textContent = d("Craftear") + (Q > 1 ? ` ×${Q}` : "");
-      ht.disabled = !F || !okd || !okk || br || !!Dt("jw-content")?.querySelector(".jw-confirm");
+      ht.disabled = !F || !okd || !okk || br;
     };
     const inp = row.querySelector("#jw-qty");
     inp.oninput = () => { const v = Math.floor(Number(inp.value)); if (v >= 1) { window.__jwQty = Math.min(9999, v); upd(); } };
@@ -41,14 +40,7 @@
   var jwAsk = G => {
     const Q = window.__jwQty, V0 = na(`${G}.0`), hd = Pt().dust ?? 0, hk = Ho() ?? 0;
     if (!V0 || hd < Tr * Q || hk < Ar * Q) return;
-    c = null;
-    n = `<div class="jw-confirm" data-q="${Q}"><b>確認批量製作</b><div>寶石：<b>${Yt(Yn(V0))}</b> × <b>${Q}</b> 顆（品質隨機，機率同上表）</div><div>消耗：寶石粉 <b>${Dl(Tr * Q)}</b>（剩 ${Dl(hd - Tr * Q)}）＋ 卡普拉點數 <b>${Dl(Ar * Q)}</b>（剩 ${Dl(hk - Ar * Q)}）</div><div class="jw-confirm-btns"><button class="ro-btn small" data-jwno>取消</button><button class="ro-btn small primary" data-jwok>確認製作 ×${Q}</button></div></div>`;
-    p();
-    const box = Dt("jw-content").querySelector(".jw-confirm");
-    if (!box) return;
-    Dt("jw-go").disabled = true;
-    box.querySelector("[data-jwno]").onclick = () => { n = ""; p(); };
-    box.querySelector("[data-jwok]").onclick = () => { if (br) return; n = ""; jwBulk(G, Q); };
+    ga("確認批量製作", `<div class="jw-confirm"><div>寶石：<b>${Yt(Yn(V0))}</b> × <b>${Q}</b> 顆</div><div class="muted">品質隨機，機率與單顆製作相同</div><div>消耗寶石粉：<b>${Dl(Tr * Q)}</b>（剩 ${Dl(hd - Tr * Q)}）</div><div>消耗卡普拉點數：<b>${Dl(Ar * Q)}</b>（剩 ${Dl(hk - Ar * Q)}）</div></div>`, `確認製作 ×${Q}`, () => { if (!br) { n = ""; jwBulk(G, Q); } });
   };
 
   var jwBulk = (G, Q) => {
@@ -109,20 +101,19 @@
     var c = main.split(e[0]).length - 1;
     if (c !== 1) throw new Error("主程式錨點出現 " + c + " 次（需恰好 1 次，遊戲更新過，此 MOD 需要更新）：" + e[0].slice(0, 40));
   });
-  ["const standaloneJeweler=createStandaloneJeweler(", "skillJewels.canCraft(", "const local=isStandaloneGame();"].forEach(function (k) {
+  ["ga(d(\"Romper gemas\")", "const standaloneJeweler=createStandaloneJeweler(", "skillJewels.canCraft(", "const local=isStandaloneGame();"].forEach(function (k) {
     if (main.indexOf(k) < 0) throw new Error("主程式找不到「" + k + "」（遊戲更新過，此 MOD 需要更新）");
   });
 
   ROMODS.register({
-    id: "jewelerbulk", name: "珠寶商大量製作", version: "2",
+    id: "jewelerbulk", name: "珠寶商大量製作", version: "3",
     data: {
       main: edits,
       css: ".jw-qty{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;margin-top:10px;font-weight:800}" +
         ".jw-qty input{width:86px;padding:4px 6px;font:inherit;text-align:center;border-radius:6px;border:1px solid #6b7a9e;background:#fff;color:#1d2433;font-weight:800}" +
         ".jw-have{font-size:12px;font-weight:600;opacity:.85;margin-top:2px}" +
         ".jw-bulk{margin-top:10px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,.06)}" +
-        ".jw-confirm{margin-top:10px;padding:10px 12px;border-radius:8px;border:2px solid #e0a63a;background:rgba(224,166,58,.12);display:grid;gap:4px}" +
-        ".jw-confirm-btns{display:flex;gap:8px;justify-content:flex-end;margin-top:4px}" +
+        ".jw-confirm{display:grid;gap:4px;text-align:left}" +
         ".jw-bulk-q{display:flex;flex-wrap:wrap;gap:4px 12px;margin:4px 0;font-weight:800}"
     }
   });
