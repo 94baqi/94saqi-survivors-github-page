@@ -1,5 +1,23 @@
 [
   {
+    "id": "update-2-5-0",
+    "date": "2026-12-21",
+    "title": {
+      "zh-TW": "2.5.0 更新｜前進古城騎士團 1 樓",
+      "en": "2.5.0 · Explore Glast Heim Chivalry 1F",
+      "es": "2.5.0 · Explora la Caballería de Glast Heim 1F",
+      "pt-BR": "2.5.0 · Explore a Cavalaria de Glast Heim 1F",
+      "ja": "2.5.0 更新｜グラストヘイム騎士団 1F へ"
+    },
+    "body": {
+      "zh-TW": "冒險者，古城騎士團 1 樓開放了！\n\n用出戰角色在研究所的一般遠征擊敗闇●獵人，裝備分數達 580，就能獨自出發或組隊挑戰迷幻之王。記得留意 4 分 30 秒，愛麗絲女僕有機會現身！\n\n打開首頁「Wiki」→「關卡圖鑑」，找到「古城騎士團 1 樓」。點魔物可查掉落卡片與頭目打法，點「愛麗絲進化」可查進化條件。技能與公會改動請見首頁「最新消息」。",
+      "en": "Glast Heim Chivalry 1F is open!\n\nDefeat the Dark Hunter on a normal Biolab expedition and reach GS 580 on the same character. Face Dark Illusion solo or with a party. Watch for Alice at 4:30!\n\nFind Glast Heim Chivalry 1F under Wiki → Stage atlas. Select a monster for card drops and boss tactics, or Evolving Alice for the steps to get Aliza. Check the news for skill and guild changes.",
+      "es": "¡Ya puedes explorar la Caballería de Glast Heim 1F!\n\nDerrota a Dark Hunter en una expedición normal al laboratorio y alcanza 580 GS con el mismo personaje. Enfréntate a Dark Illusion a solas o en grupo. ¡Alice puede aparecer en el minuto 4:30!\n\nBusca la Caballería de Glast Heim 1F en el atlas de la Wiki. Elige un monstruo para ver sus cartas y las tácticas de los jefes, o consulta cómo evolucionar a Alice a Aliza. Consulta las noticias para ver los cambios en las habilidades y los gremios.",
+      "pt-BR": "A Cavalaria de Glast Heim 1F está aberta!\n\nDerrote Dark Hunter em uma expedição normal ao laboratório e alcance 580 de GS com o mesmo personagem. Enfrente a Ilusão das Trevas a sós ou em grupo. Fique de olho no relógio, pois Alice pode aparecer aos 4:30!\n\nProcure a Cavalaria de Glast Heim 1F no atlas da Wiki. Selecione um monstro para ver as cartas e as estratégias contra os chefes ou consulte como evoluir Alice para Aliza. Confira as mudanças nas habilidades e nos clãs nas notícias.",
+      "ja": "グラストヘイム騎士団 1F が開放されました！\n\n研究所の通常遠征で Dark Hunter を倒し、同じキャラクターで GS 580 に到達すると、ソロでもパーティーでもダークイリュージョンに挑戦できます。開始から 4 分 30 秒後にはアリスが現れることも！\n\n「Wiki」のステージ一覧で「グラストヘイム騎士団 1F」を探しましょう。モンスターを選ぶとドロップカードやボスの攻略法を確認できます。アリスからエリザへの進化条件もここから確認できます。スキルとギルドの変更点はお知らせをご覧ください。"
+    }
+  },
+  {
     "id": "south-gate-post-office",
     "date": "2026-12-21",
     "title": {
