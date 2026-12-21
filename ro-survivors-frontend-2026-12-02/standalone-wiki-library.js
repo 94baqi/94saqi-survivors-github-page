@@ -71,6 +71,7 @@ export function createWikiLibrary(data) {
       npc("npc_knight",t("遠征隊長","Expedition Captain"),t("單人選關、續玩、組隊與快速組隊。","Solo, resume, party and quick party."),"stages") +
       npc("npc_vendor",t("礦石商人","Ore Merchant"),t("賣裝備與卡片換卡普拉點數，購買精煉礦石。選角畫面也能賣裝。","Sell gear and cards for Kafra Points and buy refine ores. Also available at character selection."),"gear") +
       npc("npc_weapons",t("武器商人","Weapon Merchant"),t("補買初始武器，或在收藏商店查找其他職業的裝備。","Buy starter weapons or browse the Collection shop."),"collection") +
+      npc("npc_postman",t("郵差","Mail Carrier"),t("只在南門，位於武器商人右下方。訪客與登入玩家都能收到公告和活動信。登入後可在「管理員信箱」寫信、查看回覆及領取獎勵。驚嘆號表示有未讀信件或未領附件。","Only at the South Gate, southeast of the Weapon Merchant. Guests and signed-in players receive announcements and event letters. Sign in to contact the admin, read replies and claim rewards. An exclamation mark means unread mail or unclaimed attachments.")) +
       npc("npc_smith",t("鐵匠忽克連","Hollgrehenn"),t("精煉到 +4 安全。從 +5 起失敗會損毀裝備。","Refining is safe up to +4. Failure from +5 destroys the item."),"gear") +
       npc("npc_jeweler",t("珠寶商","Jeweler"),t("粉碎、製作與鑲嵌 T3 以上裝備的寶石。","Break, craft and socket jewels for T3+ gear."),"jewels") +
       npc("npc_lantern_girl",t("節慶主持人","Festival Host"),t("燈籠節與扭蛋。後方城牆旁是「特殊副本」。","Lantern Festival and capsules. Special Dungeons is by the wall behind her."),"special") +
