@@ -1,5 +1,5 @@
 import { ORIGINAL_ADVANCED_SKILL_NAMES } from "./standalone-advanced-skill-names.js";
-import { hasInjuredPartyMate, sharePartyHealingZone } from "./standalone-party-healing.js";
+import { hasInjuredPartyMate, sharePartyHealingZone, skillHealing } from "./standalone-party-healing.js";
 import { glastAdvancement, hasGlastAdvancement } from "./standalone-glast-heim-story.js";
 
 // The original skill IDs link each adaptation to its RO counterpart.
@@ -167,8 +167,8 @@ const additionalSkills = [
     allowWithoutEnemy: true, color: 0xf2d09d, sound: "ef_angelus",
     canCast: game => game.hp < game.stats.maxHp * 0.6,
     cast({ game, buff, visualOnly }) {
-      buff({ regen: game.stats.maxHp * 0.005 });
-      if (!visualOnly) game.healPlayer(game.stats.maxHp * 0.15);
+      buff({ regen: skillHealing(game, game.stats.maxHp * 0.005) });
+      if (!visualOnly) game.healPlayer(skillHealing(game, game.stats.maxHp * 0.15));
     },
   },
   {
@@ -385,7 +385,7 @@ const additionalSkills = [
     color: 0xfce6a0, sound: "ef_angelus",
     cast({ game, buff, visualOnly }) {
       buff({ reduction: 0.12 });
-      if (!visualOnly) game.healPlayer(game.stats.maxHp * 0.1);
+      if (!visualOnly) game.healPlayer(skillHealing(game, game.stats.maxHp * 0.1));
     },
   },
   {
@@ -409,7 +409,7 @@ const additionalSkills = [
     cooldown: 10, color: 0xaa8edc, sound: "ef_soulstrike",
     cast({ point, area }) {
       area(point, () => 1, { afterHit(game, enemy) {
-        if (enemy.hp <= 0) game.healPlayer(game.stats.maxHp * 0.03);
+        if (enemy.hp <= 0) game.healPlayer(skillHealing(game, game.stats.maxHp * 0.03));
       } });
     },
   },
@@ -487,8 +487,8 @@ const additionalSkills = [
     type: "buff", tags: ["buff", "holy"], self: true, range: 300, duration: 6, cooldown: 15,
     color: 0xffe9a9, sound: "ef_angelus",
     cast({ game, buff, visualOnly }) {
-      buff({ regen: game.stats.maxHp * 0.005 });
-      if (!visualOnly) game.healPlayer(game.stats.maxHp * 0.1);
+      buff({ regen: skillHealing(game, game.stats.maxHp * 0.005) });
+      if (!visualOnly) game.healPlayer(skillHealing(game, game.stats.maxHp * 0.1));
     },
   },
   {
@@ -814,7 +814,7 @@ export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, so
       const heal = ratio => {
         show(origin, radius);
         if (visualOnly) return;
-        const amount = game.stats.maxHp * ratio * Math.min(2, 1 + mod.dmg);
+        const amount = skillHealing(game, game.stats.maxHp * ratio * Math.min(2, 1 + mod.dmg));
         game.healPlayer(amount);
         sharePartyHealingZone(game, this.id, origin.x, origin.y, radius, amount);
       };

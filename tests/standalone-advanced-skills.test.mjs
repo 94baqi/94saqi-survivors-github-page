@@ -216,6 +216,33 @@ test("solid walls block a shot and remote visuals cannot apply effects or spend 
   assert.deepEqual(priest.buffs, []);
 });
 
+test("Aliza scales advanced skill healing and shared amounts once, independently of meat bonuses", () => {
+  for (const [job, id, base] of [
+    ["priest", "advanced_meditatio", 100],
+    ["alchemist", "advanced_slim_pitcher", 120],
+  ]) {
+    const route = routes.find(([name]) => name === job);
+    const index = advancedSkillsFor(character(route)).findIndex(skill => skill.id === id);
+    for (const multiplier of [1, 1.06]) {
+      const f = fixture(route, 0, index), packets = [];
+      f.game.hp = 100;
+      f.game.stats.potionMult = 1.5;
+      f.game.stats.skillHealMult = multiplier;
+      f.game.standaloneParty = {};
+      f.game.shareParty = effect => packets.push(effect);
+      f.run();
+      assert.deepEqual(f.heals, [base * multiplier]);
+      if (id === "advanced_slim_pitcher") {
+        assert.equal(packets.length, 1);
+        assert.equal(packets[0].heal, f.heals[0]);
+      } else {
+        assert.equal(f.game.buffValue("regen"), 5 * multiplier);
+        assert.equal(packets.length, 0);
+      }
+    }
+  }
+});
+
 test("Martyr adds two base damage per HP spent without a cap", () => {
   for (const { maxHp, spent, damage } of [
     { maxHp: 1000, spent: 50, damage: 178 },
