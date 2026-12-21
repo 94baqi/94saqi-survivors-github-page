@@ -662,7 +662,7 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
       const reconnect=Promise.withResolvers();
       const pauseRenewal=async route=>{await reconnect.promise; await route.fallback();};
       await b.route("**/rpc/ro_cloud_claim",pauseRenewal);
-      guildDB.setOffline(bob,true);
+      const lastOnline=guildDB.setOffline(bob,true);
       await a.reload({waitUntil:"domcontentloaded"});
       await a.locator("#charselect:not(.hidden)").waitFor({timeout:60000});
       await a.locator("#save-friends").click();
@@ -674,8 +674,24 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
       await friendChat.getByRole("button",{name:"關閉"}).click();
       await a.locator("#save-guild").click();
       await click(a,"成員");
-      await person.getByText(/離線.*上次遊玩.*SameHero/).waitFor();
+      await person.locator("time").waitFor();
+      assert.equal(await person.locator("time").textContent(),"上次上線 "+lastOnline);
+      const lastCharacter=person.getByText(/上次遊玩.*SameHero/);
+      assert.ok(await lastCharacter.isHidden());
+      for (const width of [320,390]) {
+        await a.setViewportSize({width,height:740});
+        assert.ok(await person.evaluate(row=>{
+          const status=row.querySelector(".fr-where");
+          return row.clientHeight<=58 && status.scrollWidth<=status.clientWidth && row.scrollWidth<=row.clientWidth;
+        }),"two compact lines with the full last online time at "+width+"px");
+      }
       await screen(a,"member-offline");
+      await person.locator("summary").click();
+      await lastCharacter.waitFor();
+      await person.getByText("玩家 ID · "+bob.handle).waitFor();
+      await person.getByRole("button",{name:"移除",exact:true}).waitFor();
+      await screen(a,"member-expanded");
+      await person.locator("summary").click();
       await person.getByRole("button",{name:"查看密語"}).click();
       assert.ok(await guild(a).locator("#guild-message").isDisabled());
       assert.ok(await guild(a).getByRole("button",{name:"傳送",exact:true}).isDisabled());
@@ -695,6 +711,7 @@ export async function verifyGuilds({url,device,alice,bob,novice,newcomer,recruit
       await a.locator("#town-guild").click();
       await click(a,"成員");
       await person.getByText(/在線.*SameHero/).waitFor();
+      assert.equal(await person.locator("time").count(),0);
       await a.setViewportSize({width:1280,height:900});
       console.log("One shared guild and friend conversation recovered after reload while the recipient was offline.");
     }
