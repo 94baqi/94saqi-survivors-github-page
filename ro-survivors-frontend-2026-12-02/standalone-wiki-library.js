@@ -34,7 +34,7 @@ export function createWikiLibrary(data) {
   const groups = [
     ["",["home"]],
     [group.basics,["start","plaza","saves","more"]],
-    [group.world,["stages","monsters","knights","festival","special","tower"]],
+    [group.world,["stages","monsters","festival","special","tower"]],
     [group.character,["jobs","skills","talents","progress","stats","deity","pets"]],
     [group.loot,["equip","cards","gear","jewels","collection","quality"]],
     [group.combat,["run","damage","survival","curves"]],
@@ -152,7 +152,7 @@ export function createWikiLibrary(data) {
     if (!locations.has(id)) locations.set(id,[]);
     locations.get(id).push(world);
   }
-  const hall = stage(KNIGHTS_ID), alice = KNIGHTS_STAGE.rareMob;
+  const alice = KNIGHTS_STAGE.rareMob;
   const aliceNote = t(`${clock(alice.t)} 有 ${percent(alice.chance)} 機率出現一隻${mob(alice.id).name}。尚未擁有她時，各難度掉蛋機率皆為 ${percent(ALICE_PET.fixedEggChance)}。`,
     `At ${clock(alice.t)}, one ${mob(alice.id).name} has a ${percent(alice.chance)} chance to appear. If you don’t own her yet, the egg chance is ${percent(ALICE_PET.fixedEggChance)} on any difficulty.`);
   const notes = {
@@ -162,7 +162,8 @@ export function createWikiLibrary(data) {
     geffen_dungeon:t("死靈開啟狂暴後攻擊更快。避開扇形攻擊，保留撤退路線。","Doppelganger attacks faster during Frenzy. Leave room to retreat from frontal attacks."),
     clock_tower:t(`時間支配者的時鐘蓄力 ${TIME_STOP.warning} 秒，爆氣後更快。走出錶盤可避免被定住 ${TIME_STOP.duration} 秒。`,`Leave Timeholder’s dial before the ${TIME_STOP.warning}s warning ends or be stopped for ${TIME_STOP.duration}s. Fury shortens the warning.`),
     biolab_b1:t("擊敗時間支配者即可進入單人劇情，免 GS。一般遠征每次同時出兩位 MVP。闇●祭司會治療自己與闇●騎士，優先處理。","Defeat Timeholder for the solo story with no GS gate. Normal expeditions spawn MVP pairs. Prioritize the Dark Priest who heals both the Priest and Knight."),
-    [KNIGHTS_ID]:aliceNote,
+    [KNIGHTS_ID]:t("須在研究所的一般遠征擊敗闇●獵人，劇情不計。","Defeat the Dark Hunter on a normal Biolab expedition. The story clear does not count. ") +
+      aliceNote + " " + wikiLink("pets",t("愛麗絲進化","Evolving Alice"),"alice-guide"),
     louyang:t("向節慶主持人出發。擊敗白素貞後有機會遇到稀有頭目。","Depart with the Festival Host. A rare boss can appear after White Lady."),
     xmas:t("向聖誕老人出發。冰面會滑行，雪盲時靠近亮著的聖誕樹或花圈。","Depart with Santa. Watch for slippery ice. Approach lit trees or wreaths to clear snow blindness."),
   };
@@ -178,7 +179,6 @@ export function createWikiLibrary(data) {
       <strong>${label} · ${requirements.join(" + ") || t("無門檻","Open")}</strong>
       ${s.challengeGS.length ? p(wikiLink("run", t("挑戰","Challenges"),"difficulty") + " · GS " + s.challengeGS.join(" / ")) : ""}
       ${notes[s.id]?p(notes[s.id]):""}
-      ${s.id===KNIGHTS_ID ? wikiLink("knights",t("頭目攻略與愛麗絲進化","Boss guide & Alice evolution")) : ""}
       ${bossList(s).map(b=>`<div class="wk-spawn"><time>${b.t == null ? rare : clock(b.t)}</time>${wikiLink("monsters",mob(b.id).name,b.id)}<small>${mob(b.id).boss === "mvp" ? "MVP" : t("小頭目","Mini")}</small></div>`).join("")}
       <div class="wk-links">${s.monsters.map(id=>wikiLink("monsters",mob(id).name,id)).join("")}</div>
       </div></article>`;
@@ -206,8 +206,8 @@ export function createWikiLibrary(data) {
   appendGuide("run",()=>
     `<div data-wk-key="difficulty">` +
     article(t("出發前的難度設定","Difficulty settings"),
-      t(`一般遠征可選 ${data.speeds.join("／")} 倍速。簡單模式下，一般魔物掉卡機率減半，頭目不直接掉卡片，高品質裝備也較少。`,
-        `Normal expeditions offer ${data.speeds.join("/")}× speed. Easy halves regular monster card chances, removes direct boss card drops and reduces high-quality gear.`),
+      t(`一般遠征可選 ${data.speeds.join("／")} 倍速。一般難度的小怪與稀有怪基礎掉卡率為 0.1%，頭目為 1%。簡單模式下，小怪與稀有怪降至 0.05%，頭目不直接掉卡片，高品質裝備也較少。`,
+        `Normal expeditions offer ${data.speeds.join("/")}× speed. On Normal, base card rates are 0.1% for regular and rare monsters and 1% for bosses. Easy lowers these to 0.05% and zero respectively, and reduces high-quality gear.`),
       t(`T${data.challengeTier} 起的一般遠征可額外勾選挑戰。關卡圖鑑依序列出勾選 1 到 ${data.challenges.length} 項所需的 GS。組隊看全隊最低 GS。每項讓傳說機率多 ${percent(data.legendaryBonus)}，全選才有機會掉聖物。`,
         `From T${data.challengeTier}, normal expeditions offer extra challenges. The atlas shows GS for 1 to ${data.challenges.length} choices. The lowest party GS counts. Each adds ${percent(data.legendaryBonus)} to the Legendary multiplier. Enable all for a chance at Relics.`),
       ...data.challenges.map(rule=>`<b>${rule.name}</b> · ${rule.desc}`)) +
@@ -231,6 +231,12 @@ export function createWikiLibrary(data) {
       t("使用「僅限新物品」時，選取裝備後仍能直接穿戴。舞孃可裝備鞭子並解鎖外觀。若想隱藏盾牌，在「外觀」選擇盾牌，再點預覽右上角的眼睛。",
         "With New items only enabled, you can still equip the selected item after inspecting it. Dancers can equip whips and unlock their looks. To hide a shield, select it in Appearance and tap the eye at the top right of the preview.")));
 
+  const combatTips = {
+    whisper_boss:t("離開頭目身邊的警示圈。鬼火接連落下時，持續往空地移動。","Leave the circle around the boss. Keep moving into open space as the wisps land."),
+    mighty_raydric:t("看到衝鋒路線就往側邊走，等扇形斬擊結束再靠近。","Step out of the charge lane and wait for the sweeping slash to end before closing in."),
+    dark_illusion:t("幻影槍陣出現時，橫移到兩條警示線之間。開啟頭目強化後，遇到十字槍陣就斜走到空格。隕石術會連落 7 顆隕石，注意腳下，走出警示圈。",
+      "Sidestep between the lance lines. With stronger bosses enabled, move diagonally into a gap when the lines cross. Watch your feet and leave the circles as seven meteors fall."),
+  };
   add("monsters",t("魔物圖鑑","Bestiary"),t("屬性、弱點與出沒地點","Elements, weaknesses and locations"),"poring","labyrinth",indexing=>
     p(t("點擊地圖看進場條件，點擊掉落物看裝備屬性或卡片效果。節慶頭目的卡片從對應扭蛋或禮物取得。","Select a map for its requirements or an item for its bonuses. Festival boss cards come from capsules or gifts.")) +
     `<div class="wk-monsters">${[...locations].map(([id,maps])=>{
@@ -251,49 +257,20 @@ export function createWikiLibrary(data) {
         <div class="wk-creature-head"><span>${indexing ? "" : face(id)}</span><div><b>${m.name}</b>
         <small>${[m.boss==="mvp"?"MVP":m.boss?t("小頭目","Mini"):null,...m.traits].filter(Boolean).join(" · ")}</small>
         ${m.weak ? `<small>${t("弱點","Weak to")} · ${m.weak}</small>` : ""}</div></div>
+        ${combatTips[id] ? p(combatTips[id]) : ""}
         <div class="wk-links">${sources.join("")}</div>${drops.length?`<div class="wk-links wk-drops">${drops.join("")}</div>`:""}</div>`;
     }).join("")}</div>` + links("special","cards","equip"));
   filterable("monsters",[[all],[t("一般魔物","Regular"),row=>row.kind==="normal"],[t("小頭目","Mini"),row=>row.kind==="mini"],["MVP",row=>row.kind==="mvp"]]);
 
-  const cardLink = id => wikiLink("cards",card(id),String(id));
-  add("knights",hall.name,t("進場條件、頭目打法與愛麗絲進化","Entry, boss tactics and Alice evolution"),hall.mvp.id,KNIGHTS_ID,indexing=>{
-    const lab = hall.previous, hunter = lab.mvp.id;
-    const labLink = wikiLink("stages",lab.name,lab.id), hunterLink = wikiLink("monsters",mob(hunter).name,hunter);
-    const tips = {
-      whisper_boss:t("離開頭目身邊的警示圈。鬼火接連落下時，持續往空地移動。","Leave the circle around the boss. Keep moving into open space as the wisps land."),
-      [alice.id]:t(`每場只有這一次機會，出現機率 ${percent(alice.chance)}。若尚未擁有她，擊敗後各難度皆有 ${percent(ALICE_PET.fixedEggChance)} 機率掉蛋。`,
-        `Her only chance to appear is now (${percent(alice.chance)}). If you still need her, the egg chance is ${percent(ALICE_PET.fixedEggChance)} on every difficulty.`),
-      mighty_raydric:t("看到衝鋒路線就往側邊走，等扇形斬擊結束再靠近。","Step out of the charge lane and wait for the sweeping slash to end before closing in."),
-      dark_illusion:t("幻影槍陣出現時，橫移到兩條警示線之間。開啟頭目強化後，遇到十字槍陣就斜走到空格。隕石術會連落 7 顆隕石，注意腳下，走出警示圈。",
-        "Sidestep between the lance lines. With stronger bosses enabled, move diagonally into a gap when the lines cross. Watch your feet and leave the circles as seven meteors fall."),
-    };
-    const encounters = [...KNIGHTS_STAGE.bosses,alice].sort((a,b)=>a.t-b.t);
-    const cards = new Set([...hall.monsters,...bossList(hall).map(b=>b.id)].map(id=>mob(id).card).filter(Boolean));
-    return box(`T${hall.tier} · ${hall.levelsLabel} · GS ${hall.gsMin}`,
-      p(t(`每位隊員都要用出戰角色在${labLink}的一般遠征擊敗${hunterLink}，並達到 GS ${hall.gsMin}。只完成劇情還不能進場。可單人挑戰，或在南門組成 2～${PARTY_LIMIT} 人隊伍，也支援快速組隊。`,
-        `Each character needs GS ${hall.gsMin} and a win against ${hunterLink} on a normal ${labLink} expedition. The story clear alone won’t unlock this stage. Play solo or use a regular or quick party of 2–${PARTY_LIMIT} at the South Gate.`))) +
-      box(t("出場時間與打法","Encounters and tactics"),encounters.map(({t:time,id})=>
-        `<div class="wk-encounter"><time>${clock(time)}</time><span>${indexing ? "" : face(id)}</span>
-        ${wikiLink("monsters",mob(id).name,id)}${p(tips[id])}</div>`).join("")) +
-      `<div data-wk-key="alice-guide">` + box(t("愛麗絲女僕與愛麗莎","Alice and Aliza"),
-        p(t("只要有人還沒有愛麗絲，擊敗她時全隊就有一次掉蛋機會。卡片另外判定。撿起蛋後，所有尚未擁有她的隊員都會在結算時孵化。",
-          "If anyone still needs Alice, the party gets one egg roll on defeat, separate from the card roll. Pick up the egg and everyone missing Alice hatches her at the results screen.")) +
-        p(t("親密度達 910（忠誠）後，到噴泉廣場或南門找寵物管理員進化。愛麗絲和她的親密度都會保留，愛麗莎的初始親密度為 250。",
-          "At 910 intimacy (Loyal), visit the Pet Keeper in the plaza or South Gate. You keep Alice and her intimacy. Aliza starts at 250.")) +
-        p(t("愛麗莎忠誠時，護甲 +2、受到傷害 −2%、技能與肉類治療量 +6%。組隊治療看施法者的加成，自己與隊友都受益。自然回血與吸血不受影響。",
-          "Loyal Aliza grants +2 armor, −2% damage taken and +6% healing from skills and meat. The caster’s bonus applies to self and allies. Regeneration and life steal are unchanged.")) +
-        `<div class="wk-links">${wikiLink("pets",mob(alice.id).name,alice.id)}${wikiLink("pets",t("愛麗莎","Aliza"),"aliza")}</div>`) + "</div>" +
-      box(t(`可收集的 ${cards.size} 種卡片`,`${cards.size} collectible cards`),
-        p(t("一般難度的基礎掉卡率為小怪與稀有怪 0.1%、小頭目與 MVP 1%。簡單難度下，小怪與稀有怪為 0.05%，頭目不掉卡。",
-          "Base card rates on Normal are 0.1% for regular and rare monsters and 1% for bosses. On Easy these fall to 0.05% and zero respectively.")) +
-        `<div class="wk-links wk-drops">${[...cards].map(cardLink).join("")}</div>` +
-        p(t(`頭飾插迷幻之王卡片可縮短 20% 詠唱時間，冷卻時間不變。鞋子再插${cardLink(4168)}，最大 HP 額外 +10%。`,
-          `Dark Illusion on headgear cuts cast time by 20% without affecting cooldowns. Add ${cardLink(4168)} to your shoes for +10% max HP.`))) +
-      links("stages","online","run");
-  });
-
-  appendGuide("pets",()=>box(t("愛麗絲女僕的寵物蛋","Alice’s egg"),p(aliceNote) +
-    wikiLink("knights",t("組隊孵化與進化愛麗莎","Party hatching and evolving Aliza"),"alice-guide")));
+  appendGuide("pets",()=>`<div data-wk-key="alice-guide">` + box(t("愛麗絲女僕與愛麗莎","Alice and Aliza"),
+    p(wikiLink("stages",stage(KNIGHTS_ID).name,KNIGHTS_ID) + " · " + aliceNote) +
+    p(t("只要有人還沒有愛麗絲，擊敗她時全隊就有一次掉蛋機會。卡片另外判定。撿起蛋後，所有尚未擁有她的隊員都會在結算時孵化。",
+      "If anyone still needs Alice, the party gets one egg roll on defeat, separate from the card roll. Pick up the egg and everyone missing Alice hatches her at the results screen.")) +
+    p(t("親密度達 910（忠誠）後，到噴泉廣場或南門找寵物管理員進化。愛麗絲和她的親密度都會保留，愛麗莎的初始親密度為 250。",
+      "At 910 intimacy (Loyal), visit the Pet Keeper in the plaza or South Gate. You keep Alice and her intimacy. Aliza starts at 250.")) +
+    p(t("愛麗莎忠誠時，護甲 +2、受到傷害 −2%、技能與肉類治療量 +6%。組隊治療看施法者的加成，自己與隊友都受益。自然回血與吸血不受影響。",
+      "Loyal Aliza grants +2 armor, −2% damage taken and +6% healing from skills and meat. The caster’s bonus applies to self and allies. Regeneration and life steal are unchanged.")) +
+    `<div class="wk-links">${wikiLink("pets",mob(alice.id).name,alice.id)}${wikiLink("pets",t("愛麗莎","Aliza"),"aliza")}</div>`) + "</div>");
 
   add("festival",t("季節活動","Festivals"),t("燈籠節與薑餅城雪夜祭","Lantern & Snow Festivals"),data.santa,"xmas",()=>
     p(t("噴泉廣場和南門都有節慶 NPC。組隊從隊伍選關出發，必定出現稀有頭目，不耗香或許願襪。單人可用同一種碎片製作保證出現的道具，出發前記得啟用。",
