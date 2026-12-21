@@ -26,6 +26,7 @@ try {
   await page.route("**/build/main-B5fPZH1M.js", route => route.fulfill({
     contentType: "text/javascript",
     body: main + `
+      import {progressStorage as fixtureProgress} from "../save-storage.js";
       window.stockTest = {
         make() {
           const inventory = Array.from({ length: 6000 }, (_, index) => ({
@@ -89,9 +90,9 @@ try {
           };
         },
         blockWrites(store) {
-          const original = Storage.prototype.setItem;
-          this.restoreWrites = () => { Storage.prototype.setItem = original; };
-          Storage.prototype.setItem = function(key, value) {
+          const original = fixtureProgress.setItem;
+          this.restoreWrites = () => { fixtureProgress.setItem = original; };
+          fixtureProgress.setItem = function(key, value) {
             if (key.endsWith("ro-survivors." + store + ".v1")) throw new DOMException("full", "QuotaExceededError");
             return original.call(this, key, value);
           };
