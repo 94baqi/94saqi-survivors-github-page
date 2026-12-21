@@ -161,6 +161,12 @@
 
 在完成 [guild-level-curve.sql](../server/guild-level-curve.sql) 及 [chat-history.sql](../server/chat-history.sql) 的帳號資料庫執行一次 [guild-research.sql](../server/guild-research.sql)，再同步更新戰鬥服務與前端。既有公會按等級取得研發點數。研發由帳號服務保存，角色還原與換角不影響已研發項目。詳見[伺服器設定](../server/README.md#公會研發)與[研發效果](guild-design.md#公會研發樹)。
 
+### 公會改名
+
+完成公會研發遷移後，在帳號資料庫執行 [guild-rename.sql](../server/guild-rename.sql)，再更新戰鬥服務與前端（含官方登入頁）。沿用 `ro_guild_action` 和 `ro_guild_snapshot`，舊版資料庫不顯示改名入口。
+
+只有現任會長可改名。帳號服務鎖定公會並核對本次會籍，成功後只更新名稱和下次可改名時間，公會 ID 保持不變。新舊公會都可立即首次改名，之後每次須間隔 5 天（120 小時）。重名、格式錯誤或名稱未變都不會開始計時。戰鬥服務在會員入場或續驗通行證時更新當場名稱，已結算的戰績不變。可用 `npm run test:guilds` 執行[改名與進度保留測試](../tests/guild-rename.sql)。
+
 ### 公會列表
 
 完成公會研發遷移後，執行 [guild-directory.sql](../server/guild-directory.sql)，再更新 [game-guard](../server/game-guard/README.md) 和前端。新公會會記錄成立時間。舊公會原先沒有這筆紀錄，遷移時以現有會員最早的入會時間估算，之後退會或移交會長都不影響排序。

@@ -8,7 +8,8 @@ const errors = {
   denied:"你沒有這項權限。", changed:"會籍或邀請已變更，請確認最新名單。",
   invalid:"請檢查字數、特殊字元或重複的職稱。", already_joined:"玩家已加入公會。",
   pending:"已有入會申請或邀請，請查看待處理項目。", missing:"找不到該公會或玩家，請確認名稱或對方是否還在南門。",
-  full:"公會人數已達上限。", name_taken:"這個公會名稱已有人使用，華麗金屬已保留。",
+  full:"公會人數已達上限。", name_taken:"這個公會名稱已有人使用。",
+  name_unchanged:"請輸入與目前不同的公會名稱。", rename_cooldown:"尚未到下次可改名的時間。",
   profile_required:"請先設定玩家 ID。", metal_required:"請先至南門領取華麗金屬。",
   town_required:"請在南門連線後再領取。", transfer_required:"請先移交會長職位。",
   checked_in:"今天已簽到，明天再來吧。", level_max:"公會已達最高等級。",
@@ -241,6 +242,7 @@ export function installGuilds({getClient, getPublicClient, getOwner, whispers, r
       const next = await rpc("ro_guild_snapshot");
       if (reading !== read || !ready()) return;
       const switched = guild()?.member_id !== next.guild?.member_id;
+      const leaderChanged = (guild()?.rank===0) !== (next.guild?.rank===0);
       const oldBadge = badge();
       const wasRecruitable = canReceiveInvites(), couldInvite = rights()?.invite;
       const changed = JSON.stringify(data) !== JSON.stringify(next);
@@ -264,7 +266,7 @@ export function installGuilds({getClient, getPublicClient, getOwner, whispers, r
           JSON.stringify(oldBadge) !== JSON.stringify(badge())) town?.refresh();
       if (dialog.open && (force || switched || changed)) {
         const editing = content.contains(document.activeElement) && !document.activeElement.closest(".guild-directory-header,.guild-directory,.guild-application,.guild-application-reply");
-        if (force || switched || (tab==="research" || !editing) && !content.querySelector("[data-dirty]")) {
+        if (force || switched || (tab==="info" && leaderChanged) || (tab==="research" || !editing) && !content.querySelector("[data-dirty]")) {
           render();
         } else {
           // A settlement can arrive while a guild form has unsaved edits.
@@ -306,9 +308,10 @@ export function installGuilds({getClient, getPublicClient, getOwner, whispers, r
         after?.();
         message(success);
       } else {
-        message(errors[result] ?? "操作未完成，請重新整理。", true);
+        const reason = action==="create" && result==="name_taken" ? "這個公會名稱已有人使用，華麗金屬已保留。" : errors[result];
+        message(reason ?? "操作未完成，請重新整理。", true);
         const staleListing = action==="apply" && ["full","pending","missing"].includes(result);
-        if (action!=="research" && !staleListing && !["changed","denied","already_joined","checked_in","level_max","level_required"].includes(result)) return;
+        if (action!=="research" && !staleListing && !["changed","denied","already_joined","checked_in","level_max","level_required","rename_cooldown"].includes(result)) return;
       }
       // A concurrent broadcast must not supersede the post-write refresh.
       await load(true,true);
@@ -580,7 +583,7 @@ export function installGuilds({getClient, getPublicClient, getOwner, whispers, r
     content.append(picker(0, selected => submitForm(name, "建立公會", value => {
       if (value.length<2) return message(errors.invalid,true);
       const {emblem}=selected();
-      confirmAction("消耗一枚華麗金屬，創立「"+value+"」？名稱確定後無法修改。", "確認創立",
+      confirmAction("消耗一枚華麗金屬，創立「"+value+"」？", "確認創立",
         () => act("create",{value,emblem},"公會成立！",() => { proposed=""; createFirst=false; }));
     })));
   }
@@ -683,6 +686,27 @@ export function installGuilds({getClient, getPublicClient, getOwner, whispers, r
       el("small","累積戰功 "+total.toLocaleString("zh-TW")));
     return merit;
   }
+  function renderRename(g) {
+    if (g.rename_available_at) {
+      const next = new Date(g.rename_available_at).toLocaleString("zh-TW",{
+        timeZone:"Asia/Taipei",hourCycle:"h23",dateStyle:"short",timeStyle:"medium",
+      });
+      content.append(el("small","下次可改名時間　"+next+"（台灣時間）"));
+      return;
+    }
+    const rename = el("details",null,"guild-rename");
+    const name = field("新公會名稱（2–16 字）",16);
+    name.required = true;
+    name.minLength = 2;
+    rename.append(el("summary","公會改名"),el("small","每 5 天可免費改名一次，所有公會進度都會保留。"),
+      submitForm(name,"改名",value => {
+        if ([...value].length<2) return message("公會名稱需為 2–16 字。",true);
+        if (value===g.name) return message(errors.name_unchanged,true);
+        confirmAction("將「"+g.name+"」改為「"+value+"」？原名稱會立即釋出，5 天後才能再次改名。","確認改名",
+          () => act("rename",{value},"公會已改名為「"+value+"」。"));
+      }));
+    content.append(rename);
+  }
   function renderInfo(g) {
     const info = el("div",null,"guild-identity");
     const leader = g.members.find(m => m.rank===0);
@@ -724,6 +748,7 @@ export function installGuilds({getClient, getPublicClient, getOwner, whispers, r
         return act("emblem",design,design.pixels ? "已送審，通過前保留原會徽。" : "已更新會徽。");
       },true),g.pixels));
       content.append(change);
+      if (g.rename_available_at!==undefined) renderRename(g);
       if (g.members.length===1) {
         const remove = el("details"), name=field("輸入完整公會名稱",16);
         name.required = true;
