@@ -17,6 +17,7 @@ import { extensions } from "../extensions/index.js";
 import { GEFFEN_DUNGEON_STAGE } from "../standalone-geffen-dungeon.js";
 import { BLEED_ON_HIT, HIT_DRAIN_FRACTION, METEOR_ON_HIT } from "../standalone-card-triggers.js";
 import { ADVANCED_JOB_ATTRIBUTE_ATTACK_MULTIPLIER, applyAdvancedJobHp, applyMaxHpMultiplier } from "../standalone-advanced-progression.js";
+import { skillCardDamageMultiplier } from "../standalone-advanced-skills.js";
 import { advancedAppearance } from "../standalone-advanced-outfits.js";
 import { hasInjuredPartyMate, sharePartyHealPulse, sharePartyHealingZone, partyPotionTarget, applyPartyPotion } from "../standalone-party-healing.js";
 import { registerMonkAssassinWeaponDrops } from "../standalone-weapon-drops.js"; import { PYRAMID_WAVES } from "../standalone-pyramid.js"; import { ORC_VILLAGE_WAVES, ORC_VILLAGE_MOB_LEVELS } from "../standalone-orc-village.js"; import { LABYRINTH_WAVES, LABYRINTH_MOB_LEVELS } from "../standalone-labyrinth.js"; import { XMAS_SCRIPT, XMAS_BOSS_IDS, XMAS_COSMETICS, registerXmasItemNames } from "../standalone-xmas.js";
@@ -5431,6 +5432,8 @@ de(4136, "khalitzburg", "shield", 3, [
     `悪魔形モンスターから受けるダメージ -${uo(amount)}`
   ))(.30),
 ]);
+
+ha.damageMult.push((game, _enemy, hit) => skillCardDamageMultiplier(game, hit, SECOND_JOB_SKILL_IDS));
 
 const orcCardTargets = new Set(["orc_warrior", "orc_lady", "orc_baby", "orc_archer", "orc_skeleton", "high_orc"]);
 ha.damageMult.push((game, enemy, hit) => {
