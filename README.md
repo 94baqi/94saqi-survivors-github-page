@@ -146,6 +146,10 @@ Auto Sync 啟用後，約每 20 分鐘會檢查一次（GitHub 排程可能延�
 
 想改自己的版本，直接改 `main` 就好，改完會自動部署。之後有新版本時，Auto Sync 會像 Sync fork 一樣把正式版合併進來；如果和你的修改衝突，會停下並在紀錄中提示，不會覆蓋你的修改。
 
+### 使用自製素材
+
+把圖片、音效等素材依原本的路徑放進 [`custom-assets/`](custom-assets/)，例如 `custom-assets/cards/4001.png`，推送後就會自動套用並部署。不用重新打包，也不會和 Auto Sync 衝突。直接改 `assets/` 裡的檔案時，部分畫面仍會顯示舊圖。新增素材與搬移舊修改的方式見[自製素材說明](docs/custom-assets.md)。
+
 <details>
 <summary>已經有舊 fork？先更新一次同步工具</summary>
 
