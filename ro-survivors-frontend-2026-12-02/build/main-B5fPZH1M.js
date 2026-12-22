@@ -34,7 +34,6 @@ import { installPartyInvitationHint } from "../standalone-party-invite.js";
 import { loadStandaloneReleaseNotes, standaloneReleaseNotes, standaloneLatestRelease, renderSplashRelease } from "../standalone-news.js";
 import { capturePyramidPlayer, restorePyramidPlayer, restorePyramidDeityChoice, finishPyramidDeityChoice } from "../standalone-pyramid-player.js";
 import { BOSS_MODES, MAYA_CARD, WORLD_BOSS_BURROW_BONUS, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE, worldBossPoints } from "../standalone-world-boss-protocol.js";
-import { mountWorldBossArena, arenaName } from "../standalone-world-boss-arena.js";
 import { partyErrorText } from "../standalone-party-client.js";
 import { worldBossPlayerId, worldBossServer, askWorldBoss, createWorldBossRun, armWorldBossRun, disarmWorldBossRun, claimWorldBossRun, closeWorldBossRun, currentWorldBossRun, worldBossRunArmed, mountWorldBossHud, mountWorldBossResult, worldBossAvailability, worldBossPanelHtml, bossTitle, bossModeName, arenaEndings, mayaPrizesHtml, saveMayaRewards } from "../standalone-world-boss.js";
 import { ANT_NEST_STAGE, ANT_NEST_WORLD_LAYOUT, ANT_HELL_TRAITS, MAYA_ENRAGED_SPRITE, MAYA_PHASES, MAYA_ENRAGE, MAYA_EGGS, MAYA_PET, mayaWorldGear, mayaPhase, mayaEggSpots, mayaBurrowItem, MAYA_WORLD_LOOT_TIER, MAYA_WORLD_LOOT_LEVEL, MAYA_RELIC_QUALITY } from "../standalone-ant-hell.js";
@@ -1839,11 +1838,14 @@ function closeSharedHuntPick(game){
   if(game.hand&&"chest"in game.hand){game.zeny+=game.openingCost;game.openingChest=null;game.levelsAfterChest=false}
   game.hand=null;rf();ve("skill-tip");
 }
+let worldBossArena;
+// Loaded when a shared hunt sets out, not on the title screen.
+async function loadWorldBossArena(){worldBossArena??=await import("../standalone-world-boss-arena.js")}
 // Join the map everyone shares. Only the parts that need the game's own classes
 // are here; the connection and its rules are in standalone-world-boss-arena.js.
 function joinWorldBossArena(game,boss,run){
   const {endpoint,look,party}=run.arenaSeat;
-  return mountWorldBossArena({game,boss,run,endpoint,look,party,text:S,touch:tt,native:{
+  return worldBossArena.mountWorldBossArena({game,boss,run,endpoint,look,party,text:S,touch:tt,native:{
     avatar(row,label){
       const peer=new KA(row,game.entityLayer,label,120),ghost=new wU(game,()=>peer.player);
       peer.cast=(cast,targets)=>ghost.play(cast,targets);
@@ -1868,7 +1870,7 @@ function joinWorldBossArena(game,boss,run){
 // with the same window and speech bubbles as in a normal party battle.
 function mountHuntPartyChat(game,run,client){
   if(!createNativePartyChat||client.closed)return null;
-  const bubbles={game,bubbles:new Map(),labels:document.getElementById("run-labels"),myName:arenaName(run.name),
+  const bubbles={game,bubbles:new Map(),labels:document.getElementById("run-labels"),myName:worldBossArena.arenaName(run.name),
     mates:{values:()=>[...run.arena.team?.mates.values()??[]].filter(mate=>mate.avatar)}};
   const chat=createNativePartyChat({
     createChat:actions=>new mG(actions,{guest:true,channels:["general","party"],defaultChannel:"party",separateWhispers:true,links:false,whisper:false,whisperUnavailable:"戰鬥中不提供密語，請使用南門或隊伍頻道。",maxLength:160,history:[]}),
@@ -1876,7 +1878,7 @@ function mountHuntPartyChat(game,run,client){
   client.rebind({
     onStatus:status=>chat.status(status==="online"),
     onError:reason=>chat.system(partyErrorText(reason)),
-    onChat:message=>{chat.add(message.name,message.text,message.id===client.me);FU.prototype.bubble.call(bubbles,arenaName(message.name),message.text)},
+    onChat:message=>{chat.add(message.name,message.text,message.id===client.me);FU.prototype.bubble.call(bubbles,worldBossArena.arenaName(message.name),message.text)},
   });
   const clearBubbles=()=>{for(const bubble of bubbles.bubbles.values())bubble.el.remove();bubbles.bubbles.clear()};
   return {chat,clearBubbles,
@@ -9331,7 +9333,15 @@ async function startStandalonePartyHunt(characterId, client, hunt, onBack) {
   const gate = ce, title = bossTitle("world",S);
   // Without its chat the hunt still works.
   createNativePartyChat ??= (await import("../standalone-party-chat.js").catch(()=>null))?.createNativePartyChat;
-  const endpoint = await worldBossServer(undefined,"world"), current = st(characterId);
+  let endpoint;
+  try { await loadWorldBossArena(); endpoint = await worldBossServer(undefined,"world"); }
+  catch {
+    // Back to the gate, where the party is still waiting.
+    if (ce === gate) await enterStandaloneSouthGate(characterId, onBack);
+    qe(title, "無法載入多人戰場，請檢查網路後再試。", [{label:"確定",primary:true}]);
+    return;
+  }
+  const current = st(characterId);
   if (ce !== gate || !current) return;
   const run = createWorldBossRun({endpoint,mode:"world",pid:worldBossPlayerId(ds),name:current.name,job:current.promotion??current.job,view:null});
   run.arenaSeat = {endpoint,look:Yf(current),party:hunt.ticket,client};
@@ -10183,6 +10193,10 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
     const mode=huntModes[chosen];
     if(depart)goButton.disabled=true;
     const nestEndpoint=nestEndpoints[mode]??=await worldBossServer(undefined,mode);
+    if(depart&&mode==="world")try{await loadWorldBossArena()}catch{
+      goButton.disabled=false;
+      return say(S("No se ha podido cargar el mapa compartido. Comprueba tu conexión.","Couldn't load the shared map. Check your connection.","無法載入多人戰場，請檢查網路後再試。","Não foi possível carregar o mapa compartilhado. Verifique sua conexão.","共有マップを読み込めませんでした。接続を確認してください。"));
+    }
     const who={kind:"anon",id:nestPid,name:c.name,job:c.promotion??c.job};
     const view=await askWorldBoss(nestEndpoint,who);
     if(id!==requestId||!box.isConnected||g("special-dungeons").classList.contains("hidden"))return;

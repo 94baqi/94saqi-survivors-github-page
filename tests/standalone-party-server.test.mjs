@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {connect as connectSocket} from "node:net";
 import {WebSocket} from "ws";
 import {createPartyServer,partyOriginMatcher,PARTY_CLOSE} from "../server/party-server.mjs";
 import {dockerGateway,partyClientAddress} from "../server/party-address.mjs";
@@ -460,4 +461,17 @@ test("an offline member can be removed at once, but not while they still fight o
   b.send({t:"kick",mid:1});
   const room=await settled(b,room=>room.members.length===1);
   assert.deepEqual([room.leader,room.members[0].mid],[2,2]);
+});
+
+test("a connection that never sends a request cannot keep the service from closing and saving",{timeout:5000},async()=>{
+  let saved=0;
+  const boss={tick(){},save(){saved++;}};
+  const service=createPartyServer({worldBoss:boss,closeGraceMs:50});
+  const socket=connectSocket(Number(new URL(await service.listen()).port),"127.0.0.1");
+  socket.on("error",()=>{});
+  await new Promise(resolve=>socket.once("connect",resolve));
+  await new Promise(resolve=>setTimeout(resolve,50));
+  await service.close();
+  assert.equal(saved,1);
+  socket.destroy();
 });

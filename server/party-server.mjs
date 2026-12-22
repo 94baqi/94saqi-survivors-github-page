@@ -50,7 +50,7 @@ const streamState = view => view && JSON.stringify({now:view.now,active:view.act
   disabled:view.disabled,change:view.scheduleChanges?.[0],
   event:view.event&&(({top,feed,...event})=>event)(view.event)});
 
-export function createPartyServer({guildWar=null,worldBoss=null,sharedBoss=null,sharedBossArena=null,worldBossIdentity=anonymousWorldBossIdentity,trustedProxies=[],origins=[],allowLocal=true,maxRooms=32,reconnectMs=30000,runReconnectMs=180000,roomLifetimeMs=6*60*60*1000,now=Date.now,rateNow=now,log=()=>{}}={}) {
+export function createPartyServer({guildWar=null,worldBoss=null,sharedBoss=null,sharedBossArena=null,worldBossIdentity=anonymousWorldBossIdentity,trustedProxies=[],origins=[],allowLocal=true,maxRooms=32,reconnectMs=30000,runReconnectMs=180000,closeGraceMs=3000,roomLifetimeMs=6*60*60*1000,now=Date.now,rateNow=now,log=()=>{}}={}) {
   if(!Number.isInteger(maxRooms)||maxRooms<1||maxRooms>1024)throw new RangeError("MAX_ROOMS must be an integer between 1 and 1024");
   if(!allowLocal&&!origins.length)throw new Error("ALLOWED_ORIGINS is required in production");
   const rooms = new Map(), limits = new Map(), redirects = new Map(), cancelledQuick = new Map(), listed = partyOriginMatcher(origins);
@@ -660,7 +660,11 @@ export function createPartyServer({guildWar=null,worldBoss=null,sharedBoss=null,
       townStreams.clear();
       for(const ws of sockets.clients)ws.terminate();
       await new Promise(resolve=>sockets.close(resolve));
+      // Requests under way may finish, but a connection that never sent one would
+      // keep the service open until Docker kills it, before the save below.
+      const cut=setTimeout(()=>server.closeAllConnections(),closeGraceMs);
       await new Promise(resolve=>server.close(resolve));
+      clearTimeout(cut);
       // Saved after the last requests drained, so no late report is lost.
       for(const {boss} of bossEvents)try{boss?.save();}catch{}
     },
