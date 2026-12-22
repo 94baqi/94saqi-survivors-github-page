@@ -116,6 +116,14 @@ test("victories before 4:30 add 25%, 4:30 through 5:00 preserve HP, and later vi
   assert.equal(defeated(10, 727400), 582000);
 });
 
+test("the target time and both HP steps can be changed", () => {
+  const next = (minutes, options) => nextWorldBossPool(100000, { result: "defeated", minutes, share: 0, goal: 10, grow: .5, shrink: .1, ...options });
+  assert.deepEqual([8.99, 9, 10, 10.01].map(minutes => next(minutes)), [150000, 100000, 100000, 90000]);
+  assert.deepEqual([next(1, { grow: 0 }), next(20, { shrink: 0 })], [100000, 100000]);
+  assert.equal(next(30, { result: "escaped", share: .05 }), 95000);
+  assert.equal(next(30, { result: "escaped", share: .8 }), 90000);
+});
+
 test("phases, points and reports follow the design", () => {
   assert.deepEqual([1, .67, .66, .34, .33, 0].map(worldBossPhase), [1, 1, 2, 2, 3, 3]);
   assert.equal(worldBossPoints(500, 1000), 500);

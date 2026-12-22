@@ -298,15 +298,41 @@ test("strength starts at each event's own values and only valid changes are take
   set(world,{attack:650,size:200,casting:150,spread:5,spreadMax:10,bar:400});
   assert.deepEqual(world.strength,{attack:6.5,size:2,casting:1.5,spread:5,spreadMax:10,bar:4});
   assert.deepEqual(world.view().event.strength,{attack:6.5,size:2});
-  for(const bad of [{attack:9},{attack:5001},{attack:100.5},{size:251},{casting:0},{spread:0},{spreadMax:21},{bar:"400"},{crowd:1},{extra:1}]){
+  for(const bad of [{attack:9},{attack:5001},{attack:100.5},{size:251},{casting:0},{spread:0},{spreadMax:21},{bar:"400"},{crowd:1},{goal:0},{goal:121},{goal:4.5},{grow:301},{grow:-1},{shrink:91},{extra:1}]){
     const s=read(world);
     assert.equal(world.manage("operator",{mode:"now",rules:{...s.rules,...bad},version:s.version}).error,"invalid",JSON.stringify(bad));
   }
 });
 
+test("each boss follows its own target time and HP steps",()=>{
+  let now=noon+minute;
+  const make=options=>{const boss=createWorldBoss({now:()=>now,firstPool:50000,...options});return boss;};
+  const dungeon=make({}),plain=make({});
+  assert.deepEqual([read(plain).rules.goal,read(plain).rules.grow,read(plain).rules.shrink],[5,25,20]);
+  set(dungeon,{goal:20,grow:60,shrink:10});
+  const hunter=n=>({key:"anon:player-000000000000"+n,name:"獵人"+n,job:"knight",run:"test-hero-"+n});
+  let seq=0;
+  while([dungeon,plain].some(boss=>boss.view().event.result===null)){
+    now+=3000;seq++;
+    for(const boss of [dungeon,plain])if(boss.view().event.result===null)for(let n=1;n<=3;n++)boss.report({...hunter(n),seq,points:600});
+  }
+  const minutes=(dungeon.view().event.endedAt-dungeon.view().event.startsAt)/minute;
+  assert.ok(minutes<4.5,"both fell early: "+minutes);
+  assert.deepEqual([read(dungeon).adaptive,read(plain).adaptive],[80000,62500]);
+});
+
+// The live service before the HP rules knew the strength but not these three.
+test("rules without the HP steps keep the ones in force",()=>{
+  const boss=createWorldBoss({mode:"world",now:()=>noon+31*minute});
+  set(boss,{goal:8,grow:40,shrink:5});
+  const s=read(boss),{goal,grow,shrink,...rules}=s.rules;
+  const next=boss.manage("operator",{mode:"now",rules:{...rules,attack:450},version:s.version}).rules;
+  assert.deepEqual([next.goal,next.grow,next.shrink,next.attack],[8,40,5,450]);
+});
+
 test("rules from an older dashboard or snapshot keep the strength in force",t=>{
   let now=noon+minute;
-  const file=fileFor(t),strong=["attack","size","casting","spread","spreadMax","bar","crowd"];
+  const file=fileFor(t),strong=["attack","size","casting","spread","spreadMax","bar","crowd","goal","grow","shrink"];
   const old=rules=>Object.fromEntries(Object.entries(rules).filter(([k])=>!strong.includes(k)));
   let boss=createWorldBoss({file,now:()=>now});
   set(boss,{attack:200});

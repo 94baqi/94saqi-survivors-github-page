@@ -179,19 +179,22 @@ export function validWorldBossRequest(value) {
   return { ...request, run: value.run, seq: value.seq, points: value.points, burrows };
 }
 
+// How the next pool follows from a hunt: beaten sooner than 90% of goal minutes
+// it grows, later than goal it shrinks. The dashboard can change all three.
+export const WORLD_BOSS_TUNING = Object.freeze({ goal: 5, grow: .25, shrink: .2 });
 // Measure real minutes from the event opening, independent of the hunt window.
-export function nextWorldBossPool(pool, { result, minutes, share, players = 1, min = WORLD_BOSS_MIN_POOL }) {
+export function nextWorldBossPool(pool, { result, minutes, share, players = 1, min = WORLD_BOSS_MIN_POOL, goal = WORLD_BOSS_TUNING.goal, grow = WORLD_BOSS_TUNING.grow, shrink = WORLD_BOSS_TUNING.shrink }) {
   let next = pool;
   if (result === "defeated") {
-    if (minutes < 4.5) next = pool * 1.25;
-    else if (minutes <= 5) {
-      // Keep the exact pool from 4:30 through 5:00, even for non-round starting HP.
+    if (minutes < goal * .9) next = pool * (1 + grow);
+    else if (minutes <= goal) {
+      // Keep the exact pool in between (by default 4:30 through 5:00), even for non-round starting HP.
       return Math.max(min, pool);
     } else {
-      // Round up to a hundred so the reduction never exceeds 20%.
-      next = Math.ceil(pool * .8 / 100) * 100;
+      // Round up to a hundred so the reduction never exceeds shrink.
+      next = Math.ceil(pool * (1 - shrink) / 100) * 100;
     }
-  } else if (result === "escaped" && players > 0) next = pool * Math.max(.8, 1 - share);
+  } else if (result === "escaped" && players > 0) next = pool * Math.max(1 - shrink, 1 - share);
   return Math.max(min, Math.round(next / 100) * 100);
 }
 
