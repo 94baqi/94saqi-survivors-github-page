@@ -14,12 +14,12 @@ await mkdir(results, { recursive: true });
 const now = () => Date.parse("2026-12-22T12:35:00+08:00");
 const events = { world: createWorldBoss({ mode: "world", now, firstPool: 300000 }), dungeon: createWorldBoss({ now, minutes: 60, firstPool: 360000 }) };
 // A battle service from before these settings.
-const strong = ["attack", "size", "casting", "spread", "spreadMax", "bar", "crowd"], tuning = ["goal", "grow", "shrink"];
+const strong = ["attack", "size", "casting", "spread", "spreadMax", "bar", "crowd"], tuning = ["goal", "grow", "shrink"], rate = ["rateFirst", "rateMax", "rateRamp"];
 const sent = [];
 events.old = { manage(actor, request) {
   sent.push(request);
   const state = structuredClone(events.dungeon.manage(actor, { mode: "read" }));
-  for (const key of [...strong, ...tuning]) delete state.rules[key];
+  for (const key of [...strong, ...tuning, ...rate]) delete state.rules[key];
   delete state.adaptivePart;
   return state;
 } };
@@ -27,7 +27,7 @@ events.old = { manage(actor, request) {
 events.strong = { manage(actor, request) {
   sent.push(request);
   const state = structuredClone(events.dungeon.manage(actor, { mode: "read" }));
-  for (const key of tuning) delete state.rules[key];
+  for (const key of [...tuning, ...rate]) delete state.rules[key];
   return state;
 } };
 const stub = `import {warDashboard} from "./war.js";
@@ -79,7 +79,7 @@ try {
   assert.ok(!changes.includes("體型"));
   await page.locator("#war-commit").click();
   await page.getByText("設定已生效。").waitFor();
-  assert.deepEqual(events.world.strength, { attack: 6, size: 1.5, casting: 1, spread: 5, spreadMax: 6, bar: 4 });
+  assert.deepEqual(events.world.strength, { attack: 6, size: 1.5, casting: 1, spread: 5, spreadMax: 6, bar: 4, rate: 300 });
   assert.equal(events.world.pool, 50000);
   assert.equal(events.world.view().event.max, 300000);
   // How automatic HP follows from a hunt.
@@ -87,6 +87,13 @@ try {
   assert.match(await page.locator("#boss-tuning-hint").innerText(), /^不到 4 分 30 秒打完，下一場 \+25%。4 分 30 秒到 5 分鐘之間打完不變。超過才打完 −20%/);
   for (const [name, text] of [["goal", "10"], ["grow", "50"], ["shrink", "10"]]) await field(name).fill(text);
   assert.match(await page.locator("#boss-tuning-hint").innerText(), /^不到 9 分鐘打完，下一場 \+50%。9 分鐘到 10 分鐘之間打完不變。超過才打完 −10%/);
+  // What one hunter can deal in a second.
+  assert.deepEqual(await Promise.all(rate.map(value)), ["220", "300", "5"]);
+  await field("rateFirst").fill("400");
+  await page.locator("#war-save").click();
+  assert.ok(!await page.locator("#war-confirm").isVisible(), "the first limit is above the highest");
+  for (const [name, text] of [["rateFirst", "150"], ["rateMax", "250"], ["rateRamp", "8"]]) await field(name).fill(text);
+  assert.match(await page.locator("#boss-rate-hint").innerText(), /^開場每人每秒最多 150 點，平均升到 8 分鐘後的 250 點。/);
   await page.locator('#war-form [value="now"]').check();
   await shot("boss-tuning-admin");
   await page.locator("#war-save").click();
@@ -94,7 +101,7 @@ try {
   await page.locator("#war-commit").click();
   await page.waitForFunction(() => document.querySelector('#war-form [name="goal"]').value === "10" && !document.querySelector("#war-form").inert);
   const tuned = events.world.manage("tester", { mode: "read" }).rules;
-  assert.deepEqual(tuning.map(key => tuned[key]), [10, 50, 10]);
+  assert.deepEqual([...tuning, ...rate].map(key => tuned[key]), [10, 50, 10, 150, 250, 8]);
   // A fixed HP does not use them, and a half-typed value does not block it.
   await field("goal").fill("");
   await field("hpMode").selectOption("fixed");
@@ -129,21 +136,21 @@ try {
   // An older service neither shows nor receives the fields.
   await open("strong", "world");
   assert.ok(await page.locator("#boss-strength").isVisible());
-  assert.ok(!await page.locator("#boss-tuning").isVisible());
+  for (const id of ["boss-tuning", "boss-rate"]) assert.ok(!await page.locator("#" + id).isVisible());
   await field("duration").fill("45");
   await page.locator("#war-save").click(); await page.locator("#war-commit").click();
   await page.waitForFunction(() => /生效|排入/.test(document.querySelector("#war-status").textContent));
   const partial = sent.find(request => request.mode !== "read");
-  assert.ok(tuning.every(key => !(key in partial.rules)) && partial.rules.attack === 100);
+  assert.ok([...tuning, ...rate].every(key => !(key in partial.rules)) && partial.rules.attack === 100);
   sent.length = 0;
   await open("old", "world");
-  for (const id of ["boss-strength", "boss-map", "boss-crowd", "boss-tuning"]) assert.ok(!await page.locator("#" + id).isVisible(), id);
+  for (const id of ["boss-strength", "boss-map", "boss-crowd", "boss-tuning", "boss-rate"]) assert.ok(!await page.locator("#" + id).isVisible(), id);
   await field("duration").fill("45");
   await page.locator("#war-save").click(); await page.locator("#war-commit").click();
   await page.waitForFunction(() => /生效|排入/.test(document.querySelector("#war-status").textContent));
   const write = sent.find(request => request.mode !== "read");
   assert.equal(write.rules.duration, 45);
-  assert.ok([...strong, ...tuning].every(key => !(key in write.rules)));
+  assert.ok([...strong, ...tuning, ...rate].every(key => !(key in write.rules)));
   assert.deepEqual(errors, []);
   console.log("Boss strength dashboard: OK");
 } finally {

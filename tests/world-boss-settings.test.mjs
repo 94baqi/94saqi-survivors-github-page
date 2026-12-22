@@ -292,13 +292,13 @@ test("public list, player status and south gate stream agree on a pending reopen
 test("strength starts at each event's own values and only valid changes are taken",()=>{
   const now=()=>noon+31*minute;
   const world=createWorldBoss({mode:"world",now}),dungeon=createWorldBoss({now});
-  assert.deepEqual(world.strength,{attack:3,size:1.5,casting:1,spread:15,spreadMax:6,bar:1});
-  assert.deepEqual(dungeon.strength,{attack:1,size:1,casting:1,spread:15,spreadMax:6,bar:1});
+  assert.deepEqual(world.strength,{attack:3,size:1.5,casting:1,spread:15,spreadMax:6,bar:1,rate:300});
+  assert.deepEqual(dungeon.strength,{attack:1,size:1,casting:1,spread:15,spreadMax:6,bar:1,rate:300});
   assert.deepEqual(world.view().event.strength,{attack:3,size:1.5});
   set(world,{attack:650,size:200,casting:150,spread:5,spreadMax:10,bar:400});
-  assert.deepEqual(world.strength,{attack:6.5,size:2,casting:1.5,spread:5,spreadMax:10,bar:4});
+  assert.deepEqual(world.strength,{attack:6.5,size:2,casting:1.5,spread:5,spreadMax:10,bar:4,rate:300});
   assert.deepEqual(world.view().event.strength,{attack:6.5,size:2});
-  for(const bad of [{attack:9},{attack:5001},{attack:100.5},{size:251},{casting:0},{spread:0},{spreadMax:21},{bar:"400"},{crowd:1},{goal:0},{goal:121},{goal:4.5},{grow:301},{grow:-1},{shrink:91},{extra:1}]){
+  for(const bad of [{attack:9},{attack:5001},{attack:100.5},{size:251},{casting:0},{spread:0},{spreadMax:21},{bar:"400"},{crowd:1},{goal:0},{goal:121},{goal:4.5},{grow:301},{grow:-1},{shrink:91},{rateFirst:9},{rateMax:5001},{rateRamp:0},{rateFirst:301},{extra:1}]){
     const s=read(world);
     assert.equal(world.manage("operator",{mode:"now",rules:{...s.rules,...bad},version:s.version}).error,"invalid",JSON.stringify(bad));
   }
@@ -321,6 +321,21 @@ test("each boss follows its own target time and HP steps",()=>{
   assert.deepEqual([read(dungeon).adaptive,read(plain).adaptive],[80000,62500]);
 });
 
+test("each boss limits a hunter's damage by its own rate, from the next report on",()=>{
+  let now=noon,seq=0;
+  const boss=createWorldBoss({now:()=>now,firstPool:900000});
+  const hit=()=>{now+=2000;const before=boss.view().event.left;
+    boss.report({key:"anon:player-0000000000001",name:"獵人",job:"knight",run:"test-hero-1",seq:++seq,points:90000});
+    return before-boss.view().event.left;};
+  hit();
+  assert.ok(Math.abs(hit()-441.6)<1.1,"220 a second at first");
+  set(boss,{rateFirst:1000,rateMax:1000});
+  assert.equal(boss.strength.rate,1000);
+  assert.ok(Math.abs(hit()-2000)<1.1);
+  set(boss,{rateFirst:50,rateMax:50});
+  assert.ok(Math.abs(hit()-100)<1.1);
+});
+
 // The live service before the HP rules knew the strength but not these three.
 test("rules without the HP steps keep the ones in force",()=>{
   const boss=createWorldBoss({mode:"world",now:()=>noon+31*minute});
@@ -332,7 +347,7 @@ test("rules without the HP steps keep the ones in force",()=>{
 
 test("rules from an older dashboard or snapshot keep the strength in force",t=>{
   let now=noon+minute;
-  const file=fileFor(t),strong=["attack","size","casting","spread","spreadMax","bar","crowd","goal","grow","shrink"];
+  const file=fileFor(t),strong=["attack","size","casting","spread","spreadMax","bar","crowd","goal","grow","shrink","rateFirst","rateMax","rateRamp"];
   const old=rules=>Object.fromEntries(Object.entries(rules).filter(([k])=>!strong.includes(k)));
   let boss=createWorldBoss({file,now:()=>now});
   set(boss,{attack:200});

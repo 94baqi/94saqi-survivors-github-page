@@ -131,21 +131,25 @@ export function worldBossPoints(damage, maxHp) {
   return maxHp > 0 && damage > 0 ? damage / maxHp * WORLD_BOSS_POINTS_PER_BAR : 0;
 }
 
-export function worldBossPointsPerSecond(elapsedSecs) {
-  const progress = Math.max(0, Math.min(1, elapsedSecs / WORLD_BOSS_RAMP_SECS));
-  return WORLD_BOSS_INITIAL_POINTS_PER_SEC + (WORLD_BOSS_MAX_POINTS_PER_SEC - WORLD_BOSS_INITIAL_POINTS_PER_SEC) * progress;
+// The dashboard can change all three: first and max in points, ramp in seconds.
+export const WORLD_BOSS_RATE = Object.freeze({
+  first: WORLD_BOSS_INITIAL_POINTS_PER_SEC, max: WORLD_BOSS_MAX_POINTS_PER_SEC, ramp: WORLD_BOSS_RAMP_SECS,
+});
+export function worldBossPointsPerSecond(elapsedSecs, { first, max, ramp } = WORLD_BOSS_RATE) {
+  const progress = Math.max(0, Math.min(1, elapsedSecs / ramp));
+  return first + (max - first) * progress;
 }
 
 // Integrate over one reporting interval in milliseconds since event start.
 // The midpoint is the exact average for the linear part. Split off any time
-// beyond the ramp so crossing the 300-second boundary is counted correctly.
-export function worldBossPointLimit(fromMs, toMs) {
+// beyond the ramp so crossing its end is counted correctly.
+export function worldBossPointLimit(fromMs, toMs, rate = WORLD_BOSS_RATE) {
   const start = Math.max(0, fromMs);
   if (toMs <= start) return 0;
-  const rampMs = Math.max(0, Math.min(toMs, WORLD_BOSS_RAMP_SECS * 1000) - start);
+  const rampMs = Math.max(0, Math.min(toMs, rate.ramp * 1000) - start);
   const flatMs = toMs - start - rampMs;
-  const average = worldBossPointsPerSecond((start + rampMs / 2) / 1000);
-  return (rampMs * average + flatMs * WORLD_BOSS_MAX_POINTS_PER_SEC) / 1000;
+  const average = worldBossPointsPerSecond((start + rampMs / 2) / 1000, rate);
+  return (rampMs * average + flatMs * rate.max) / 1000;
 }
 
 // Summing fractional reports can leave a whole point just below an integer.

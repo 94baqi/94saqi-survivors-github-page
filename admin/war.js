@@ -13,12 +13,14 @@ const bossLabels={
   enabled:"開放活動",schedule:"排程",days:"開放日",times:"開放時刻",startMinute:"開戰時間",
   interval:"間隔（分）",duration:"每場（分）",auto:"血量模式",hp:"固定血量",crowd:"總血量",
   goal:"目標時間（分）",grow:"太快打完增加（%）",shrink:"太慢打完減少（%）",
+  rateFirst:"開場每秒上限（點）",rateMax:"最高每秒上限（點）",rateRamp:"升到最高（分）",
   attack:"攻擊力（%）",size:"體型（%）",
   casting:"出招頻率（%）",spread:"每幾人多震一個目標",spreadMax:"地震目標上限",bar:"鑽地血條厚度（%）",
 };
 // An older battle service does not know these rules, so they are neither shown
 // nor sent there. The last group needs the shared map.
 const tuningFields={goal:[1,120],grow:[0,300],shrink:[0,90]};
+const rateFields={rateFirst:[10,5000],rateMax:[10,5000],rateRamp:[1,120]};
 const strengthFields={
   "boss-body":{attack:[10,5000],size:[50,250]},
   "boss-casts":{casting:[50,200],spread:[1,100],spreadMax:[1,20],bar:[50,2000]},
@@ -109,7 +111,7 @@ export function warDashboard({rpc,denied}){
       el(group).append(label);
     }
   }
-  for(const [group,limits] of Object.entries({"boss-goal":tuningFields,...strengthFields})){
+  for(const [group,limits] of Object.entries({"boss-goal":tuningFields,"boss-rate-fields":rateFields,...strengthFields})){
     for(const [name,[min,max]] of Object.entries(limits)){
       const label=make("label",bossLabels[name]),input=document.createElement("input");
       Object.assign(input,{name,type:"number",min,max,step:1,required:true});
@@ -158,8 +160,8 @@ export function warDashboard({rpc,denied}){
     fields.rightTime.value=time(dual?r.rightMinute:1380);
     fields.rightDuration.value=dual?r.rightDuration:30;
     const strong=!!boss&&strengthRules.every(k=>k in state.rules);
-    tunable=!!boss&&Object.keys(tuningFields).every(k=>k in state.rules);
-    for(const [id,shown] of [["boss-crowd",strong],["boss-strength",strong],["boss-map",strong&&boss==="world"]]){
+    tunable=!!boss&&Object.keys({...tuningFields,...rateFields}).every(k=>k in state.rules);
+    for(const [id,shown] of [["boss-crowd",strong],["boss-rate",tunable],["boss-strength",strong],["boss-map",strong&&boss==="world"]]){
       const part=document.getElementById(id);
       part.hidden=!shown;
       for(const input of part.querySelectorAll("input"))input.disabled=!shown;
@@ -232,6 +234,9 @@ export function warDashboard({rpc,denied}){
         "不到 "+clock(r.goal*54)+"打完，下一場 +"+r.grow+"%。"+clock(r.goal*54)+"到 "+clock(r.goal*60)+"之間打完不變。超過才打完 −"+r.shrink+
         "%，時間到沒打完則依剩餘血量減少，最多 −"+r.shrink+"%。"+
         (r.goal>=r.duration?"目標時間不短於每場時間，打得完的場次都會加血。":"");
+      if(tunable)document.getElementById("boss-rate-hint").textContent=
+        "開場每人每秒最多 "+r.rateFirst+" 點，平均升到 "+r.rateRamp+" 分鐘後的 "+r.rateMax+" 點。超過的傷害不扣王的血量，也不列入排行。";
+      fields.rateFirst.setCustomValidity(tunable&&r.rateFirst>r.rateMax?"開場上限不能高於最高上限。":"");
       if(boss==="world"&&"bar" in r)document.getElementById("boss-map-hint").textContent=
         "地震目標："+[1,20,50,100].map(n=>n+" 人時 "+Math.min(r.spreadMax,1+Math.floor(n/(r.spread||1)))+" 個").join("、")+
         "。血條厚度以每位正在攻擊的玩家一條為 100，越厚越久才鑽地一次，不影響總血量。";
@@ -383,7 +388,7 @@ export function warDashboard({rpc,denied}){
       for(const input of section.querySelectorAll("input"))input.disabled=isBoss;
     }
     document.getElementById("boss-health").hidden=!boss;
-    for(const id of ["boss-tuning","boss-strength","boss-map"]){
+    for(const id of ["boss-tuning","boss-rate","boss-strength","boss-map"]){
       const part=document.getElementById(id);
       part.hidden=true;
       for(const input of part.querySelectorAll("input"))input.disabled=true;

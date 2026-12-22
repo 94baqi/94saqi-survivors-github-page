@@ -143,13 +143,16 @@ test("phases, points and reports follow the design", () => {
 });
 
 test("the rate rises linearly with event time and stops rising at 300 real seconds", () => {
-  assert.deepEqual([-1, 0, 75, 150, 225, 300, 600].map(worldBossPointsPerSecond),
+  assert.deepEqual([-1, 0, 75, 150, 225, 300, 600].map(secs => worldBossPointsPerSecond(secs)),
     [220, 220, 240, 260, 280, 300, 300]);
   assert.equal(worldBossPointLimit(-2000, 0), 0);
   assert.equal(worldBossPointLimit(149000, 151000), 520);
   assert.equal(worldBossPointLimit(300000, 302000), 600);
   assert.ok(Math.abs(worldBossPointLimit(299000, 301000) - (600 - 2 / 15)) < 1e-9);
   assert.equal(worldBossPointLimit(0, 300000), 78000);
+  const rate = { first: 100, max: 500, ramp: 120 };
+  assert.deepEqual([0, 60, 120, 900].map(secs => worldBossPointsPerSecond(secs, rate)), [100, 300, 500, 500]);
+  assert.equal(worldBossPointLimit(0, 180000, rate), 36000 + 30000);
 });
 
 test("full two-second batches agree with the integrated cap on the leaderboard and result screen", async () => {
