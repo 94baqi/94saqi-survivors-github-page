@@ -1,6 +1,7 @@
 import {bossWindow,initialBossRules,manualBoss,validBossRules} from "./world-boss-settings.mjs";
 import { logContributions, mergeContributions, recordContribution } from "./world-boss-contributions.mjs";
 import { readFileSync, writeFileSync, renameSync } from "node:fs";
+import { createWorldBossHistory } from "./world-boss-history.mjs";
 import {
   WORLD_BOSS_FIRST_POOL, WORLD_BOSS_POOL_SCALE, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_DEFAULT_TIMES,
   WORLD_BOSS_DEFAULT_MINUTES, WORLD_BOSS_NOTICE_MINUTES, WORLD_BOSS_NOTICES, WORLD_BOSS_FEED_KEEP, WORLD_BOSS_FEED_SHOWN, WORLD_BOSS_LOW_SHARE, WORLD_BOSS_BURROW_BONUS,
@@ -76,13 +77,46 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
       if (error.code !== "ENOENT") log(`${label} snapshot unreadable: ${error.message}`);
     }
   }
+  // The live snapshot keeps only one event. Archive it on upgrade, including
+  // a completed hunt from a server that did not yet keep history.
+  let history;
+  try { history = createWorldBossHistory(file); }
+  catch (error) { log(`${label} history unavailable: ${error.message}`); }
+  const pendingHistory = [];
+  function saveSnapshot() {
+    // Keep the original draw and its retry receipt safe even if archiving fails.
+    if (file && dirty) {
+      const snapshot = { v: 3, pool, ...(ctl.cursor?{bossControl:ctl}:{}), aliases: [...aliases],
+        event: event && { ...event, players: [...event.players.values()].map(player => ({ ...player, runs: [...player.runs] })) } };
+      writeFileSync(`${file}.tmp`, JSON.stringify(snapshot), {mode:0o600,flush:true});
+      renameSync(`${file}.tmp`, file);
+      dirty = false;
+    }
+  }
   function save() {
-    if (!file || !dirty) return;
-    const snapshot = { v: 3, pool, ...(ctl.cursor?{bossControl:ctl}:{}), aliases: [...aliases],
-      event: event && { ...event, players: [...event.players.values()].map(player => ({ ...player, runs: [...player.runs] })) } };
-    writeFileSync(`${file}.tmp`, JSON.stringify(snapshot), {mode:0o600,flush:true});
-    renameSync(`${file}.tmp`, file);
-    dirty = false;
+    saveSnapshot();
+    while (pendingHistory.length) {
+      const pending = pendingHistory[0];
+      history.archive(pending.event, pending.ranked, pending.pool);
+      pendingHistory.shift();
+    }
+  }
+  function saveResult(ranked) {
+    if (history) pendingHistory.push({ event, ranked, pool });
+    try { save(); } catch (error) { log(`${label} save failed: ${error.message}`); }
+  }
+  if (event?.result && !event.cancelled) saveResult(ranking());
+
+  function registerRun(key, run, eventId, at = now()) {
+    tick(at);
+    if (!history || !event || event.result || at < event.startsAt || (eventId && event.id !== eventId)) return false;
+    try {
+      history.join(event.id, resolve(key), run);
+      return true;
+    } catch (error) {
+      log(`${label} tracking unavailable: ${error.message}`);
+      return false;
+    }
   }
 
   // Feed entries keep the player key so a view can mark one's own; views never show keys.
@@ -108,10 +142,13 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
     if (result === "defeated") event.rankWinners = ranked.slice(0, rewards.rankLimit)
       .map(({ key, active }, index) => ({ key, run: active, rank: index + 1 }));
     say(result, at, player, event.lastHit ? { reward: event.lastHit.reward } : {});
-    const players = ranked.length;
-    ctl.adaptive = nextWorldBossPool(event.max, { result, minutes: (at - event.startsAt) / 6e4, share: worldBossShare(event.left, event.max), players });
+    ctl.adaptive = nextWorldBossPool(event.max, {
+      result, minutes: (at - event.startsAt) / 6e4, share: worldBossShare(event.left, event.max), players: ranked.length,
+    });
     pool=ctl.rules.auto?ctl.adaptive:ctl.rules.hp;
     dirty = true;
+    // Persist before tick can replace a timed-out event with the next one.
+    saveResult(ranked);
     log(`${label} ${event.id} ${result} left=${Math.round(event.left)}/${event.max} players=${event.players.size} next=${pool}`);
     // A failed diagnostic write must never invalidate a victory or its receipt.
     try { logContributions(event, ranked, file, log, mode); }
@@ -274,7 +311,7 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
       dirty=true;
       // Persist the intent before changing live HP or closing the hunt.
       // If the second write fails, the persisted job is replayed on restart.
-      try { save(); }
+      try { saveSnapshot(); }
       catch(error){ctl=before;dirty=true;log(`${label} settings save failed`);return {error:"unavailable"};}
       tick(at);
     }
@@ -368,8 +405,6 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
       event.lastHit = { name: player.name, job: player.job, reward: worldBossLastHitItem(random, rewards.lastHitCard) };
       event.winningReport = { key, run: runId, seq };
       finish("defeated", at, player);
-      // Do not wait for the periodic snapshot to persist a completed draw.
-      try { save(); } catch (error) { log(`${label} save failed: ${error.message}`); }
     } else {
       const share = worldBossShare(event.left, event.max), next = worldBossPhase(share);
       if (next > phase) say("phase", at, player, { phase: next });
@@ -396,7 +431,8 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
     }
     winner.receipt = { eventId, run, claimId, rank: winner.rank, id: mayaWorldGear(random) };
     dirty = true;
-    try { save(); } catch (error) {
+    // A pending archive write must not invalidate an already saved receipt.
+    try { saveSnapshot(); } catch (error) {
       delete winner.receipt;
       log(`${label} rank claim save failed: ${error.message}`);
       return { status: "unavailable" };
@@ -428,5 +464,5 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
     return true;
   }
 
-  return { mode, manage, view, report, claimRankReward, link, tick, save, subscribe, get pool() { return pool; } };
+  return { mode, manage, view, report, claimRankReward, link, tick, save, subscribe, history, registerRun, get pool() { return pool; } };
 }

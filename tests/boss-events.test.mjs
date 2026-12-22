@@ -2,7 +2,7 @@
 // one battle service: own timetable, pool, standings, rewards, saves and settings.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -137,4 +137,69 @@ test("the south gate shows a line for each event", () => {
   assert.match(said[0], /^副本王：蟻后出現了/);
   ticker.destroy();
   assert.ok(feeds.world.closed && feeds.dungeon.closed && box.removed);
+});
+
+test("both events keep their own public record book and accept only honest loot reports", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "boss-history-"));
+  let now = NOON + 40 * MINUTE;
+  const make = mode => createWorldBoss({ mode, now: () => now, file: join(dir, mode + ".json"), minutes: 60, firstPool: 1000, random: () => 0.99 });
+  const app = createPartyServer({ worldBoss: make("dungeon"), sharedBoss: make("world"), now: () => now });
+  t.after(async () => { await app.close(); rmSync(dir, { recursive: true, force: true }); });
+  const base = await app.listen(), run = "run-history-0001";
+  const post = (path, body) => fetch(base + path, { method: "POST", headers: { "content-type": "application/json", origin: "http://127.0.0.1:8765" }, body: JSON.stringify(body) }).then(async r => ({ status: r.status, ...await r.json() }));
+  const get = path => fetch(base + path).then(async r => ({ status: r.status, ...await r.json() }));
+  const open = await post("/shared-boss", { ...who, trackRun: run });
+  assert.equal(open.tracked, true);
+  let seq = 0, state = open;
+  while (state.event.left > 0) {
+    now += MINUTE / 6;
+    state = await post("/shared-boss", { ...who, run, seq: ++seq, points: 300, eventId: open.event.id });
+    assert.ok(seq < 100);
+  }
+  const { lastHitReward } = state.report, id = open.event.id;
+  const listed = await get("/shared-boss/history");
+  assert.deepEqual([listed.total, listed.events[0].id, listed.events[0].result, listed.events[0].lastHit.reward], [1, id, "defeated", lastHitReward]);
+  assert.equal((await get("/world-boss/history")).total, 0, "the dungeon boss has its own book");
+  const board = await get("/shared-boss/leaderboard?by=lastHits&days=all");
+  assert.deepEqual(board.ranking.map(p => [p.name, p.lastHits]), [["測試", 1]]);
+  assert.equal((await get("/world-boss/leaderboard")).ranking.length, 0);
+  // Reported loot must match a registered run and the draw made by the server.
+  const loot = { burrows: 2, drops: [], picked: [], participation: null, rank: null, lastHit: lastHitReward };
+  const claim = { kind: "anon", id: PID, eventId: id, run, loot };
+  assert.equal((await post("/shared-boss/loot", { ...claim, loot: { ...loot, lastHit: 4146 } })).status, 400);
+  assert.equal((await post("/shared-boss/loot", { ...claim, run: "run-history-0002" })).status, 400);
+  assert.equal((await post("/world-boss/loot", claim)).status, 400);
+  assert.equal((await post("/shared-boss/loot", claim)).status, 200);
+  assert.equal((await post("/shared-boss/loot", { ...claim, loot: { ...loot, burrows: 9 } })).status, 400, "a report cannot be rewritten");
+  const detail = await get("/shared-boss/history/" + id);
+  assert.deepEqual([detail.ranking[0].name, detail.clientLoot.reported], ["測試", 1]);
+  assert.ok(!JSON.stringify([listed, board, detail]).includes(PID), "no player identifiers in public");
+  for (const path of ["/history?limit=0", "/history?limit=101", "/history?offset=-1", "/leaderboard?by=name", "/leaderboard?days=2"]) assert.equal((await get("/shared-boss" + path)).status, 400, path);
+  assert.equal((await get("/shared-boss/history/nothing")).status, 404);
+  for (const [path, name, other] of [["/world-boss", "副本王", "世界王"], ["/shared-boss", "世界王", "副本王"]]) {
+    const page = await fetch(base + path + "/records"), html = await page.text();
+    assert.match(page.headers.get("content-type"), /text\/html/);
+    assert.ok(html.includes(name) && !html.includes(other) && !html.includes("{{"));
+  }
+});
+
+test("a finished hunt from a save without a record book is added once, and records survive a restart", t => {
+  const dir = mkdtempSync(join(tmpdir(), "boss-upgrade-")), file = join(dir, "world-boss.json");
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  let now = NOON + MINUTE;
+  const start = () => createWorldBoss({ now: () => now, file, firstPool: 1000 });
+  let boss = start();
+  boss.report({ key: "anon:one", name: "甲", job: "knight", run: "run-upgrade-01", seq: 1, points: 200 });
+  now = NOON + 30 * MINUTE;
+  boss.tick();
+  assert.equal(boss.history.list(10, 0).total, 1);
+  boss.save(); boss.history.close();
+  const snapshot = readFileSync(file, "utf8");
+  rmSync(file + ".history.sqlite");
+  writeFileSync(file, snapshot);
+  for (let restart = 0; restart < 2; restart++) {
+    boss = start();
+    assert.deepEqual(boss.history.list(10, 0).events.map(e => e.result), ["escaped"]);
+    boss.history.close();
+  }
 });

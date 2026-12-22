@@ -52,6 +52,7 @@ async function hunter(job, name, viewport, touch = false) {
   await context.addInitScript(() => localStorage.setItem("ro-survivors:settings", JSON.stringify({ lang: "zh-TW", muted: true })));
   const page = await context.newPage(), started = Date.now(), socket = [];
   page.on("websocket", ws => { if (!ws.url().includes("/shared-boss/socket")) return; socket.push(["open", Date.now() - started]); ws.on("close", () => socket.push(["close", Date.now() - started])); });
+  await page.addInitScript(() => { const Native = window.WebSocket; window.__closes = []; window.WebSocket = class extends Native { constructor(...args) { super(...args); if (String(args[0]).includes("/shared-boss/socket")) this.addEventListener("close", event => window.__closes.push([event.code, event.reason])); } }; });
   page.on("pageerror", error => { errors.push(`${name}: ${error.message}`); console.error("Page error:", name, error.message); });
   page.on("console", message => { if (message.type() === "warning" && /ghost|partida/.test(message.text())) errors.push(`${name}: ${message.text()}`); });
   await page.route("**/build/main-B5fPZH1M.js", route => route.fulfill({ contentType: "text/javascript", body: main + hook }));
@@ -68,9 +69,10 @@ async function hunter(job, name, viewport, touch = false) {
   const panel = await page.locator("#sd-detail").innerText();
   assert.match(panel, /同一張地圖迎戰同一隻蟻后，每張地圖最多 100 人/);
   await page.locator("#sd-go").click();
-  await page.waitForFunction(() => window.__arena.state()?.status === "live", undefined, { timeout: 90000 });
+  // Immortal from the first frame: on a busy computer a hunter could fall before the next step.
+  await page.waitForFunction(() => { const w = window.__arena.world(); if (w) w.god = true; return window.__arena.state()?.status === "live"; }, undefined, { timeout: 90000 });
   // Immortal and on automatic upgrades: this test is about the map.
-  await page.evaluate(() => { const w = window.__arena.world(); w.god = true; w.autoPick = true; w.autoDeity = true; w.autoChest = true; if (w.state === "levelup") w.events.onLevelUp(w.level); });
+  await page.evaluate(() => { const w = window.__arena.world(); w.god = true; w.autoPick = true; w.autoDeity = true; w.autoChest = true; if (w.state === "levelup") w.events.onLevelUp(w.rollChoices()); });
   return { page, name, socket: () => JSON.stringify(socket), state: () => page.evaluate(() => window.__arena.state()),
     shot: file => page.screenshot({ path: fileURLToPath(new URL(file, results)) }), close: () => context.close() };
 }
@@ -82,7 +84,7 @@ try {
   crowd = await joinBots(serviceUrl, 98);
   const [a, b] = await Promise.all([hunter("knight", "騎士甲", { width: 1280, height: 860 }), hunter("wizard", "法師乙", { width: 390, height: 844 }, true)]);
   await sleep(4000);
-  for (const p of [a, b]) { const now = await p.state(); if (now.status !== "live") console.log("Not live:", p.name, now.status, p.socket()); }
+  for (const p of [a, b]) { const now = await p.state(); if (now.status !== "live") console.log("Not live:", p.name, now.status, p.socket(), JSON.stringify(await p.page.evaluate(() => { const w = window.__arena.world(), r = w?.wbRun; return { closes: window.__closes, god: w?.god, dead: w?.player.dead, hp: w?.hp, state: w?.state, time: w?.time, finished: r?.finished, closed: r?.closed, ended: r?.ended, result: document.querySelector("#wb-result")?.innerText }; }))); }
   assert.deepEqual((await fetch(serviceUrl + "/shared-boss").then(r => r.json())).arena, { cap: 100, maps: 1, players: 100 });
   const gaps = [];
   for (let i = 0; i < 8; i++) {
@@ -240,8 +242,13 @@ try {
   assert.deepEqual(errors, []);
   console.log("World boss arena browser checks passed");
 } finally {
+  // Closing has hung on rare occasions: name the step instead of waiting forever.
+  let step = "browser";
+  const stuck = setTimeout(() => { console.error("Closing hangs at:", step, process.getActiveResourcesInfo().join(" ")); server.kill(); process.exit(1); }, 10000);
   crowd?.close();
   await browser?.close();
+  step = "service";
   await service.close().catch(() => {});
+  clearTimeout(stuck);
   server.kill();
 }

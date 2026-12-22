@@ -46,6 +46,13 @@ python3 serve_local.py --port 0 --party-server http://127.0.0.1:8787
 - **世界王**：多人同圖。路徑 `/shared-boss`，環境變數 `SHARED_BOSS_*`，快照 `SHARED_BOSS_FILE`（Compose 為 `/data/shared-boss.json`）。
 - **副本王**：原本的世界王，各打各的。路徑 `/world-boss`、環境變數 `WORLD_BOSS_*` 與快照都沿用，升級後紀錄與後台設定不變，舊版前端也照常使用。
 
+兩個活動各有公開的歷史紀錄，存在快照旁的 `<快照檔名>.history.sqlite`，只收錄已結束的場次，不公開玩家識別碼。備份時要連同快照一起保存。升級前已結束但還沒收錄的最後一場會自動補進去。
+
+- `GET /world-boss/records`：歷史紀錄頁。
+- `GET /world-boss/history?limit=24&offset=0`、`GET /world-boss/history/<場次>`：場次列表與單場排行，`limit` 為 1–100。
+- `GET /world-boss/leaderboard?days=7&by=points`：跨場排行。`days` 為 `1`、`7`、`30`、`all`；`by` 為 `points`、`lastHits`、`cards`。
+- `POST /world-boss/loot`：前端回報單場掉寶。只接受查詢時以 `trackRun` 登記過的戰鬥，最後一擊與排名獎品必須和伺服器的結果相符，回報後不能改寫。目前的網頁還沒有使用這個回報。
+
 以下以 `/world-boss` 說明的查詢、回報、`/stream`、`/rank-reward` 與 `/control`，在 `/shared-boss` 下用法相同，速率與連線上限各自計算。先更新戰鬥服務，再更新網頁與後台。
 
 最後一擊需要同步更新前端與戰鬥服務，重新建置服務容器。服務在全服血量歸零時只抽一次，蟻后卡片（4146）10%，后冠（2234）、王冠（2235）、防禦戒指（2615）各 30%。物品編號會出現在 `event.lastHit.reward`、擊敗動態與 SSE 的 `defeated.reward`。若設定了世界王快照，擊敗當下就寫入結果。舊版快照無物品欄位時只顯示名字。
@@ -367,6 +374,8 @@ insert into ro_guard.guild_emblem_reviewers(owner_id) values (:'reviewer'::uuid)
 伺服器也核發個人額外經驗及回血道具，驗證拾取來源並限制每份只能領取一次。`upgrade` 只接受已解鎖的升級序號及選項，或符合等級與配裝的神祇技能。服務依相同種子與歷次選擇重建技能及寶箱加成。Zeny、付費開箱扣款與實際拾取碰撞仍在玩家端處理。
 
 `npm run test:guild-war` 在本機執行天賦、選技、裝備和卡池比對，並在隔離的 PostgreSQL 和兩個瀏覽器中實測同場戰鬥。一般 `npm test` 包含伺服器計分、換場、重啟和 WebSocket 測試。調整原生職業、天賦、武器、技能或卡片資料後執行 `node scripts/build-guild-war-catalog.mjs` 更新共用目錄。
+
+城堡旗幟每 30 秒向帳號服務的 `ro_guild_war_emblems` 查詢城主公會目前的會徽，更新中的回合與旗幟，已結束的場次保留當時的會徽。帳號資料庫沒有這個函式時，只套用原本的下架清單。此函式的 SQL 尚未收進這個資料夾。
 
 南門公會戰公告沿用 `GET /town/stream` 的 SSE 連線。每次攻佔與整點結算會送出 `guild-war` 事件，內容包含場次、攻佔順序、公會名稱、會徽、原城主標記、攻佔次數及擊殺數，結算時包含守城獎勵與分數，不包含參戰憑證、帳號或角色名稱。結算無城主時 `guild` 為 `null`。只通知當下連線的訪客，重連時不重播。先更新戰鬥服務再發布前端。既有資料庫與配置紀錄可繼續使用。
 

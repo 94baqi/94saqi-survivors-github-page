@@ -3,6 +3,7 @@ import {guildWarFromEnv,mountGuildWar} from "./guild-war-socket.mjs";
 import {createDuelMatch} from "./duel-match.mjs";
 import {DUEL_CAPABILITY,isDuel} from "../ro-survivors-frontend-2026-12-02/standalone-duel-protocol.js";
 import http from "node:http";
+import {readFileSync} from "node:fs";
 import {createPvpMatch} from "./pvp-match.mjs";
 import {createPvpQueue} from "./pvp-queue.mjs";
 import {PVP_LIMIT,PVP_TRIP,PVP_TEAM_SIZES,PVP_RULES,PVP_RULES_VERSION,PVP_CAPABILITY,pvpRules,pvpTeamSize,pvpRoomLimit} from "../ro-survivors-frontend-2026-12-02/standalone-pvp-protocol.js";
@@ -46,6 +47,9 @@ export const anonymousWorldBossIdentity = ask => ask.kind==="anon" ? `anon:${ask
 // connection gets the public state when it opens, then "notice" events as they
 // happen and "state" when the pool changed (at most every WORLD_BOSS_STREAM_SECS).
 export const WORLD_BOSS_STREAM_LIMIT = 5000, WORLD_BOSS_STREAM_PER_IP = 12;
+const historyEventId = /^T?\d{12}$/;
+const historyRunId = /^[A-Za-z0-9_-]{8,40}$/;
+let recordsPage;
 const streamState = view => view && JSON.stringify({now:view.now,active:view.active,next:view.next,
   disabled:view.disabled,change:view.scheduleChanges?.[0],
   event:view.event&&(({top,feed,...event})=>event)(view.event)});
@@ -265,8 +269,8 @@ export function createPartyServer({guildWar=null,worldBoss=null,sharedBoss=null,
   // Two separate events with the same routes: the dungeon boss under the original
   // address and the world boss (BOSS_MODES in standalone-world-boss-protocol.js).
   const bossEvents=[
-    {path:"/world-boss",limit:"wb",boss:worldBoss,extra:()=>({})},
-    {path:"/shared-boss",limit:"sb",boss:sharedBoss,extra:()=>arena?{arena:arena.status()}:{}},
+    {path:"/world-boss",name:"副本王",limit:"wb",boss:worldBoss,extra:()=>({})},
+    {path:"/shared-boss",name:"世界王",limit:"sb",boss:sharedBoss,extra:()=>arena?{arena:arena.status()}:{}},
   ].map(event=>({...event,streams:new Set(),lastState:null}));
   const server=http.createServer(async(request,response)=>{
     const origin=request.headers.origin;
@@ -344,6 +348,44 @@ export function createPartyServer({guildWar=null,worldBoss=null,sharedBoss=null,
       request.on("close",()=>streams.delete(stream));
       return;
     }
+    if(huntPath==="/records" || huntPath==="/leaderboard" || huntPath==="/history" || huntPath?.startsWith("/history/")){
+      if(request.method!=="GET" || !hunt.boss?.history){json(404,{error:"missing"});return;}
+      try {
+        if(huntPath==="/records"){
+          recordsPage??=readFileSync(new URL("./world-boss-records.html",import.meta.url),"utf8");
+          response.writeHead(200,{"Content-Type":"text/html; charset=utf-8","X-Content-Type-Options":"nosniff",
+            "Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'"});
+          response.end(recordsPage.replaceAll("{{event}}",hunt.name));return;
+        }
+        const limit=Number(params.get("limit")??24),offset=Number(params.get("offset")??0);
+        if(!Number.isInteger(limit)||limit<1||limit>100||!Number.isSafeInteger(offset)||offset<0){json(400,{error:"bad_request"});return;}
+        hunt.boss.tick();
+        if(huntPath==="/leaderboard"){
+          const days=params.get("days")??"7",by=params.get("by")??"points";
+          if(!["1","7","30","all"].includes(days)||!["points","lastHits","cards"].includes(by)){json(400,{error:"bad_request"});return;}
+          json(200,hunt.boss.history.leaderboard(days==="all"?0:Math.floor(now()/60000)*60000-Number(days)*86400000,by,limit,offset));return;
+        }
+        if(huntPath==="/history"){json(200,hunt.boss.history.list(limit,offset));return;}
+        const id=huntPath.slice("/history/".length);
+        const detail=historyEventId.test(id)&&hunt.boss.history.detail(id,limit,offset);
+        if(!detail){json(404,{error:"missing"});return;}
+        json(200,detail);
+      }catch(error){log(`boss event ${hunt.path} history read failed: ${error.message}`);json(503,{error:"unavailable"});}
+      return;
+    }
+    if(huntPath==="/loot"){
+      try{
+        if(!hunt.boss?.history||request.method!=="POST")fail("missing");
+        if(limited(`wb-loot:${clientAddress(request)}`,1,600,60000))fail("rate");
+        const value=await body(request);
+        const ask=validWorldBossRequest({kind:value?.kind,id:value?.id});
+        if(!ask||typeof value.id!=="string"||typeof value.eventId!=="string"||!historyEventId.test(value.eventId)||typeof value.run!=="string"||!historyRunId.test(value.run))fail("bad_request");
+        const key=await worldBossIdentity(ask,request);if(!key)fail("unauthorized");
+        const ok=hunt.boss.history.receive(value.eventId,key,value.run,value.loot);
+        json(ok?200:400,{ok});
+      }catch(error){json(errors[error.code]??503,{error:errors[error.code]?error.code:"unavailable"});}
+      return;
+    }
     if(huntPath==="" || huntPath==="/rank-reward"){
       const {boss,extra}=hunt;
       try{
@@ -358,14 +400,16 @@ export function createPartyServer({guildWar=null,worldBoss=null,sharedBoss=null,
           fail("rate");
         }
         const validate=claim?validWorldBossRankClaim:validWorldBossRequest;
-        const ask=validate(await body(request));if(!ask)fail("bad_request");
+        const value=await body(request),ask=validate(value);if(!ask)fail("bad_request");
         const key=await worldBossIdentity(ask,request);if(!key)fail("unauthorized");
         if(claim){
           const reward=boss.claimRankReward({...ask,key});
           json(reward.status==="unavailable"?503:200,reward);return;
         }
+        const tracked=typeof value.trackRun==="string"&&historyRunId.test(value.trackRun)
+          &&(!ask.run||ask.run===value.trackRun)&&boss.registerRun(key,value.trackRun,value.eventId);
         const result=ask.run?boss.report({...ask,key}):null;
-        json(200,{...boss.view(key),...extra(),...result?{report:result}:{}});
+        json(200,{...boss.view(key),...extra(),...tracked?{tracked:true}:{},...result?{report:result}:{}});
       }catch(error){json(errors[error.code] ?? 500,{error:error.code ?? "internal"});}
       return;
     }
@@ -666,7 +710,10 @@ export function createPartyServer({guildWar=null,worldBoss=null,sharedBoss=null,
       await new Promise(resolve=>server.close(resolve));
       clearTimeout(cut);
       // Saved after the last requests drained, so no late report is lost.
-      for(const {boss} of bossEvents)try{boss?.save();}catch{}
+      for(const {boss,path} of bossEvents){
+        try{boss?.save();}catch(error){log(`boss event ${path} save failed: ${error.message}`);}
+        boss?.history?.close();
+      }
     },
   };
 }
