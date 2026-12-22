@@ -69,11 +69,13 @@ export function createWorldBossRun({ endpoint, pid, name, job, view = null, fetc
   let pending = 0, pendingDamage = 0, burrows = 0, batch = null, seq = 0, busy = null;
   const listeners = new Set();
   const run = {
-    id: runId(random), pid, state: view, receivedAt: Date.now(), replaced: false, earned: 0, sent: 0, failures: 0, game: null, closed: false,
+    id: runId(random), pid, name, state: view, receivedAt: Date.now(), replaced: false, earned: 0, sent: 0, failures: 0, game: null, closed: false,
     // Set by the battle: seconds left in this run, and how it ended ("time",
     // "escaped", "defeated", "dead"), for the HUD and the result screen.
     left: null, ended: null, lastHitReward: null, participation: null, rankReward: null,
     error: null, retryAt: 0,
+    // The shared map (standalone-world-boss-arena.js) and the seat to ask for.
+    arena: null, arenaSeat: null,
     get outstanding() { return pending + (batch?.points ?? 0); },
     joined: !!view?.active && !!view.event && !view.event.result, finished: false,
     // The event this run belongs to; points never go to a later one.
@@ -206,6 +208,7 @@ export function closeWorldBossRun() {
   const run = current;
   current = null;
   run?.hud?.remove();
+  run?.arena?.destroy();
   return run?.close();
 }
 
@@ -392,6 +395,13 @@ function reportStatus(run, text) {
 
 // Battle HUD: the shared pool under the boss bar, this run's time and the event
 // feed. text(es, en, zh, pt, ja).
+function arenaText(arena, text) {
+  const state = arena?.status();
+  if (state === "live") return `<span class="wb-room">${text("{n} jugadores en este mapa", "{n} players on this map", "同場 {n} 人", "{n} jogadores neste mapa", "このマップに{n}人").replace("{n}", arena.count)}</span>`;
+  if (state === "lost") return `<span class="wb-off">${text("Reconectando con los demás. Tus puntos siguen contando", "Reconnecting to the others. Your points still count", "正在重新連回多人戰場，期間照常計分", "Reconectando aos demais. Seus pontos continuam contando", "他のプレイヤーに再接続中。ポイントは加算されます")}</span>`;
+  return "";
+}
+
 export function mountWorldBossHud(run, text, doc = globalThis.document) {
   const hud = doc.createElement("div");
   hud.id = "wb-hud";
@@ -423,8 +433,9 @@ export function mountWorldBossHud(run, text, doc = globalThis.document) {
     const left = event && !over ? ` · ${clock(event.endsAt - serverNow)}` : "";
     const mine = run.left?.(), runLeft = mine != null && !run.ended ? `<span class="wb-run">${text("Esta partida termina en", "This run ends in", "本場剩餘", "Esta partida termina em", "今回の残り")} ${clock(mine * 1000)}</span>` : "";
     const issue = reportStatus(run, text);
+    const room = over || run.ended ? "" : arenaText(run.arena, text);
     status.innerHTML = `<div class="wb-bar"><i style="width:${(share * 100).toFixed(1)}%"></i></div>`
-      + `<span class="wb-pool">${pool}${left}</span>` + runLeft
+      + `<span class="wb-pool">${pool}${left}</span>` + runLeft + room
       + `<span class="wb-me">${text("Esta partida", "This run", "本場", "Esta partida", "今回")} ${format(run.earned)}`
       + ` · ${text("Total", "Total", "累積", "Total", "累計")} ${format(run.state?.me?.points ?? 0)}${run.state?.me?.rank ? ` (#${run.state.me.rank})` : ""}</span>`
       + (run.replaced ? `<span class="wb-off">${text("Otra partida tuya cuenta ahora: esta ya no suma", "Another run of yours is counting now: this one no longer adds", "你在另一個分頁或另一場正在計點，這一場不再計入", "Outra partida sua está contando agora: esta não soma mais", "別のプレイが集計中：このプレイは加算されない")}</span>` : "")
@@ -516,7 +527,8 @@ export function worldBossPanelHtml(view, { text, escape, jobName = id => id, now
   const bar = event && !event.cancelled ? `<div class="wb-bar"><i style="width:${(share * 100).toFixed(1)}%"></i></div><small>${format(event.left)} / ${format(event.max)} · ${text("Fase", "Phase", "階段", "Fase", "フェーズ")} ${event.phase} · ${text("{n} jugadores", "{n} players", "{n} 人參與", "{n} jogadores", "{n} 人参加").replace("{n}", event.players)}</small>` : "";
   const me = view.me ? `<p class="wb-me">${text("Tus puntos", "Your points", "你的討伐點", "Seus pontos", "あなたの討伐ポイント")}: <b>${format(view.me.points)}</b>${view.me.rank ? ` · #${view.me.rank}` : ""}</p>` : "";
   const top = event?.top?.length ? `<ol class="wb-top">${event.top.slice(0, 5).map(row => `<li><b>${escape(row.name)}</b> <small>${escape(jobName(row.job))}</small> <span>${format(row.points)}</span></li>`).join("")}</ol>` : "";
-  return status+(result?"<p>"+result+"</p>":"")+bar+me+top;
+  const arena = state === "live" && view.arena ? `<p class="wb-arena">${text("Todos luchan contra la misma Maya. Hasta {n} jugadores por mapa.", "Everyone fights the same Maya. Up to {n} players per map.", "大家在同一張地圖迎戰同一隻蟻后，每張地圖最多 {n} 人。", "Todos enfrentam a mesma Maya. Até {n} jogadores por mapa.", "全員が同じマップで同じマヤーと戦います。1マップ最大{n}人。").replace("{n}", Number(view.arena.cap) || 0)}</p>` : "";
+  return status+(result?"<p>"+result+"</p>":"")+bar+arena+me+top;
 }
 
 // The world boss part of the result screen: this run's points, the player's

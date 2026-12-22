@@ -7,6 +7,8 @@ import {createPvpMatch} from "./pvp-match.mjs";
 import {createPvpQueue} from "./pvp-queue.mjs";
 import {PVP_LIMIT,PVP_TRIP,PVP_TEAM_SIZES,PVP_RULES,PVP_RULES_VERSION,PVP_CAPABILITY,pvpRules,pvpTeamSize,pvpRoomLimit} from "../ro-survivors-frontend-2026-12-02/standalone-pvp-protocol.js";
 import {partyClientAddress} from "./party-address.mjs";
+import { createWorldBossArena, mountWorldBossArena } from "./world-boss-arena.mjs";
+import { ARENA_CAP } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-arena-protocol.js";
 import {createWorldBoss} from "./world-boss.mjs";
 import {validWorldBossRequest,validWorldBossRankClaim,WORLD_BOSS_STREAM_SECS} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
@@ -48,7 +50,7 @@ const streamState = view => view && JSON.stringify({now:view.now,active:view.act
   disabled:view.disabled,change:view.scheduleChanges?.[0],
   event:view.event&&(({top,feed,...event})=>event)(view.event)});
 
-export function createPartyServer({guildWar=null,worldBoss=null,worldBossIdentity=anonymousWorldBossIdentity,trustedProxies=[],origins=[],allowLocal=true,maxRooms=32,reconnectMs=30000,runReconnectMs=180000,roomLifetimeMs=6*60*60*1000,now=Date.now,rateNow=now,log=()=>{}}={}) {
+export function createPartyServer({guildWar=null,worldBoss=null,worldBossArena=null,worldBossIdentity=anonymousWorldBossIdentity,trustedProxies=[],origins=[],allowLocal=true,maxRooms=32,reconnectMs=30000,runReconnectMs=180000,roomLifetimeMs=6*60*60*1000,now=Date.now,rateNow=now,log=()=>{}}={}) {
   if(!Number.isInteger(maxRooms)||maxRooms<1||maxRooms>1024)throw new RangeError("MAX_ROOMS must be an integer between 1 and 1024");
   if(!allowLocal&&!origins.length)throw new Error("ALLOWED_ORIGINS is required in production");
   const rooms = new Map(), limits = new Map(), redirects = new Map(), cancelledQuick = new Map(), listed = partyOriginMatcher(origins);
@@ -219,6 +221,10 @@ export function createPartyServer({guildWar=null,worldBoss=null,worldBossIdentit
     announce(room);
   }
   const war=guildWar && mountGuildWar(guildWar,{allowedOrigin,limited,clientAddress,rateNow,warRoom,warWaiting});
+  // Everyone in a hunt shares one map (server/world-boss-arena.mjs). Browsers
+  // that see no arena in the status keep fighting their own copy of the queen.
+  const arena=worldBoss && worldBossArena && mountWorldBossArena(worldBossArena,{identity:worldBossIdentity,allowedOrigin,limited,clientAddress});
+  const arenaStatus=()=>arena?{arena:arena.status()}:{};
   const server=http.createServer(async(request,response)=>{
     const origin=request.headers.origin;
     const {pathname:path,searchParams:params}=new URL(request.url,"http://localhost");
@@ -276,7 +282,7 @@ export function createPartyServer({guildWar=null,worldBoss=null,worldBossIdentit
         createdAt:new Date(room.createdAt).toISOString(),
         ageSeconds:Math.max(0,Math.floor((at-room.createdAt)/1000)),
       }));
-      json(200,{ok:true,v:PARTY_VERSION,...war?{guildWar:true}:{},worldBoss:!!worldBoss,limit:PARTY_LIMIT,modes:["coop","pvp"],quickPvp:true,pvpLimit:PVP_LIMIT,pvpTeamSizes:PVP_TEAM_SIZES,pvpRules:PVP_RULES,pvpRulesVersion:PVP_RULES_VERSION,pvpStage:PVP_TRIP.stage,rooms:roomDetails.length,roomDetails});return;
+      json(200,{ok:true,v:PARTY_VERSION,...war?{guildWar:true}:{},worldBoss:!!worldBoss,...arena?{worldBossArena:arena.status()}:{},limit:PARTY_LIMIT,modes:["coop","pvp"],quickPvp:true,pvpLimit:PVP_LIMIT,pvpTeamSizes:PVP_TEAM_SIZES,pvpRules:PVP_RULES,pvpRulesVersion:PVP_RULES_VERSION,pvpStage:PVP_TRIP.stage,rooms:roomDetails.length,roomDetails});return;
     }
     // World boss: GET is the public status; POST asks for one's own standing
     // and may carry a report of hunt points (server/world-boss.mjs).
@@ -297,7 +303,7 @@ export function createPartyServer({guildWar=null,worldBoss=null,worldBossIdentit
       try{
         if(!worldBoss)fail("missing");
         const claim=path==="/world-boss/rank-reward";
-        if(!claim && request.method==="GET"){json(200,worldBoss.view());return;}
+        if(!claim && request.method==="GET"){json(200,{...worldBoss.view(),...arenaStatus()});return;}
         if(request.method!=="POST")fail("missing");
         const wait=limited(`${claim?"wb-rank":"wb"}:${clientAddress(request)}`,1,600,60000);
         if(wait){
@@ -313,7 +319,7 @@ export function createPartyServer({guildWar=null,worldBoss=null,worldBossIdentit
           json(reward.status==="unavailable"?503:200,reward);return;
         }
         const result=ask.run?worldBoss.report({...ask,key}):null;
-        json(200,{...worldBoss.view(key),...result?{report:result}:{}});
+        json(200,{...worldBoss.view(key),...arenaStatus(),...result?{report:result}:{}});
       }catch(error){json(errors[error.code] ?? 500,{error:error.code ?? "internal"});}
       return;
     }
@@ -367,6 +373,7 @@ export function createPartyServer({guildWar=null,worldBoss=null,worldBossIdentit
   });
   const sockets=new WebSocketServer({noServer:true,maxPayload:PARTY_MAX_PACKET,perMessageDeflate:false});
   server.on("upgrade",(request,socket,head)=>{
+    if(arena&&new URL(request.url,"http://localhost").pathname==="/world-boss/socket")return arena.upgrade(request,socket,head);
     if(war&&new URL(request.url,"http://localhost").pathname==="/guild-war/socket")return war.upgrade(request,socket,head);
     if(new URL(request.url,"http://localhost").pathname!=="/socket" || !allowedOrigin(request.headers.origin) || sockets.clients.size>=maxRooms*PVP_LIMIT*2){
       socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");socket.destroy();return;
@@ -581,6 +588,7 @@ export function createPartyServer({guildWar=null,worldBoss=null,worldBossIdentit
       clearInterval(pvpTick);
       unsubscribeWar?.();
       war?.close();
+      arena?.close();
       clearInterval(worldBossSave);
       clearInterval(worldBossStream);
       unsubscribeWorldBoss?.();
@@ -604,7 +612,8 @@ if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url))
     firstPool:env.WORLD_BOSS_FIRST_POOL?Number(env.WORLD_BOSS_FIRST_POOL):undefined,
     file:env.WORLD_BOSS_FILE||null,log:message=>console.log(message)});
   const trustedProxies=(env.PARTY_TRUSTED_PROXIES??"").split(",").map(ip=>ip.trim()).filter(Boolean);
-  const app=createPartyServer({guildWar:guildWarFromEnv(env),worldBoss,trustedProxies,origins:(process.env.ALLOWED_ORIGINS??"").split(",").map(origin=>origin.trim()).filter(Boolean),allowLocal:process.env.NODE_ENV!=="production",maxRooms:Number(process.env.MAX_ROOMS??32),log:message=>console.log(message)});
+  const worldBossArena=worldBoss&&env.WORLD_BOSS_ARENA!=="off"?createWorldBossArena({worldBoss,cap:Number(env.WORLD_BOSS_ARENA_CAP||ARENA_CAP)}):null;
+  const app=createPartyServer({guildWar:guildWarFromEnv(env),worldBoss,worldBossArena,trustedProxies,origins:(process.env.ALLOWED_ORIGINS??"").split(",").map(origin=>origin.trim()).filter(Boolean),allowLocal:process.env.NODE_ENV!=="production",maxRooms:Number(process.env.MAX_ROOMS??32),log:message=>console.log(message)});
   const address=await app.listen(Number(process.env.PORT??8787),process.env.HOST??"127.0.0.1");console.log(`Party room service listening at ${address}`);
   for(const signal of ["SIGTERM","SIGINT"])process.once(signal,()=>app.close().then(()=>process.exit(0)));
 }

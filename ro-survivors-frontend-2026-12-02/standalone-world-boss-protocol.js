@@ -1,6 +1,6 @@
 // World boss rules shared by the browser and the battle service
-// (server/world-boss.mjs). Everyone fights their own Maya; the damage each
-// player deals, as "討伐點" (hunt points), comes off one server-wide pool.
+// (server/world-boss.mjs). Solo hunters share one Maya per map
+// (standalone-world-boss-arena-protocol.js); the damage each player deals, as "討伐點" (hunt points), comes off one server-wide pool.
 // Design: docs/world-boss-design.md.
 
 // Taking a whole bar off your own queen is 1000 points, whatever her HP.

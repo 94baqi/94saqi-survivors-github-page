@@ -11,6 +11,9 @@ services:
       PARTY_TRUSTED_PROXIES: "${PARTY_TRUSTED_PROXIES-127.0.0.1,::1,docker-gateway}"
       # World boss (server/world-boss.mjs): WORLD_BOSS=off disables it.
       WORLD_BOSS: ${WORLD_BOSS:-on}
+      # Everyone in a hunt shares one map: WORLD_BOSS_ARENA=off goes back to separate copies.
+      WORLD_BOSS_ARENA: ${WORLD_BOSS_ARENA:-on}
+      WORLD_BOSS_ARENA_CAP: ${WORLD_BOSS_ARENA_CAP:-100}
       WORLD_BOSS_TIMES: ${WORLD_BOSS_TIMES:-always}
       WORLD_BOSS_MINUTES: ${WORLD_BOSS_MINUTES:-30}
       GUILD_WAR: ${GUILD_WAR:-off}

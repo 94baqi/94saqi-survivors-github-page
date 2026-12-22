@@ -9,6 +9,7 @@ import { TIME_STOP } from "./standalone-time-stop.js";
 import { MAYA_CARD, MAYA_WORLD_LOOT, WORLD_BOSS_RANK_LIMIT, WORLD_BOSS_BURROW_BONUS,
   WORLD_BOSS_POINTS_PER_BAR, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE } from "./standalone-world-boss-protocol.js";
 import { FURY_SECONDS, BOSS_FURY_MULTIPLIER } from "./standalone-boss-fury.js";
+import { ARENA_CAP } from "./standalone-world-boss-arena-protocol.js";
 import { ANT_NEST_WORLD_WAVES, MAYA_EGGS, MAYA_PHASES, WORLD_BOSS_BURROW_LOOT_CHANCE } from "./standalone-ant-hell.js";
 import { PVP_SECONDS, PVP_DELAY_MS, PVP_FORWARD_HP, PVP_FORWARD_DAMAGE, PVP_CHEST_SECONDS, PVP_TRIP } from "./standalone-pvp-protocol.js";
 import { STANDALONE_TOWER_RESUME_WINDOW } from "./standalone-tower.js";
@@ -292,9 +293,9 @@ export function createWikiLibrary(data) {
 
   add("special",t("特殊副本與世界王","Dungeons & world boss"),t("螞蟻地獄、蟻后與 Ms008","Ant Hell, Maya & Ms008"),"maya","ant_hell",()=>
     article(t("螞蟻地獄｜世界王蟻后","Ant Hell · Maya"),
-      t(`到南門城牆旁的「特殊副本」查場次，單人或組隊出發。進場就會遇到蟻后，固定標準難度、${WORLD_BOSS_PACE} 倍速，個人倒數 ${WORLD_BOSS_RUN_SECS/60} 分鐘（遊戲時間）。全服活動另有倒數。`,
-      `Check the world event at Special Dungeons by the South Gate wall. Enter solo or in a party. Maya is there from the start. Normal difficulty, ${WORLD_BOSS_PACE}× speed, ${WORLD_BOSS_RUN_SECS/60} in-game minutes. The shared event has a separate timer.`),
-      t(`全服共用討伐進度，每人各自計點。打掉一條個人血量計 ${WORLD_BOSS_POINTS_PER_BAR} 點，鑽地另加 ${WORLD_BOSS_BURROW_BONUS} 點，有 ${percent(WORLD_BOSS_BURROW_LOOT_CHANCE)} 機會掉裝。全服剩 ${percent(MAYA_PHASES.eggs)} 開始產卵，在 ${MAYA_EGGS.hatchSecs} 秒內清掉蟻卵。剩 ${percent(MAYA_PHASES.enraged)} 時進入狂暴。`,
+      t(`到南門城牆旁的「特殊副本」查場次，單人出發會和其他玩家進入同一張地圖，每張最多 ${ARENA_CAP} 人，組隊則使用隊伍自己的地圖。進場就會遇到蟻后，固定標準難度、${WORLD_BOSS_PACE} 倍速，個人倒數 ${WORLD_BOSS_RUN_SECS/60} 分鐘（遊戲時間）。全服活動另有倒數。`,
+      `Check the world event at Special Dungeons by the South Gate wall. Solo hunters share one map, up to ${ARENA_CAP} players each. A party gets its own map. Maya is there from the start. Normal difficulty, ${WORLD_BOSS_PACE}× speed, ${WORLD_BOSS_RUN_SECS/60} in-game minutes. The shared event has a separate timer.`),
+      t(`全服共用討伐進度，每人各自計點。打掉相當於一條個人血量計 ${WORLD_BOSS_POINTS_PER_BAR} 點，鑽地另加 ${WORLD_BOSS_BURROW_BONUS} 點，有 ${percent(WORLD_BOSS_BURROW_LOOT_CHANCE)} 機會掉裝。全服剩 ${percent(MAYA_PHASES.eggs)} 開始產卵，在 ${MAYA_EGGS.hatchSecs} 秒內清掉蟻卵。剩 ${percent(MAYA_PHASES.enraged)} 時進入狂暴。`,
       `Individual contributions reduce a shared bar. Each full personal bar earns ${WORLD_BOSS_POINTS_PER_BAR} points, plus ${WORLD_BOSS_BURROW_BONUS} per burrow with a ${percent(WORLD_BOSS_BURROW_LOOT_CHANCE)} gear chance. Destroy eggs within ${MAYA_EGGS.hatchSecs}s from ${percent(MAYA_PHASES.eggs)}. Maya enrages at ${percent(MAYA_PHASES.enraged)}.`)) +
     box(t("勝利獎勵","Victory rewards"),
       p(t(`擊敗時仍在討伐者獲得蟻后寵物蛋，已持有則改得 T4 裝備。當次活動累積討伐點前 ${WORLD_BOSS_RANK_LIMIT} 名且仍在場者，額外取得一件 T4 聖物。參與、貢獻與最後一擊可同時領取。`,

@@ -51,6 +51,9 @@ python3 serve_local.py --port 0 --party-server http://127.0.0.1:8787
 - `WORLD_BOSS_MINUTES` 控制全服討伐時限，預設 30 分鐘。整點開場後，提早擊敗或半點超時都要等下一個整點。若時限超過 60 分鐘，`always` 依時限接續開場，避免場次重疊。
 - `WORLD_BOSS_FILE`：狀態快照，每 10 秒與關閉時寫入；Compose 使用 `world-boss` volume。
 - 關閉世界王（`WORLD_BOSS=off`）時，路由回傳 404，螞蟻地獄暫停開放。組隊出發時服務會再檢查活動是否開放，已結束則回傳 `world_boss_closed`，隊伍留在大廳。
+- 多人同圖（`server/world-boss-arena.mjs`）預設開啟，`WORLD_BOSS_ARENA=off` 可單獨關閉，玩家改為各打自己畫面中的蟻后，討伐點不受影響。`WORLD_BOSS_ARENA_CAP` 設定每張地圖人數，範圍 1–100，預設 100。連線路徑為 `/world-boss/socket`，Caddy 需轉送 WebSocket，與公會戰相同。`GET /health` 的 `worldBossArena` 顯示目前地圖數與人數。
+- 戰場只在記憶體中，請由單一程序處理。重啟服務時玩家會自動重連，全服血量與戰績仍由快照恢復。
+- `npm run test:world-boss:arena` 以兩個瀏覽器加 98 個模擬玩家實測，`npm run test:world-boss:load` 量測 100 與 200 人的 CPU 與流量。
 
 `POST /world-boss` 的查詢和回報合計每個 IP 每分鐘 600 次。超額時伺服器回 HTTP 429，透過 `Retry-After` 告知還需等待幾秒。收到 HTTP 200 但 `report.reason` 為 `capped` 時，前端只計入伺服器確認的點數，超額部分不再補送。回應遺失時沿用原序號重試。伺服器保留每場最近一批的收據，重試回應的 `accepted` 為 0，`previousAccepted` 才是之前已入帳的點數。部署時需更新戰鬥服務及前端，舊版前端仍會嘗試補送超額點數。
 
