@@ -329,7 +329,13 @@
     "whisper_boss": "sprites/gl_knt01/whisper_boss.json",
     "alice_pet": "sprites/alice_pet.json",
     "aliza_pet": "sprites/aliza_pet.json",
-    "dark_illusion": "sprites/gl_knt01/dark_illusion.json"
+    "dark_illusion": "sprites/gl_knt01/dark_illusion.json",
+    "skel_prisoner": "sprites/gl_prison1/skel_prisoner.json",
+    "zombie_prisoner": "sprites/gl_prison1/zombie_prisoner.json",
+    "injustice": "sprites/gl_prison1/injustice.json",
+    "rybio": "sprites/gl_prison1/rybio.json",
+    "phendark": "sprites/gl_prison1/phendark.json",
+    "zealotus": "sprites/gl_prison1/zealotus.json"
   },
   "icons": {
     "job_knight": "icons/job_knight.png",
@@ -2429,7 +2435,23 @@
     "gl_knt01_attack_bow2": "sounds/gl_knt01/gl_knt01_attack_bow2.wav",
     "pets_alice_stand": "sounds/pets/pets_alice_stand.wav",
     "pets_alice_move1": "sounds/pets/pets_alice_move1.wav",
-    "pets_alice_move2": "sounds/pets/pets_alice_move2.wav"
+    "pets_alice_move2": "sounds/pets/pets_alice_move2.wav",
+    "gl_prison1_skel_prisoner_stand": "sounds/gl_prison1/gl_prison1_skel_prisoner_stand.wav",
+    "gl_prison1_zombie_prisoner_move2": "sounds/gl_prison1/gl_prison1_zombie_prisoner_move2.wav",
+    "gl_prison1_zombie_prisoner_move1": "sounds/gl_prison1/gl_prison1_zombie_prisoner_move1.wav",
+    "gl_prison1_monster_skelton": "sounds/monster_skelton.wav",
+    "gl_prison1_skel_prisoner_die": "sounds/gl_prison1/gl_prison1_skel_prisoner_die.wav",
+    "gl_prison1_zombie_prisoner_stand": "sounds/gl_prison1/gl_prison1_skel_prisoner_stand.wav",
+    "gl_prison1_zombie_prisoner_attack": "sounds/gl_prison1/gl_prison1_zombie_prisoner_attack.wav",
+    "gl_prison1_monster_zombie": "sounds/glast_heim/glast_heim_monster_zombie.wav",
+    "gl_prison1_zombie_prisoner_die": "sounds/gl_prison1/gl_prison1_zombie_prisoner_die.wav",
+    "gl_prison1_injustice_move": "sounds/gl_prison1/gl_prison1_injustice_move.wav",
+    "gl_prison1_injustice_attack": "sounds/gl_prison1/gl_prison1_injustice_attack.wav",
+    "gl_prison1_monster_flesh": "sounds/monster_flesh.wav",
+    "gl_prison1_injustice_die": "sounds/gl_prison1/gl_prison1_injustice_die.wav",
+    "gl_prison1_libio_stand": "sounds/gl_prison1/gl_prison1_libio_stand.wav",
+    "gl_prison1_libio_attack": "sounds/gl_prison1/gl_prison1_libio_attack.wav",
+    "gl_prison1_pendalk_stand": "sounds/gl_prison1/gl_prison1_pendalk_stand.wav"
   },
   "bgm": {
     "field": "bgm/field.mp3",
@@ -2484,7 +2506,8 @@
     "lhz_dun01": "maps/lhz_dun01/map.json",
     "lhz_dun01_arena": "maps/lhz_dun01/arena/map.json",
     "xmas_fild01": "maps/xmas_fild01/map.json",
-    "gl_knt01": "maps/gl_knt01/map.json"
+    "gl_knt01": "maps/gl_knt01/map.json",
+    "gl_prison1": "maps/gl_prison1/map.json"
   },
   "characters": {
     "bodies": {

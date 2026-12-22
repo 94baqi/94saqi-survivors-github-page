@@ -98,6 +98,73 @@ export const KNIGHTS_GEAR = {
   dark_illusion: [{ id: 1477, rate: 250 }, { id: 1189, rate: 200 }, { id: 2114, rate: 150 }, { id: 2615, rate: 100 }],
 };
 
+// The walled cell block in the middle of Glast Heim Underprison F2 (gl_prison1),
+// one step above the Chivalry hall. Hunter Fly and Cramp reuse their Labyrinth
+// and field sheets under separate combat IDs, so those stages keep their stats.
+export const PRISON_ID = "gl_prison1";
+export const PRISON_NAME = "Prisión subterránea de Glast Heim 2F";
+export const PRISON_HINT = "No te quedes quieto durante la danza de cadenas de Zealotus y guarda espacio para esquivar los meteoros.";
+
+export const PRISON_MONSTERS = [
+  { id: "skel_prisoner", name: "Skeleton Prisoner", level: 72, hp: 4300, speed: 100, damage: 42, exp: 21, radius: 18, undead: true },
+  { id: "zombie_prisoner", name: "Zombie Prisoner", level: 72, hp: 4900, speed: 80, damage: 45, exp: 22, radius: 18, undead: true },
+  { id: "prison_cramp", name: "Prison Cramp", sprite: "cramp", level: 72, hp: 2300, speed: 150, damage: 33, exp: 17, radius: 14 },
+  { id: "prison_hunter_fly", name: "Prison Hunter Fly", sprite: "hunter_fly", level: 73, hp: 2650, speed: 152, damage: 37, exp: 19, radius: 13 },
+  { id: "injustice", name: "Injustice", level: 73, hp: 4500, speed: 112, damage: 46, exp: 23, radius: 18, undead: true },
+  { id: "rybio", name: "Rybio", level: 74, hp: 4100, speed: 124, damage: 45, exp: 23, radius: 19 },
+  { id: "phendark", name: "Phendark", level: 75, hp: 5400, speed: 100, damage: 49, exp: 25, radius: 21 },
+  { id: "rybio_boss", name: "Rybio", sprite: "rybio", level: 74, hp: 2_900_000, speed: 118, damage: 128, exp: 1550, radius: 30, scale: 1.6, boss: "mini" },
+  { id: "injustice_boss", name: "Injustice", sprite: "injustice", level: 75, hp: 3_600_000, speed: 120, damage: 147, exp: 1900, radius: 32, scale: 1.6, boss: "mini", undead: true },
+  { id: "zealotus", name: "Zealotus", level: 76, hp: 7_200_000, speed: 132, damage: 172, exp: 4900, radius: 36, scale: 1.8, boss: "mvp", lootRolls: 2 },
+];
+
+export const PRISON_TRAITS = {
+  skel_prisoner: ["undead", "undead", "medium"], zombie_prisoner: ["undead", "undead", "medium"],
+  prison_cramp: ["brute", "poison", "small"], prison_hunter_fly: ["insect", "wind", "small"],
+  injustice: ["undead", "shadow", "medium"], rybio: ["demon", "neutral", "large"],
+  phendark: ["demihuman", "neutral", "large"], zealotus: ["demihuman", "neutral", "medium"],
+  rybio_boss: ["demon", "neutral", "large"], injustice_boss: ["undead", "shadow", "large"],
+};
+
+export const PRISON_STAGE = {
+  map: PRISON_ID, bgm: "glast", runLength: 720, mvpTime: 180, jobCap: 100, jobExp: 4, mobExp: 3.4,
+  syncWaveStats: true,
+  // The south entrance of the yard and the open ground below the north cells,
+  // in local north-up GAT cells.
+  start: [52, 92], mvpAt: [52, 40],
+  waves: [
+    { from: 0, to: 90, pool: ["skel_prisoner", "zombie_prisoner", "prison_cramp"], perSecond: 1.5, maxAlive: 66 },
+    { from: 90, to: 180, pool: ["skel_prisoner", "zombie_prisoner", "injustice", "prison_cramp"], perSecond: 2.2, maxAlive: 104 },
+    { from: 180, to: 360, pool: ["injustice", "skel_prisoner", "rybio", "prison_hunter_fly"], perSecond: 3, maxAlive: 150 },
+    { from: 360, to: 480, pool: ["injustice", "rybio", "phendark", "prison_hunter_fly", "skel_prisoner"], perSecond: 3.9, maxAlive: 205 },
+    { from: 480, to: 720, pool: ["phendark", "injustice", "rybio", "zombie_prisoner", "phendark"], perSecond: 4.5, maxAlive: 230 },
+  ],
+  bosses: [{ t: 180, id: "rybio_boss" }, { t: 360, id: "injustice_boss" }, { t: 540, id: "zealotus" }],
+  mobCurve: { like: "payon_cave", mult: 1.3 * 1.15 * 1.1 * 1.12 ** 9, hpMult: 1.331 },
+  ramp: { hp: .104, damage: .3, gems: .25, full: 450, early: { hp: .24, until: 60 } },
+  climb: 2.059, hpClimb: 2.091, mobHp: .791, mobAtk: .857, mobDmg: .75, gemExp: 1.38,
+};
+
+// Tier-4 Glast Heim gear, shared with the Chivalry hall.
+export const PRISON_GEAR = {
+  skel_prisoner: [{ id: 2367, rate: 20 }, { id: 2614, rate: 10 }],
+  zombie_prisoner: [{ id: 2353, rate: 20 }, { id: 2679, rate: 10 }],
+  prison_cramp: [{ id: 2418, rate: 20 }, { id: 2678, rate: 10 }],
+  prison_hunter_fly: [{ id: 2515, rate: 20 }, { id: 2679, rate: 10 }],
+  injustice: [{ id: 2507, rate: 20 }, { id: 2614, rate: 10 }],
+  rybio: [{ id: 2418, rate: 20 }, { id: 2678, rate: 10 }],
+  phendark: [{ id: 2353, rate: 20 }, { id: 2614, rate: 10 }],
+  rybio_boss: [{ id: 2509, rate: 200 }, { id: 1648, rate: 150 }, { id: 2616, rate: 100 }],
+  injustice_boss: [{ id: 1166, rate: 200 }, { id: 2108, rate: 150 }, { id: 1722, rate: 100 }],
+  zealotus: [{ id: 1477, rate: 250 }, { id: 1189, rate: 200 }, { id: 2114, rate: 150 }, { id: 2615, rate: 100 }],
+};
+
+// The borrowed sheets keep their original cards.
+export function linkPrisonDrops(drops) {
+  drops.prison_cramp = drops.cramp;
+  drops.prison_hunter_fly = drops.hunter_fly;
+}
+
 // Preserve clears and achievements for characters and saves made before
 // the hall MVP changed. Normalize on read without changing the original save.
 const oldMvp = "abyss_commander";
@@ -160,6 +227,31 @@ const names = {
   "Carga ilusoria": ["Illusion Charge", "幻影突擊", "Investida Ilusória", "幻影突撃"],
   "Lanzas ilusorias": ["Illusion Lances", "幻影槍陣", "Lanças Ilusórias", "幻影の槍陣"],
   "Lanzas cruzadas": ["Crossed Lances", "十字槍陣", "Lanças Cruzadas", "十字槍陣"],
+  [PRISON_NAME]: ["Glast Heim Underprison 2F", "古城監獄 2 樓", "Prisão Subterrânea de Glast Heim 2F", "グラストヘイム地下監獄 2F"],
+  "Bloque de celdas": ["Cell Block", "牢房區", "Bloco de Celas", "監房区画"],
+  [PRISON_HINT]: [
+    "Keep moving through Zealotus's Chain Dance, and leave room to dodge the meteors.",
+    "艾斯恩魔女施放鎖鏈之舞時不要停在原地，並預留空間躲開落下的隕石。",
+    "Não fique parado durante a Dança das Correntes de Zealotus e guarde espaço para desviar dos meteoros.",
+    "ジェルツシュの鎖の舞では立ち止まらず、隕石を避ける場所を残しておこう。",
+  ],
+  "Skeleton Prisoner": ["Skeleton Prisoner", "邪骸戰俘", "Prisioneiro Esqueleto", "スケルプリズナー"],
+  "Zombie Prisoner": ["Zombie Prisoner", "腐屍戰俘", "Prisioneiro Zumbi", "ゾンビプリズナー"],
+  "Prison Cramp": ["Cramp", "藍鼠", "Cãibra", "クランプ"],
+  "Prison Hunter Fly": ["Hunter Fly", "赤蒼蠅", "Mosca Caçadora", "ハンターフライ"],
+  Injustice: ["Injustice", "邪惡使者", "Injustiça", "インジャスティス"],
+  Rybio: ["Rybio", "瑞比歐", "Rybio", "リビオ"],
+  Phendark: ["Phendark", "阿修羅狂戰士", "Phendark", "ペンダリ"],
+  Zealotus: ["Zealotus", "艾斯恩魔女", "Zealotus", "ジェルツシュ"],
+  "Latigazo": ["Whip Lash", "鞭擊", "Chicotada", "鞭打ち"],
+  "Danza de cadenas": ["Chain Dance", "鎖鏈之舞", "Dança das Correntes", "鎖の舞"],
+  "Llamada a los presos": ["Call the Inmates", "呼喚囚徒", "Chamado aos Presos", "囚人の呼び声"],
+  "Embestida de Rybio": ["Rybio Rush", "瑞比歐突進", "Investida de Rybio", "リビオの突進"],
+  "Rugido de Rybio": ["Rybio Roar", "瑞比歐怒吼", "Rugido de Rybio", "リビオの咆哮"],
+  "Pisotón infernal": ["Infernal Stomp", "地獄踐踏", "Pisão Infernal", "地獄の踏みつけ"],
+  "Carga encadenada": ["Chain Charge", "鎖鏈突進", "Investida Acorrentada", "鎖の突進"],
+  "¡A sus celdas!": ["Back to Your Cells!", "回牢房去！", "Para as Celas!", "監房へ戻れ！"],
+  "Grilletes": ["Shackles", "鐐銬", "Grilhões", "足枷"],
 };
 const languages = { en: 0, "zh-TW": 1, "pt-BR": 2, ja: 3 };
 export function knightsText(lang, key) {
