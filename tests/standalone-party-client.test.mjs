@@ -465,3 +465,34 @@ test("a party goes to the shared world boss with tickets for one map and keeps i
   assert.equal(events[1].length,2);
   assert.ok(!events.flat().includes("start"),"no captain-hosted battle was started");
 });
+
+test("a fallen member goes back to teammates, and the party chat works during the hunt",async t=>{
+  let at=Date.UTC(2026,11,22,4,40);
+  const boss=createWorldBoss({mode:"world",now:()=>at}),arena=createWorldBossArena({worldBoss:boss,now:()=>at,cap:4,maxMaps:1});
+  const app=createPartyServer({sharedBoss:boss,sharedBossArena:arena}),url=await app.listen();t.after(()=>app.close());
+  const hunts=[[],[],[]],errors=[[],[],[]],chats=[[],[],[]],clients=[];
+  const make=async(index,code)=>{
+    class LocalSocket extends WebSocket {constructor(address){super(address,{origin:"http://127.0.0.1"});}}
+    const client=await openParty({serverUrl:url,profile:profile(["甲","乙","丙"][index]),code,storage:null,WebSocketImpl:LocalSocket,
+      onHunt:hunt=>hunts[index].push(hunt),onError:reason=>errors[index].push(reason)});
+    clients.push(client);t.after(()=>client.close());await until(()=>client.online);return client;
+  };
+  const play=(index,ticket)=>arena.join({key:"anon:"+index,token:ticket,profile:profile("員"+index),send(){},close(){}}).player;
+  const a=await make(0,null),b=await make(1,a.room.code),c=await make(2,a.room.code);
+  a.rejoinHunt();await until(()=>errors[0].length);assert.deepEqual(errors[0],["nobody_hunting"]);
+  a.setTrip(validatePartyTrip({stage:"shared_boss",diff:{world:1}}));await until(()=>c.room.trip.stage==="shared_boss");
+  for(const client of clients)client.ready(true);
+  await until(()=>a.room.members.every(m=>m.ready));a.start();await until(()=>hunts.every(list=>list.length===1));
+  const seats=hunts.map((list,i)=>play(i,list[0].ticket));
+  // Chat works during the hunt, once the battle takes over the connection.
+  clients.forEach((client,i)=>client.rebind({onChat:message=>chats[i].push(message.text),onHunt:hunt=>hunts[i].push(hunt),onError:reason=>errors[i].push(reason)}));
+  b.say("補我");await until(()=>chats.every(list=>list.length));assert.deepEqual(chats,[["補我"],["補我"],["補我"]]);
+  // B falls and goes back, without the others having to come home or ready up.
+  b.rejoinHunt();await until(()=>errors[1].length);assert.deepEqual(errors[1],["hunting"]);
+  arena.leave(seats[1],true);b.huntOver();await until(()=>!a.room.members[1].hunting);
+  b.rejoinHunt();await until(()=>hunts[1].length===2);
+  assert.notEqual(hunts[1][1].ticket,hunts[1][0].ticket);
+  seats[1]=play(1,hunts[1][1].ticket);
+  assert.equal(seats[1].map,seats[0].map);assert.equal(seats[1].party,seats[0].party);
+  await until(()=>a.room.members[1].hunting);
+});

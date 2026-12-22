@@ -105,6 +105,12 @@ function worldBossTrip(value) {
 export const PARTY_SHARED_BOSS_STAGE = "shared_boss";
 const sharedBossTrip = value => value.diff?.world === 1
   ? {stage:PARTY_SHARED_BOSS_STAGE,diff:{...STANDARD_DIFF, world:1, pace:WORLD_BOSS_PACE}} : null;
+export const PARTY_SHARED_BOSS_TRIP = Object.freeze(sharedBossTrip({diff:{world:1}}));
+
+// Who may remove a member that dropped out: the leader, or while the leader is
+// offline the first member who is not. members: [{mid, online}] in join order.
+export const partyDecider = (leader, members) =>
+  members.find(member => member.mid === leader)?.online ? leader : members.find(member => member.online)?.mid ?? 0;
 
 export function validatePartyTrip(value) {
   if (record(value) && value.stage === PARTY_WORLD_BOSS_STAGE) return worldBossTrip(value);

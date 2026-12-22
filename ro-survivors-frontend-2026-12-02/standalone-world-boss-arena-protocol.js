@@ -16,6 +16,11 @@ export const ARENA_REFRESH_TICKS = 5;
 export const ARENA_INPUT_MS = 100;
 export const ARENA_IDLE_INPUT_MS = 1000;
 export const ARENA_MAX_ACTS = 4;
+// Heals and buffs for the player's own party, sent together at most this often.
+export const ARENA_HELP_MS = 200;
+export const ARENA_MAX_HELP = 8;
+// PARTY_HEAL_RANGE. That file is not on the battle service, so a test compares them.
+export const ARENA_HELP_RANGE = 520;
 
 // Collision cells of anthell02. Maya never leaves the central chamber, so nobody
 // can drag her down a tunnel, away from the other players.
@@ -117,4 +122,33 @@ export function validArenaAct(act) {
   if (shot === "m" || Number.isInteger(shot) && shot >= 0 && shot <= 1000) return [skill, level, shot];
   if (!Array.isArray(shot) || shot.length !== 3 || !shot.every(n => Number.isInteger(n) && n >= 0 && n <= 65535)) return null;
   return [skill, level, [shot[0], shot[1], Math.min(shot[2], 1000)]];
+}
+
+// One heal or buff for the sender's party, as the game shares it in a normal
+// party battle (standalone-party-healing.js). Each receiver applies it to their
+// own character, so the amounts are limited here. Returns a clean copy or null.
+const HELP_BUFFS = new Set(["blessing", "castHaste", "haste", "regen"]), HELP_BONUS = 3, HELP_AMOUNT = 1e9, HELP_SECS = 120;
+const amount = n => typeof n === "number" && n > 0 && n <= HELP_AMOUNT;
+export function validArenaHelp(help) {
+  if (!help || typeof help !== "object" || Array.isArray(help) || typeof help.src !== "string" || !/^[a-z][a-z0-9_]{0,39}$/.test(help.src)) return null;
+  const clean = { src: help.src };
+  if (help.potion !== undefined) {
+    const { id, to, amount: healing, regen } = help.potion ?? {};
+    if (typeof id !== "string" || !/^[a-f\d-]{36}$/i.test(id) || !Number.isInteger(to) || to < 0 || to >= ARENA_CAP || !amount(healing) || regen !== 0 && !amount(regen)) return null;
+    return { ...clean, potion: { id, to, amount: healing, regen } };
+  }
+  if (help.heal !== undefined) { if (!amount(help.heal)) return null; clean.heal = help.heal; }
+  if (help.buffs !== undefined) {
+    if (!Array.isArray(help.buffs) || help.buffs.length > HELP_BUFFS.size) return null;
+    clean.buffs = [];
+    for (const buff of help.buffs) {
+      if (!Array.isArray(buff) || buff.length !== 3 || !HELP_BUFFS.has(buff[0]) || !amount(buff[1]) || !amount(buff[2])) return null;
+      clean.buffs.push([buff[0], buff[0] === "regen" ? buff[1] : Math.min(HELP_BONUS, buff[1]), Math.min(HELP_SECS, buff[2])]);
+    }
+  }
+  if (help.area !== undefined) {
+    if (!Array.isArray(help.area) || help.area.length !== 3 || !help.area.every(n => Number.isInteger(n) && n >= 0 && n <= 65535)) return null;
+    clean.area = [...help.area];
+  }
+  return clean.heal || clean.buffs?.length ? clean : null;
 }

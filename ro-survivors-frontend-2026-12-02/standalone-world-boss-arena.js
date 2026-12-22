@@ -6,7 +6,7 @@
 // of the world boss to go on against.
 import {
   ARENA_PROTOCOL, ARENA_NEAR, ARENA_INPUT_MS, ARENA_IDLE_INPUT_MS, ARENA_MAX_ACTS, ARENA_SKILLS, ARENA_ALIVE, ARENA_DEAD, ARENA_BUSY,
-  decodeArenaFrame, encodeArenaInput,
+  ARENA_HELP_MS, ARENA_MAX_HELP, validArenaHelp, decodeArenaFrame, encodeArenaInput,
 } from "./standalone-world-boss-arena-protocol.js";
 import { WORLD_BOSS_PACE, WORLD_BOSS_REPORT_SECS } from "./standalone-world-boss-protocol.js";
 
@@ -39,7 +39,8 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, party 
   const url = worldBossArenaUrl(endpoint);
   let ws = null, me = null, destroyed = false, final = "", closedAt = 0, askedAt = -Infinity, failures = 0, retry = 0, placed = false;
   let frame = null, frameAt = -Infinity, points = 0, acts = [], actsAt = -Infinity, sentAt = -Infinity, sentKey = "", pickedAt = -Infinity;
-  let burrows = [], phasesDone = 0;
+  let burrows = [], phasesDone = 0, helps = [], helpedAt = -Infinity;
+  const mates = new Map();
   boss.nid = MAYA_NID;
 
   const live = () => !destroyed && me !== null && frame?.active === true && clock() - frameAt < STALE_MS;
@@ -55,6 +56,13 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, party 
   }
   // True while the player's own game has to stand still.
   const holding = () => !destroyed && !live() && !run.finishing && !run.over() && !run.ended && !failed() && !g.player.dead && g.state !== "over";
+  // What the game's own party heals and buffs need to know about the team
+  // (standalone-party-healing.js). HP is a share here, so everyone's maximum is 1.
+  const team = party ? {
+    started: true, mates, link: { get online() { return live(); } }, get me() { return me; },
+    shareParty(effect) { if (live() && mates.size && helps.length < ARENA_MAX_HELP * 3) helps.push(effect); },
+  } : null;
+  if (team) g.huntTeam = team;
   const notice = document.createElement("div");
   notice.id = "wb-wait"; notice.hidden = true;
   notice.setAttribute("role", "status");
@@ -78,12 +86,15 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, party 
     person.avatar?.destroy(); person.label?.remove();
     person.avatar = person.label = null;
   }
-  function clear() { for (const person of people.values()) forget(person); people.clear(); }
-  function meet([slot, name, look], mates = []) {
+  function clear() { for (const person of people.values()) forget(person); people.clear(); mates.clear(); helps = []; }
+  function meet([slot, name, look], friends = []) {
     if (slot === me) return;
     const old = people.get(slot);
     if (old) forget(old);
-    people.set(slot, { slot, name, look, mate: mates.includes(slot), x: 0, y: 0, face: 0, state: ARENA_ALIVE, hp: 1, seen: false, avatar: null, label: null });
+    const person = { slot, name, look, mate: friends.includes(slot), x: 0, y: 0, face: 0, state: ARENA_ALIVE, hp: 1, mhp: 1, seen: false, avatar: null, label: null,
+      get down() { return this.state !== ARENA_ALIVE; } };
+    people.set(slot, person);
+    if (person.mate) mates.set(slot, person); else mates.delete(slot);
   }
 
   function connect() {
@@ -121,10 +132,14 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, party 
       if (!placed) { placed = true; spread(); }
     } else if (me === null) return;
     else if (message.t === "join") message.p.forEach(row => meet(row, message.mates));
-    else if (message.t === "leave") for (const slot of message.s) { const person = people.get(slot); if (person) { forget(person); people.delete(slot); } }
+    else if (message.t === "leave") for (const slot of message.s) { const person = people.get(slot); if (person) { forget(person); people.delete(slot); mates.delete(slot); } }
     else if (message.t === "cast") cast(message);
     else if (message.t === "burrow") burrows.push(message.bonus);
     else if (message.t === "acts") for (const [slot, ...act] of message.a) show(people.get(slot), act);
+    else if (message.t === "help") {
+      // The game checks the range, that this player is alive, and a potion's target.
+      if (team && active()) for (const value of message.a) { const effect = validArenaHelp(value); if (effect) g.receiveParty(effect, message.x, message.y); }
+    }
     // Everyone hears the end at the same moment, not at their next report.
     else if (message.t === "event") run.flush();
   }
@@ -219,6 +234,7 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, party 
     const key = [Math.round(input.x), Math.round(input.y), input.face, state, Math.round(input.hp * 50), Math.floor(points)].join();
     if (at - sentAt >= (key === sentKey ? ARENA_IDLE_INPUT_MS : ARENA_INPUT_MS)) { sentAt = at; sentKey = key; ws.send(encodeArenaInput(input)); }
     if (acts.length && at - actsAt >= ACTS_MS) { actsAt = at; ws.send(JSON.stringify({ t: "acts", a: acts })); acts = []; }
+    if (helps.length && at - helpedAt >= ARENA_HELP_MS) { helpedAt = at; ws.send(JSON.stringify({ t: "help", a: helps.splice(0, ARENA_MAX_HELP) })); }
   }
 
   function destroy() {
@@ -226,6 +242,8 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, party 
     destroyed = true;
     clearTimeout(retry);
     clear();
+    if (team && g.huntTeam === team) delete g.huntTeam;
+    native.leave?.();
     notice.remove();
     const socket = ws;
     ws = null;
@@ -236,7 +254,8 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, party 
   return {
     live, status, holding, failed, destroy,
     get count() { return frame?.players ?? 0; },
-    get mates() { return [...people.values()].filter(p => p.mate).map(p => p.name); },
+    team,
+    get mates() { return [...mates.values()].map(p => p.name); },
     get share() { return frame?.share ?? 1; },
     // Hunt points this player just dealt, for the bar everyone sees.
     dealt(amount) { points += amount; },
@@ -282,6 +301,7 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, party 
         label.querySelector("span").style.width = Math.round(person.hp * 100) + "%";
         native.place(avatar);
       }
+      native.frame?.();
       send(at);
     },
     drawMinimap(ctx, project, scale) {

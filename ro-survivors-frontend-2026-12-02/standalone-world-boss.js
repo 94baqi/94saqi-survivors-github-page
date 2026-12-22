@@ -220,6 +220,7 @@ export function closeWorldBossRun() {
   current = null;
   run?.hud?.remove();
   run?.arena?.destroy();
+  run?.partyChat?.destroy();
   return run?.close();
 }
 

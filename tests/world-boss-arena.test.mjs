@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { WebSocket } from "ws";
 import * as P from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-arena-protocol.js";
 import { createWorldBossArena, arenaWalkable } from "../server/world-boss-arena.mjs";
+import { PARTY_HEAL_RANGE } from "../ro-survivors-frontend-2026-12-02/standalone-party-healing.js";
 import { createWorldBoss } from "../server/world-boss.mjs";
 import { createPartyServer } from "../server/party-server.mjs";
 
@@ -266,6 +267,63 @@ test("party members know each other, and see each other from anywhere", () => {
   const seen = slot => a.frames.filter(f => f.rows.some(r => r.slot === slot)).length;
   assert.equal(seen(b.player.slot), 20);
   assert.equal(seen(other.player.slot), 4);
+});
+
+test("heals and buffs reach the party on the same map and nobody else", () => {
+  assert.equal(P.ARENA_HELP_RANGE, PARTY_HEAL_RANGE);
+  const { arena, enter } = setup();
+  const { tickets } = arena.reserve("room", 3), stranger = enter("anon:s");
+  const [a, b, c] = tickets.map((token, i) => enter("anon:p" + i, "p" + i, token));
+  for (const p of [stranger, a, b, c]) p.at(HOME.x, HOME.y);
+  const helped = p => p.of("help").flatMap(m => m.a);
+  const id = crypto.randomUUID(), potion = { src: "potion_pitcher", potion: { id, to: c.player.slot, amount: 50, regen: 0 } };
+  const bless = { src: "blessing", buffs: [["blessing", .3, 20], ["castHaste", 99, 9999]] };
+  assert.equal(arena.help(a.player, [{ src: "heal", heal: 120 }, bless, potion]), true);
+  const clean = { src: "blessing", buffs: [["blessing", .3, 20], ["castHaste", 3, 120]] };
+  assert.deepEqual(helped(b), [{ src: "heal", heal: 120 }, clean]);
+  assert.deepEqual(b.of("help")[0].x, HOME.x);
+  assert.deepEqual(helped(c), [{ src: "heal", heal: 120 }, clean, potion], "a potion only goes to its target");
+  assert.deepEqual([helped(a), helped(stranger)], [[], []]);
+  // Fallen, paused and distant members get nothing.
+  b.at(HOME.x, HOME.y, { state: P.ARENA_DEAD }); c.at(HOME.x, HOME.y, { state: P.ARENA_BUSY });
+  arena.help(a.player, [{ src: "heal", heal: 1 }]);
+  assert.deepEqual([b.of("help").length, c.of("help").length], [1, 1]);
+  // A stranger has no party to help. Only a malformed list closes the connection.
+  assert.equal(arena.help(stranger.player, [{ src: "heal", heal: 1 }]), true);
+  assert.equal(arena.help(a.player, "heal"), false);
+  for (const bad of [null, [], {}, { src: "heal" }, { src: "__proto__", heal: 1 }, { src: "heal", heal: -1 }, { src: "heal", heal: "9" }, { src: "heal", heal: 1e10 },
+    { src: "blessing", buffs: [["immune", 1, 9]] }, { src: "blessing", buffs: [["blessing", 1]] }, { src: "sanctuary", heal: 1, area: [1, 2] }, { ...potion, potion: { ...potion.potion, to: 100 } }])
+    assert.equal(P.validArenaHelp(bad), null, JSON.stringify(bad));
+  assert.deepEqual(P.validArenaHelp({ src: "sanctuary", heal: 5, area: [1, 2, 3], extra: 1 }), { src: "sanctuary", heal: 5, area: [1, 2, 3] });
+});
+
+test("a member who fell gets a new ticket for the map the party is still on", () => {
+  const { clock, arena, enter } = setup({ cap: 3 });
+  const { tickets } = arena.reserve("room", 2), [a, b] = tickets.map((token, i) => enter("anon:p" + i, "p" + i, token));
+  assert.deepEqual(arena.renew("other"), { error: "closed" }, "this party never set out");
+  assert.equal(arena.playing(tickets[1]), true);
+  arena.leave(b.player, true);
+  assert.equal(arena.playing(tickets[1]), false);
+  const { ticket } = arena.renew("room", tickets[1]);
+  assert.equal(arena.unused(ticket), true); assert.equal(arena.unused(tickets[1]), false);
+  // The new seat is held, so strangers cannot take it. A repeat replaces it.
+  const last = arena.renew("room", ticket).ticket;
+  assert.equal(enter("anon:s1").player.map, 1);
+  assert.equal(enter("anon:s2").player.map, 2, "the third seat waits for the member");
+  const again = enter("anon:p1", "p1", last);
+  assert.equal(again.player.map, 1); assert.equal(again.player.party, a.player.party);
+  assert.deepEqual(again.of("welcome")[0].mates, [a.player.slot]);
+  // No room beside the friend: refused, instead of landing on another map.
+  arena.leave(again.player, true);
+  assert.equal(enter("anon:s3").player.map, 1);
+  assert.deepEqual(arena.renew("room", last), { error: "full" });
+  // Leaving the party for good returns a held seat at once.
+  arena.leave(a.player, true);
+  const spare = arena.renew("room", tickets[0]).ticket;
+  arena.release(spare); arena.release("unknown");
+  assert.equal(enter("anon:s4").player.map, 1);
+  clock.at += 30 * 60000;
+  assert.deepEqual(arena.renew("room", last), { error: "closed" });
 });
 
 test("the battle service serves the arena, replaces a second tab, and refuses bad hellos", async t => {

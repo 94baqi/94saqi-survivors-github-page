@@ -59,7 +59,7 @@ python3 serve_local.py --port 0 --party-server http://127.0.0.1:8787
 - `WORLD_BOSS_FILE`、`SHARED_BOSS_FILE`：狀態快照，每 10 秒與關閉時寫入，兩者必須是不同檔案；Compose 都放在 `world-boss` volume。
 - `WORLD_BOSS_FIRST_POOL`、`SHARED_BOSS_FIRST_POOL`：沒有快照時的第一場全服血量，預設 90,000。世界王第一次上線沒有舊紀錄，人多時可先調高，或從後台設定。
 - `WORLD_BOSS=off` 關閉副本王，`SHARED_BOSS=off` 關閉世界王。關閉後該路徑回傳 404，遊戲中的入口無法出發。組隊出發時服務會再檢查活動是否開放，已結束則回傳 `world_boss_closed`（世界王為 `shared_boss_closed`），隊伍留在大廳。
-- 多人同圖（`server/world-boss-arena.mjs`）隨世界王開啟。`SHARED_BOSS_CAP` 設定每張地圖人數，範圍 1–100，預設 100。隊伍出發時先在同一張地圖保留全隊位置，坐不下整隊則回傳 `shared_boss_full`，全隊留在大廳；設定值小於 3 時，三人隊伍無法進場。連線路徑為 `/shared-boss/socket`，Caddy 需轉送 WebSocket，與公會戰相同。`GET /health` 的 `sharedBossArena` 顯示目前地圖數與人數。
+- 多人同圖（`server/world-boss-arena.mjs`）隨世界王開啟。`SHARED_BOSS_CAP` 設定每張地圖人數，範圍 1–100，預設 100。隊伍出發時先在同一張地圖保留全隊位置，坐不下整隊則回傳 `shared_boss_full`，全隊留在大廳；先陣亡的隊員可以回到隊友的地圖，那張地圖已滿則回傳 `shared_boss_mates_full`。設定值小於 3 時，三人隊伍無法進場。連線路徑為 `/shared-boss/socket`，Caddy 需轉送 WebSocket，與公會戰相同。`GET /health` 的 `sharedBossArena` 顯示目前地圖數與人數。
 - 戰場只在記憶體中，請由單一程序處理。重啟服務時玩家的戰鬥會停住並自動重連，全服血量與戰績仍由快照恢復。
 - `npm run test:world-boss:arena` 以兩個瀏覽器加 98 個模擬玩家實測，再測兩人組隊一起進場，`npm run test:world-boss:load` 量測 100 與 200 人的 CPU 與流量。
 

@@ -6,6 +6,9 @@ const messages = {
   world_boss_closed:"螞蟻地獄目前未開放，請到特殊副本查看下次討伐時間。",
   shared_boss_closed:"世界王目前未開放，請到特殊副本查看下次討伐時間。",
   shared_boss_full:"世界王的地圖目前坐不下整隊，隊伍尚未進場，請稍後再出發。",
+  shared_boss_mates_full:"隊友所在的地圖目前滿了，請稍後再試。",
+  nobody_hunting:"隊友都已經回來了，全員準備後可以一起出發。",
+  member_online:"這位隊友還在線上，無法移出隊伍。", member_gone:"這位隊友已經不在隊伍中。",
   hunting:"還有隊友在世界王戰場，等所有人回來並準備後再出發。",
   full:"房間已滿。", team_full:"這一隊已有兩人，請選擇另一隊。", started:"這個隊伍已經出發，請加入新的房間。", missing:"找不到房間，請確認房號。",
   name_taken:"隊伍中已有同名角色，請換一個角色加入。", capacity:"戰鬥服務目前已滿，請稍後再試。", rate:"操作過於頻繁，請稍後再試。",
@@ -304,6 +307,9 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
     detachRun(){callbacks=null;runJoined=false;},
     // Home from the shared world boss: this member can ready up again.
     huntOver:()=>raw({t:"lobby"}),
+    // Back to teammates who are still there: the service answers with a new ticket.
+    rejoinHunt:()=>online()&&raw({t:"rejoin"}),
+    removeOffline:mid=>online()&&raw({t:"kick",mid}),
     onPvp(handler){pvpHandler=handler;if(pvpState)handler({t:"pvp",d:pvpState});for(const message of pvpQueue.splice(0))handler(message);return ()=>{pvpHandler=null;};},
     start:()=>raw({t:"start"}),
     say:text=>raw({t:"chat",text:partyText(text,160)}),

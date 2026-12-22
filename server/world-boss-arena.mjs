@@ -10,6 +10,7 @@ import {
   ARENA_PROTOCOL, ARENA_CAP, ARENA_TICK_MS, ARENA_NEAR, ARENA_NEAR_RANGE, ARENA_REFRESH_TICKS, ARENA_MAX_ACTS,
   ARENA_CELL, ARENA_MAP, ARENA_HOME, ARENA_CHAMBER, ARENA_SKILLS, ARENA_PLAYERS_PER_TREMOR, ARENA_MAX_TREMORS,
   ARENA_BONUS_SHARE, ARENA_ALIVE, ARENA_NO_TARGET, encodeArenaFrame, decodeArenaInput, validArenaAct,
+  ARENA_MAX_HELP, ARENA_HELP_RANGE, validArenaHelp,
 } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-arena-protocol.js";
 import { WORLD_BOSS_PACE, WORLD_BOSS_POINTS_PER_BAR, WORLD_BOSS_MAX_POINTS_PER_SEC, validWorldBossRequest }
   from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
@@ -33,6 +34,8 @@ const MESSAGE_RATE = 30, MESSAGE_BURST = 400;
 const AWAY_MS = 3000, HIT_MS = 10000, RETARGET_MS = 5000, IDLE_CLOSE_MS = 5 * 60000, BURROW_MS = 2000 / WORLD_BOSS_PACE;
 // A slow phone needs a while to load the battle; a lost connection less to return.
 const SEAT_HOLD_MS = 120000, SEAT_REJOIN_MS = 60000;
+// The receiver checks the exact range on their own screen, where both have moved on.
+const HELP_REACH = ARENA_HELP_RANGE + 300;
 const HOME = { x: ARENA_HOME[0] * ARENA_CELL, y: ARENA_HOME[1] * ARENA_CELL };
 
 // The last walkable point on a straight line, for her charge.
@@ -132,6 +135,19 @@ function createMap(id, { now, random, cap }) {
       const act = validArenaAct(value);
       if (!act) return false;
       if (player.acts.length < ARENA_MAX_ACTS) player.acts.push(JSON.stringify([player.slot, ...act]));
+    }
+    return true;
+  }
+
+  // Heals and buffs reach the player's own party on this map, never strangers.
+  function help(player, list) {
+    if (!Array.isArray(list)) return false;
+    const { x, y } = player, friends = mates(player).filter(p => p.state === ARENA_ALIVE && distance(p, player) <= HELP_REACH);
+    if (!friends.length) return true;
+    const effects = list.slice(0, ARENA_MAX_HELP).map(validArenaHelp).filter(Boolean);
+    for (const p of friends) {
+      const mine = effects.filter(effect => !effect.potion || effect.potion.to === p.slot);
+      if (mine.length) say(p, { t: "help", x: Math.round(x), y: Math.round(y), a: mine });
     }
     return true;
   }
@@ -252,7 +268,7 @@ function createMap(id, { now, random, cap }) {
     }
     for (const p of players.values()) p.acts.length = 0;
   }
-  return { id, players, maya, join, leave, input, acts, tick, close() { closed = true; } };
+  return { id, players, maya, join, leave, input, acts, help, tick, close() { closed = true; } };
 }
 
 export function createWorldBossArena({ worldBoss, now = Date.now, random = Math.random, cap = ARENA_CAP, maxMaps = 10 }) {
@@ -317,6 +333,30 @@ export function createWorldBossArena({ worldBoss, now = Date.now, random = Math.
       parties.set(owner, party);
       return { tickets: party.tickets.map(ticket => ticket.token) };
     },
+    // A new ticket for one member whose party is still on its map: someone who fell
+    // and went home, or who joined the party later. old: that member's previous
+    // ticket, which this one replaces. {ticket} or {error}.
+    renew(owner, old = null) {
+      const { active, id } = event(true), party = parties.get(owner);
+      if (!active || party?.event !== id) return { error: "closed" };
+      this.release(old);
+      const map = maps.get(party.map);
+      // Without a map everyone is between connections: join() finds the party a new one.
+      if (map && taken(map) >= cap) return { error: "full" };
+      const ticket = { token: randomBytes(24).toString("base64url"), party, player: null, used: false, until: now() + SEAT_HOLD_MS };
+      party.tickets.push(ticket); tickets.set(ticket.token, ticket);
+      return { ticket: ticket.token };
+    },
+    // The member left the party for good. Somebody still fighting stays on the map.
+    release(token) {
+      const ticket = tickets.get(token);
+      if (!ticket || ticket.player) return;
+      tickets.delete(token);
+      ticket.party.tickets = ticket.party.tickets.filter(other => other !== ticket);
+      const map = maps.get(ticket.party.map);
+      if (map) tidy(map);
+    },
+    playing(token) { return !!tickets.get(token)?.player; },
     // A ticket nobody has come in with yet, for a member who missed the start.
     unused(token) { const ticket = tickets.get(token); return !!ticket && !ticket.used && ticket.until > now(); },
     // token: this member's ticket from reserve(). An unknown one (the service was
@@ -350,6 +390,7 @@ export function createWorldBossArena({ worldBoss, now = Date.now, random = Math.
     },
     input(player, value) { maps.get(player.map)?.input(player, value); },
     acts(player, list) { return maps.get(player.map)?.acts(player, list) ?? true; },
+    help(player, list) { return maps.get(player.map)?.help(player, list) ?? true; },
     tick() {
       if (!maps.size) return;
       const status = event();
@@ -404,6 +445,7 @@ export function mountWorldBossArena(arena, { identity, allowedOrigin, limited, c
       }
       let message; try { message = JSON.parse(raw.toString()); } catch { return dismiss("bad_request"); }
       if (message?.t === "acts") { if (player && !arena.acts(player, message.a)) dismiss("bad_request"); return; }
+      if (message?.t === "help") { if (player && !arena.help(player, message.a)) dismiss("bad_request"); return; }
       if (message?.t !== "hello" || asked) return dismiss("bad_request");
       asked = true;
       if (message.v !== ARENA_PROTOCOL) return dismiss("version");
