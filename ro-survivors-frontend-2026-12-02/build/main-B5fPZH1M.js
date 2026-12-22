@@ -2055,6 +2055,13 @@ function worldBossQueen(game,boss){
   const run=claimWorldBossRun(game);if(!run)return;
   boss.wbInit=!0;
   game.wbRun=run;
+  const {attack,size}=BOSS_MODES[run.mode];
+  boss.damage=Math.round(boss.damage*attack);
+  if(size!==1){
+    // Picture, shadow and the area that can be hit grow together.
+    boss.def=Object.freeze({...boss.def,radius:boss.def.radius*size,scale:(boss.def.scale??1)*size});
+    for(const part of boss.view.children)part.scale.set(part.scale.x*size,part.scale.y*size);
+  }
   const party=!!game.coop,host=()=>!game.coop?.replica,mates=()=>game.coop?game.coop.players():1;
   const endAt=game.time+WORLD_BOSS_RUN_SECS;
   run.left=()=>run.ended?null:Math.max(0,endAt-game.time);
