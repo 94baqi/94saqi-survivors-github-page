@@ -17,6 +17,7 @@
     "test:collision": "node --test tests/collision.test.mjs && node tests/collision-browser.mjs",
     "bench:collision": "node tests/collision-browser.mjs --bench",
     "test:startup": "node tests/startup-browser.mjs",
+    "test:boot": "node tests/boot-recovery-browser.mjs && node tests/boot-recovery-browser.mjs --webkit",
     "test:browser": "node tests/standalone-browser.mjs",
     "test:wiki": "node --test tests/standalone-wiki.test.mjs && node tests/standalone-wiki-browser.mjs",
     "test:phone": "node tests/phone-ui-browser.mjs",
