@@ -33,10 +33,10 @@ import { bossSummonPower, empowerSummon, applyReceivedSummonPower } from "../sta
 import { installPartyInvitationHint } from "../standalone-party-invite.js";
 import { loadStandaloneReleaseNotes, standaloneReleaseNotes, standaloneLatestRelease, renderSplashRelease } from "../standalone-news.js";
 import { capturePyramidPlayer, restorePyramidPlayer, restorePyramidDeityChoice, finishPyramidDeityChoice } from "../standalone-pyramid-player.js";
-import { MAYA_CARD, WORLD_BOSS_BURROW_BONUS, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE, worldBossPoints } from "../standalone-world-boss-protocol.js";
+import { BOSS_MODES, MAYA_CARD, WORLD_BOSS_BURROW_BONUS, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE, worldBossPoints } from "../standalone-world-boss-protocol.js";
 import { mountWorldBossArena } from "../standalone-world-boss-arena.js";
-import { worldBossPlayerId, worldBossServer, askWorldBoss, createWorldBossRun, armWorldBossRun, disarmWorldBossRun, claimWorldBossRun, closeWorldBossRun, currentWorldBossRun, worldBossRunArmed, mountWorldBossHud, mountWorldBossResult, worldBossAvailability, worldBossPanelHtml, mayaPrizesHtml, saveMayaRewards } from "../standalone-world-boss.js";
-import { ANT_NEST_STAGE, ANT_NEST_WORLD_LAYOUT, ANT_HELL_TRAITS, MAYA_ENRAGED_SPRITE, MAYA_PHASES, MAYA_ENRAGE, MAYA_EGGS, MAYA_PET, mayaWorldGear, mayaPhase, mayaEggSpots, mayaBurrowItem, WORLD_BOSS_BURROW_LOOT_CHANCE, MAYA_WORLD_LOOT_TIER, MAYA_WORLD_LOOT_LEVEL, MAYA_RELIC_QUALITY } from "../standalone-ant-hell.js";
+import { worldBossPlayerId, worldBossServer, askWorldBoss, createWorldBossRun, armWorldBossRun, disarmWorldBossRun, claimWorldBossRun, closeWorldBossRun, currentWorldBossRun, worldBossRunArmed, mountWorldBossHud, mountWorldBossResult, worldBossAvailability, worldBossPanelHtml, bossTitle, bossModeName, arenaEndings, mayaPrizesHtml, saveMayaRewards } from "../standalone-world-boss.js";
+import { ANT_NEST_STAGE, ANT_NEST_WORLD_LAYOUT, ANT_HELL_TRAITS, MAYA_ENRAGED_SPRITE, MAYA_PHASES, MAYA_ENRAGE, MAYA_EGGS, MAYA_PET, mayaWorldGear, mayaPhase, mayaEggSpots, mayaBurrowItem, MAYA_WORLD_LOOT_TIER, MAYA_WORLD_LOOT_LEVEL, MAYA_RELIC_QUALITY } from "../standalone-ant-hell.js";
 import { usesSweptMovement, canPyramidMeleeHit, canPyramidStep, pyramidClearance, keepPyramidPlayerOnSide, pyramidSummonId, pyramidChargeDistance, pyramidLootProtected, capturePyramidResource, restorePyramidResource, pyramidMoveDistance, updatePyramidPartyFlow, pyramidPartyChaseTarget } from "../standalone-pyramid.js";
 import { capturePyramidCombat, restorePyramidCombat, capturePyramidModifiers, restorePyramidModifiers } from "../standalone-stage-state.js";
 import { equipmentBaseStats, offhandTypes as dI, ActiveWeapon, talentRowRequirement, playMonkFury, playVermilionBurst, isRangedPhysicalSkill } from "./soul_linker-JI7_ZzFw.js";
@@ -52,7 +52,7 @@ import { canContinueCloudPlay } from "../cloud-save.js";
 import { installSaveTransfer } from "../save-transfer.js";
 import { createParadePool, paradeRoster, profilePortraits, loadParadeSheet } from "../standalone-parade.js";
 import { waitingStandalonePartyBattle } from "../standalone-party-ui.js";
-import { PARTY_STAGES, validatePartyTrip, validStemWormPct, validPartyEggNeeds } from "../standalone-party-protocol.js";
+import { PARTY_STAGES, PARTY_SHARED_BOSS_STAGE, validatePartyTrip, validStemWormPct, validPartyEggNeeds } from "../standalone-party-protocol.js";
 import { quickPartyTrip, QUICK_PARTY_STAGES } from "../standalone-town-quick-party.js";
 import { partySpawnExtras, partyBossTimers, restorePartyWaveStats, mayaReplicaHp, capturePendingPartyDamage, takePendingPartyDamage, createSharedPartyLoot, createPartyEggs, partyExtraGemChance, partyBossRewards, syncPartyBossRewards, recordPartyJewel, partyAwayHostText } from "../standalone-party-combat.js";
 import { showPartyLootDrop, clearPartyLootDrops } from "../standalone-party-loot-feed.js";
@@ -1787,8 +1787,9 @@ function antQueenFury(){
   };
 }
 function antQueenFrom(phase,skill){skill.can=(game,boss)=>mayaPhase(boss.worldShare??boss.hp/boss.maxHp,1)>=phase;return skill}
-// World boss run (standalone-world-boss.js): the queen cannot die while the
-// shared pool lasts. Damage on her becomes hunt points; when her bar empties she
+// A hunt of either event (standalone-world-boss.js): the world boss on a shared map
+// (run.arena) or the dungeon boss in this player's or party's own copy. The queen
+// cannot die while the shared pool lasts. Damage on her becomes hunt points; when her bar empties she
 // burrows and returns at full HP. Her phases follow the shared pool. A run lasts
 // WORLD_BOSS_RUN_SECS from her arrival; then, or when the event runs out of time,
 // she burrows away for good and the run goes to the result screen.
@@ -1840,8 +1841,8 @@ function closeSharedHuntPick(game){
 // Join the map everyone shares. Only the parts that need the game's own classes
 // are here; the connection and its rules are in standalone-world-boss-arena.js.
 function joinWorldBossArena(game,boss,run){
-  const {endpoint,look}=run.arenaSeat;
-  return mountWorldBossArena({game,boss,run,endpoint,look,touch:tt,native:{
+  const {endpoint,look,party}=run.arenaSeat;
+  return mountWorldBossArena({game,boss,run,endpoint,look,party,text:S,touch:tt,native:{
     avatar(row,label){
       const peer=new KA(row,game.entityLayer,label,120),ghost=new wU(game,()=>peer.player);
       peer.cast=(cast,targets)=>ghost.play(cast,targets);
@@ -1887,7 +1888,7 @@ function worldBossQueen(game,boss){
   // of the open event before accepting a victory for this run.
   let ended=!!run.state&&!run.open()&&!run.joined;
   if(ended)boss.hpFloor=0;
-  else game.events.onAnnounce(party?S("Jefe mundial: cada uno suma el daño que hace a la Maya de todos","World boss: everyone's own damage counts towards everyone's Maya","世界王討伐：隊伍裡每個人的傷害各自計入全服蟻后","Chefe mundial: o dano de cada um conta para a Maya de todos","ワールドボス：各自のダメージが全員のマヤーに加算される"):S("Jefe mundial: tu daño cuenta para la Maya de todos","World boss: your damage counts towards everyone's Maya","世界王討伐：你的傷害會計入全服蟻后","Chefe mundial: seu dano conta para a Maya de todos","ワールドボス：あなたのダメージが全員のマヤーに加算される"));
+  else game.events.onAnnounce(party?bossTitle(run.mode,S)+" · "+S("cada uno suma el daño que hace a la Maya de todos","everyone's own damage counts towards everyone's Maya","隊伍裡每個人的傷害各自計入全服血量","o dano de cada um conta para a Maya de todos","各自のダメージが全員のマヤーに加算される"):bossTitle(run.mode,S)+" · "+S("tu daño cuenta para la Maya de todos","your damage counts towards everyone's Maya","你的傷害會計入全服血量","seu dano conta para a Maya de todos","あなたのダメージが全員のマヤーに加算される"));
   run.flush();
   // A member's own damage, as it goes to the host (sendHits).
   boss.wbOwn=dealt=>{ended||run.add(worldBossPoints(dealt,boss.maxHp),dealt)};
@@ -1897,7 +1898,7 @@ function worldBossQueen(game,boss){
   // in collect), so the quality roll is the tier 3+ one.
   const burrowLoot=()=>{
     game.dropPickup("chest",boss.x+(ge()-.5)*90,boss.y+30+ge()*20,0);
-    const item=mayaBurrowItem(WORLD_BOSS_BURROW_LOOT_CHANCE,ge);
+    const item=mayaBurrowItem(BOSS_MODES[run.mode].rewards.burrowLoot,ge);
     if(item===null)return;
     game.dropPickup("loot",boss.x+(ge()-.5)*70,boss.y+50+ge()*20,0,item,game.rollT3GearQuality(Fr),"maya");
     game.events.onAnnounce(S("¡Maya ha soltado un botín!","Maya dropped loot!","蟻后掉落了戰利品！","Maya deixou cair um espólio!","マヤーが戦利品を落とした！"));
@@ -1912,7 +1913,7 @@ function worldBossQueen(game,boss){
     boss.hiddenUntil=game.time+60;
     N2(game,boss,700);H.play("hammerfall",.35,2);game.shake(.25,5);
     game.fadeMobs();
-    game.events.onAnnounce(why==="escaped"?S("Se acabó el tiempo: Maya vuelve al fondo del nido","Time is up: Maya retreats into the nest","時間到：蟻后退回巢穴深處","Acabou o tempo: Maya volta ao fundo do ninho","時間切れ：マヤーは巣の奥へ退いた"):S("¡Fin de la partida! Maya se esconde en el nido","Run over! Maya burrows back into the nest","本場結束！蟻后鑽回地底","Fim da partida! Maya se esconde no ninho","今回はここまで！ マヤーは地中に潜った"));
+    game.events.onAnnounce(arenaEndings(S)[why]??(why==="escaped"?S("Se acabó el tiempo: Maya vuelve al fondo del nido","Time is up: Maya retreats into the nest","時間到：蟻后退回巢穴深處","Acabou o tempo: Maya volta ao fundo do ninho","時間切れ：マヤーは巣の奥へ退いた"):S("¡Fin de la partida! Maya se esconde en el nido","Run over! Maya burrows back into the nest","本場結束！蟻后鑽回地底","Fim da partida! Maya se esconde no ninho","今回はここまで！ マヤーは地中に潜った")));
     game.schedule(.8,()=>{boss.dead||boss.removed||game.vanishEnemy(boss)});
     const close=()=>{if(game.state==="over"||!party&&game.player.dead)return;game.state="over";game.events.onGameOver(!0)};
     game.schedule(2.4,close);
@@ -1972,19 +1973,22 @@ function worldBossQueen(game,boss){
     }
     if(host()){
       if(out==="escaped"){leave("escaped");return true}
+      // The shared map is gone for good. There is no solo copy to fall back to.
+      const lost=run.arena?.failed();
+      if(lost){leave(lost);return true}
       game.mvpUntil=endAt+.5;
       // Her HP drop this frame, less what the members' hits took (netHit).
       const own=Math.max(0,last-boss.hp-boss.wbNet);
       if(!ended&&own>0){const points=worldBossPoints(own,boss.maxHp);run.add(points,own);run.arena?.dealt(points)}
-      if(!ended&&run.arena?.live()){
+      if(run.arena){
         // On the shared map everyone breaks one bar together. Each player gets
         // the solo bonus for their own part of it, and the chest if they had one.
-        for(const bonus of run.arena.takeBurrows()){
+        if(!ended&&run.arena.live())for(const bonus of run.arena.takeBurrows()){
           run.add(bonus);boss.hiddenUntil=game.time+2;N2(game,boss,450);H.play("hammerfall",.35,2);
           resurface();
           if(bonus>0){burrowSays(bonus);burrowLoot()}
         }
-        boss.hp=run.arena.hp(boss.maxHp);
+        if(!ended)boss.hp=run.arena.hp(boss.maxHp);
       }else if(!ended&&boss.hp<=boss.hpFloor&&boss.hiddenUntil<=game.time){
         const bonus=WORLD_BOSS_BURROW_BONUS/mates();
         run.add(bonus);run.burrow();boss.hp=boss.maxHp;boss.hiddenUntil=game.time+2;N2(game,boss,450);H.play("hammerfall",.35,2);
@@ -5052,7 +5056,7 @@ function O$(a){return a.scaling==="melee"?S("Cuerpo a cuerpo · STR","Melee · S
       ${Le("Gearscore",Oe(S("Un número para comparar de un vistazo lo que vale una pieza o una carta <b>para tu job</b>: +STR vale mucho para un Swordsman y poco para un Mage. Cada pieza suma además por su tier y su calidad. Un arma a dos manos cuenta ×1,6 (con sus cartas), porque no deja llevar escudo. Los stages piden un gearscore mínimo con lo que llevas puesto (tu pet también cuenta).","A number to compare at a glance what a piece or card is worth <b>for your job</b>: +STR is great for a Swordsman and poor for a Mage. Each piece also adds by tier and quality. A two-handed weapon counts ×1.6 (with its cards), since it leaves no room for a shield. Stages require a minimum gearscore from what you wear (your pet counts too).","一個數字，讓你一眼比較裝備或卡片<b>對你的職業</b>的價值：+STR 對劍士很棒，對魔法師則很差。每件裝備也會依階級與品質加分。雙手武器（連同卡片）算 ×1.6，因為無法裝備盾牌。關卡要求你身上裝備的最低裝備分數（寵物也算）。","Um número para comparar de relance o que uma peça ou carta vale <b>para a sua classe</b>: +FOR vale muito para um Swordsman e pouco para um Mage. Cada peça também soma pela categoria e pela qualidade. Uma arma de duas mãos conta ×1,6 (com suas cartas), porque não deixa usar escudo. As fases pedem um gearscore mínimo com o que você está usando (seu mascote também conta).","装備やカードが<b>自分の職業にとって</b>どれだけ価値があるかをひと目で比べる数値です。STR+はソードマンには有用ですがマジシャンにはあまり役立ちません。装備ごとにTierと品質の分も加算されます。両手武器は盾を装備できないため、カード込みで×1.6として数えます。ステージには、装備中のもの（ペットも含む）による最低ギアスコアが必要です。")))}
       ${Le(S("Puntos Kafra","Kafra Points","卡普拉點數","Pontos Kafra","カプラポイント"),Oe(glastText("Sell equipment and cards to the Ore Merchant for Kafra Points. Spend them on ores, pet accessories and collection gear. Auto sell converts gear of the selected quality or lower at settlement and keeps cards.","把裝備或卡片賣給礦石商人可獲得卡普拉點數，用來購買礦石、寵物配件和收藏裝備。戰鬥工具列的「自動賣出」會在結算時賣掉所選品質及以下的裝備，保留卡片。")))}`}};
 const wikiPets=Fo.filter(pet=>!pet.secret||isStandaloneSnakePet(pet));
-const K9={id:"pets",name:()=>S("Pets","Pets","寵物","Mascotes","ペット"),sub:()=>S(`${wikiPets.length} compañeros con bonus`,`${wikiPets.length} companions with bonuses`,`${wikiPets.length} 隻有加成的夥伴`,`${wikiPets.length} companheiros com bônus`,`ボーナスつきの仲間${wikiPets.length}匹`),face:()=>vt(Tt("poring_pet",1)||Tt("poring",1)),render:()=>{const a=wikiPets.map(e=>{const t=Tt(Wo(e.id),1)||Tt(e.id,1),parent=e.from&&d($n[e.from]?.petName??Xe[e.from]?.name??e.from),s=isStandaloneSnakePet(e)?glastText("Lantern Festival · Evil Snake Lord","燈籠節 · 蛇王"):e.id==="maya"?glastText("World boss victory in Ant Hell","螞蟻地獄世界王勝利參與獎"):e.hint?e.hint(S):e.from?S(`Evoluciona de ${parent}`,`Evolves from ${parent}`,`由${parent}進化`,`Evolui de ${parent}`,`${parent}から進化`):S("Huevo","Egg","蛋","Ovo","タマゴ");return`<div data-wk-key="${e.id}" class="wk-pet${e.from?" evo":""}"><span class="wk-pet-face">${vt(t)}</span><b>${d(e.petName??Xe[e.id]?.name??e.id)}</b><small class="wk-pet-how">${e.from?"✨ ":`${vt(Ee(e.egg),"wk-egg")} `}${s}</small><small>${vu(e.id,1).join(" · ")}</small></div>`}).join("");return`${ra(S("Pets","Pets","寵物","Mascotes","ペット"),S("Te siguen en partida y te dan su bonus","They follow you in runs and grant their bonus","在遊戲中跟著你並提供加成","Acompanham você na partida e dão o bônus deles","ランについてきてボーナスをくれます"),S("Compañeros","Companions","夥伴","Companheiros","仲間"),{tone:"wk-tone-green",face:vt(Tt("poring_pet",2.4)||Tt("poring",2))})}
+const K9={id:"pets",name:()=>S("Pets","Pets","寵物","Mascotes","ペット"),sub:()=>S(`${wikiPets.length} compañeros con bonus`,`${wikiPets.length} companions with bonuses`,`${wikiPets.length} 隻有加成的夥伴`,`${wikiPets.length} companheiros com bônus`,`ボーナスつきの仲間${wikiPets.length}匹`),face:()=>vt(Tt("poring_pet",1)||Tt("poring",1)),render:()=>{const a=wikiPets.map(e=>{const t=Tt(Wo(e.id),1)||Tt(e.id,1),parent=e.from&&d($n[e.from]?.petName??Xe[e.from]?.name??e.from),s=isStandaloneSnakePet(e)?glastText("Lantern Festival · Evil Snake Lord","燈籠節 · 蛇王"):e.id==="maya"?glastText("World boss or dungeon boss victory","世界王或副本王勝利參與獎"):e.hint?e.hint(S):e.from?S(`Evoluciona de ${parent}`,`Evolves from ${parent}`,`由${parent}進化`,`Evolui de ${parent}`,`${parent}から進化`):S("Huevo","Egg","蛋","Ovo","タマゴ");return`<div data-wk-key="${e.id}" class="wk-pet${e.from?" evo":""}"><span class="wk-pet-face">${vt(t)}</span><b>${d(e.petName??Xe[e.id]?.name??e.id)}</b><small class="wk-pet-how">${e.from?"✨ ":`${vt(Ee(e.egg),"wk-egg")} `}${s}</small><small>${vu(e.id,1).join(" · ")}</small></div>`}).join("");return`${ra(S("Pets","Pets","寵物","Mascotes","ペット"),S("Te siguen en partida y te dan su bonus","They follow you in runs and grant their bonus","在遊戲中跟著你並提供加成","Acompanham você na partida e dão o bônus deles","ランについてきてボーナスをくれます"),S("Compañeros","Companions","夥伴","Companheiros","仲間"),{tone:"wk-tone-green",face:vt(Tt("poring_pet",2.4)||Tt("poring",2))})}
       ${Le(S("Cómo se consiguen","How to get them","取得方式","Como conseguir","入手方法"),Oe(S(`Su huevo cae de su monstruo, como las cartas: ${it(un(!1),2)} en monstruos normales y ${it(un(!0),1)} en los jefes y minijefes. Un pet que ya tienes no vuelve a soltar huevo. Los pets evolucionados no salen de huevo: se consiguen evolucionando el pet de antes.`,`Their egg drops from their monster, like cards: ${it(un(!1),2)} from normal monsters and ${it(un(!0),1)} from bosses and mini-bosses. A pet you already own won’t drop again. Evolved pets don’t hatch from eggs: you get them by evolving the previous pet.`,`牠們的蛋和卡片一樣由對應的怪物掉落：一般怪物 ${it(un(!1),2)}，首領與小首領 ${it(un(!0),1)}。已經擁有的寵物不會再掉落。進化後的寵物不是從蛋孵化：要讓前一隻寵物進化才能取得。`,`O ovo cai do monstro dele, como as cartas: ${it(un(!1),2)} nos monstros normais e ${it(un(!0),1)} nos chefes e minichefes. Um mascote que você já tem não solta ovo de novo. Os mascotes evoluídos não saem de ovo: são obtidos evoluindo o mascote anterior.`,`タマゴはカードと同じく、そのモンスターからドロップします。通常モンスターから${it(un(!1),2)}、ボスとミニボスから${it(un(!0),1)}。すでに持っているペットはドロップしません。進化したペットはタマゴからは孵らず、前のペットを進化させて手に入れます。`))+Wa([S("Intimidad","Intimacy","親密度","Intimidade","親密度"),S("Desde","From","來源","A partir de","元"),S("Bonus","Bonus","加成","Bônus","ボーナス")],tl.map(e=>[d(e.name),String(e.min),it(e.mult)]))+Oe(S(`La intimidad sube jugando partidas con el pet (unas 3 partidas largas hasta Leal). En Cordial, la Cuidadora vende su accesorio por ${Wn} Puntos Kafra: el bonus sube ×${Re(gn,1)}.`,`Intimacy rises by playing runs with the pet (about 3 long runs to Loyal). At Cordial, the Pet Keeper sells its accessory for ${Wn} Kafra Points: the bonus goes ×${Re(gn,1)}.`,`和寵物一起遊玩就會提升親密度（大約 3 場長時間的遊戲達到忠誠）。達到親密時，寵物飼育員會以 ${Wn} 卡普拉點數販賣牠的配件：加成變為 ×${Re(gn,1)}。`,`A intimidade sobe jogando partidas com o mascote (umas 3 partidas longas até Leal). Em Cordial, a Cuidadora vende o acessório dele por ${Wn} Pontos Kafra: o bônus sobe ×${Re(gn,1)}.`,`親密度はペットと一緒にランをすると上がります（長いランで約3回で忠誠）。親しいになると、ペット飼育係がアクセサリーを${Wn}カプラポイントで売ってくれます。ボーナスが×${Re(gn,1)}になります。`))+Oe(petEvolutionRules())+Oe(S("Jugando solo, tu pet comenta la partida: te saluda al empezar, se preocupa con la vida baja, te anima en las rachas y lo siente si caes (como mucho una frase cada medio minuto). En grupo no dice nada.","When you play solo, your pet comments on the run: it greets you at the start, worries when your HP is low, cheers you on during streaks and is sad if you fall (at most one line every half minute). In a party it stays quiet.","單人遊玩時，寵物會對關卡發表意見：開始時跟你打招呼、生命值低時擔心你、連續擊殺時替你加油、倒下時會難過（最多每半分鐘一句）。組隊時不會說話。","Jogando sozinho, seu mascote comenta a partida: cumprimenta você no começo, se preocupa com a vida baixa, anima você nas sequências e fica triste se você cair (no máximo uma frase a cada meio minuto). Em grupo ele não fala nada.","ソロでプレイすると、ペットがランについて話します。開始時にあいさつし、HPが低いと心配し、連続撃破中は応援し、倒れると悲しみます（最大30秒に1回）。パーティ中は静かにしています。")))}
       ${Le(S("Todos los pets (bonus en Leal, sin accesorio)","Every pet (Loyal bonus, no accessory)","所有寵物（忠誠加成、無配件）","Todos os mascotes (bônus em Leal, sem acessório)","全ペット（忠誠時のボーナス、アクセサリーなし）"),`<div class="wk-pets">${a}</div>`)}`}},R1=(a,e)=>`<div class="tabs wk-ptabs">${a.map(([t,s])=>`<button class="tab-btn${t===e?" active":""}" data-pane-tab="${t}">${s}</button>`).join("")}</div>`,B1=(a,e,t)=>`<div class="wk-pane${a===e?" on":""}" data-pane="${a}">${t}</div>`;function Y9(a,e){return a.querySelectorAll("[data-pane-tab]").forEach(t=>t.classList.toggle("active",t.dataset.paneTab===e)),a.querySelectorAll("[data-pane]").forEach(t=>t.classList.toggle("on",t.dataset.pane===e)),e}const D1=(a,e)=>a.querySelectorAll("[data-pane-tab]").forEach(t=>t.onclick=()=>e(Y9(a,t.dataset.paneTab)));let Xd="swordsman",sm=1;const F$=new Map;function Og(a){var t,s;let e=F$.get(a);if(e===void 0){try{e=((s=(t=we[a])==null?void 0:t.create)==null?void 0:s.call(t))??null}catch{e=null}F$.set(a,e)}return e}const Ol=a=>{var e;return((e=Og(a))==null?void 0:e.targetCardMax())??0};function J9(a){var s;const e=a in zk?zk[a]:((s=Og(a))==null?void 0:s.targetInfo())??null;if(!e)return"";const t=e==="area"?S("todos los enemigos de su área, sin tope","every enemy in its area, no cap","範圍內所有敵人，無上限","todos os inimigos da área, sem limite","範囲内の敵すべて（上限なし）"):e==="pierce"?S("atraviesa a todos los que encuentra a su paso, sin tope","passes through every enemy in its path, no cap","貫穿路徑上的所有敵人，無上限","atravessa todos os inimigos no caminho, sem limite","進路上の敵をすべて貫通（上限なし）"):e.grows?Ol(a)>0?S(`<b>${e.n}</b> al aprenderla; las cartas suman hasta +${Ol(a)} y los talentos, aparte`,`<b>${e.n}</b> when learned; cards add up to +${Ol(a)}, talents add on top`,`習得時 <b>${e.n}</b> 個；卡片最多 +${Ol(a)}，天賦另計`,`<b>${e.n}</b> ao aprender; cartas somam até +${Ol(a)} e talentos, à parte`,`習得時<b>${e.n}</b>、カードで最大+${Ol(a)}（タレントは別枠）`):S(`<b>${e.n}</b> al aprenderla; los talentos suman más (las cartas no)`,`<b>${e.n}</b> when learned; talents add more (cards don’t)`,`習得時 <b>${e.n}</b> 個；天賦可再增加（卡片不會）`,`<b>${e.n}</b> ao aprender; talentos somam mais (as cartas não)`,`習得時<b>${e.n}</b>、タレントで増加（カードでは増えません）`):S(`<b>${e.n}</b> (las cartas no suman más)`,`<b>${e.n}</b> (cards don’t add more)`,`<b>${e.n}</b> 個（卡片不會增加）`,`<b>${e.n}</b> (as cartas não somam mais)`,`<b>${e.n}</b>（カードでは増えません）`);return`<div class="wk-skill-tgt">🎯 ${S("Objetivos","Targets","目標","Alvos","ターゲット数")}: ${t}</div>`}const z$=a=>wikiSkillIds(a.id).filter(e=>fu(e)&&Og(e)),H$=(a,e)=>(so.deityTexts(Og(a),e)??[]).map(t=>`<li>${t}</li>`).join(""),Q9={id:"deity",name:()=>S("Deity por job","Deity by job","各職業神祇","Divindade por classe","職業ごとの神格"),sub:()=>S("Lo que hace la Deity de cada skill","What each skill’s Deity does","每個技能的神祇效果","O que a Divindade de cada habilidade faz","各スキルの神格の効果"),face:()=>vt(Ee(1530)),render:()=>{var n;const a=Gs([...Wt,...za]).filter(o=>o.key!=="dancer"&&z$(o.job).length);a.some(o=>o.key===Xd)||(Xd=((n=a[0])==null?void 0:n.key)??"");const e=Object.values(Rs).filter(o=>o.slot==="deity"),t=a.map(o=>{const i=o.job,r=z$(i).map(c=>`<div class="wk-deity-sk"><div class="wk-deity-hd">${vt(lo(we[c].icon))}<b>${we[c].name} Deity</b></div><ul data-dsk="${c}">${H$(c,sm)}</ul></div>`).join(""),l=i.base?Oe(S(`Además, todas las Deity del ${_e(i.base).name}: el ${o.name} conserva sus skills.`,`Plus every ${_e(i.base).name} Deity: the ${o.name} keeps those skills.`,`另外還有${_e(i.base).name}的所有神祇：${o.name}保留那些技能。`,`Além disso, todas as Divindades do ${_e(i.base).name}: o ${o.name} mantém as habilidades dele.`,`さらに${_e(i.base).name}の神格もすべて：${o.name}はそれらのスキルを引き継ぎます。`)):"";return B1(o.key,Xd,Le(`${vt(o.icon,"wk-inline-ic")} ${o.name}`,`<div class="wk-deity-list">${r}</div>${l}`))}).join(""),s=o=>o.job.nameF?`${o.job.name} / ${o.job.nameF}`:o.name;return`${ra(S("Deity","Deity","神祇","Divindade","神格"),S("Se elige a Nv 20: transforma una skill","Picked at Lv 20: it transforms a skill","於 Lv 20 選擇：改造一個技能","Escolhida no Nv 20: transforma uma habilidade","Lv 20 で選択：スキルを変化させる"),S("Partida","Run","本局","Partida","ラン"),{art:xs("prt_castle"),tone:"wk-tone-violet"})}
       ${Le(S("Cómo funcionan","How they work","運作方式","Como funcionam","仕組み"),Oe(S("Al llegar a Nv 20 en un stage eliges la Deity de una de tus skills (todas las que llevas). Entra con rango 1 y sube un rango cada 10 niveles (Nv 30, 40, 50…), sin tope: los números de abajo crecen con él. Ya no sale en los cofres; su hueco es aparte del de los Artefactos. En la Endless Tower eliges una al empezar y sube un rango cada 10 pisos.","When you reach Lv 20 in a stage you pick the Deity of one of your skills (any you carry). It starts at rank 1 and goes up a rank every 10 levels (Lv 30, 40, 50…), with no cap: the numbers below grow with it. It no longer comes from chests; its slot is separate from the Artifacts. In the Endless Tower you pick one at the start and it goes up a rank every 10 floors.","在關卡中達到 Lv 20 時，你可以為一個技能選擇神祇（任何你攜帶的技能）。它從 1 級開始，每 10 級提升一級（Lv 30、40、50…），沒有上限：下方的數字會隨之成長。它不再從寶箱出現；它的欄位與神器分開。在無盡之塔中，你會在開始時選一個，每 10 層提升一級。","Ao chegar ao Nv 20 em um estágio, você escolhe a Divindade de uma das suas habilidades (qualquer uma que leve). Ela começa no grau 1 e sobe um grau a cada 10 níveis (Nv 30, 40, 50…), sem limite: os números abaixo crescem com ela. Não sai mais dos baús; o espaço dela é separado do dos Artefatos. Na Torre sem Fim você escolhe uma ao começar e ela sobe um grau a cada 10 andares.","ステージでLv 20に到達すると、持っているスキルから1つ選んで神格を得ます。ランク1から始まり、10レベルごと（Lv 30、40、50…）に上限なくランクが上がり、下の数値も伸びます。宝箱からはもう出ず、スロットは神器とは別です。エンドレスタワーでは開始時に1つ選び、10階ごとにランクが上がります。"))+vs("wk-deity-rank",S("Rango","Rank","等級","Faixa","ランク"),1,10,sm))}
@@ -5063,7 +5067,7 @@ const wikiLink = (id, text, target = "") =>
   `<button type="button" class="wk-jump" data-wk-go="${id}" data-target="${target}">${text}</button>`;
 
 const wikiStageLink = stage => stage.id ? wikiLink("stages",stage.name,stage.id) : wikiLink("special",stage.name);
-const wikiGearStages=[...We,{get name(){return worldBossTripName()},tier:4}];
+const wikiGearStages=[...We,{get name(){return bossModeName("world",S)+" / "+bossModeName("dungeon",S)},tier:4}];
 const tK={id:"equip",name:()=>S("Equipo por pieza","Gear by slot","各部位裝備","Equipamento por espaço","スロット別装備"),sub:()=>S("Su ★ y dónde cae","Its ★ and where it drops","★ 屬性與掉落處","A ★ dela e onde cai","★とドロップ場所"),face:()=>vt(Ee(2302)),render:()=>{const a=eK(),e=r=>ua.find(l=>l.gear===r).name,t=r=>r.ball!==void 0?n3(r.ball,!0):r.mob?`${r.boss?"👑 ":""}${wikiLink("monsters",uu(r.mob),r.mob)}`:`🎁 ${S("Recompensa del stage","Stage reward","關卡獎勵","Recompensa da fase","ステージ報酬")}`,s=r=>{const l=r[0],c=r.flatMap(g=>a.get(g)),u=[...new Set(c.map(g=>wikiGearStages[g.stage].tier))].sort((g,y)=>g-y),h=u.map(g=>{const y=[...new Set(r.flatMap(p=>ng(p,g).map(b=>b.text(1))))];return y.length?`<span class="wk-star">${u.length>1?`<em>T${g}</em>`:""}${y.join(" · ")}</span>`:""}).join(""),m=[...new Set(c.map(g=>g.stage))].sort((g,y)=>g-y).map(g=>{const y=wikiGearStages[g];return`<li>${wikiStageLink(y)} <em>T${y.tier}</em>: ${[...new Set(c.filter(p=>p.stage===g).map(t))].join(", ")}</li>`}).join(""),f=Ae[l].season?` <small class="wk-fest">🏮 ${d("Festival")}</small>`:"";return`<div class="wk-gear" data-wk-key="${r.join(" ")}">${vt(Ee(l))}<div><b>${hc(kt(l))}${f}</b>${h||`<small class="wk-nostar">${S("Sin ★: solo su tier y sus affixes","No ★: only its tier and affixes","無 ★：只有階級與詞綴","Sem ★: só a categoria e os afixos","★なし：Tierと付与効果のみ")}</small>`}<ul>${m}</ul></div></div>`},n=[...a.keys()].sort((r,l)=>r-l),o=r=>{const l=new Map;for(const c of r){const u=Ae[c].season?`${kt(c)}\0${Ae[c].season}`:kt(c),h=l.get(u);h?h.push(c):l.set(u,[c])}return[...l.values()]},i=Z9.map(r=>{const l=o(n.filter(u=>Ae[u].slot===r));let c;return r==="weapon"?c=[...new Set(l.map(h=>Ae[h[0]].wtype??""))].sort((h,m)=>Object.keys(Jd).indexOf(h)-Object.keys(Jd).indexOf(m)).map(h=>{var f;const m=l.filter(g=>(Ae[g[0]].wtype??"")===h);return Le(`${((f=Jd[h])==null?void 0:f.call(Jd))??S("Otras","Other","其他","Outras","その他")} <span class="wk-count">${m.length}</span>`,`<div class="wk-gears">${m.map(s).join("")}</div>`)}).join(""):c=Le(`${e(r)} <span class="wk-count">${l.length}</span>`,`<div class="wk-gears">${l.map(s).join("")}</div>`),[r,l.length,B1(r,Yd,c)]}).filter(r=>r[1]);return i.some(r=>r[0]===Yd)||(Yd=i[0][0]),`${ra(S("Equipo por pieza","Gear by slot","各部位裝備","Equipamento por espaço","スロット別装備"),S("Todo lo que cae en los stages","Everything that drops in the stages","關卡中掉落的一切","Tudo o que cai nas fases","ステージでドロップするすべて"),S("Botín","Loot","戰利品","Saque","戦利品"),{art:xs("sewer"),tone:"wk-tone-green"})}
       ${Le(S("La ★ de cada pieza","Each piece’s ★","每件裝備的 ★","A ★ de cada peça","各装備の★"),Oe(S("Muchas piezas traen algo propio, sacado de lo que dan en RO: la <b>★</b> de la ficha. Sale en todas las calidades, aparte de los affixes, y su valor se multiplica por el tier del stage donde cae (tier 2 = ×2) y por el refine. 👑 = minijefe o MVP: sueltan su equipo mucho más a menudo que los monstruos normales.","Many pieces carry something of their own, taken from what they give in RO: the <b>★</b> on the tooltip. It comes at every quality, on top of the affixes, and its value is multiplied by the tier of the stage where it drops (tier 2 = ×2) and by refine. 👑 = mini boss or MVP: they drop their gear much more often than normal monsters.","許多裝備帶有自己的屬性，取自它們在 RO 中的效果：說明中的 <b>★</b>。它在所有品質都會出現，與詞綴分開，數值會乘以掉落關卡的階級（第 2 階級 = ×2）與精煉。👑 = 小頭目或 MVP：牠們掉落裝備的機率比一般怪物高得多。","Muitas peças trazem algo próprio, tirado do que dão no RO: a <b>★</b> da ficha. Aparece em todas as qualidades, à parte dos afixos, e o valor dela é multiplicado pela categoria da fase onde cai (categoria 2 = ×2) e pelo refino. 👑 = minichefe ou MVP: soltam o equipamento deles muito mais vezes que os monstros normais.","多くの装備には、ROでの効果をもとにした固有の効果があります。ツールチップの<b>★</b>です。どの品質でも付与効果に加えて付き、その値はドロップしたステージのTier（Tier 2 = ×2）と精錬で倍増します。👑 = 中ボスかMVP：通常モンスターよりはるかに高い確率で装備をドロップします。"))+Oe(S("🏮 = equipo del Festival de los Faroles: lo sueltan sus monstruos. Muchas son homónimas de piezas normales con otro ★.","🏮 = Lantern Festival gear: dropped by its monsters. Many share a name with normal pieces but have a different ★.","🏮 = 燈籠節裝備：由燈籠節的怪物掉落。許多與一般裝備同名，但 ★ 不同。","🏮 = equipamento do Festival das Lanternas: cai dos monstros dele. Muitas têm o mesmo nome de peças normais, mas outra ★.","🏮 = 灯籠祭りの装備：祭りのモンスターがドロップします。多くは通常装備と同名ですが★が異なります。")))}
       ${R1(i.map(([r,l])=>[r,`${e(r)} <small>${l}</small>`]),Yd)}
@@ -9163,10 +9167,11 @@ function chooseStandaloneQuickTrip(characterId, done, cancel) {
 }
 const worldBossRunMinutes = WORLD_BOSS_RUN_SECS / 60;
 function standalonePartyTripSummary(characterId, trip) {
+  if (trip?.stage === PARTY_SHARED_BOSS_STAGE) return `<strong>${worldBossTripName(trip.stage)}</strong><br><small>${S(`Todo el grupo entra en el mismo mapa compartido · velocidad ×2 · ${worldBossRunMinutes} minutos por partida · cada uno suma sus puntos`,`The whole party enters the same shared map · 2× speed · ${worldBossRunMinutes} minutes a run · everyone scores their own points`,`整隊進入同一張多人地圖 · 固定 2 倍速 · 一場 ${worldBossRunMinutes} 分鐘 · 每人各自計點`,`O grupo inteiro entra no mesmo mapa compartilhado · velocidade 2× · ${worldBossRunMinutes} minutos por partida · cada um soma seus pontos`,`パーティ全員が同じ共有マップに入場 · 2倍速固定 · 1回${worldBossRunMinutes}分 · ポイントは各自で加算`)}</small>`;
   if (trip?.stage === ANT_NEST_STAGE) return `<strong>${worldBossTripName()}</strong><br><small>${S(`Dificultad estándar fija a velocidad ×2 · Maya aparece al entrar · ${worldBossRunMinutes} minutos por partida · cada uno suma sus puntos`,`Fixed standard difficulty at 2× speed · Maya appears on entry · ${worldBossRunMinutes} minutes a run · everyone scores their own points`,`固定標準難度與 2 倍速 · 進場即迎戰蟻后 · 一場 ${worldBossRunMinutes} 分鐘 · 每人各自計點`,`Dificuldade padrão fixa em velocidade 2× · Maya aparece ao entrar · ${worldBossRunMinutes} minutos por partida · cada um soma seus pontos`,`難易度は標準・2倍速で固定 · 入場と同時にマヤー出現 · 1回${worldBossRunMinutes}分 · ポイントは各自`)}</small>`;
   try { return GV(characterId, trip, true); } catch { return null; }
 }
-// A party's world boss trip, in the party window and its summaries.
+// Last-hit odds of both events: BOSS_MODES in standalone-world-boss-protocol.js.
 function mayaLastHitHint() {
   return S(
     "Solo quien da el último golpe mundial recibe un premio extra. Carta de Maya 10%, Tiara, Corona o Anillo de defensa 30% cada uno. El equipo siempre es de calidad Relic.",
@@ -9176,7 +9181,7 @@ function mayaLastHitHint() {
     "全体HPをゼロにした人だけに追加報酬。マヤーカード10%、ティアラ・王冠・セイフティリング各30%。装備は必ずレリック品質。"
   );
 }
-function worldBossTripName() { return S("Caza de Maya (jefe mundial)","Maya hunt (world boss)","世界王討伐：蟻后","Caçada à Maya (chefe mundial)","ワールドボス討伐：マヤー"); }
+function worldBossTripName(stage) { return bossTitle(stage===PARTY_SHARED_BOSS_STAGE?"world":"dungeon",S); }
 function standalonePartyPendingRun(characterId) {
   const saved = Ah(characterId);
   return saved ? { stage: Th(saved.stage ?? "prontera"), time: Math.max(0, Math.floor(saved.time ?? 0)), level: saved.level ?? 1 } : null;
@@ -9280,7 +9285,7 @@ async function startStandaloneParty(characterId, client, room, onBack, fromPlaza
     document.getElementById("pvp-opening-config").textContent=pvpCharacterBattle(room)?"查看出戰配置":"PVP 開場配置";
     Ws();
     const fighter=st(characterId);
-    // A world boss party: every member scores under their own player id.
+    // A dungeon boss party: every member scores under their own player id.
     if(room.trip.stage===ANT_NEST_STAGE&&room.trip.diff?.world===1){const run=createWorldBossRun({endpoint:worldBossServer(),pid:worldBossPlayerId(ds),name:fighter.name,job:fighter.promotion??fighter.job,view:null});armWorldBossRun(run);run.flush()}
     else disarmWorldBossRun();
     if(room.mode==="pvp"&&!resuming){document.body.classList.add("pvp-preparing");document.querySelector("#loading .loading-text").textContent="PVP 開場準備中…";gt("loading");if(!await client.preparePvp(true,null,false))throw Error("PVP preparation closed");}
@@ -9293,6 +9298,20 @@ async function startStandaloneParty(characterId, client, room, onBack, fromPlaza
     qe("組隊", /^無法(保存|還原|辨認)/.test(error.message)?error.message:"無法開始這場組隊戰鬥，請重新建立隊伍。", [{label:"確定",primary:true}]);
     console.warn("[party] Could not start", error.name);
   }
+}
+// The leader sent the party to the shared world boss. The battle service hosts
+// that fight, so each member runs a solo-type hunt with a ticket for the party's
+// map. The room waits in the lobby and is picked up again at the south gate.
+async function startStandalonePartyHunt(characterId, client, hunt, onBack) {
+  if (standalonePartyResume?.client !== client) standalonePartyResume?.client.close();
+  standalonePartyResume = {characterId, client};
+  const gate = ce, title = bossTitle("world",S);
+  const endpoint = await worldBossServer(undefined,"world"), current = st(characterId);
+  if (ce !== gate || !current) return;
+  const run = createWorldBossRun({endpoint,mode:"world",pid:worldBossPlayerId(ds),name:current.name,job:current.promotion??current.job,view:null});
+  run.arenaSeat = {endpoint,look:Yf(current),party:hunt.ticket};
+  armWorldBossRun(run);
+  K1(current,ANT_NEST_STAGE,southGateSoloStart(characterId,onBack,()=>null,title));
 }
 // A party battle this tab dropped out of (a reload, a lost connection) is still
 // held for this character: offer to go back. The south gate reconnects to the
@@ -9438,11 +9457,12 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
         describeTrip: trip => standalonePartyTripSummary(characterId,trip),
         pendingRun: () => standalonePartyPendingRun(characterId),
         abandonRun: () => abandonStandalonePartyPendingRun(characterId),
-        stageName: stage => stage === ANT_NEST_STAGE ? worldBossTripName() : Th(stage),
+        stageName: stage => stage === ANT_NEST_STAGE || stage === PARTY_SHARED_BOSS_STAGE ? worldBossTripName(stage) : Th(stage),
         jobName: look => La(_e(look.promotion ?? look.job), look.gender),
         chooseTrip: (done,cancel) => chooseStandalonePartyTrip(characterId,done,cancel),
         chooseQuickTrip: (done,cancel) => chooseStandaloneQuickTrip(characterId,done,cancel),
         onStart: (client,room) => { void startStandaloneParty(characterId,client,room,onBack); },
+        onHunt: (client,hunt) => { void startStandalonePartyHunt(characterId,client,hunt,onBack); },
         onError: text => { if (W?.standaloneParty) W.events.onLoot(text); },
         resume,
       },
@@ -9933,7 +9953,7 @@ window.addEventListener("ro-perf-toggle",()=>{
              W.endless?.state === "pick" || (Ot && gi("pause"))) battleEffects.suspend();
     else battleEffects.frame(u.elapsedMS);
   }
-  Ko?Ko.frame(u.deltaMS/1e3):!er&&(Ot||!W.world3d.loading)&&(tr>0&&W.endless?W.advance(u.deltaMS/1e3*lW(W)):W.advance(u.deltaMS/1e3,qc)),NV(W),Ot==null||Ot.update(u.deltaMS/1e3);W.guildWar?.update(u.deltaMS/1e3);W.wbRun?.arena?.update(u.deltaMS/1e3);const f=performance.now();W.renderWorld();const g=performance.now();GR(u.deltaMS,f-h,g-f,W),yt==null||yt.update(),r==null||r.frame(u.deltaMS,f-h+(performance.now()-g),g-f,W)}catch(f){pE("partida",f)}}),Sq(d1),pN(),window.addEventListener("keydown",u=>{if(Y7()){u.key==="Escape"&&mh();return}const h=u.target;if(!((h==null?void 0:h.tagName)==="INPUT"&&h.type!=="checkbox"&&h.type!=="range")){if(u.key==="Escape")return RV(u);if(u.key===" "||u.code==="Space")return expeditionSpace(u);u.ctrlKey||u.metaKey||u.altKey||(u.key.toLowerCase()==="c"&&ce&&pc&&!document.querySelector(".overlay:not(.hidden)")&&A3(pc),u.key.toLowerCase()==="x"&&ce&&!document.querySelector(".overlay:not(.hidden)")&&document.getElementById("lobby-switch").click(),u.key.toLowerCase()==="m"&&H.toggleMute())}}),window.addEventListener("ro-pause",()=>_c()),window.addEventListener("ro-lang",()=>{pc&&os(pc)}),document.addEventListener("visibilitychange",()=>{document.hidden&&Be.autoPause&&(W==null?void 0:W.state)==="playing"&&!Ot&&!Ko&&_c()}),document.getElementById("btn-resume").onclick=()=>_c(),document.getElementById("btn-pause-options").onclick=()=>Df(),document.getElementById("lobby-options").onclick=()=>Df(),document.getElementById("btn-endrun").onclick=()=>{ve("pause"),Pc(!1,!0)},document.getElementById("btn-quit").onclick=()=>{if(W?.isSkillTest)return W.exitPractice();if(ve("pause"),W!=null&&W.endless&&Qt&&!W.player.dead)return yh||W.endless.floors?Pc(!1,!0):void QV();if(!Ts())return Pc(!1,!0);const u=Ht.id,returnTo=W?.southGateReturn;cl(),returnTo?returnTo():os(u)},window.addEventListener("pagehide",()=>{ah("closed"),Ts();if(W?.endless&&Qt){if(Qt.local&&(W.player.dead||yh||W.endless.floors))Qt.finish(Gg(W.endless));else if(!W.player.dead&&!yh)Qt.suspendNow(Gg(W.endless),W.endless.resumeTick())}}),DV(),ec)return void sW(ec);document.addEventListener("visibilitychange",()=>{document.hidden?ah("hidden"):VR(),document.hidden&&Ts()}),new URLSearchParams(location.search).has("diag")&&a.then(()=>tW()),IV();const l=qR();l&&(window.addEventListener("pointerdown",()=>{H.unlock(),ce&&H.music("prontera")},{once:!0}),$d().then(()=>Ov(()=>void os(l))));
+  Ko?Ko.frame(u.deltaMS/1e3):!er&&!W.wbRun?.arena?.holding()&&(Ot||!W.world3d.loading)&&(tr>0&&W.endless?W.advance(u.deltaMS/1e3*lW(W)):W.advance(u.deltaMS/1e3,qc)),NV(W),Ot==null||Ot.update(u.deltaMS/1e3);W.guildWar?.update(u.deltaMS/1e3);W.wbRun?.arena?.update(u.deltaMS/1e3);const f=performance.now();W.renderWorld();const g=performance.now();GR(u.deltaMS,f-h,g-f,W),yt==null||yt.update(),r==null||r.frame(u.deltaMS,f-h+(performance.now()-g),g-f,W)}catch(f){pE("partida",f)}}),Sq(d1),pN(),window.addEventListener("keydown",u=>{if(Y7()){u.key==="Escape"&&mh();return}const h=u.target;if(!((h==null?void 0:h.tagName)==="INPUT"&&h.type!=="checkbox"&&h.type!=="range")){if(u.key==="Escape")return RV(u);if(u.key===" "||u.code==="Space")return expeditionSpace(u);u.ctrlKey||u.metaKey||u.altKey||(u.key.toLowerCase()==="c"&&ce&&pc&&!document.querySelector(".overlay:not(.hidden)")&&A3(pc),u.key.toLowerCase()==="x"&&ce&&!document.querySelector(".overlay:not(.hidden)")&&document.getElementById("lobby-switch").click(),u.key.toLowerCase()==="m"&&H.toggleMute())}}),window.addEventListener("ro-pause",()=>_c()),window.addEventListener("ro-lang",()=>{pc&&os(pc)}),document.addEventListener("visibilitychange",()=>{document.hidden&&Be.autoPause&&(W==null?void 0:W.state)==="playing"&&!Ot&&!Ko&&_c()}),document.getElementById("btn-resume").onclick=()=>_c(),document.getElementById("btn-pause-options").onclick=()=>Df(),document.getElementById("lobby-options").onclick=()=>Df(),document.getElementById("btn-endrun").onclick=()=>{ve("pause"),Pc(!1,!0)},document.getElementById("btn-quit").onclick=()=>{if(W?.isSkillTest)return W.exitPractice();if(ve("pause"),W!=null&&W.endless&&Qt&&!W.player.dead)return yh||W.endless.floors?Pc(!1,!0):void QV();if(!Ts())return Pc(!1,!0);const u=Ht.id,returnTo=W?.southGateReturn;cl(),returnTo?returnTo():os(u)},window.addEventListener("pagehide",()=>{ah("closed"),Ts();if(W?.endless&&Qt){if(Qt.local&&(W.player.dead||yh||W.endless.floors))Qt.finish(Gg(W.endless));else if(!W.player.dead&&!yh)Qt.suspendNow(Gg(W.endless),W.endless.resumeTick())}}),DV(),ec)return void sW(ec);document.addEventListener("visibilitychange",()=>{document.hidden?ah("hidden"):VR(),document.hidden&&Ts()}),new URLSearchParams(location.search).has("diag")&&a.then(()=>tW()),IV();const l=qR();l&&(window.addEventListener("pointerdown",()=>{H.unlock(),ce&&H.music("prontera")},{once:!0}),$d().then(()=>Ov(()=>void os(l))));
   const startGuest = town => { H.unlock(); r5(); $d().then(() => Ov(() => jc(town))); };
   Gt.ready(() => startGuest(false));
   // Read only the local roster. Never block the title or load parts for empty saves.
@@ -10064,10 +10084,10 @@ function xmasTrip(a){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,X
 function specialDungeonPrizeClaimed(){try{return Pt().unlocks.includes(STANDALONE_ARENA_PRIZE_UNLOCK)}catch{return!1}}
 function specialDungeonGo(a,stage=Ou){if(stage===Ou)return HV(a);const e=st(a);e&&K1(e,stage)}
 function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
-  // The world boss is an online event: only the south gate (which passes getParty)
+  // The world boss and the dungeon boss are online events: only the south gate (which passes getParty)
   // can launch a hunt. The offline fountain plaza points players to the gate.
   const online=!!getParty;
-  // In a south gate party (not PvP) the world boss becomes the party's trip.
+  // In a south gate party (not PvP) either boss becomes the party's trip.
   const partyRoom=()=>{const party=getParty?.(),room=party?.room;return room&&room.mode!=="pvp"?{party,room}:null};
   const g=document.getElementById.bind(document),arena=pt[Ou],bosses=arena.bosses,count=bosses.length,cost=(arena.arena==null?void 0:arena.arena.chestCost)??1,
     face=(bosses.find(b=>b.id==="baphomet")??bosses[bosses.length-1]).id,claimed=specialDungeonPrizeClaimed(),
@@ -10081,14 +10101,14 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
   g("sd-title").textContent=specialDungeonNpcName();
   g("sd-note").textContent=S("Elige una mazmorra especial","Choose a special dungeon","選擇要挑戰的特殊副本","Escolha uma masmorra especial","挑戦する特殊ダンジョンを選択");
   const faceImg=Tt(face),nestFace=Tt("maya");
-  let chosen=Ou,nestEndpoint=null;const nestPid=online?worldBossPlayerId(ds):null;
-  g("sd-list").innerHTML=`<button class="stg-card ${state.cls} sel" data-i="0" data-stage="${Ou}"><span class="stg-face">${faceImg?`<img src="${faceImg}" alt="">`:"?"}</span><span class="stg-card-info"><b>${d("Desafío de Ms008")}</b><small>${d("Jefes")} ${count}</small></span><span class="stg-state">${state.text}</span></button><button class="stg-card" data-i="1" data-stage="${ANT_NEST_STAGE}"><span class="stg-face">${nestFace?`<img src="${nestFace}" alt="">`:"?"}</span><span class="stg-card-info"><b>${d("Nido de hormigas")}</b><small>MVP ${jo(uu("maya"))}</small></span><span class="stg-state"></span></button>`;
+  const huntModes={shared_boss:"world",[ANT_NEST_STAGE]:"dungeon"},nestEndpoints={};
+  let chosen=Ou;const nestPid=online?worldBossPlayerId(ds):null;
+  g("sd-list").innerHTML=`<button class="stg-card ${state.cls} sel" data-i="0" data-stage="${Ou}"><span class="stg-face">${faceImg?`<img src="${faceImg}" alt="">`:"?"}</span><span class="stg-card-info"><b>${d("Desafío de Ms008")}</b><small>${d("Jefes")} ${count}</small></span><span class="stg-state">${state.text}</span></button>${Object.entries(huntModes).map(([stage,mode],i)=>`<button class="stg-card" data-i="${i+1}" data-stage="${stage}"><span class="stg-face">${nestFace?`<img src="${nestFace}" alt="">`:"?"}</span><span class="stg-card-info"><b>${bossTitle(mode,S)}</b><small>${mode==="world"?S("Todos en el mismo mapa","Everyone on one map","多人同圖","Todos no mesmo mapa","全員が同じマップ"):S("A solas o en grupo","Solo or party","單人或組隊","A sós ou em grupo","ソロ・パーティ")}</small></span><span class="stg-state"></span></button>`).join("")}`;
   const bigFace=Tt(face,2),prize=`<div class="sd-prize"><span class="stg-loot card" data-card="${Zt[STANDALONE_ARENA_PRIZE_CARD]?STANDALONE_ARENA_PRIZE_CARD:4147}" tabindex="0"><img src="${menuCard(4147)}" alt="${jo(jt(4147))}"></span><span>${isStandaloneGame()?S("si caen todos los jefes, una Baphomet Card [Premio] directa a tus cartas (una por partida guardada).","if every boss falls, a Baphomet Card [Prize] goes straight to your cards (one per save).","擊敗所有頭目後，Baphomet Card [獎品] 直接放入你的卡片（每個存檔一次）。","se todos os chefes caírem, uma Carta Bafomé [Prêmio] vai direto para as suas cartas (uma por save).","全てのボスを倒すと、Baphomet Card [賞品] がカードに直接届く(セーブごとに1回)。"):d("si caen todos los jefes, una Baphomet Card [Premio] por el Cartero a cada jugador (una por cuenta).")}${claimed?`<small class="sd-claimed">${S("Ya conseguido en esta partida guardada.","Already earned on this save.","此存檔已領取。","Já obtido neste save.","このセーブでは受け取り済み。")}</small>`:""}</span></div>`;
   const showMs008=()=>{
     goButton.disabled=false;
     goButton.textContent=d("Entrar");
-    nestCard.querySelector(".stg-state").textContent=online?S("Jefe mundial","World boss","世界王","Chefe mundial","ワールドボス"):gateOnly;
-    nestCard.classList.remove("open");
+    resetHunts();
     g("sd-detail").innerHTML=`
     <div class="stg-banner" style="--art:url('${art}')">
       <span class="stg-banner-lv">${d("Jefes")} ${count}</span>
@@ -10108,19 +10128,24 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
   const antTitle=d("Nido de hormigas"), goButton=g("sd-go");
   const checking=S("Consultando…","Checking…","查詢中…","Consultando…","確認中…");
   const gateOnly=S("Puerta Sur","South Gate","南門限定","Portão Sul","南門限定");
-  const nestCard=g("sd-list").querySelector(`[data-stage="${ANT_NEST_STAGE}"]`);
+  const huntCard=stage=>g("sd-list").querySelector(`[data-stage="${stage}"]`);
+  // Only the event on view is asked for its state.
+  const resetHunts=()=>{for(const stage in huntModes){
+    huntCard(stage).querySelector(".stg-state").textContent=online?S("Ver","View","查看","Ver","確認"):gateOnly;
+    huntCard(stage).classList.remove("open");
+  }};
   const setNestState=(label,open)=>{
-    const badge=nestCard.querySelector(".stg-state"), banner=g("sd-detail").querySelector(".stg-banner-state");
+    if(!huntModes[chosen])return;
+    const nestCard=huntCard(chosen),badge=nestCard.querySelector(".stg-state"), banner=g("sd-detail").querySelector(".stg-banner-state");
     badge.textContent=label;
     nestCard.classList.toggle("open",open);
-    if(chosen!==ANT_NEST_STAGE)return;
     banner.textContent=label;
     banner.classList.toggle("open",open);
     goButton.disabled=!open;
   };
   let refreshTimer,requestId=0;
   const visibleNest=()=>{
-    if(!document.hidden&&chosen===ANT_NEST_STAGE&&!g("special-dungeons").classList.contains("hidden"))void queryNest();
+    if(!document.hidden&&huntModes[chosen]&&!g("special-dungeons").classList.contains("hidden"))void queryNest();
   };
   const cancelNest=()=>{clearTimeout(refreshTimer);document.removeEventListener("visibilitychange",visibleNest);requestId++};
   // Ignore late replies after switching dungeons, closing or reopening the panel.
@@ -10130,25 +10155,26 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
     const box=g("sd-detail").querySelector("[data-world]"), id=requestId;
     const c=st(a);
     if(!online||!box||!c)return;
+    const mode=huntModes[chosen];
     if(depart)goButton.disabled=true;
-    nestEndpoint??=await worldBossServer();
+    const nestEndpoint=nestEndpoints[mode]??=await worldBossServer(undefined,mode);
     const who={kind:"anon",id:nestPid,name:c.name,job:c.promotion??c.job};
     const view=await askWorldBoss(nestEndpoint,who);
     if(id!==requestId||!box.isConnected||g("special-dungeons").classList.contains("hidden"))return;
     const {state:availability,label}=worldBossAvailability(view,S),open=availability==="live";
     const expanded=box.querySelector(".wb-upcoming details")?.open;
     const focused=box.querySelector(".wb-upcoming summary")===document.activeElement;
-    box.innerHTML=worldBossPanelHtml(view,{text:S,escape:jo,jobName:key=>{try{return d(_e(key).name)}catch{return key}}});
+    box.innerHTML=worldBossPanelHtml(view,{mode,text:S,escape:jo,jobName:key=>{try{return d(_e(key).name)}catch{return key}}});
     const details=box.querySelector(".wb-upcoming details");
     if(details && expanded)details.open=true;
     if(details && focused)details.querySelector("summary").focus({preventScroll:true});
     setNestState(label,open);
     if(depart&&open){
       const team=partyRoom();
-      if(team)return setHuntTrip(team);
+      if(team)return setHuntTrip(team,mode);
       if(getParty?.()?.room||ce?.inParty())return say(S("Sal del grupo para ir en solitario.","Leave the party before starting a solo hunt.","請先離開目前的隊伍再單人出發。","Saia do grupo para caçar a sós.","ソロで出発するにはパーティを抜けてください。"));
-      const hunt=createWorldBossRun({endpoint:nestEndpoint,pid:nestPid,name:c.name,job:who.job,view});
-      if(view.arena)hunt.arenaSeat={endpoint:nestEndpoint,look:Yf(c)};
+      const hunt=createWorldBossRun({endpoint:nestEndpoint,mode,pid:nestPid,name:c.name,job:who.job,view});
+      if(mode==="world")hunt.arenaSeat={endpoint:nestEndpoint,look:Yf(c)};
       armWorldBossRun(hunt);
       close();
       return go(a,ANT_NEST_STAGE);
@@ -10163,15 +10189,24 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
       if(box.isConnected&&!g("special-dungeons").classList.contains("hidden"))void queryNest();
     },delay);
   }
-  const showAntNest=()=>{
+  const showAntNest=mode=>{
+    const world=mode==="world";
+    resetHunts();
     const nest=ANT_NEST_WORLD_LAYOUT,nestArt=menuBanner("ant_hell"),bigNest=Tt("maya",2);
     const mobs=[...new Set(nest.waves.flatMap(w=>w.pool))];
     const rules=[
       S("Maya aparece en el centro al entrar.","Maya appears in the central chamber as soon as you enter.","進場即在地圖中央迎戰蟻后。","Maya aparece no centro assim que você entra.","入場と同時にマップ中央にマヤーが出現します。"),
+      ...world?[
+        S("Todos luchan en el mismo mapa contra la misma Maya. Entra a solas o con tu grupo, siempre juntos en el mismo mapa.","Everyone fights the same Maya on one map. Join alone or as a party, which always enters the same map.","大家在同一張地圖打同一隻蟻后。可單人或整隊進場，隊友一定在同一張地圖，討伐點各自計算。","Todos enfrentam a mesma Maya no mesmo mapa. Entre a sós ou em grupo, sempre juntos no mesmo mapa.","全員が同じマップで同じマヤーと戦います。ソロでもパーティでも参加でき、パーティは必ず同じマップに入場します。"),
+        S("La lucha sigue mientras eliges cartas. Si se corta la conexión, tu partida espera hasta recuperarla.","The fight goes on while you pick cards. If the connection drops, your run waits until it is back.","選卡片時戰鬥不會暫停。斷線時會停下來等待重新連線。","A luta continua enquanto você escolhe cartas. Se a conexão cair, sua partida espera até voltar.","カードを選ぶ間も戦闘は続きます。接続が切れると、回復するまで待機します。"),
+      ]:[S("Cada jugador o grupo lucha en su propio mapa contra su propia Maya.","Each player or party fights their own Maya on their own map.","單人或組隊，在自己的地圖各打各的蟻后。","Cada jogador ou grupo enfrenta sua própria Maya em seu próprio mapa.","ソロまたはパーティごとに、専用マップで専用のマヤーと戦います。")],
       S("Mientras quede vida compartida, Maya se esconde y se recupera al vaciarse su barra.","While shared HP remains, emptying Maya’s own bar makes her burrow and recover.","全服血量歸零前，打空蟻后的血條會讓她鑽地回滿。","Enquanto houver vida compartilhada, Maya se esconde e se recupera quando a barra dela esvazia.","全体HPが残っている間は、マヤーのHPがゼロになると地中に潜って全回復します。"),
-      S("Cada vez que se esconde, deja un cofre con objetos que solo duran esta partida.","Each burrow drops a chest. Its items last only for this run.","蟻后每次鑽地都會掉落一個寶箱，開箱抽到的道具僅限本場使用。","Cada vez que Maya se esconde, deixa um baú com itens que só valem nesta partida.","地中に潜るたびに宝箱を1個落とします。中のアイテムは今回の戦闘でのみ使えます。"),
+      S("Cada vez que se esconde, deja un cofre con objetos que solo duran esta partida.","Each burrow drops a chest. Its items last only for this run.",world?"蟻后每次鑽地，這一輪出過力的人各得一個寶箱，開箱抽到的道具僅限本場使用。":"蟻后每次鑽地都會掉落一個寶箱，開箱抽到的道具僅限本場使用。","Cada vez que Maya se esconde, deixa um baú com itens que só valem nesta partida.","地中に潜るたびに宝箱を1個落とします。中のアイテムは今回の戦闘でのみ使えます。"),
       S(`Cada partida dura ${worldBossRunMinutes} minutos desde su llegada; tu daño cuenta para la Maya de todos.`,`Each run lasts ${worldBossRunMinutes} minutes from her arrival; your damage counts towards everyone's Maya.`,`每場從蟻后登場起算 ${worldBossRunMinutes} 分鐘；你的傷害會計入全服蟻后。`,`Cada partida dura ${worldBossRunMinutes} minutos desde a chegada dela; seu dano conta para a Maya de todos.`,`1回はマヤー出現から${worldBossRunMinutes}分。ダメージは全員のマヤーに加算される。`),
     ];
+    rules.push(world
+      ? S("Horario, vida compartida, clasificación y premios separados de los del jefe de mazmorra.","Its schedule, shared HP, ranking and rewards are separate from the dungeon boss.","時段、全服血量、排名和獎勵都與副本王分開計算。","Horário, vida compartilhada, classificação e prêmios separados dos do chefe de masmorra.","日程・全体HP・順位・報酬はダンジョンボスとは別です。")
+      : S("Horario, vida compartida, clasificación y premios separados de los del jefe mundial.","Its schedule, shared HP, ranking and rewards are separate from the world boss.","時段、全服血量、排名和獎勵都與世界王分開計算。","Horário, vida compartilhada, classificação e prêmios separados dos do chefe mundial.","日程・全体HP・順位・報酬はワールドボスとは別です。"));
     const note=partyRoom()
       ? S("El líder fija el destino. Cuando todos estén listos, salid desde el grupo.","The leader sets the destination. Once everyone is ready, start from the party window.","由隊長設定隊伍目標，全員準備後從組隊視窗出發。","O líder define o destino. Quando todos estiverem prontos, partam pela janela do grupo.","リーダーが目的地を設定し、全員の準備が整ったらパーティ画面から出発します。")
       : S("Dificultad estándar y velocidad ×2 fijas.","Fixed standard difficulty and 2× speed.","固定標準難度與 2 倍速。","Dificuldade padrão e velocidade 2× fixas.","標準難易度・2倍速固定。");
@@ -10181,10 +10216,10 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
       <span class="stg-banner-lv">Lv 44–50</span>
       <span class="stg-banner-state"></span>
       <span class="stg-banner-mvp" data-mvp="maya">${bigNest?`<img src="${bigNest}" alt="">`:""}</span>
-      <div class="stg-banner-text"><b>${antTitle}</b><small>${worldBossTripName()}</small></div>
+      <div class="stg-banner-text"><b>${bossTitle(mode,S)}</b><small>${antTitle}</small></div>
     </div>
-    ${sec(S("Jefe mundial","World boss","世界王","Chefe mundial","ワールドボス"),online?`<div class="sd-world" data-world>${checking}</div><small class="diff-note" data-out="nest">${note}</small>`:`<p class="diff-note">${offline}</p>`)}
-    ${sec(S("Premios","Rewards","獎品","Prêmios","報酬"),mayaPrizesHtml(S,menuImage))}
+    ${sec(bossModeName(mode,S),online?`<div class="sd-world" data-world>${checking}</div><small class="diff-note" data-out="nest">${note}</small>`:`<p class="diff-note">${offline}</p>`)}
+    ${sec(S("Premios","Rewards","獎品","Prêmios","報酬"),mayaPrizesHtml(S,menuImage,mode))}
     ${sec(S("Reglas","Rules","挑戰規則","Regras","ルール"),`<ul class="sd-rules" data-nest-rules>${rules.map(t=>`<li>${t}</li>`).join("")}</ul>`)}
     ${sec(d("Jefes"),`<div class="stg-bosses">${nest.bosses.map(boss).join("")}</div>`)}
     ${sec(S("Monstruos","Monsters","怪物","Monstros","モンスター"),`<div class="stg-bosses">${mobs.map(id=>{const img=Tt(id);return`<div class="stg-boss" data-mob="${id}"><span class="stg-boss-face">${img?`<img src="${img}" alt="">`:"?"}</span><b>${jo(uu(id))}</b></div>`}).join("")}</div>`)}`;
@@ -10198,7 +10233,7 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
     cancelNest();
     for(const c of g("sd-list").querySelectorAll(".stg-card"))c.classList.toggle("sel",c===b);
     chosen=b.dataset.stage;
-    if(chosen===ANT_NEST_STAGE)showAntNest();
+    if(huntModes[chosen])showAntNest(huntModes[chosen]);
     else showMs008();
     for(const prize of detail.querySelectorAll("[data-prize], [data-card]")){
       prize.onfocus=detail.onmouseover;
@@ -10209,16 +10244,17 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
   select(g("sd-list").querySelector(".stg-card.sel"));
   const close=()=>{cancelNest();hideTips();ve("special-dungeons")};
   g("sd-close").textContent=d("Cerrar");g("sd-close").onclick=close;
-  const say=html=>qe(antTitle,`<p>${html}</p>`,[{label:d("Vale"),primary:!0}]);
-  function setHuntTrip({party,room}){
-    if(room.leader!==party.me)return say(S("El líder fija la caza en el Calabozo especial y sale desde la ventana del grupo.","The leader sets the hunt at the Special Dungeon and departs from the party window.","由隊長在特殊副本設定世界王討伐，再從組隊視窗出發。","O líder define a caçada no Calabouço especial e parte pela janela do grupo.","リーダーが特殊ダンジョンで討伐を設定し、パーティ画面から出発する。"));
-    const trip=validatePartyTrip({stage:ANT_NEST_STAGE,diff:{world:1,bank:Nr().bank===1?1:0}});
+  const say=html=>qe(huntModes[chosen]?bossTitle(huntModes[chosen],S):antTitle,`<p>${html}</p>`,[{label:d("Vale"),primary:!0}]);
+  function setHuntTrip({party,room},mode){
+    const stage=mode==="world"?PARTY_SHARED_BOSS_STAGE:ANT_NEST_STAGE;
+    if(room.leader!==party.me)return say(S("El líder fija la caza en el Calabozo especial y sale desde la ventana del grupo.","The leader sets the hunt at the Special Dungeon and departs from the party window.",`由隊長在特殊副本設定${bossModeName(mode,S)}討伐，再從組隊視窗出發。`,"O líder define a caçada no Calabouço especial e parte pela janela do grupo.","リーダーが特殊ダンジョンで討伐を設定し、パーティ画面から出発する。"));
+    const trip=validatePartyTrip({stage,diff:{world:1,bank:Nr().bank===1?1:0}});
     disarmWorldBossRun();close();
-    if(!trip||!party.setTrip(trip,"隊伍目標：世界王討伐（蟻后）。請所有隊員準備，再由隊長出發。"))return say(S("No se pudo fijar el destino del grupo. Comprueba la conexión e inténtalo de nuevo.","Could not set the party's trip. Check the connection and try again.","目前無法設定隊伍目標，請確認戰鬥連線後再試。","Não foi possível definir o destino do grupo. Verifique a conexão e tente de novo.","パーティの目的地を設定できなかった。接続を確認して再試行。"));
+    if(!trip||!party.setTrip(trip,"隊伍目標："+worldBossTripName(stage)+"。請所有隊員準備，再由隊長出發。"))return say(S("No se pudo fijar el destino del grupo. Comprueba la conexión e inténtalo de nuevo.","Could not set the party's trip. Check the connection and try again.","目前無法設定隊伍目標，請確認戰鬥連線後再試。","Não foi possível definir o destino do grupo. Verifique a conexão e tente de novo.","パーティの目的地を設定できなかった。接続を確認して再試行。"));
   }
   goButton.onclick=()=>{
     if(goButton.disabled)return;
-    if(chosen===ANT_NEST_STAGE)return queryNest(true);
+    if(huntModes[chosen])return queryNest(true);
     disarmWorldBossRun();close();OT({...Nr(),bank});go(a,Ou);
   };
   const card=()=>g("sd-list").querySelector(".stg-card.sel"),cards=()=>[...g("sd-list").querySelectorAll(".stg-card")],btns=()=>[...g("sd-detail").querySelectorAll("[data-bank]"),g("sd-go")];
@@ -10492,7 +10528,7 @@ function standaloneRevivePrice(a){return 50*(a.level+vg(a))}function standaloneR
     }if(a&&W.promotion&&!p&&Aw(Ht,W.promotion),a&&(y!=null&&y.story)){for(const v of W.storyLoot)Tw(Ht,v.id);W.runLoot.push(...W.storyLoot)}s=Rw(Ht,{time:W.time,level:W.level,kills:W.kills,bossKills:W.bossKills,mvps:W.mvpsKilled,stage:W.stageId,win:a,loot:W.runLoot,cards:W.runCards,eggs:W.runEggs,jewels:W.runJewels,balls:W.runBalls,baseExp:W.charExp.base,jobExp:isStandaloneGame()&&a&&!p&&W.promotion&&Ht.job===W.promotion?0:W.charExp.job,killsBy:Object.fromEntries(W.killsBy)}),bT(W.stageId,W.time),a&&(y!=null&&y.arena)&&(isStandaloneGame()?Promise.resolve(grantStandaloneArenaPrize(Ht)):eB(Object.fromEntries(W.killsBy))).then(v=>{v==="sent"&&qe(d("¡Premio!"),"<p>"+(isStandaloneGame()?S("Has vencido a todos los jefes. Tu Baphomet Card [Premio] ya está en tus cartas.","You defeated every boss. Your Baphomet Card [Prize] is now in your cards.","你擊敗了所有頭目！Baphomet Card [獎品] 已放入你的卡片。","Você derrotou todos os chefes. Sua Carta Bafomé [Prêmio] já está nas suas cartas.","全てのボスを倒した！Baphomet Card [賞品] をカードに追加しました。"):d("Has vencido a todos los jefes. Tu Baphomet Card [Premio] te espera en el Cartero de Prontera."))+"</p>",[{label:d("Aceptar"),primary:!0}])}),W.serverDrops&&(n=yB(W.stageId,Object.fromEntries(W.killsBy),W.time,W.lootDisc(),W.dropCap?W.dropsOut():void 0,W.mvpDealt,C3(W))),n!=null&&n.gk&&((g=pt[W.stageId])!=null&&g.season)&&(o=n.gk,delete n.gk,t&&(n.gs=1));const b=ID();n&&b&&(n.pt=b)}const i=Ht.id,r=W,l=Ht,partyReturn=r.southGateReturn??r.standaloneParty?.onReturn,c=!a&&!!(Ot!=null&&Ot.leaderLeft);let u="plaza";const h=()=>{if(DC(r,a,s,l,()=>{cl(),i==="dev"?jc():partyReturn?partyReturn():u==="title"?qV():os(i)},n?n.gk?"group":"wait":null),n){let y=!1;const p=v=>{y=!0,u=v?"plaza":"title",Bx(u)};Bx("wait"),window.setTimeout(()=>y||p(!1),PV);const b=document.getElementById("go-server-loot");n.gk&&b?new qM(b,n,t,p):wB(n).then(v=>{if(f4(v),o&&v&&b){const x=document.createElement("div");x.className="go-season-group",b.append(x),new qM(x,{...n,gk:o},t?"view":!1,p)}else p(!!v)})}r.glastStory?.escortTimedOut?document.getElementById("go-title").textContent=glastText("The escort ran out of time","護送時間已到"):e?document.getElementById("go-title").textContent=d("Partida abandonada"):c&&(document.getElementById("go-title").textContent=d("Partida terminada"))},m=We.findIndex(y=>y.id===r.stageId),f=a&&m>=0&&!We[m].season&&!We.slice(m+1).some(y=>y.map&&!y.season);h(),worldBossResultScreen(r,a),f&&qe(d("Continuará..."),"<p>"+d("Has llegado al final de la aventura... por ahora.")+"</p><p>"+d("Tu historia continuará muy pronto: los próximos stages llegarán en una nueva actualización.")+"</p>",[{label:d("Aceptar"),primary:!0}])}// A world boss run's result: its points and rank above the usual summary.
 function worldBossResultScreen(game,win){const run=currentWorldBossRun();if(!run||run.game!==game)return;
   if(run.lastHitReward===MAYA_CARD)H.play("ef_blessing",.55);
-  run.ended??=win?null:"dead";run.hud?.remove();if(run.ended==="time"||run.ended==="escaped")Te("go-title").textContent=S("Fin de la caza","Hunt over","討伐結束","Fim da caçada","討伐終了");mountWorldBossResult(run,document.getElementById("go-stats"),S)}
+  run.ended??=win?null:"dead";run.hud?.remove();if(run.ended==="time"||run.ended==="escaped"||arenaEndings(S)[run.ended])Te("go-title").textContent=S("Fin de la caza","Hunt over","討伐結束","Fim da caçada","討伐終了");mountWorldBossResult(run,document.getElementById("go-stats"),S)}
 async function sW(a){Gt.hide();const e=document.querySelector("#loading .loading-text");e.textContent=d("Cargando la demo…"),gt("loading");let t;try{const r=await fetch(new URL(`api/admin/endless-run/${a}`,document.baseURI).href,{credentials:"same-origin"});if(!r.ok)throw new Error(String(r.status));t=await r.json()}catch(i){ve("loading");const r=i.message==="401"||i.message==="403";qe(d("Demo"),"<p>"+(r?d("Entra antes en el panel de control: las demos solo se ven desde allí."):d("No se ha podido cargar la demo de este run."))+"</p>",[{label:d("Vale"),primary:!0}]);return}if(t.build&&t.build!==EV.commit&&!location.pathname.includes("/demos/")){const i=new URL(`demos/${t.build}.html`,document.baseURI);if(await fetch(i.href,{method:"HEAD"}).then(l=>l.ok&&(l.headers.get("content-type")??"").includes("html"),()=>!1))return void location.replace(`${i.href}?demo=${a}${location.search.includes("mute")?"&mute":""}`)}const s={charId:t.char.id,char:t.char,tune:QA(),wave:t.waveStart,seed:t.seed,moves:q1(t.runs),picks:t.picks,ticks:ZA(t.runs),hash:"",checks:t.checks},n=async()=>{W&&cl(),await Zi(s.char,void 0,{...An},"endless",null,s.wave,s)},o=async i=>{const r=W;if(r){gt("loading"),er=!0,H.hush=!0;try{for(;r.ticks<i&&W===r;){for(let l=0;l<900&&r.ticks<i;l++)r.tick(Is.STEP);e.textContent=d("Avanzando la demo… {p} %",{p:Math.floor(r.ticks/Math.max(1,i)*100)}),await new Promise(l=>setTimeout(l,0))}}finally{er=!1,H.hush=!1,ve("loading")}}};await n(),Ko=new o9(t,()=>W,n,o),document.title=`Demo #${t.id} · RO Survivors`,window.addEventListener("pointerdown",()=>H.unlock(),{once:!0})}function Rm(a){const e=a.offer,t=W;if(!(!e||er||!t)){if(e.kind==="card")return q3(a.wave.n-1,()=>a.offer===e&&W===t&&Gw(t,e.cards,s=>a.choose(e.cards.indexOf(s))));ml({title:d("Elige tu Deity"),subtitle:d("Solo una: sube un rango cada 10 pisos"),cards:e.skills.map(s=>{const n=t.weapons.find(o=>o.id===s);return{color:"#a07ae0",icon:re.icons.get(we[s].icon)??"",badge:d("Deity"),name:`${we[s].name} Deity`,sub:d("Rango 1"),lines:n?so.deityTexts(n,1):[]}}),compact:!0,onPick:s=>a.choose(s)})}}function q3(a,e){const t=Ht&&!Ko&&Ht.id!=="dev"&&Qt!=null&&(Qt.online||isStandaloneGame()&&Qt.local)?st(Ht.id)??Ht:null,s=t?_1(a):void 0,n=s&&$h().find(o=>o.name===s.name);if(!t||!yt)return e();if(!s||!n)return nW(t,a,e);H.ui("ef_blessing",.6),yt.reveal({kind:"dye",id:0,quality:4,affixes:[],dye:{name:s.name,job:Cn(t),look:characterSpriteLook(t,{...t.look,cloth:n.row}),equip:Qs(t)}},e)}function nW(a,e,t){const s=$q(e);if(!s||!yt)return t();H.ui("ef_blessing",.6);const n=n5(og(a.id),_a[s].slot,s);yt.reveal({kind:"cosmetic",id:s,quality:4,affixes:[],dye:{name:"",job:Cn(a),look:characterSpriteLook(a),equip:Qs(a,n)}},t)}
 // Older cached renderers export a speed toggle at hS. Its resolution override
 // is obsolete. Keep the player's settings and let the simulation run normally.

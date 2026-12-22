@@ -1,7 +1,7 @@
 // The shared world boss map in the real game: two browsers and 98 simulated
 // players fill one map. Both browsers must follow the same Maya, see each other,
-// break one bar together, keep fighting alone when the service drops, and come
-// back to the shared map afterwards.
+// break one bar together, stand still when the service drops, and go on once it
+// is back. The dungeon boss runs beside it and must not notice any of this.
 // node tests/world-boss-arena-browser.mjs
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -9,6 +9,8 @@ import { mkdir, readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { WebSocket } from "ws";
+import { ARENA_PROTOCOL } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-arena-protocol.js";
 import { createPartyServer } from "../server/party-server.mjs";
 import { createWorldBoss } from "../server/world-boss.mjs";
 import { createWorldBossArena } from "../server/world-boss-arena.mjs";
@@ -17,9 +19,10 @@ import { joinBots } from "./fixtures/world-boss-bots.mjs";
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const results = new URL("../test-results/", import.meta.url);
 await mkdir(results, { recursive: true });
-const boss = createWorldBoss({ times: "always", minutes: 60, firstPool: 5e6 });
+const boss = createWorldBoss({ mode: "world", times: "always", minutes: 60, firstPool: 5e6 });
+const dungeon = createWorldBoss({ times: "always", minutes: 60, firstPool: 5e6 });
 const arena = createWorldBossArena({ worldBoss: boss });
-let service = createPartyServer({ worldBoss: boss, worldBossArena: arena });
+let service = createPartyServer({ worldBoss: dungeon, sharedBoss: boss, sharedBossArena: arena });
 const serviceUrl = await service.listen(), port = Number(new URL(serviceUrl).port);
 const server = spawn("python3", ["serve_local.py", "--no-browser", "--port", "0", "--party-server", serviceUrl + "/"], { cwd: repo });
 const url = await new Promise((resolve, reject) => {
@@ -48,7 +51,7 @@ async function hunter(job, name, viewport, touch = false) {
   const context = await browser.newContext({ viewport, serviceWorkers: "block", hasTouch: touch, isMobile: touch });
   await context.addInitScript(() => localStorage.setItem("ro-survivors:settings", JSON.stringify({ lang: "zh-TW", muted: true })));
   const page = await context.newPage(), started = Date.now(), socket = [];
-  page.on("websocket", ws => { if (!ws.url().includes("/world-boss/socket")) return; socket.push(["open", Date.now() - started]); ws.on("close", () => socket.push(["close", Date.now() - started])); });
+  page.on("websocket", ws => { if (!ws.url().includes("/shared-boss/socket")) return; socket.push(["open", Date.now() - started]); ws.on("close", () => socket.push(["close", Date.now() - started])); });
   page.on("pageerror", error => { errors.push(`${name}: ${error.message}`); console.error("Page error:", name, error.message); });
   page.on("console", message => { if (message.type() === "warning" && /ghost|partida/.test(message.text())) errors.push(`${name}: ${message.text()}`); });
   await page.route("**/build/main-B5fPZH1M.js", route => route.fulfill({ contentType: "text/javascript", body: main + hook }));
@@ -58,8 +61,9 @@ async function hunter(job, name, viewport, touch = false) {
     const t = window.__arena, c = t.make(job, name);
     t.hideSplash();
     t.openSpecialDungeons(c.id, undefined, () => null);
-    document.querySelector('#sd-list [data-stage="ant_nest"]').click();
+    document.querySelector('#sd-list [data-stage="shared_boss"]').click();
   }, [job, name]);
+  assert.deepEqual(await page.locator("#sd-list .stg-card b").allInnerTexts(), ["Ms008的挑戰", "世界王：蟻后", "副本王：蟻后"]);
   await page.waitForFunction(() => !document.querySelector("#sd-go").disabled, undefined, { timeout: 15000 });
   const panel = await page.locator("#sd-detail").innerText();
   assert.match(panel, /同一張地圖迎戰同一隻蟻后，每張地圖最多 100 人/);
@@ -79,7 +83,7 @@ try {
   const [a, b] = await Promise.all([hunter("knight", "騎士甲", { width: 1280, height: 860 }), hunter("wizard", "法師乙", { width: 390, height: 844 }, true)]);
   await sleep(4000);
   for (const p of [a, b]) { const now = await p.state(); if (now.status !== "live") console.log("Not live:", p.name, now.status, p.socket()); }
-  assert.deepEqual((await fetch(serviceUrl + "/world-boss").then(r => r.json())).arena, { cap: 100, maps: 1, players: 100 });
+  assert.deepEqual((await fetch(serviceUrl + "/shared-boss").then(r => r.json())).arena, { cap: 100, maps: 1, players: 100 });
   const gaps = [];
   for (let i = 0; i < 8; i++) {
     const [one, two] = await Promise.all([a.state(), b.state()]);
@@ -194,21 +198,45 @@ try {
   await a.page.waitForFunction(() => { const w = window.__arena.world(); return w.state === "playing" && w.pendingLevelUps === 0; }, undefined, { timeout: 5000 });
   await act(b, () => { const w = window.__arena.world(); w.autoPick = w.autoChest = w.autoDeity = true; });
 
-  // The service restarts: they keep fighting their own Maya, then meet again.
+  // The service restarts: both stand still and say so, then go on together.
   await service.close();
   await a.page.waitForFunction(() => window.__arena.state().status === "lost", undefined, { timeout: 10000 });
-  await a.page.waitForFunction(() => /重新連回多人戰場/.test(window.__arena.state().hud), undefined, { timeout: 5000 });
+  for (const p of [a, b]) await p.page.locator("#wb-wait", { hasText: "重新連線中" }).waitFor({ timeout: 5000 });
   const lost = await a.state();
+  await a.shot("world-boss-arena-waiting.png"); await b.shot("world-boss-arena-waiting-phone.png");
   await sleep(1500);
-  assert.ok((await a.state()).time > lost.time + 1, "the fight goes on");
-  service = createPartyServer({ worldBoss: boss, worldBossArena: createWorldBossArena({ worldBoss: boss }) });
+  const held = await a.state();
+  assert.deepEqual([held.time, held.x, held.y, held.earned], [lost.time, lost.x, lost.y, lost.earned], "nothing moves while waiting");
+  service = createPartyServer({ worldBoss: dungeon, sharedBoss: boss, sharedBossArena: createWorldBossArena({ worldBoss: boss }) });
   await service.listen(port);
   await Promise.all([a, b].map(p => p.page.waitForFunction(() => window.__arena.state().status === "live", undefined, { timeout: 40000 })));
+  await a.page.waitForFunction(time => window.__arena.state().time > time + 1 && document.querySelector("#wb-wait").hidden, held.time, { timeout: 10000 });
 
   // Leaving frees the seat.
   await a.page.evaluate(() => { const w = window.__arena.world(); w.god = false; w.revivesUsed = 99; w.perksLeft.revive = 0; w.hp = 1; w.hurtPlayer(1e9); });
   await a.page.waitForFunction(() => !document.querySelector("#gameover").classList.contains("hidden") && document.querySelector("#wb-result"), undefined, { timeout: 20000 });
   await b.page.waitForFunction(() => window.__arena.state().labels === 0, undefined, { timeout: 10000 });
+  // Entering from another window ends the hunt here, with the reason. No solo copy.
+  const pid = await b.page.evaluate(() => JSON.parse(localStorage.getItem("ro-survivors.world-boss.v1")).pid);
+  const other = new WebSocket(serviceUrl.replace("http", "ws") + "/shared-boss/socket", { origin: "http://localhost:1" });
+  other.on("open", () => other.send(JSON.stringify({ t: "hello", v: ARENA_PROTOCOL, kind: "anon", id: pid, profile: { name: "Other", look: { job: "knight", gender: "m", hair: 1, hairColor: 0, cloth: 0, equip: {} } } })));
+  await b.page.locator("#wb-result", { hasText: "你已在另一個視窗進入多人戰場" }).waitFor({ timeout: 20000 });
+  assert.match(await b.page.locator("#wb-result").innerText(), /世界王：蟻后/);
+  await b.shot("world-boss-arena-replaced-phone.png");
+  other.terminate();
+  await b.close();
+  // Winning settles at once with the reward: the closing map must not hold the fight.
+  const c = await hunter("hunter", "獵人丙", { width: 1280, height: 860 });
+  const settings = boss.manage("test", { mode: "read" });
+  assert.equal(boss.manage("test", { mode: "now", version: settings.version, rules: { ...settings.rules, auto: false, hp: 1 } }).error, undefined);
+  await sleep(2500);
+  assert.equal(boss.report({ key: "anon:last-hitter-000000", name: "最後一擊", job: "knight", run: "run-last-hit-1", seq: 1, points: 100, eventId: boss.view().event.id }).reason, "ok");
+  await c.page.locator('#wb-result [data-reward="participation"]').waitFor({ timeout: 45000 });
+  assert.match(await c.page.locator("#wb-result").innerText(), /世界王：蟻后[\s\S]*全服已擊敗蟻后/);
+  assert.equal(await c.page.locator("#wb-wait:not([hidden])").count(), 0);
+  // All of it counted for the world boss alone.
+  assert.ok(boss.view().event.players >= 2 && boss.view().event.left < boss.view().event.max);
+  assert.deepEqual([dungeon.view().event.players, dungeon.view().event.left], [0, dungeon.view().event.max]);
   assert.deepEqual(errors, []);
   console.log("World boss arena browser checks passed");
 } finally {

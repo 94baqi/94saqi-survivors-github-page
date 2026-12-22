@@ -3,6 +3,7 @@
 // share the event's one pool (world-boss.mjs), which still counts every point:
 // the arena only moves Maya, picks her casts and keeps her visible bar.
 // A restart loses nothing but her position: browsers reconnect on their own.
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { WebSocket, WebSocketServer } from "ws";
 import {
@@ -30,6 +31,8 @@ const SPEED = 100 * 1.3 * WORLD_BOSS_PACE, REACH = 72 + 40;
 // arrive at once, so half a minute of them may; a steady flood may not.
 const MESSAGE_RATE = 30, MESSAGE_BURST = 400;
 const AWAY_MS = 3000, HIT_MS = 10000, RETARGET_MS = 5000, IDLE_CLOSE_MS = 5 * 60000, BURROW_MS = 2000 / WORLD_BOSS_PACE;
+// A slow phone needs a while to load the battle; a lost connection less to return.
+const SEAT_HOLD_MS = 120000, SEAT_REJOIN_MS = 60000;
 const HOME = { x: ARENA_HOME[0] * ARENA_CELL, y: ARENA_HOME[1] * ARENA_CELL };
 
 // The last walkable point on a straight line, for her charge.
@@ -77,16 +80,18 @@ function createMap(id, { now, random, cap }) {
 
   // A slot is reused at once, so its former owner's exit must go out first.
   const sayGoodbyes = () => { if (left.length) broadcast({ t: "leave", s: left.splice(0) }); };
-  function join({ key, profile, send, close }) {
+  const mates = player => player.party ? [...players.values()].filter(p => p !== player && p.party === player.party) : [];
+  function join({ key, profile, send, close, party = null }) {
     sayGoodbyes();
     let slot = 0;
     while (players.has(slot)) slot++;
     const at = now();
-    const player = { slot, key, map: id, name: profile.name, look: profile.look, send, close, x: 0, y: 0, face: 0, state: ARENA_ALIVE, hp: 1,
+    const player = { slot, key, party, map: id, name: profile.name, look: profile.look, send, close, x: 0, y: 0, face: 0, state: ARENA_ALIVE, hp: 1,
       seenAt: 0, joinedAt: at, dirty: false, moved: false, total: null, allowance: 0, allowanceAt: at, barPoints: 0, hitAt: -Infinity, acts: [], near: [], nearAt: 0 };
     players.set(slot, player);
     say(player, { t: "welcome", v: ARENA_PROTOCOL, me: slot, map: id, cap,
-      players: [...players.values()].filter(p => p !== player).map(p => [p.slot, p.name, p.look]) });
+      players: [...players.values()].filter(p => p !== player).map(p => [p.slot, p.name, p.look]),
+      ...party ? { mates: mates(player).map(p => p.slot) } : {} });
     joined.push(player);
     return player;
   }
@@ -219,7 +224,8 @@ function createMap(id, { now, random, cap }) {
         const list = fresh.filter(other => other !== p);
         // Players who arrived in the same tick already have the earlier ones.
         const unknown = fresh.includes(p) ? list.filter(other => fresh.indexOf(other) > fresh.indexOf(p)) : list;
-        if (unknown.length) say(p, { t: "join", p: unknown.map(o => [o.slot, o.name, o.look]) });
+        const friends = p.party ? unknown.filter(o => o.party === p.party) : [];
+        if (unknown.length) say(p, { t: "join", p: unknown.map(o => [o.slot, o.name, o.look]), ...friends.length ? { mates: friends.map(o => o.slot) } : {} });
       }
     }
     if (status.active && at >= maya.hiddenUntil) moveMaya(at, ms);
@@ -233,8 +239,10 @@ function createMap(id, { now, random, cap }) {
       if (away > AWAY_MS && tickCount % 10) continue;
       if (at - p.nearAt >= 500) {
         p.nearAt = at;
-        p.near = all.filter(o => o !== p && distance(o, p) <= ARENA_NEAR_RANGE).sort((a, b) => distance(a, p) - distance(b, p)).slice(0, ARENA_NEAR);
-        p.nearSet = new Set(p.near);
+        // Party members come first, and their position stays fresh at any distance.
+        const friend = o => p.party !== null && o.party === p.party;
+        p.near = all.filter(o => o !== p && distance(o, p) <= ARENA_NEAR_RANGE).sort((a, b) => friend(b) - friend(a) || distance(a, p) - distance(b, p)).slice(0, ARENA_NEAR);
+        p.nearSet = new Set([...p.near, ...mates(p)]);
       }
       const rows = all.filter(o => o !== p && (o.moved && p.nearSet.has(o) || (tickCount + o.slot) % ARENA_REFRESH_TICKS === 0));
       p.send(encodeArenaFrame({ ...maya, hidden: at < maya.hiddenUntil, target: maya.target?.slot ?? ARENA_NO_TARGET, players: players.size, rows }));
@@ -250,6 +258,10 @@ function createMap(id, { now, random, cap }) {
 export function createWorldBossArena({ worldBoss, now = Date.now, random = Math.random, cap = ARENA_CAP, maxMaps = 10 }) {
   if (!Number.isInteger(cap) || cap < 1 || cap > ARENA_CAP) throw new RangeError(`WORLD_BOSS_ARENA_CAP must be 1–${ARENA_CAP}`);
   const maps = new Map(), seats = new Map();
+  // A party enters with one ticket per member, all for the same map. A ticket
+  // without a player holds its seat until "until"; it stays valid afterwards, but
+  // then only finds the party again if the map still has room.
+  const parties = new Map(), tickets = new Map();
   let nextId = 1, cached = null, cachedAt = -Infinity, endedAt = 0;
   // view() sorts the ranking, so read it twice a second, not on every tick.
   function event(fresh = false) {
@@ -261,35 +273,87 @@ export function createWorldBossArena({ worldBoss, now = Date.now, random = Math.
     }
     return cached;
   }
+  const held = (map, except = null) => {
+    let count = 0;
+    for (const ticket of tickets.values()) count += ticket !== except && !ticket.player && ticket.party.map === map.id && ticket.until > now();
+    return count;
+  };
+  const taken = (map, except) => map.players.size + held(map, except);
+  // Fill the busiest map first: a hunt should feel crowded, not spread out.
+  function place(size) {
+    const room = [...maps.values()].map(map => ({ map, used: taken(map) })).filter(({ used }) => used + size <= cap)
+      .sort((a, b) => b.used - a.used || a.map.id - b.map.id)[0];
+    if (room) return room.map;
+    if (size > cap || maps.size >= maxMaps) return null;
+    let id = 1; while (maps.has(id)) id++;
+    const map = createMap(id, { now, random, cap });
+    maps.set(id, map);
+    return map;
+  }
+  function disband(party) {
+    parties.delete(party.owner);
+    for (const ticket of party.tickets) tickets.delete(ticket.token);
+  }
+  function tidy(map) {
+    if (map.players.size || held(map)) return;
+    map.close(); maps.delete(map.id);
+  }
   return {
     cap, maps,
     status: () => ({ cap, maps: maps.size, players: seats.size }),
-    // Fill the busiest map first: a hunt should feel crowded, not spread out.
-    join({ key, profile, send, close }) {
-      if (!event(true).active) return { error: "closed" };
-      seats.get(key)?.close("replaced");
-      let map = [...maps.values()].filter(m => m.players.size < cap).sort((a, b) => b.players.size - a.players.size || a.id - b.id)[0];
-      if (!map) {
-        if (maps.size >= maxMaps) return { error: "full" };
-        let id = 1; while (maps.has(id)) id++;
-        maps.set(id, map = createMap(id, { now, random, cap }));
+    // Seats for a whole party on one map, or none at all: {tickets} or {error}.
+    // owner names the party; asking again gives up the seats it still held.
+    reserve(owner, size) {
+      const { active, id } = event(true);
+      for (const party of [...parties.values()]) if (party.owner === owner || party.event !== id) disband(party);
+      if (!active) return { error: "closed" };
+      const map = place(size);
+      if (!map) return { error: "full" };
+      const party = { owner, event: id, map: map.id, tickets: [] };
+      for (let i = 0; i < size; i++) {
+        const ticket = { token: randomBytes(24).toString("base64url"), party, player: null, used: false, until: now() + SEAT_HOLD_MS };
+        party.tickets.push(ticket); tickets.set(ticket.token, ticket);
       }
-      const player = map.join({ key, profile, send, close });
+      parties.set(owner, party);
+      return { tickets: party.tickets.map(ticket => ticket.token) };
+    },
+    // A ticket nobody has come in with yet, for a member who missed the start.
+    unused(token) { const ticket = tickets.get(token); return !!ticket && !ticket.used && ticket.until > now(); },
+    // token: this member's ticket from reserve(). An unknown one (the service was
+    // restarted, or the ticket is from an earlier event) joins like anyone else.
+    join({ key, profile, send, close, token = null }) {
+      const { active, id } = event(true);
+      if (!active) return { error: "closed" };
+      seats.get(key)?.close("replaced");
+      const known = tickets.get(token), ticket = known?.party.event === id ? known : null;
+      ticket?.player?.close("replaced");
+      let map = ticket ? maps.get(ticket.party.map) : place(1);
+      if (ticket && !map) {
+        // Everyone was gone for a while. The party moves together to a new map.
+        map = place(ticket.party.tickets.length) ?? place(1);
+        if (map) ticket.party.map = map.id;
+      } else if (ticket && taken(map, ticket) >= cap) map = place(1);
+      if (!map) return { error: "full" };
+      const player = map.join({ key, profile, send, close, party: ticket?.party ?? null });
+      if (ticket) { ticket.player = player; ticket.used = true; player.ticket = ticket; }
       seats.set(key, player);
       return { player };
     },
-    leave(player) {
+    // done: the player went home. A lost connection keeps a party member's seat
+    // for a while, so that coming back does not split the party.
+    leave(player, done = false) {
       if (seats.get(player.key) === player) seats.delete(player.key);
-      const map = maps.get(player.map);
+      const map = maps.get(player.map), { ticket } = player;
       map?.leave(player);
-      if (map && !map.players.size) { map.close(); maps.delete(map.id); }
+      if (ticket?.player === player) { ticket.player = null; ticket.until = done ? 0 : now() + SEAT_REJOIN_MS; }
+      if (map) tidy(map);
     },
     input(player, value) { maps.get(player.map)?.input(player, value); },
     acts(player, list) { return maps.get(player.map)?.acts(player, list) ?? true; },
     tick() {
       if (!maps.size) return;
       const status = event();
-      for (const map of maps.values()) map.tick(status);
+      for (const map of [...maps.values()]) { map.tick(status); tidy(map); }
       // Leave time for the last reports and the result screen.
       if (status.active) endedAt = 0;
       else if (!endedAt) endedAt = now();
@@ -319,11 +383,12 @@ export function mountWorldBossArena(arena, { identity, allowedOrigin, limited, c
     let player = null, asked = false, allowance = MESSAGE_BURST, countedAt = Date.now();
     const bye = reason => { if (ws.readyState === WebSocket.OPEN) ws.close(1008, reason); };
     const dismiss = error => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ t: "error", error })); bye(error); };
-    const leave = () => { if (player) { const gone = player; player = null; arena.leave(gone); } };
+    const leave = (done = false) => { if (player) { const gone = player; player = null; arena.leave(gone, done); } };
     const timer = setTimeout(() => dismiss("hello"), 5000); timer.unref();
     ws.on("error", () => {});
     ws.on("pong", () => { ws.quiet = false; });
-    ws.on("close", () => { clearTimeout(timer); leave(); });
+    // The game closes with 1000 when the hunt is over for this player.
+    ws.on("close", code => { clearTimeout(timer); leave(code === 1000); });
     ws.on("message", (raw, binary) => {
       ws.quiet = false;
       const at = Date.now();
@@ -348,7 +413,7 @@ export function mountWorldBossArena(arena, { identity, allowedOrigin, limited, c
         if (!key) return dismiss("unauthorized");
         if (ws.readyState !== WebSocket.OPEN) return;
         clearTimeout(timer);
-        const result = arena.join({ key, profile,
+        const result = arena.join({ key, profile, token: typeof message.party === "string" ? message.party : null,
           send(data) {
             if (ws.readyState !== WebSocket.OPEN) return;
             // A stalled connection must not pile up frames. It can rejoin.

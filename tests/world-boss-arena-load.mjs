@@ -9,8 +9,8 @@ import { createWorldBossArena } from "../server/world-boss-arena.mjs";
 import { joinBots } from "./fixtures/world-boss-bots.mjs";
 
 if (process.send) {
-  const worldBoss = createWorldBoss({ times: "always", minutes: 60, firstPool: 1e9 });
-  const app = createPartyServer({ worldBoss, worldBossArena: createWorldBossArena({ worldBoss }), trustedProxies: ["127.0.0.1", "::ffff:127.0.0.1"] });
+  const sharedBoss = createWorldBoss({ mode: "world", times: "always", minutes: 60, firstPool: 1e9 });
+  const app = createPartyServer({ sharedBoss, sharedBossArena: createWorldBossArena({ worldBoss: sharedBoss }), trustedProxies: ["127.0.0.1", "::ffff:127.0.0.1"] });
   process.send({ url: await app.listen() });
   let late = 0, last = performance.now();
   setInterval(() => { const at = performance.now(); late = Math.max(late, at - last - 20); last = at; }, 20);
@@ -30,7 +30,7 @@ if (process.send) {
     const after = await ask(), secs = (after.at - before.at) / 1000;
     const sent = crowd.bots.reduce((n, b) => n + b.bytes, 0) - bytes, n = crowd.bots.length;
     const cpu = (after.cpu.user + after.cpu.system - before.cpu.user - before.cpu.system) / 1e6 / secs * 100;
-    const status = (await fetch(url + "/health").then(r => r.json())).worldBossArena;
+    const status = (await fetch(url + "/health").then(r => r.json())).sharedBossArena;
     console.log(JSON.stringify({ players: n, maps: status.maps, cpuPercentOfOneCore: +cpu.toFixed(1), KBperPlayerPerSecond: +(sent / n / secs / 1024).toFixed(1),
       totalMbps: +(sent * 8 / secs / 1e6).toFixed(1), framesPerSecond: +((crowd.bots.reduce((s, b) => s + b.frames, 0) - frames) / n / secs).toFixed(1),
       messagesPerSecond: +((crowd.bots.reduce((s, b) => s + b.messages, 0) - messages) / n / secs).toFixed(1),

@@ -19,7 +19,7 @@ export async function waitingStandalonePartyBattle(name,{configLoader=null}={}) 
 }
 
 // Extends the native NPC dialog and town action row; no second window system.
-export async function mountStandaloneParty({actions,profile,showDialog,hideDialog,dialogRoot,optionsRoot,canStart,onStart,onError=()=>{},interactionBlocked=()=>false,configLoader,describeTrip=null,stageName=null,chooseTrip=null,pendingRun=()=>null,abandonRun=null,pvpBuild=null,onChange=()=>{},onChat,onBattleCount,onWarNotice,resume=null,beforeQuickPvp=()=>{}}) {
+export async function mountStandaloneParty({actions,profile,showDialog,hideDialog,dialogRoot,optionsRoot,canStart,onStart,onHunt=null,onError=()=>{},interactionBlocked=()=>false,configLoader,describeTrip=null,stageName=null,chooseTrip=null,pendingRun=()=>null,abandonRun=null,pvpBuild=null,onChange=()=>{},onChat,onBattleCount,onWarNotice,resume=null,beforeQuickPvp=()=>{}}) {
   let config;
   try {config=await loadPartyConfig(configLoader);}
   catch{resume?.close();return null;}
@@ -146,6 +146,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
   const handlers={
     onChat:message=>onChat?.(message),
     onRoom:value=>{const wasQueued=!!room?.quickQueue;room=value;
+      if(!starting&&room.members.find(member=>member.mid===client?.me)?.hunting)client.huntOver();
       if(proposal){if(room.phase!=="lobby"||room.leader!==client?.me)clearProposal();else if(JSON.stringify(room.trip)===JSON.stringify(proposal.trip))clearProposal(proposal.confirmed);}
       if(room.mode==="pvp"&&room.phase==="finished")notice=room.pvp?.cancelled??"這場對戰已結束，請返回南門重新加入。";if(wasQueued&&!room.quickQueue&&room.phase==="lobby")notice="已取消快速對戰配對，原隊伍保留。";if(!room.quickQueue)quickAck=null;updateButton();render();autoReadyQuick();},
     onStatus:value=>{connection=value;if(value!=="online"){quickAck=null;clearProposal("連線中斷，請在重連後核對隊伍設定。");}changed();render();autoReadyQuick();},onError:showFailure,
@@ -154,6 +155,16 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
       const blocked=canStart(value.trip,value.mode,pvpRules(value));
       if(blocked){error=blocked;client?.close();client=null;room=null;updateButton();render();return;}
       pvpEditor?.close();starting=true;opened=false;hideDialog();changed();onStart(client,value);
+    },
+    // The shared world boss runs outside this room, which stays in the lobby. The
+    // connection waits for the return to the south gate, like for the guild war.
+    onHunt:hunt=>{
+      if(destroyed||starting||!client||!room)return;
+      const blocked=onHunt?canStart(room.trip,room.mode,pvpRules(room)):"請更新遊戲後再參加世界王。";
+      if(blocked){error=blocked;client.huntOver();render();return;}
+      const party=client;
+      pvpEditor?.close();starting=true;opened=false;hideDialog();changed();
+      party.rebind();onHunt(party,hunt);
     },
   };
   // After a party battle the same connection comes back here: the team stays
@@ -341,7 +352,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
       const blocked=canStart(trip,room.mode,pvpRules(room)),ready=!proposal&&room.members.length>=(pvp?limit:2)&&room.members.every(member=>member.online&&member.ready);
       const rows=Array.from({length:limit},(_,index)=>{
         const member=room.members[index];
-        return member?`<li><strong>${pvp?`[${member.team===0?"A":"B"} 隊] `:""}${escape(member.name)}${member.mid===(pvp?room.members.find(m=>m.team===member.team)?.mid:room.leader)?' <small>隊長</small>':""}</strong><span>${!member.online?"重新連線中":member.ready?"已準備":"尚未準備"}</span></li>`:'<li class="party-empty"><span>等待隊員加入</span></li>';
+        return member?`<li><strong>${pvp?`[${member.team===0?"A":"B"} 隊] `:""}${escape(member.name)}${member.mid===(pvp?room.members.find(m=>m.team===member.team)?.mid:room.leader)?' <small>隊長</small>':""}</strong><span>${!member.online?"重新連線中":member.hunting?"討伐世界王中":member.ready?"已準備":"尚未準備"}</span></li>`:'<li class="party-empty"><span>等待隊員加入</span></li>';
       }).join("");
       const full=room.members.length>=limit;
       html=`<div class="standalone-party">${full?"":'<p class="party-note">點南門玩家即可邀請入隊。</p>'}<div class="party-trip"><div class="party-trip-text">${duel?`<strong>1v1 決鬥 · ${PVP_MAP_NAME}</strong><p class="party-note">兩個角色在同一張地圖直接對打。各自先選 20 次技能卡、20 次本場寶箱卡，再按準備；雙方完成後倒數三秒開戰。沿用目前角色配置與技能欄限制；不刷怪、不在場升級。倒下即結束，三分鐘逾時比較剩餘血量比例，斷線超過 25 秒判負；本場選卡不寫回存檔。</p>`:pvp?`<strong>${pvpFormat(room)} ${pvpRulesName(room)} · ${PVP_MAP_NAME} · 十分鐘生存戰</strong><p class="party-note">各隊在獸人村獨立清怪；擊殺後三秒，怪物按當下數值增加血量 10%、攻擊 5% 後出現在對手場上；每次往返都會繼續累乘，轉送不增加移速與雙防。正式開戰後每十秒每隊額外掉落一個本場寶箱，沿用原本金幣開箱費用，同隊共享抽取；擊殺掉箱照常。自然怪前兩分鐘血攻照舊，之後時間加成逐步提高，十分鐘達血量 ×2.5、攻擊 ×1.75。怪物前三分鐘原速，之後逐步加速，十分鐘最高 +50%；轉送不額外加速。自然怪經驗前兩分鐘照舊，之後放緩至開場最高 2 倍；轉送怪給同時段自然怪 50% 經驗。陣亡無法復活；一方全滅會提前結算，否則十分鐘後比生還人數，再比擊殺數。${character?"帶入目前角色的等級、裝備、精煉、卡片、寶石、技能、寵物及帳號加成；出發時鎖定配置，重新連線也不會改變本場能力。":"不帶入裝備與原角色配點，統一提供 Lv 99 屬性點與滿額技能點。"}這場不計遠征進度與獎勵。換隊會與對方最後一位成員互換，並取消全員準備。</p>`:tripSummary(trip)}</div>${!pvp&&chooseTrip&&!leader?'<p class="party-note">由隊長選擇地圖與難度。</p>':""}</div><ul class="party-members">${rows}</ul>${pvp&&!character&&pvpBuild?`<p class="party-note">${escape(pvpBuild.summary())}</p>`:character?'<p class="party-note">準備前可從「人物」調整原角色；出發後，本場配置固定。</p>':""}<p class="party-note" role="status">${notice|| (connection!=="online"?"戰鬥連線中斷，正在重連…":room.phase==="lobby"?"全員準備後，由隊長出發。":"隊伍正在戰鬥中，結束後可以一起再出發。")}</p>${run?pendingBox(run):blocked?`<p class="error">${escape(blocked)}</p>`:""}${error?`<p class="error" role="alert">${escape(error)}</p>`:""}<details class="party-more"${more?" open":""}><summary>其他加入方式</summary><div class="party-more-body"><label for="party-invite-link">邀請連結</label><input id="party-invite-link" class="ro-input" value="${escape(partyInvitationURL(document.baseURI,room.code))}" readonly><p class="party-note">不在南門的朋友開啟連結，選好自己的角色後就會加入。</p><label for="party-current-code">房號</label><input id="party-current-code" class="ro-input" value="${escape(room.code)}" readonly></div></details></div>`;

@@ -2,15 +2,18 @@
 // burrows as the battle service says (server/world-boss-arena.mjs), and the
 // other players appear around her. Small monsters, loot and level-ups stay
 // personal, and damage still counts through the normal hunt reports. Without a
-// connection the player simply goes on against their own copy of the queen.
+// connection the player's game stands still until it is back: there is no solo copy
+// of the world boss to go on against.
 import {
   ARENA_PROTOCOL, ARENA_NEAR, ARENA_INPUT_MS, ARENA_IDLE_INPUT_MS, ARENA_MAX_ACTS, ARENA_SKILLS, ARENA_ALIVE, ARENA_DEAD, ARENA_BUSY,
   decodeArenaFrame, encodeArenaInput,
 } from "./standalone-world-boss-arena-protocol.js";
-import { WORLD_BOSS_PACE } from "./standalone-world-boss-protocol.js";
+import { WORLD_BOSS_PACE, WORLD_BOSS_REPORT_SECS } from "./standalone-world-boss-protocol.js";
 
 export const ARENA_TOUCH_AVATARS = 15;
 const STALE_MS = 5000, ACTS_MS = 200, PICK_MS = 500, TREMOR_VIEW = 1000, MAYA_NID = 1;
+// How long to wait for the event's own result before giving up on a closed map.
+const GIVE_UP_MS = 15000;
 // After these the service would only refuse again.
 const FINAL = new Set(["replaced", "version", "closed", "ended", "full", "unauthorized", "bad_request"]);
 
@@ -29,37 +32,68 @@ export function arenaName(name) {
   return clean.length >= 2 ? clean : "Hunter " + clean;
 }
 
+// party: this member's ticket when a party came in together (server/party-server.mjs).
 // native: the game's own avatars, labels and boss casts (build/main).
-export function mountWorldBossArena({ game: g, boss, run, endpoint, look, native, touch = false, WebSocketImpl = globalThis.WebSocket, clock = () => performance.now() }) {
+export function mountWorldBossArena({ game: g, boss, run, endpoint, look, party = null, native, text = (es, en) => en, touch = false, WebSocketImpl = globalThis.WebSocket, clock = () => performance.now() }) {
   const people = new Map(), byNid = new Map([[MAYA_NID, boss]]), limit = touch ? ARENA_TOUCH_AVATARS : ARENA_NEAR;
   const url = worldBossArenaUrl(endpoint);
-  let ws = null, me = null, destroyed = false, final = false, failures = 0, retry = 0, placed = false;
+  let ws = null, me = null, destroyed = false, final = "", closedAt = 0, askedAt = -Infinity, failures = 0, retry = 0, placed = false;
   let frame = null, frameAt = -Infinity, points = 0, acts = [], actsAt = -Infinity, sentAt = -Infinity, sentKey = "", pickedAt = -Infinity;
   let burrows = [], phasesDone = 0;
   boss.nid = MAYA_NID;
 
   const live = () => !destroyed && me !== null && frame?.active === true && clock() - frameAt < STALE_MS;
-  const status = () => live() ? "live" : final || destroyed ? "off" : me === null && !failures ? "joining" : "lost";
+  const status = () => live() ? "live" : final || destroyed ? "off" : frameAt === -Infinity ? "joining" : "lost";
+  // Why this player cannot come back, or null. After a normal end of the event the
+  // hunt report brings the result; this is only for when it does not come.
+  function failed() {
+    if (destroyed || live() || run.over()) return null;
+    if (["replaced", "full", "version"].includes(final)) return final;
+    const event = run.state?.event, serverNow = (run.state?.now ?? Date.now()) + Date.now() - run.receivedAt;
+    if (final && clock() - closedAt > GIVE_UP_MS || event && serverNow > event.endsAt + GIVE_UP_MS) return "lost";
+    return null;
+  }
+  // True while the player's own game has to stand still.
+  const holding = () => !destroyed && !live() && !run.finishing && !run.over() && !run.ended && !failed() && !g.player.dead && g.state !== "over";
+  const notice = document.createElement("div");
+  notice.id = "wb-wait"; notice.hidden = true;
+  notice.setAttribute("role", "status");
+  document.body.append(notice);
+  let heldSince = null;
+  function wait(at) {
+    const held = holding();
+    heldSince = held ? heldSince ?? at : null;
+    // The normal end of an event also stops the frames for a moment.
+    notice.hidden = !held || at - heldSince < 400;
+    if (!held) return;
+    const line = status() === "joining"
+      ? text("Entrando en el mapa compartido…", "Joining the shared map…", "正在進入多人戰場…", "Entrando no mapa compartilhado…", "共有マップに入場中…")
+      : text("Reconectando… La partida espera por ti", "Reconnecting… Your fight is on hold", "重新連線中… 戰鬥已暫停，連上後繼續", "Reconectando… Sua luta está em espera", "再接続中… 戦闘は一時停止しています");
+    if (notice.textContent !== line) notice.textContent = line;
+    // The battle sends its reports as it runs. Standing still, ask here how the event goes.
+    if (at - askedAt >= WORLD_BOSS_REPORT_SECS * 1000) { askedAt = at; run.flush(); }
+  }
 
   function forget(person) {
     person.avatar?.destroy(); person.label?.remove();
     person.avatar = person.label = null;
   }
   function clear() { for (const person of people.values()) forget(person); people.clear(); }
-  function meet([slot, name, look]) {
+  function meet([slot, name, look], mates = []) {
     if (slot === me) return;
     const old = people.get(slot);
     if (old) forget(old);
-    people.set(slot, { slot, name, look, x: 0, y: 0, face: 0, state: ARENA_ALIVE, hp: 1, seen: false, avatar: null, label: null });
+    people.set(slot, { slot, name, look, mate: mates.includes(slot), x: 0, y: 0, face: 0, state: ARENA_ALIVE, hp: 1, seen: false, avatar: null, label: null });
   }
 
   function connect() {
-    if (destroyed || final || !url) return;
+    if (destroyed || final) return;
+    if (!url) { final = "bad_request"; closedAt = clock(); return; }
     let socket;
     try { socket = new WebSocketImpl(url); } catch { return again(); }
     ws = socket;
     socket.binaryType = "arraybuffer";
-    socket.onopen = () => socket.send(JSON.stringify({ t: "hello", v: ARENA_PROTOCOL, kind: "anon", id: run.pid, profile: { name: arenaName(run.name), look } }));
+    socket.onopen = () => socket.send(JSON.stringify({ t: "hello", v: ARENA_PROTOCOL, kind: "anon", id: run.pid, profile: { name: arenaName(run.name), look }, ...party ? { party } : {} }));
     socket.onmessage = event => {
       if (ws !== socket || destroyed) return;
       if (typeof event.data !== "string") { const next = decodeArenaFrame(event.data); if (next) receiveFrame(next); return; }
@@ -69,7 +103,7 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, native
     socket.onclose = event => {
       if (ws !== socket) return;
       ws = null; me = null; frame = null; clear();
-      if (FINAL.has(event.reason)) final = true;
+      if (FINAL.has(event.reason)) { final = event.reason; closedAt = clock(); }
       again();
     };
   }
@@ -83,11 +117,10 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, native
   function receive(message) {
     if (message.t === "welcome") {
       clear(); me = message.me; failures = 0; sentKey = ""; run.arenaMap = message.map;
-      message.players.forEach(meet);
-      phasesDone = g.bossBrains.get(boss)?.phase ?? phasesDone;
+      message.players.forEach(row => meet(row, message.mates));
       if (!placed) { placed = true; spread(); }
     } else if (me === null) return;
-    else if (message.t === "join") message.p.forEach(meet);
+    else if (message.t === "join") message.p.forEach(row => meet(row, message.mates));
     else if (message.t === "leave") for (const slot of message.s) { const person = people.get(slot); if (person) { forget(person); people.delete(slot); } }
     else if (message.t === "cast") cast(message);
     else if (message.t === "burrow") burrows.push(message.bonus);
@@ -160,15 +193,15 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, native
     if (act) acts.push(act);
   };
 
-  // Draw the closest players. A little slack keeps two of them from swapping
+  // Draw the party, then the closest players. A little slack keeps two of them from swapping
   // places at the edge of the limit on every check.
   function pick() {
-    const near = [...people.values()].filter(p => p.seen).sort((a, b) => Math.hypot(a.x - g.player.x, a.y - g.player.y) - Math.hypot(b.x - g.player.x, b.y - g.player.y));
+    const near = [...people.values()].filter(p => p.seen).sort((a, b) => b.mate - a.mate || Math.hypot(a.x - g.player.x, a.y - g.player.y) - Math.hypot(b.x - g.player.x, b.y - g.player.y));
     near.forEach((person, rank) => {
       if (person.avatar && rank >= limit * 1.2) forget(person);
       else if (!person.avatar && rank < limit) {
         const label = document.createElement("div"), name = document.createElement("b"), bar = document.createElement("i");
-        label.className = "run-mate hunt-mate";
+        label.className = "run-mate hunt-mate" + (person.mate ? " party" : "");
         name.textContent = person.name;
         bar.append(document.createElement("span"));
         label.append(name, bar);
@@ -193,6 +226,7 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, native
     destroyed = true;
     clearTimeout(retry);
     clear();
+    notice.remove();
     const socket = ws;
     ws = null;
     socket?.close(1000);
@@ -200,8 +234,9 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, native
 
   connect();
   return {
-    live, status, destroy,
+    live, status, holding, failed, destroy,
     get count() { return frame?.players ?? 0; },
+    get mates() { return [...people.values()].filter(p => p.mate).map(p => p.name); },
     get share() { return frame?.share ?? 1; },
     // Hunt points this player just dealt, for the bar everyone sees.
     dealt(amount) { points += amount; },
@@ -210,15 +245,14 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, native
     // hit on a nearly empty bar still counts in full. The HUD shows bar.
     get bar() { return frame?.bar ?? 1; },
     hp: maxHp => Math.max(.4, frame?.bar ?? 1) * maxHp,
-    // Called for each enemy on every game step; true when the service moves it.
+    // Called for each enemy on every game step. The queen only ever moves with the
+    // service: without it she stands still.
     follow(enemy, dt, ms) {
-      if (enemy !== boss || !live()) return false;
+      if (enemy !== boss) return false;
+      if (!live()) { boss.updateView(ms, g.time); return true; }
       if (phasesDone < frame.phase - 1 && watching() && !(boss.busyUntil > g.time)) {
         native.cast(boss, -1 - phasesDone, 1, spot(frame.target));
         phasesDone++;
-        const brain = g.bossBrains.get(boss);
-        // If the connection drops, her own brain goes on from this phase.
-        if (brain) { brain.phase = phasesDone; if (phasesDone === 2) brain.haste = .7; }
       }
       // Back from a pause or a hidden tab: she has long moved on.
       if (Math.hypot(boss.x - boss.netX, boss.y - boss.netY) > 500 && !(boss.busyUntil > g.time)) { boss.x = boss.netX; boss.y = boss.netY; }
@@ -230,9 +264,10 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, native
     update(dt) {
       if (destroyed) return;
       if (run.finished || run.closed) return destroy();
+      const at = clock();
+      wait(at);
       // Levels gained while a chest was open are offered as soon as it closes.
       if (g.state === "playing" && g.pendingLevelUps > 0 && !g.player.dead && !g.banking) g.openLevelUp();
-      const at = clock();
       if (at - pickedAt >= PICK_MS) { pickedAt = at; pick(); }
       for (const person of people.values()) {
         const { avatar, label } = person;
@@ -251,11 +286,14 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, native
     },
     drawMinimap(ctx, project, scale) {
       ctx.save();
-      ctx.fillStyle = "#8fd6ff";
-      for (const person of people.values()) {
-        if (!person.seen || person.state === ARENA_DEAD) continue;
+      ctx.strokeStyle = "#ffffff"; ctx.lineWidth = 1.5 * scale;
+      // The party goes on top of the crowd: larger, in its own colour, with a white rim.
+      for (const mate of [false, true]) for (const person of people.values()) {
+        if (person.mate !== mate || !person.seen || person.state === ARENA_DEAD) continue;
         const [x, y] = project(person.x, person.y);
-        ctx.beginPath(); ctx.arc(x, y, 1.8 * scale, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = mate ? "#3fbf4d" : "#8fd6ff";
+        ctx.beginPath(); ctx.arc(x, y, (mate ? 3.6 : 1.8) * scale, 0, Math.PI * 2); ctx.fill();
+        if (mate) ctx.stroke();
       }
       ctx.restore();
     },

@@ -67,12 +67,12 @@ export function mountPartyWindow({root, jobName = () => "", stageName = () => ""
     if (member.mid === state.me) { const me = document.createElement("small"); me.textContent = "（你）"; name.append(me); }
     const job = document.createElement("span"); job.className = "pw-job";
     try { job.textContent = text(jobName(member.look)); } catch { job.textContent = ""; }
-    const key = !member.online ? "offline" : member.ready ? "ready" : "waiting";
+    const key = !member.online ? "offline" : member.hunting ? "hunting" : member.ready ? "ready" : "waiting";
     // Your own chip is the ready toggle, so you can ready up without the menu.
     const mine = member.mid === state.me && member.online && typeof onReady === "function";
     const status = document.createElement(mine ? "button" : "span"); status.className = "pw-state";
     status.dataset.state = key;
-    status.textContent = {offline:"重新連線中", ready:"已準備", waiting:"未準備"}[key];
+    status.textContent = {offline:"重新連線中", hunting:"討伐中", ready:"已準備", waiting:"未準備"}[key];
     if (mine) {
       status.type = "button"; status.classList.add("pw-ready"); status.dataset.partyWindow = "ready";
       status.textContent = member.ready ? "已準備 ✓" : "準備";

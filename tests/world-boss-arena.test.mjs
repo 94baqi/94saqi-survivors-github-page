@@ -15,11 +15,11 @@ const HOME = { x: P.ARENA_HOME[0] * P.ARENA_CELL, y: P.ARENA_HOME[1] * P.ARENA_C
 
 function setup({ cap = 100, maxMaps = 10, firstPool = 90000, random = Math.random } = {}) {
   const clock = { at: NOON };
-  const worldBoss = createWorldBoss({ now: () => clock.at, times: "always", minutes: 30, firstPool });
+  const worldBoss = createWorldBoss({ mode: "world", startMinute: 0, now: () => clock.at, times: "always", minutes: 30, firstPool });
   const arena = createWorldBossArena({ worldBoss, now: () => clock.at, random, cap, maxMaps });
-  const enter = (key, name = key) => {
+  const enter = (key, name = key, token = null) => {
     const client = { texts: [], frames: [], closed: null };
-    const result = arena.join({ key, profile: { name, look },
+    const result = arena.join({ key, token, profile: { name, look },
       send: data => typeof data === "string" ? client.texts.push(JSON.parse(data)) : client.frames.push(P.decodeArenaFrame(data)),
       close: reason => { client.closed = reason; if (client.player) arena.leave(client.player); } });
     client.player = result.player; client.error = result.error;
@@ -183,15 +183,100 @@ test("nearby players update on every tick and distant ones twice a second", () =
   assert.equal(seen(far.player.slot), 4);
 });
 
+test("a party gets seats on one map even when the busiest one is nearly full", () => {
+  const { clock, arena, enter } = setup({ cap: 5 });
+  for (let i = 0; i < 3; i++) enter("anon:" + i);
+  // Two seats are free, so three friends open a map of their own.
+  const { tickets } = arena.reserve("room-a", 3);
+  assert.equal(new Set(tickets).size, 3);
+  assert.equal(arena.status().maps, 2);
+  const [a, b] = tickets.slice(0, 2).map((token, i) => enter("anon:party" + i, "p" + i, token));
+  assert.deepEqual([a.player.map, b.player.map], [2, 2]);
+  // Strangers fill the busiest map, then the free seats beside the party, never the held one.
+  assert.deepEqual(Array.from({ length: 5 }, (_, i) => enter("anon:solo" + i).player.map), [1, 1, 2, 2, 3]);
+  const c = enter("anon:party2", "p2", tickets[2]);
+  assert.equal(c.player.map, 2);
+  assert.equal(arena.maps.get(2).players.size, 5);
+  // A party that fits joins the crowd.
+  const pair = arena.reserve("room-b", 2).tickets.map((token, i) => enter("anon:pair" + i, "q" + i, token));
+  assert.deepEqual(pair.map(p => p.player.map), [3, 3]);
+  // A seat nobody came for is given back after two minutes.
+  const late = arena.reserve("room-c", 2).tickets;
+  assert.equal(arena.unused(late[0]), true);
+  clock.at += 121000;
+  assert.equal(arena.unused(late[0]), false);
+  assert.deepEqual([enter("anon:x"), enter("anon:y")].map(p => p.player.map), [3, 3]);
+  assert.equal(enter("anon:late", "late", late[0]).player.map, 4, "a late ticket still finds a seat");
+});
+
+test("a party that does not fit anywhere is refused as a whole", () => {
+  const { arena, enter, run } = setup({ cap: 3, maxMaps: 2 });
+  for (let i = 0; i < 2; i++) enter("anon:" + i);
+  assert.equal(arena.reserve("room-a", 2).tickets.length, 2);
+  assert.deepEqual(arena.reserve("room-b", 2), { error: "full" });
+  // Departing again replaces the party's own seats instead of piling them up.
+  for (let i = 0; i < 5; i++) assert.equal(arena.reserve("room-a", 2).tickets.length, 2);
+  assert.equal(arena.status().maps, 2);
+  // An empty map goes away once nobody is expected any more.
+  run(1210);
+  assert.equal(arena.status().maps, 1);
+});
+
+test("a party member comes back to the same map after losing the connection", () => {
+  const { clock, arena, enter } = setup({ cap: 3 });
+  const { tickets } = arena.reserve("room", 2);
+  const a = enter("anon:a", "a", tickets[0]), b = enter("anon:b", "b", tickets[1]);
+  enter("anon:solo");
+  arena.leave(a.player);
+  assert.equal(enter("anon:next").player.map, 2, "the seat waits for its owner");
+  assert.equal(enter("anon:a", "a", tickets[0]).player.map, 1);
+  // Going home gives the seat up at once.
+  arena.leave(b.player, true);
+  assert.equal(enter("anon:other").player.map, 1);
+  // A service restart forgets the ticket. The player still gets in.
+  clock.at += 1000;
+  assert.ok(enter("anon:stranger", "s", "x".repeat(32)).player);
+});
+
+test("party members know each other, and see each other from anywhere", () => {
+  const { arena, enter, run } = setup();
+  const stranger = enter("anon:s"), { tickets } = arena.reserve("room", 3);
+  const a = enter("anon:a", "a", tickets[0]);
+  run(1);
+  const b = enter("anon:b", "b", tickets[1]);
+  run(1);
+  const c = enter("anon:c", "c", tickets[2]), other = enter("anon:o");
+  run(1);
+  assert.equal(stranger.of("welcome")[0].mates, undefined);
+  assert.ok(stranger.of("join").every(m => !("mates" in m)), "strangers are not told who is together");
+  assert.deepEqual(a.of("welcome")[0].mates, []);
+  assert.deepEqual(a.of("join").map(m => m.mates), [[b.player.slot], [c.player.slot]]);
+  assert.deepEqual(b.of("welcome")[0].mates, [a.player.slot]);
+  assert.deepEqual(c.of("welcome")[0].mates, [a.player.slot, b.player.slot]);
+  assert.ok(!tickets.some(token => JSON.stringify([stranger, a, b, c].map(p => p.texts)).includes(token)), "tickets stay private");
+  // Far away: a friend moves on every tick, a stranger twice a second.
+  const spots = [];
+  for (let y = 0; y < 300 && spots.length < 4; y++) for (let x = 0; x < 300 && spots.length < 4; x++)
+    if (arenaWalkable(x * 32, y * 32) && Math.hypot(x * 32 - HOME.x, y * 32 - HOME.y) > P.ARENA_NEAR_RANGE + 200) spots.push([x * 32, y * 32]);
+  let i = 0;
+  const move = () => { i++; a.at(HOME.x, HOME.y + 60); b.at(...spots[i % 4]); other.at(...spots[(i + 1) % 4]); };
+  run(10, move);
+  a.frames.length = 0;
+  run(20, move);
+  const seen = slot => a.frames.filter(f => f.rows.some(r => r.slot === slot)).length;
+  assert.equal(seen(b.player.slot), 20);
+  assert.equal(seen(other.player.slot), 4);
+});
+
 test("the battle service serves the arena, replaces a second tab, and refuses bad hellos", async t => {
-  const worldBoss = createWorldBoss({ times: "always", minutes: 60 });
-  const service = createPartyServer({ worldBoss, worldBossArena: createWorldBossArena({ worldBoss }) });
+  const sharedBoss = createWorldBoss({ mode: "world", times: "always", minutes: 60 });
+  const service = createPartyServer({ sharedBoss, sharedBossArena: createWorldBossArena({ worldBoss: sharedBoss }) });
   const url = await service.listen();
   t.after(() => service.close());
-  const view = await fetch(url + "/world-boss").then(r => r.json());
+  const view = await fetch(url + "/shared-boss").then(r => r.json());
   assert.deepEqual(view.arena, { cap: 100, maps: 0, players: 0 });
   const open = hello => new Promise((resolve, reject) => {
-    const ws = new WebSocket(url.replace("http", "ws") + "/world-boss/socket", { origin: "http://localhost:1" });
+    const ws = new WebSocket(url.replace("http", "ws") + "/shared-boss/socket", { origin: "http://localhost:1" });
     const client = { ws, texts: [], frames: 0, closed: new Promise(done => ws.on("close", (code, reason) => done(String(reason)))) };
     ws.on("open", () => ws.send(JSON.stringify(hello)));
     ws.on("message", (raw, binary) => {
@@ -215,25 +300,25 @@ test("the battle service serves the arena, replaces a second tab, and refuses ba
   assert.deepEqual(second.texts.find(m => m.t === "acts")?.a, [[0, "bash", 5, "m"]]);
   const again = await open(hello(id, "First"));
   assert.equal(await first.closed, "replaced");
-  assert.equal(service && (await fetch(url + "/health").then(r => r.json())).worldBossArena.players, 2);
+  assert.equal(service && (await fetch(url + "/health").then(r => r.json())).sharedBossArena.players, 2);
   for (const [bad, error] of [[{ ...hello(id, "x"), v: 9 }, "version"], [hello("short", "Name"), "bad_request"], [hello("c".repeat(20), "<b>"), "bad_request"]])
     assert.equal((await open(bad)).texts[0].error, error);
   again.ws.close(); second.ws.close();
 });
 
 test("a burst after a network stall keeps the seat, a flood does not", async t => {
-  const worldBoss = createWorldBoss({ times: "always", minutes: 60 });
-  const service = createPartyServer({ worldBoss, worldBossArena: createWorldBossArena({ worldBoss }) });
+  const sharedBoss = createWorldBoss({ mode: "world", times: "always", minutes: 60 });
+  const service = createPartyServer({ sharedBoss, sharedBossArena: createWorldBossArena({ worldBoss: sharedBoss }) });
   const url = await service.listen();
   t.after(() => service.close());
-  const ws = new WebSocket(url.replace("http", "ws") + "/world-boss/socket", { origin: "http://localhost:1" });
+  const ws = new WebSocket(url.replace("http", "ws") + "/shared-boss/socket", { origin: "http://localhost:1" });
   const closed = new Promise(done => ws.on("close", (code, reason) => done(String(reason))));
   await new Promise(resolve => {
     ws.on("open", () => ws.send(JSON.stringify({ t: "hello", v: P.ARENA_PROTOCOL, kind: "anon", id: "a".repeat(20), profile: { name: "First", look } })));
     ws.on("message", (raw, binary) => { if (!binary && JSON.parse(raw).t === "welcome") resolve(); });
   });
   const input = P.encodeArenaInput({ ...HOME, face: 0, state: 0, hp: 1, points: 0 });
-  const players = () => fetch(url + "/health").then(r => r.json()).then(v => v.worldBossArena.players);
+  const players = () => fetch(url + "/health").then(r => r.json()).then(v => v.sharedBossArena.players);
   // Twenty seconds of a player's messages at once: ten inputs and three skill lists a second.
   for (let i = 0; i < 20; i++) {
     for (let k = 0; k < 10; k++) ws.send(input);

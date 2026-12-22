@@ -100,8 +100,15 @@ function worldBossTrip(value) {
   return {stage:PARTY_WORLD_BOSS_STAGE,diff};
 }
 
+// The shared-map world boss. A party enters it together, but the battle service
+// hosts the fight: everyone runs their own game, so no choice here is the leader's.
+export const PARTY_SHARED_BOSS_STAGE = "shared_boss";
+const sharedBossTrip = value => value.diff?.world === 1
+  ? {stage:PARTY_SHARED_BOSS_STAGE,diff:{...STANDARD_DIFF, world:1, pace:WORLD_BOSS_PACE}} : null;
+
 export function validatePartyTrip(value) {
   if (record(value) && value.stage === PARTY_WORLD_BOSS_STAGE) return worldBossTrip(value);
+  if (record(value) && value.stage === PARTY_SHARED_BOSS_STAGE) return sharedBossTrip(value);
   if (!record(value) || !partyStageAllowed(value.stage) || !record(value.diff)) return null;
   const diff = {};
   for (const [key,max] of Object.entries(PARTY_DIFF_LIMITS)) {

@@ -7,7 +7,7 @@ import { ARENA_PROTOCOL, ARENA_HOME, ARENA_CELL, ARENA_INPUT_MS, decodeArenaFram
 const JOBS = [["knight", "bash"], ["wizard", "fire_ball"], ["hunter", "double_strafe"], ["priest", "holy_light"], ["assassin", "sonic_blow"]];
 
 export async function joinBots(serviceUrl, count, { prefix = "Bot", pointsPerSecond = 20, actsPerSecond = 2, address } = {}) {
-  const url = serviceUrl.replace(/^http/, "ws").replace(/\/$/, "") + "/world-boss/socket", bots = [];
+  const url = serviceUrl.replace(/^http/, "ws").replace(/\/$/, "") + "/shared-boss/socket", bots = [];
   await Promise.all(Array.from({ length: count }, (_, i) => new Promise((resolve, reject) => {
     const [job, skill] = JOBS[i % JOBS.length], ws = new WebSocket(url, { origin: "http://localhost:1", headers: address ? { "x-forwarded-for": address(i) } : {} });
     const bot = { ws, me: null, bytes: 0, messages: 0, frames: 0, casts: [], frame: null, points: 0, closed: null };
