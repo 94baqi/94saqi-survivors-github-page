@@ -361,8 +361,8 @@ export function createWikiLibrary(data) {
       t(`忍者與神槍手通關後自動覺醒，基礎 HP ×${AWAKENING.hpMult}，套用二轉威力成長，多一格技能欄，Job Lv 上限 ${AWAKENING.jobCap}。`,
         `Ninja and Gunslinger automatically awaken on clear, gaining ×${AWAKENING.hpMult} base HP, second-job power scaling, one skill slot and a Job Lv cap of ${AWAKENING.jobCap}.`)) +
     article(t("古城救援與進階二轉","Glast Heim and advanced jobs"),
-      t(`用同一角色擊敗巴風特並達 Job Lv ${data.glastJob} 後進行古城救援。可進階的職業完成轉職後能選兩條專精，Job Lv 上限 ${data.jobCap}。計入 VIT 後基礎 HP +25%，素質換算的 ATK、MATK +15%。`,
-        `Defeat Baphomet and reach Job Lv ${data.glastJob} for the solo rescue. Advanced jobs can choose two specializations and reach Job Lv ${data.jobCap}. Gain 25% base HP after VIT and 15% more attribute-derived ATK and MATK.`)) + links("stages","progress"));
+      t(`用同一角色擊敗巴風特並達 Job Lv ${data.glastJob} 後進行古城救援。可進階的職業完成轉職後能選兩條專精，Job Lv 上限 ${data.jobCap}。拳聖與悟靈士沒有進階二轉，會在此覺醒並獲得相同的上限、專精和能力加成，但沒有新技能。計入 VIT 後基礎 HP +25%，素質換算的 ATK、MATK +15%。`,
+        `Defeat Baphomet and reach Job Lv ${data.glastJob} for the solo rescue. Advanced jobs can choose two specializations and reach Job Lv ${data.jobCap}. Star Gladiators and Soul Linkers have no advanced job. They awaken here for the same cap, specializations and bonuses, without new skills. Gain 25% base HP after VIT and 15% more attribute-derived ATK and MATK.`)) + links("stages","progress"));
   jobPanes("jobs",job=>{
     const next = routes.filter(r=>r.baseId===job.id).map(r=>r.name);
     const name = routeName(job);
@@ -516,8 +516,8 @@ export function createWikiLibrary(data) {
       t("依序設定職業天賦、出戰技能、制式裝備與卡片。可重新帶入角色天賦，攻城配點獨立保存。同公會可組 2–3 人隊伍，每人都要按「組隊進場」。",
         "Set talents, skills, issued gear and cards. Import your character talents or adjust the separate siege build. Each member must confirm party entry. Form a party of 2–3 guildmates.")) +
     article(t("天賦與制式裝備","Talents and issued gear"),
-      t("一轉有 50 點天賦和 4 個技能欄。二轉開放第 5 欄，另有一條專精與 50 點。進階二轉的兩條專精共用 100 點。天賦指定的開局技能優先占格，進場後只能強化已攜帶的技能。",
-        "First jobs get 50 talent points and four skill slots. Second jobs add a fifth slot and a 50-point specialization. Advanced jobs share 100 points across two specializations. Talent-granted starters take priority. Only equipped skills can be upgraded in battle."),
+      t("一轉有 50 點天賦和 4 個技能欄。二轉開放第 5 欄，另有一條專精與 50 點。進階二轉與覺醒後的兩條專精共用 100 點。天賦指定的開局技能優先占格，進場後只能強化已攜帶的技能。",
+        "First jobs get 50 talent points and four skill slots. Second jobs add a fifth slot and a 50-point specialization. Advanced jobs and awakened second jobs share 100 points across two specializations. Talent-granted starters take priority. Only equipped skills can be upgraded in battle."),
       t("制式武器各有 4 孔，其他部位各 2 孔。同一張卡全身只能插一次，無須持有，也不消耗庫存。背包裝備的數值、詞綴與精煉不會帶入。",
         "Each issued weapon has four sockets. Other pieces have two each. Equip each card only once. Cards need no inventory copy and consume none. Your inventory gear stats, affixes and refines stay outside.")) +
     article(t("技能判定與冷卻","Skill hits and cooldowns"),

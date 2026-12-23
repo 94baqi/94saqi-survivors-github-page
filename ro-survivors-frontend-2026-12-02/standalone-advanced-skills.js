@@ -658,11 +658,11 @@ export function skillCardDamageMultiplier(game, hit, secondJobSkills) {
 }
 
 export function advancedSkillFor(character) {
-  return hasGlastAdvancement(character) ? byId.get(skills[character.advancedJob].id) : undefined;
+  return hasGlastAdvancement(character) ? byId.get(skills[character.advancedJob]?.id) : undefined;
 }
 
 export function advancedSkillsFor(character) {
-  return hasGlastAdvancement(character) ? skillGroups[character.advancedJob].map(id => byId.get(id)) : [];
+  return hasGlastAdvancement(character) ? (skillGroups[character.advancedJob] ?? []).map(id => byId.get(id)) : [];
 }
 
 const talentId = skill => `${skill.id}.mastery`;

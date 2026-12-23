@@ -27,7 +27,7 @@ import { installXmasCardHooks, xmasCardOnCrit, xmasCardResistance, xmasIceTitanG
 import { GEFFEN_DUNGEON_ID, updateBossMelee } from "../standalone-geffen-dungeon.js";
 import { scoreStatChanges } from "../standalone-gear-score.js";
 import { BLEED_ON_HIT, METEOR_ON_HIT, NIGHTMARE_CURSE, SONIC_BLOW_ON_HIT, createTriggeredSkill } from "../standalone-card-triggers.js";
-import { createGlastHeimStory, glastAdvancement, hasGlastAdvancement, glastStoryCleared, GLAST_STORY_SPRITES, GLAST_EPILOGUE_MAP } from "../standalone-glast-heim-story.js";
+import { createGlastHeimStory, glastAdvancement, hasGlastAdvancement, awakenRescued, glastStoryCleared, GLAST_STORY_SPRITES, GLAST_EPILOGUE_MAP } from "../standalone-glast-heim-story.js";
 import { consumePartySupport, skillHealing } from "../standalone-party-healing.js";
 import { bossSummonPower, empowerSummon, applyReceivedSummonPower } from "../standalone-boss-summons.js";
 import { installPartyInvitationHint } from "../standalone-party-invite.js";
@@ -405,8 +405,8 @@ const my={head_top:"headTop",head_mid:"headMid",head_low:"headLow"};function iI(
     .map(talent => talent.mod.skill);
   if (advancedCatalog.length) {
     n.push(...advancedSkills);
-    o.push(stats=>{ stats.ext.advancedJob = true; });
   }
+  if (isStandaloneGame() && hasGlastAdvancement(a)) o.push(stats=>{ stats.ext.advancedJob = true; });
   return{applyStats:v=>o.forEach(x=>x(v)),mods:e,skillTalents:t,starts:s,learned:n,advancedSkills,advancedCatalog,missingWeapon:a.pvpWeapon?null:bb(a),weapon:g,shield:u,pet:m,petLook:m?oo(m,a.pvpPets??Ln()):null}}function Ao(character, item) {
   if (item.gender && item.gender !== character.look?.gender) return false;
   if (!item.jobs) return true;
@@ -507,7 +507,7 @@ function castleAwaitsPromotion(a,stage){return stage==="prt_castle"&&!a.promotio
 // ending where you pick your 2nd job and badge. A party member still watching
 // them settles when their own ending finishes, not when the leader's does.
 function storyEndingInProgress(a){const t=a.story?.phase;return a.script?.story==="castle"&&(t==="highorc"||t==="end")}
-function standaloneSecondJobCharacter(a){if(!isStandaloneGame()||a.dev||!a.promotion||a.job===a.promotion||Ah(a.id))return a;const e=_e(a.promotion);if(e.id!==a.promotion||e.rank!==2||e.base!==a.job)return a;return{...a,standalonePromotion:a.standalonePromotion??{version:1,baseJob:a.job,baseJobLevel:a.jobLevel??1,baseJobExp:a.jobExp??0},job:e.id,jobLevel:1,jobExp:0}}function BI(a){const e={...a,job:a.job==="novice"?"swordsman":a.job,level:a.level??1,exp:a.exp??0,jobLevel:a.jobLevel??1,jobExp:a.jobExp??0,talents:RI(a.talents,a.job),stats:DI(a.stats),equipped:a.equipped??{}};HI(e);const t=e.look.cloth;t>=4&&t<17&&(e.look={...e.look,cloth:{4:1,5:2,6:3,7:1,8:2}[t]??0});const s=e.levelRules??1;if(s<2&&e.level>1){const n=e.exp/Zg(e.level,1);e.level=Math.min(kh,2*e.level-1),e.exp=n*Zg(e.level,2)}if(s<3&&(e.jobLevel=Math.max(1,Math.min(Wi(e),qL(e.level))),e.jobExp=0),s<4&&(e.exp=Math.floor(e.exp/Zg(e.level,Math.max(2,s))*Zr(e.level)),s===3&&(e.jobExp=Math.floor(e.jobExp/_L(e.jobLevel)*uk(e.jobLevel))),e.levelRules=4),(e.levelRules??1)<5){let n=e.jobExp;for(let o=1;o<e.jobLevel;o++)n+=uk(o);[e.jobLevel,e.jobExp]=Qu(1,0,n,level=>xh(level,e),Wi(e)),e.jobExp=Math.floor(e.jobExp),e.levelRules=5}return(IL(e.job,e.jobLevel,e.talents)||!RL(e.talents))&&(e.talents=PE(Object.entries(e.talents),e.job,e.jobLevel,Mv(e))),e.promotion&&!(isStandaloneGame()&&e.promotion===e.job&&(_e(e.job).rank??1)===2)&&!sr(e.job).some(n=>n.id===e.promotion)&&delete e.promotion,castleAwaitsPromotion(e,"prt_castle")&&e.stagesCleared?.includes("prt_castle")&&(e.stagesCleared=e.stagesCleared.filter(n=>n!=="prt_castle")),_r(e.level,e.stats)<0&&(e.stats=zi()),standaloneSecondJobCharacter(e)}function DI(a){const e=zi();for(const t of Object.keys(e)){const s=Math.floor(Number(a==null?void 0:a[t]));Number.isFinite(s)&&(e[t]=Math.max(el,Math.min(ul,s)))}return e}function rC(a){for(const e of zu[a.job]??zu[_e(a.job).base??""]??[]){const t=Ae[e];if(!t)continue;const s={...Lh(e,t.cardSlots),owner:a.id};a.inventory.push(s);const n=ua.find(o=>o.gear===t.slot&&!a.equipped[o.id]);n&&(a.equipped[n.id]=s.uid)}a.starterGiven=!0}function lC(a,e){var n;if(a.storyWeapon||(n=a.storyWeaponIds)!=null&&n.length)return[];const t=Ch(e),s=xn(e);return(qE[_e(a.job).base??a.job]??[]).map(o=>({id:o,quality:Fr,affixes:Sh(Fr,s,o,a.job),ilvl:t,tier:s}))}function Tw(a,e){(qE[_e(a.job).base??a.job]??[]).includes(e)&&(a.storyWeapon=!0,a.storyWeaponIds=[e])}function NI(a,e){const t=lC(a,e)[0];return t?(Tw(a,t.id),[t]):[]}function OI(a,e=!1,t=zi()){const s={id:"",job:a,inventory:[],equipped:{}};return e&&rC(s),{level:1,exp:0,jobLevel:1,jobExp:0,talents:{},stats:{...t},inventory:s.inventory,cards:{},equipped:s.equipped,starterGiven:e,levelRules:5}}function Aw(a,e){if(e&&!sr(a.job).some(t=>t.id===e))return!1;e?(a.promotion=e,Object.assign(a,standaloneSecondJobCharacter(a))):delete a.promotion;return io(a),!0}function Oc(a){const e=_e(a.job);if(!a.promotion)return e;const t=_e(a.promotion);return{...e,hp:t.hp,speed:t.speed}}function FI(a){return _e(a.promotion??a.job)}function Ju(a){
+function standaloneSecondJobCharacter(a){if(!isStandaloneGame()||a.dev||!a.promotion||a.job===a.promotion||Ah(a.id))return a;const e=_e(a.promotion);if(e.id!==a.promotion||e.rank!==2||e.base!==a.job)return a;return{...a,standalonePromotion:a.standalonePromotion??{version:1,baseJob:a.job,baseJobLevel:a.jobLevel??1,baseJobExp:a.jobExp??0},job:e.id,jobLevel:1,jobExp:0}}function BI(a){const e={...a,job:a.job==="novice"?"swordsman":a.job,level:a.level??1,exp:a.exp??0,jobLevel:a.jobLevel??1,jobExp:a.jobExp??0,talents:RI(a.talents,a.job),stats:DI(a.stats),equipped:a.equipped??{}};isStandaloneGame()&&awakenRescued(e);HI(e);const t=e.look.cloth;t>=4&&t<17&&(e.look={...e.look,cloth:{4:1,5:2,6:3,7:1,8:2}[t]??0});const s=e.levelRules??1;if(s<2&&e.level>1){const n=e.exp/Zg(e.level,1);e.level=Math.min(kh,2*e.level-1),e.exp=n*Zg(e.level,2)}if(s<3&&(e.jobLevel=Math.max(1,Math.min(Wi(e),qL(e.level))),e.jobExp=0),s<4&&(e.exp=Math.floor(e.exp/Zg(e.level,Math.max(2,s))*Zr(e.level)),s===3&&(e.jobExp=Math.floor(e.jobExp/_L(e.jobLevel)*uk(e.jobLevel))),e.levelRules=4),(e.levelRules??1)<5){let n=e.jobExp;for(let o=1;o<e.jobLevel;o++)n+=uk(o);[e.jobLevel,e.jobExp]=Qu(1,0,n,level=>xh(level,e),Wi(e)),e.jobExp=Math.floor(e.jobExp),e.levelRules=5}return(IL(e.job,e.jobLevel,e.talents)||!RL(e.talents))&&(e.talents=PE(Object.entries(e.talents),e.job,e.jobLevel,Mv(e))),e.promotion&&!(isStandaloneGame()&&e.promotion===e.job&&(_e(e.job).rank??1)===2)&&!sr(e.job).some(n=>n.id===e.promotion)&&delete e.promotion,castleAwaitsPromotion(e,"prt_castle")&&e.stagesCleared?.includes("prt_castle")&&(e.stagesCleared=e.stagesCleared.filter(n=>n!=="prt_castle")),_r(e.level,e.stats)<0&&(e.stats=zi()),standaloneSecondJobCharacter(e)}function DI(a){const e=zi();for(const t of Object.keys(e)){const s=Math.floor(Number(a==null?void 0:a[t]));Number.isFinite(s)&&(e[t]=Math.max(el,Math.min(ul,s)))}return e}function rC(a){for(const e of zu[a.job]??zu[_e(a.job).base??""]??[]){const t=Ae[e];if(!t)continue;const s={...Lh(e,t.cardSlots),owner:a.id};a.inventory.push(s);const n=ua.find(o=>o.gear===t.slot&&!a.equipped[o.id]);n&&(a.equipped[n.id]=s.uid)}a.starterGiven=!0}function lC(a,e){var n;if(a.storyWeapon||(n=a.storyWeaponIds)!=null&&n.length)return[];const t=Ch(e),s=xn(e);return(qE[_e(a.job).base??a.job]??[]).map(o=>({id:o,quality:Fr,affixes:Sh(Fr,s,o,a.job),ilvl:t,tier:s}))}function Tw(a,e){(qE[_e(a.job).base??a.job]??[]).includes(e)&&(a.storyWeapon=!0,a.storyWeaponIds=[e])}function NI(a,e){const t=lC(a,e)[0];return t?(Tw(a,t.id),[t]):[]}function OI(a,e=!1,t=zi()){const s={id:"",job:a,inventory:[],equipped:{}};return e&&rC(s),{level:1,exp:0,jobLevel:1,jobExp:0,talents:{},stats:{...t},inventory:s.inventory,cards:{},equipped:s.equipped,starterGiven:e,levelRules:5}}function Aw(a,e){if(e&&!sr(a.job).some(t=>t.id===e))return!1;e?(a.promotion=e,Object.assign(a,standaloneSecondJobCharacter(a))):delete a.promotion;return io(a),!0}function Oc(a){const e=_e(a.job);if(!a.promotion)return e;const t=_e(a.promotion);return{...e,hp:t.hp,speed:t.speed}}function FI(a){return _e(a.promotion??a.job)}function Ju(a){
   const advanced = a.advancedJob && hasGlastAdvancement(a) && glastAdvancement(a);
   return advanced ? glastText(advanced.en, advanced.zh) : La(FI(a),a.look.gender);
 }function cC(a){return _e(a.job).mount==="peco"&&(a.talents[DL(a.job)]??0)>0}function Cn(a){const e=a.promotion??a.job;return cC(a)?`${e}_peco`:e}function characterSpriteLook(character, look = character.look) {
@@ -2611,8 +2611,8 @@ function pickGlastAdvancement(character, next) {
   const skillNames = advancedSkillsFor({ ...character, advancedJob: next.id }).map(skill=>we[skill.id].name);
   const maximum = Wi({ ...character, advancedJob: next.id });
   return new Promise(resolve => ml({
-    title: glastText("Advanced second job", "進階二轉"),
-    subtitle: glastText("Confirm your promotion", "確認轉職"),
+    title: next.awakening ? glastText("Awakening", "覺醒") : glastText("Advanced second job", "進階二轉"),
+    subtitle: next.awakening ? glastText("Confirm your awakening", "確認覺醒") : glastText("Confirm your promotion", "確認轉職"),
     hint: "",
     cards: [{
       icon, color: "#d1ab6a", name: glastText(next.en, next.zh),
@@ -2620,11 +2620,11 @@ function pickGlastAdvancement(character, next) {
       lines: [
         glastText(`Reach Job Lv ${maximum} and choose up to two specializations that share your talent points.`, `開放 Job Lv ${maximum}，可選兩條專精並共用原職業的天賦點數。`),
         glastText("Base HP after VIT +25%. Attribute-derived ATK and MATK +15%.", "基礎 HP 計入 VIT 後 +25%，素質換算的 ATK／MATK +15%。"),
-        glastText(
+        skillNames.length > 0 && glastText(
           `Six skills, two per specialization, with matching early talent nodes: ${skillNames.join(", ")}.`,
           `每條專精各兩招，共六招，附第一、二層天賦：${skillNames.join("、")}。`,
         ),
-      ],
+      ].filter(Boolean),
     }],
     onPick: () => resolve(next.id),
   }));

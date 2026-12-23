@@ -307,6 +307,27 @@ test("only native starter skills and learned, equippable nodes appear in war",()
   assert.ok(!warSkillPool("ninja",freshBuild("ninja")).includes("mirror_image"));
 });
 
+test("an awakened Star Gladiator or Soul Linker shares 100 points across two specializations",()=>{
+  for(const job of ["star_gladiator","soul_linker"])for(const gender of ["m","f"]){
+    const def=WAR_JOBS[job],advancedJob=def.advancements[gender];
+    assert.deepEqual([advancedJob,def.points,def.advancedPoints],["awakened_"+job,50,100]);
+    // Fill the first specialization, then spend the rest in the second, taking one path per skill.
+    const talents={};
+    let left=100;
+    for(const branch of [0,1])for(const [id,t] of Object.entries(WAR_TALENTS)
+      .filter(([,t])=>t.job===job&&t.branch===branch&&!t.path?.endsWith(".b")).sort((a,b)=>a[1].row-b[1].row)){
+      const rank=Math.min(left,t.max);
+      if(rank)talents[id]=rank;
+      left-=rank;
+    }
+    assert.equal(left,0);
+    const build={...freshBuild(job),talents,spec:0,secondarySpec:1};
+    assert.ok(warBuild(job,{...build,advancedJob},gender));
+    assert.equal(warBuild(job,build,gender),null,"two specializations need the awakening");
+    assert.equal(warBuild(job,{...build,advancedJob:"champion"},gender),null);
+  }
+});
+
 test("each advanced route requires a point in the exact mastery and a valid specialization",()=>{
   let routes=0;
   const seen=new Set();
