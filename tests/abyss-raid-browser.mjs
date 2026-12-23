@@ -95,7 +95,11 @@ try {
   for (const page of pages.slice(1)) {
     await open(page);
     if (!await page.locator(".party-more").evaluate(el => el.open)) await page.locator(".party-more summary").click();
-    await page.locator("#party-room-code").fill(code);
+    // Opening the fold draws the window again, which can swallow a code typed in the same instant.
+    while (await page.locator("#party-room-code").inputValue() !== code) {
+      await page.locator("#party-room-code").fill(code);
+      await page.waitForTimeout(150);
+    }
     await act(page, "join").click();
     await page.locator(".party-members").waitFor();
   }

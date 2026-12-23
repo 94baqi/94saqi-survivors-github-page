@@ -55,7 +55,7 @@ import { canContinueCloudPlay } from "../cloud-save.js";
 import { installSaveTransfer } from "../save-transfer.js";
 import { createParadePool, paradeRoster, profilePortraits, loadParadeSheet } from "../standalone-parade.js";
 import { waitingStandalonePartyBattle } from "../standalone-party-ui.js";
-import { darkLordStage, raidBattle, raidHud, raidTankOption, raidJobHint, RAID_NAME, RAID_CARDS } from "../standalone-dark-lord-raid.js";
+import { darkLordStage, raidBattle, raidHud, raidTankOption, raidJobHint, RAID_NAME, RAID_OPEN, RAID_CARDS } from "../standalone-dark-lord-raid.js";
 import { ABYSS_RAID, DARK_LORD_RAID, isRaidStage, raidTrip, RAID_LIMIT, PARTY_STAGES, PARTY_SHARED_BOSS_STAGE, validatePartyTrip, validStemWormPct, validPartyEggNeeds } from "../standalone-party-protocol.js";
 import { quickPartyTrip, QUICK_PARTY_STAGES } from "../standalone-town-quick-party.js";
 import { partySpawnExtras, partyBossTimers, restorePartyWaveStats, mayaReplicaHp, capturePendingPartyDamage, takePendingPartyDamage, createSharedPartyLoot, createPartyEggs, partyExtraGemChance, partyBossRewards, syncPartyBossRewards, recordPartyJewel, partyAwayHostText } from "../standalone-party-combat.js";
@@ -10673,7 +10673,7 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
   let chosen=Ou;const nestPid=online?worldBossPlayerId(ds):null;
   g("sd-list").innerHTML=`<button class="stg-card ${state.cls} sel" data-i="0" data-stage="${Ou}"><span class="stg-face">${faceImg?`<img src="${faceImg}" alt="">`:"?"}</span><span class="stg-card-info"><b>${d("Desafío de Ms008")}</b><small>${d("Jefes")} ${count}</small></span><span class="stg-state">${state.text}</span></button>${Object.entries(huntModes).map(([stage,mode],i)=>`<button class="stg-card" data-i="${i+1}" data-stage="${stage}"><span class="stg-face">${nestFace?`<img src="${nestFace}" alt="">`:"?"}</span><span class="stg-card-info"><b>${bossTitle(mode,S)}</b><small>${mode==="world"?S("Todos en el mismo mapa","Everyone on one map","多人同圖","Todos no mesmo mapa","全員が同じマップ"):S("A solas o en grupo","Solo or party","單人或組隊","A sós ou em grupo","ソロ・パーティ")}</small></span><span class="stg-state"></span></button>`).join("")}${defenseCard}`;
   const raidFace=Tt("dark_lord");
-  g("sd-list").insertAdjacentHTML("beforeend",`<button class="stg-card open" data-i="4" data-stage="${DARK_LORD_RAID}"><span class="stg-face">${raidFace?`<img src="${raidFace}" alt="">`:""}</span><span class="stg-card-info"><b>大型遠征</b><small>黑暗之王 · 1～${RAID_LIMIT} 人</small></span><span class="stg-state">測試</span></button>`);
+  if(RAID_OPEN)g("sd-list").insertAdjacentHTML("beforeend",`<button class="stg-card open" data-i="4" data-stage="${DARK_LORD_RAID}"><span class="stg-face">${raidFace?`<img src="${raidFace}" alt="">`:""}</span><span class="stg-card-info"><b>大型遠征</b><small>黑暗之王 · 1～${RAID_LIMIT} 人</small></span><span class="stg-state">測試</span></button>`);
   const abyss=We.find(stage=>stage.id===ABYSS_RAID),abyssFace=Tt(abyss.mvp.id);
   const abyssOpen=expeditionStageRequirements(st(a),We.indexOf(abyss),undefined,true);
   g("sd-list").insertAdjacentHTML("beforeend",`<button class="stg-card ${abyssOpen.cleared?"cleared":"open"}" data-i="5" data-stage="${ABYSS_RAID}"><span class="stg-face">${abyssFace?`<img src="${abyssFace}" alt="">`:""}</span><span class="stg-card-info"><b>大型遠征</b><small>${d(abyss.name)} · 1～${RAID_LIMIT} 人</small></span><span class="stg-state">${abyssOpen.cleared?"✓ "+d("Superado"):d("Disponible")}</span></button>`);

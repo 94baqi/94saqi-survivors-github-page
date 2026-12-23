@@ -2,6 +2,8 @@ import {PARTY_LIMIT, RAID_LIMIT} from "./standalone-party-protocol.js";
 
 // This script is built per run and never registered in the expedition catalogue.
 export const RAID_NAME = "大型遠征・黑暗之王";
+// Hidden for now: set to true to list it in the special dungeons again.
+export const RAID_OPEN = false;
 export const RAID_CARDS = 10;
 // Fixed five-player tuning. Only the spawn formation depends on the roster.
 // Keep the three-player damage budget per slot and raise incoming hits by 25%.
