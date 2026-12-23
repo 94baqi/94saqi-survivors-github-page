@@ -252,13 +252,13 @@ body:has(:is(#shop, #smith, #charpanel):not(.hidden)) .sp-top {
 
 /* Short landscape screens need the full body height for stage details. */
 @media (min-width: 480px) and (max-width: 720px) and (max-height: 450px) {
-  #stages .stages-body {
+  :is(#stages, #special-dungeons) .stages-body {
     grid-template-columns: min(270px, 48%) minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr);
   }
   #stg-pages .ro-btn { padding-inline: 3px; }
-  #stg-list { flex-direction: column; overflow: hidden auto; }
-  #stg-list .stg-card { width: auto; }
+  :is(#stg-list, #sd-list) { flex-direction: column; overflow: hidden auto; }
+  :is(#stg-list, #sd-list) .stg-card { width: auto; }
 }
 
 @media (max-width: 350px), (max-width: 720px) and (max-height: 450px) {
@@ -646,7 +646,7 @@ body:not(.in-standalone-party-battle) #hud.has-battle-controls #speed-btn { disp
   box-shadow: 0 0 0 2px #9e5f6259, inset 0 1px #fff;
 }
 #sd-list .stg-face { background: radial-gradient(circle at 50% 60%, #fff, #f1c8ca); }
-#sd-list .stg-card-info b { color: #7d3d41; }
+#sd-list .stg-card-info b { color: #7d3d41; text-wrap: balance; }
 #sd-list .stg-card.open .stg-state { color: #8f4b4f; border-color: #ebbfc1; }
 #sd-list .stg-card.cleared .stg-state { background: #9e5f62; border-color: #7d3d41; }
 #sd-detail .stg-banner-lv { background: #9e5f62; text-shadow: 1px 1px 0 #461e20; }
@@ -772,12 +772,6 @@ body.pad-nav #sd-close { display: none; }
 }
 @container (max-width: 460px) {
   .wb-prizes dl { gap: 4px 8px; grid-template-columns: minmax(0, 4em) 1fr; }
-}
-@media (max-width: 720px) {
-  #sd-list .stg-card { flex: 1 0 0; min-width: 0; grid-template-columns: 40px minmax(0,1fr); gap: 2px 6px; padding: 6px; }
-  #sd-list .stg-face { width: 40px; height: 48px; }
-  #sd-list .stg-face img { max-width: 38px; max-height: 46px; }
-  #sd-list .stg-card-info b { font-size: var(--fs-md); overflow-wrap: anywhere; }
 }
 /* On direct entry the announcement and the world health panel appear together. */
 body:has(#wb-hud) #announce { top: auto; bottom: 24%; font-size: var(--fs-xl); }
