@@ -2,6 +2,30 @@ import { ORIGINAL_ADVANCED_SKILL_NAMES } from "./standalone-advanced-skill-names
 import { hasInjuredPartyMate, sharePartyHealingZone, skillHealing } from "./standalone-party-healing.js";
 import { glastAdvancement, hasGlastAdvancement } from "./standalone-glast-heim-story.js";
 
+// Advanced attacks start above the second jobs' 1.3 damage floor. Guild war keeps the unscaled base damage.
+const ADVANCED_DAMAGE_SCALE = 1.5;
+// Raises for attacks that trail the second-job skills. Each value multiplies the 1.5 scale.
+const ADVANCED_DAMAGE_TUNING = {
+  advanced_spiral: 1.7, advanced_shield_chain: 1.9, advanced_falcon_assault: 1.7,
+  advanced_investigate: 1.9, advanced_chain_crush: 1.55,
+  advanced_spider_web: 1.8, advanced_fog: 1.4, advanced_mind_breaker: 1.2,
+  advanced_ankle_snare: 2, advanced_freezing_trap: 1.6, advanced_sharpshot: 1.9,
+  advanced_frost_joke: 2, advanced_scream: 2, advanced_tarot: 1.3,
+  advanced_basilica: 1.3, advanced_lex_aeterna: 2,
+  advanced_close_confine: 1.8, advanced_full_strip: 1.3, advanced_strip_armor: 1.2,
+  advanced_hammer_fall: 1.5,
+};
+// High Wizard already leads in area damage. The others grow with hybrid ATK, max HP or the skill they copy.
+const ADVANCED_DAMAGE_EXCLUSIONS = new Set([
+  "advanced_ganbantein", "advanced_gravity", "advanced_napalm_vulcan", "advanced_magic_crasher", "advanced_soul_drain",
+  "advanced_soul_rend", "advanced_acid_bomb", "advanced_sphere_mine", "advanced_martyr",
+  "advanced_preserve",
+]);
+
+export function advancedDamageScale(id) {
+  return ADVANCED_DAMAGE_EXCLUSIONS.has(id) ? 1 : ADVANCED_DAMAGE_SCALE * (ADVANCED_DAMAGE_TUNING[id] ?? 1);
+}
+
 // The original skill IDs link each adaptation to its RO counterpart.
 const skills = {
   lord_knight: {
@@ -812,7 +836,10 @@ export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, so
       this.castTime = skill.castTime ?? 0;
       this.castKind = skill.radius ? "area" : "single";
       this.noRepeat = skill.healing || skill.noRepeat || false;
-      if (skill.damage) this.cfg = { dmg: level => skill.damage * (1 + 0.16 * (level - 1)) };
+      if (skill.damage) {
+        this.cfg = { dmg: level => skill.damage * (1 + 0.16 * (level - 1)) };
+        this.dmgScale = advancedDamageScale(skill.id);
+      }
     }
 
     aspects() {
@@ -999,7 +1026,8 @@ export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, so
             ghost: ["Ghost", "念屬性", "Fantasma"], poison: ["Poison", "毒屬性", "Veneno"],
           };
           facts.push(text(...elements[skill.tags.at(-1)]));
-          facts.push(text(`Base hit damage ${skill.damage}`, `單次基礎傷害 ${skill.damage}`, `Dano base por golpe: ${skill.damage}`));
+          const damage = Math.round(skill.damage * advancedDamageScale(skill.id) * 10) / 10;
+          facts.push(text(`Base hit damage ${damage}`, `單次基礎傷害 ${damage}`, `Dano base por golpe: ${damage}`));
         }
         facts.push(text(`Base cooldown ${skill.cooldown} s`, `基礎冷卻 ${skill.cooldown} 秒`, `Recarga base: ${skill.cooldown} s`));
         facts.push(skill.castTime

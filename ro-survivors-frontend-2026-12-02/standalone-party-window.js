@@ -1,6 +1,6 @@
 import { uiText } from "./standalone-pt-br.js";
 import {pvpFormat,pvpRulesName} from "./standalone-pvp-protocol.js";
-import {DARK_LORD_RAID,partyRoomLimit} from "./standalone-party-protocol.js";
+import {isRaidStage,partyRoomLimit} from "./standalone-party-protocol.js";
 
 export const PARTY_WINDOW_STORAGE = "ro-survivors.party-window.v1";
 
@@ -87,7 +87,7 @@ export function mountPartyWindow({root, jobName = () => "", stageName = () => ""
       status.disabled = !state.canReady;
       status.onclick = () => { try { onReady(); } catch {} };
     }
-    if (room.trip?.stage===DARK_LORD_RAID && member.raidTank) {
+    if (isRaidStage(room.trip?.stage) && member.raidTank) {
       job.textContent = "坦克";
       job.classList.add("pw-tank");
     }
@@ -97,7 +97,7 @@ export function mountPartyWindow({root, jobName = () => "", stageName = () => ""
   function render() {
     const room = state.room;
     panel.hidden = !room;
-    panel.classList.toggle("raid-roster", room?.trip?.stage===DARK_LORD_RAID && room.members.length>3);
+    panel.classList.toggle("raid-roster", isRaidStage(room?.trip?.stage) && room.members.length>3);
     panel.classList.toggle("collapsed", collapsed);
     body.hidden = collapsed;
     toggle.textContent = collapsed ? "□" : "＿";

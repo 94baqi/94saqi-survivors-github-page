@@ -3,7 +3,7 @@ import {isDuel,DUEL_UI_ENABLED} from "./standalone-duel-protocol.js";
 import {PVP_TRIP,pvpFormat,pvpRules,pvpRulesName,pvpCharacterBattle,PVP_FAIR_UI_ENABLED,PVP_MAP_NAME} from "./standalone-pvp-protocol.js";
 import {openParty, partyErrorText, partyServerURL, savedParty, waitingPartyBattle, subscribeBattleCount} from "./standalone-party-client.js";
 import {raidTankOption} from "./standalone-dark-lord-raid.js";
-import {DARK_LORD_RAID, PARTY_DEFAULT_TRIP, PARTY_SHARED_BOSS_TRIP, partyDecider, partyRoomLimit, partyRoomMinimum} from "./standalone-party-protocol.js";
+import {isRaidStage, PARTY_DEFAULT_TRIP, PARTY_SHARED_BOSS_TRIP, partyDecider, partyRoomLimit, partyRoomMinimum} from "./standalone-party-protocol.js";
 import {consumePartyInvitation,partyInvitationURL} from "./standalone-party-invite.js";
 import {PVP_CHALLENGE_PENDING} from "./standalone-town-pvp-protocol.js";
 
@@ -158,7 +158,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
   let raidTank=false;
   function sendReady(value){
     client.setProfile(profile(queueMode(),queueRules()));
-    return client.ready(value,queueTrip()?.stage===DARK_LORD_RAID && raidTank)!==false;
+    return client.ready(value,isRaidStage(queueTrip()?.stage) && raidTank)!==false;
   }
   // Shared by the dialog's 準備 button and the south-gate party window.
   function toggleReady(){
@@ -167,11 +167,11 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     return sendReady(!me?.ready);
   }
   const updateButton=()=>{syncQuickButton();button.textContent=room?`${isDuel(room)?uiText("決鬥"):room.mode==="pvp"?"PVP":uiText("組隊")} ${room.members.length}/${partyRoomLimit(room)}`:uiText("組隊");changed();};
-  function showFailure(reason){clearProposal();changed();error=reason==="not_ready"&&room?.trip?.stage===DARK_LORD_RAID?uiText("請確認所有隊員都已連線並準備。"):partyErrorText(reason);if(!destroyed)render();else onError(error);}
+  function showFailure(reason){clearProposal();changed();error=reason==="not_ready"&&isRaidStage(room?.trip?.stage)?uiText("請確認所有隊員都已連線並準備。"):partyErrorText(reason);if(!destroyed)render();else onError(error);}
   const handlers={
     onChat:message=>onChat?.(message),
     onRoom:value=>{const wasQueued=!!room?.quickQueue;
-      if(value.trip?.stage!==DARK_LORD_RAID || value.code!==room?.code || value.phase!==room?.phase)raidTank=false;
+      if(!isRaidStage(value.trip?.stage) || value.code!==room?.code || value.phase!==room?.phase)raidTank=false;
       room=value;
       if(!starting&&room.members.find(member=>member.mid===client?.me)?.hunting)client.huntOver();
       if(proposal){if(room.phase!=="lobby"||room.leader!==client?.me)clearProposal();else if(JSON.stringify(room.trip)===JSON.stringify(proposal.trip))clearProposal(proposal.confirmed);}
@@ -377,7 +377,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
       const me=room.members.find(member=>member.mid===client?.me),leader=room.leader===client?.me;
       const duel=isDuel(room),pvp=room.mode==="pvp",character=pvpCharacterBattle(room),limit=partyRoomLimit(room);
       const trip=proposal?.trip??room.trip;
-      const raid=trip?.stage===DARK_LORD_RAID;
+      const raid=isRaidStage(trip?.stage);
       const stance=raid?raidTankOption(me?.ready?me.raidTank:raidTank,!!me?.ready||!!proposal||room.phase!=="lobby"):"";
       const blocked=canStart(trip,room.mode,pvpRules(room)),ready=!proposal&&room.members.length>=partyRoomMinimum(room)&&room.members.every(member=>member.online&&member.ready);
       const away=matesHunting(),decides=!challengeLocked&&!room.warWaiting&&room.phase==="lobby"&&connection==="online"&&partyDecider(room.leader,room.members)===client?.me;
@@ -407,7 +407,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
         ...leader?[{label:pvp?uiText("開始 PVP"):uiText("出發"),primary:true,key:"start",row:"main",disabled:!ready||connection!=="online",run:()=>client.start()}]:[],
         {label:uiText("離開隊伍"),key:"leave",row:"quiet",run:leaveParty},{label:uiText("返回南門"),key:"close",row:"quiet",run:closeDialog}];
     }
-    if(!quickPending&&!room?.quickQueue&&!(room?.trip?.stage===DARK_LORD_RAID&&room.members.length>2))buttons.push({label:uiText("快速對戰"),key:"quick-pvp",row:"quick",disabled:!!room&&(room.phase!=="lobby"||room.leader!==client?.me||room.members.length>2),run:chooseQuickPvp});
+    if(!quickPending&&!room?.quickQueue&&!(isRaidStage(room?.trip?.stage)&&room.members.length>2))buttons.push({label:uiText("快速對戰"),key:"quick-pvp",row:"quick",disabled:!!room&&(room.phase!=="lobby"||room.leader!==client?.me||room.members.length>2),run:chooseQuickPvp});
     if(PVP_FAIR_UI_ENABLED&&pvpBuild&&(room||selectedPvpRules==="fair")&&!pvpCharacterBattle(room)&&!buttons.some(button=>button.key==="build"))buttons.push({label:uiText("PVP 屬性／技能配點"),key:"build",row:"build",run:editPvpBuild});
     showDialog(quickPending||room?.quickQueue?uiText("快速對戰"):isDuel(room)?uiText("1v1 決鬥"):room?.mode==="pvp"?`${pvpFormat(room)} ${uiText(pvpRulesName(room))}`:uiText("組隊"),html,buttons);
     for(const radio of dialogRoot()?.querySelectorAll('[name="party-pvp-rules"]')??[])radio.onchange=()=>{if(!busy){selectedPvpRules=radio.value;render();}};
