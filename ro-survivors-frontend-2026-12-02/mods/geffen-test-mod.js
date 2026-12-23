@@ -1,5 +1,5 @@
-/* RO Survivors「密穴測試場」MOD v2（MOD Loader 格式）
- * 廣場 NPC「密穴測試場」：點擊要輸入密碼 → 設定 → 進入「吉芬地下密穴 2 樓」真正的地圖。
+/* RO Survivors「密穴測試場」MOD v4（MOD Loader 格式）
+ * 廣場 NPC「密穴測試場」：點擊要輸入密碼 → 設定 → 進入「吉芬地下密穴 2 樓」真正的地圖；選了蛇王則改在「龍之城燈籠祭」。
  * 功能：技能測試場的「寶箱 5 樣(+10)」「開場 15 張升級卡」（選了技能才有）＋怪物種類／數量自選（原始數值或關卡強化數值）；
  *       全數擊敗後自動吸取掉落物並走遊戲正式結算，經驗／裝備／卡片／寶石照正常規則帶出。
  * 只限單機／訪客模式。南門不受影響。遊戲更新導致找不到錨點時，載入器會顯示本 MOD 失敗原因，其他 MOD 照常。 */
@@ -24,7 +24,10 @@
   var XE = cap(/const n=(\w+)\[e\],o=this\.spawnEnemy\(e,this\.mobHp,!1,\{x:t,y:s\}\)/, "怪物表")[1];
   var END = cap(/function (\w+)\(a,e=!1\)\{var \w+;(?:if\(\w+\?\.isSkillTest\)return \w+\.exitPractice\(\);)?if\(!(\w+)\|\|!(\w+)\)return;if\(\2\.endless\)/, "結算函式")[1];
 
-  var REFS = "{WE:" + WE + ",D:" + D + ",XS:" + XS + ",ZI:" + ZI + ",NR:" + NR + ",CL:" + CL + ",OS:" + OS + ",WS:" + WS + ",AN:" + AN + ",RE:" + RE + ",XE:" + XE + ",END:" + END + ",ST:isStandaloneGame}";
+  // 依編號讀取「最新存檔」的角色（正規出征也是用它）
+  var GETC = cap(/function (\w+)\(a\)\{return \w+\(\)\.find\(e=>e\.id===a\)\}/, "讀取角色函式")[1];
+
+  var REFS = "{GETC:" + GETC + ",WE:" + WE + ",D:" + D + ",XS:" + XS + ",ZI:" + ZI + ",NR:" + NR + ",CL:" + CL + ",OS:" + OS + ",WS:" + WS + ",AN:" + AN + ",RE:" + RE + ",XE:" + XE + ",END:" + END + ",ST:isStandaloneGame}";
 
   /* ===================== 頁面端程式（密碼、面板、生怪、結算） ===================== */
 function panel() {
@@ -50,7 +53,7 @@ function panel() {
   function close() { if (root) { root.remove(); root = null; } if (S.keyH) { window.removeEventListener("keydown", S.keyH, true); S.keyH = null; } }
   function wipeRun() {
     if (!S.cur) return;
-    try { for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf("run.v1.") >= 0) { var j = null; try { j = JSON.parse(localStorage.getItem(k)); } catch (e) {} if (j && j.stage === "geffen_dungeon") localStorage.removeItem(k); } } } catch (e) {}
+    try { for (var i = localStorage.length - 1; i >= 0; i--) { var k = localStorage.key(i); if (k && k.indexOf("run.v1.") >= 0) { var j = null; try { j = JSON.parse(localStorage.getItem(k)); } catch (e) {} if (j && j.stage === S.cur.stage) localStorage.removeItem(k); } } } catch (e) {}
   }
   window.addEventListener("pagehide", wipeRun);
   function mdef(id) { try { return R.XE[id] || null; } catch (e) { return null; } }
@@ -73,16 +76,21 @@ function panel() {
   }
 
   /* ---------------- 關卡：以真正的「吉芬地下密穴 2 樓」為底，只在進場瞬間替換 ---------------- */
+  // 有選蛇王 → 龍之城燈籠祭；其他 → 吉芬地下密穴 2 樓。掉落照所在地圖的正式規則。
+  var MAPS = { geffen_dungeon: "吉芬地下密穴 2 樓", louyang: "龍之城燈籠祭" };
+  function stageKey(counts) { return counts.dark_snake_lord > 0 ? "louyang" : "geffen_dungeon"; }
   S.stage = function (pt, counts) {
-    var b = S.base || pt.geffen_dungeon; if (!b) throw new Error("找不到吉芬地下密穴關卡");
-    S.base = b;
+    var key = stageKey(counts), b = pt[key]; if (!b) throw new Error("找不到關卡：" + MAPS[key]);
     var ids = Object.keys(counts), pool = [], bosses = [];
     ids.forEach(function (id) { var d = mdef(id); if (d && d.boss) bosses.push({ t: 99999, id: id }); else pool.push(id); });
-    if (!pool.length) pool.push("geffen_whisper");
+    if (!pool.length) pool.push(b.waves[0].pool[0]);
     if (!bosses.length) bosses.push({ t: 99999, id: "nightmare_lord" });
-    S.test = Object.assign({}, b, { waves: [{ from: 0, to: 1e9, pool: pool, perSecond: 0, maxAlive: 0 }], bosses: bosses, runLength: 7200 });
+    // rare 拿掉：燈籠祭原本會自動消耗香、並額外叫出一隻蛇王
+    var test = Object.assign({}, b, { waves: [{ from: 0, to: 1e9, pool: pool, perSecond: 0, maxAlive: 0 }], bosses: bosses, runLength: 7200, rare: undefined });
+    S.swap = { key: key, base: b, test: test }; pt[key] = test;
+    return key;
   };
-  function restore() { var pt = window.__roGTpt; if (pt && S.base && pt.geffen_dungeon !== S.base) pt.geffen_dungeon = S.base; }
+  function restore() { var pt = window.__roGTpt, w = S.swap; if (pt && w && pt[w.key] === w.test) pt[w.key] = w.base; S.swap = null; }
 
   /* ---------------- 密碼 ---------------- */
   S.open = function (a, refs) {
@@ -113,14 +121,14 @@ function panel() {
     close(); root = mk("overlay rogt-ov");
     var ss = skills();
     MONS = Object.keys(R.XE).sort(function (x, y) { var a = R.XE[x], b = R.XE[y]; return (a.level - b.level) || (mname(x) < mname(y) ? -1 : 1); });
-    var h = '<div class="ro-window rogt-win"><div class="ro-title">密穴測試場　<small>吉芬地下密穴 2 樓</small></div><div class="ro-body rogt-body">' +
+    var h = '<div class="ro-window rogt-win"><div class="ro-title">密穴測試場　<small id="rogt-map">吉芬地下密穴 2 樓</small></div><div class="ro-body rogt-body">' +
       '<div class="rogt-left"><div class="rogt-h">① 技能 <small>（可不選）</small></div><input class="rogt-search" placeholder="搜尋技能名稱…"><div class="rogt-list">' +
       '<div class="choice rogt-skill focus" data-id=""><div><b>不指定（用角色原本技能）</b><small>正常戰鬥、正常升級</small></div></div>' +
       ss.map(function (id) { return '<div class="choice rogt-skill" data-id="' + esc(id) + '"><img src="' + esc(icon(id)) + '" alt=""><div><b>' + esc(sname(id)) + '</b><small>' + esc(tagText(id)) + '</small></div></div>'; }).join("") + '</div>' +
       '<div class="rogt-note" id="rogt-skn">選了技能：只帶這個技能，進場後自選升級卡，戰鬥中不再升級。</div>' +
       '<label class="rogt-chk" style="margin-top:6px">升級卡張數 <select id="rogt-picks"><option>15</option><option>30</option><option>60</option><option>100</option><option>150</option></select> 張</label></div>' +
       '<div class="rogt-right"><div class="rogt-h">② 怪物與數量 <small>（遊戲全部 ' + MONS.length + ' 種，可混搭，合計最多 ' + MAXN + '）</small></div>' +
-      '<div class="rogt-modes"><button class="ro-btn active" data-mode="orig"><b>原始數值</b><small>圖鑑原始 HP／攻擊</small></button><button class="ro-btn" data-mode="stage"><b>關卡強化</b><small>吉芬密穴開場強度</small></button></div>' +
+      '<div class="rogt-modes"><button class="ro-btn active" data-mode="orig"><b>原始數值</b><small>圖鑑原始 HP／攻擊</small></button><button class="ro-btn" data-mode="stage"><b>關卡強化</b><small>該地圖開場強度</small></button></div>' +
       '<input class="rogt-search" id="rogt-mq" placeholder="搜尋怪物名稱／代號…"><div class="rogt-fl"><button class="ro-btn active" data-fl="">全部</button><button class="ro-btn" data-fl="mob">小怪</button><button class="ro-btn" data-fl="mini">小王</button><button class="ro-btn" data-fl="mvp">MVP</button><button class="ro-btn" data-fl="on">已選</button></div>' +
       '<div class="rogt-mons">' + MONS.map(function (id) {
         var d = mdef(id) || {}, tag = d.boss === "mvp" ? ' <i class="rogt-tag mvp">MVP</i>' : d.boss ? ' <i class="rogt-tag mini">小王</i>' : "";
@@ -147,7 +155,7 @@ function panel() {
       Array.prototype.forEach.call(root.querySelectorAll("[data-mode]"), function (x) { x.classList.toggle("active", x === b); });
     });
     function inputs() { return Array.prototype.slice.call(root.querySelectorAll("input[data-n]")); }
-    function total() { var t = 0; inputs().forEach(function (i) { t += Math.max(0, Math.floor(+i.value || 0)); }); root.querySelector("#rogt-tot").textContent = "合計 " + t; return t; }
+    function total() { var t = 0; inputs().forEach(function (i) { t += Math.max(0, Math.floor(+i.value || 0)); }); root.querySelector("#rogt-tot").textContent = "合計 " + t; var sn = root.querySelector("input[data-n=dark_snake_lord]"); root.querySelector("#rogt-map").textContent = MAPS[stageKey({ dark_snake_lord: sn ? +sn.value : 0 })]; return t; }
     function setN(i, v) { v = Math.max(0, Math.min(MAXN, Math.floor(+v || 0))); i.value = v; total(); }
     root.querySelector(".rogt-mons").addEventListener("click", function (e) {
       var b = e.target.closest("button[data-d]"); if (!b) return;
@@ -175,20 +183,24 @@ function panel() {
     };
   }
   function start(P) {
-    S.stage(window.__roGTpt, P.counts);
-    window.__roGTpt.geffen_dungeon = S.test; S.entering = true; S.pending = P;
+    // 一定要用最新存檔的角色進場。NPC 給的是「剛進廣場時」的舊資料，
+    // 拿它去打，結算時會把之後做的保護／精煉／換裝等變更蓋回舊的。
+    var fresh = ctxChar && R.GETC(ctxChar.id);
+    if (!fresh) { notice("讀不到角色存檔，請重新整理後再試。"); return; }
+    ctxChar = fresh;
+    P.stage = S.stage(window.__roGTpt, P.counts); S.entering = true; S.pending = P;
     var p;
-    try { R.WS(); p = R.ZI(ctxChar, void 0, Object.assign({}, R.AN), "geffen_dungeon"); } catch (e) { restore(); S.entering = false; throw e; }
+    try { R.WS(); p = R.ZI(ctxChar, void 0, Object.assign({}, R.AN), P.stage); } catch (e) { restore(); S.entering = false; throw e; }
     Promise.resolve(p).then(function () { restore(); S.entering = false; }, function () { restore(); S.entering = false; });
   }
 
   /* ---------------- 進場後 ---------------- */
   S.hook = function (W, a, s, refs) {
-    if (s !== "geffen_dungeon" || !S.entering) return;
+    if (!S.entering || !S.pending || s !== S.pending.stage) return;
     S.entering = false; restore();
     R = refs || R; ctxChar = a;
-    var P = S.pending, st = { W: W, a: a, P: P, started: false, ended: false, clearing: 0, spawned: 0, kills0: 0, t0: 0, picks: [], iv: 0 };
-    S.cur = st;
+    var P = S.pending, st = { W: W, a: a, P: P, stage: s, started: false, ended: false, clearing: 0, spawned: 0, kills0: 0, t0: 0, picks: [], iv: 0 };
+    S.cur = st; W.__rogt = true;   // 標記為測試場戰鬥（不寫中途存檔）
     var set = function (k, v) { try { W[k] = v; } catch (e) {} }, nop = function () {};
     set("eliteEvery", 1e9); set("hordeEvery", 1e9); set("nextEliteAt", 1e9); set("nextHordeAt", 1e9); set("horde", nop);
     set("openingWave", function () { return 0; });
@@ -197,6 +209,10 @@ function panel() {
       W.spawnEnemy = function () { var u = sp0.apply(null, arguments); if (u && u.def) { u.maxHp = u.hp = Math.max(1, Math.round(u.def.hp)); u.damage = u.def.damage; } return u; };
     }
     if (P.god) set("god", true);   // 遊戲內建的無敵旗標：高攻擊 MVP 一擊也打不死
+    if (P.mode === "orig") {   // 地圖對頭目另有血量加成（蛇王在燈籠祭 ×1.25），原始數值模式要蓋回圖鑑值
+      var sb0 = W.spawnBoss.bind(W);
+      W.spawnBoss = function () { var u = sb0.apply(null, arguments); if (u && u.def) u.maxHp = u.hp = Math.max(1, Math.round(u.def.hp)); return u; };
+    }
     if (P.mult > 1) { var dm0 = W.damageMultiplier.bind(W); W.damageMultiplier = function () { return dm0() * P.mult; }; }
     if (P.skill) {
       set("gainExp", nop); set("syncSkillDeity", nop);
@@ -333,8 +349,20 @@ function panel() {
     if (alive > 0) st.clearing = 0;
     hud.innerHTML = line + '<button class="rogt-btn" data-settle="1">提前結算</button>';
   }
+  // 結算前把地上剩下的裝備／卡片／寵物蛋／寶石直接收進背包（不逐一跳視窗），掉再多也不會遺失
+  function sweep(W) {
+    (W.pickups || []).forEach(function (p) {
+      if (p.dead) return;
+      try {
+        if (p.kind === "loot" || p.kind === "card" || p.kind === "egg") W.collect(p, undefined, true);
+        else if (p.kind === "drop" && p.value === 2) W.collectJewelDrop(p, true);
+        else return;
+        p.dead = true;
+      } catch (e) { console.error("[密穴測試場] 撿取失敗", e); }
+    });
+  }
   function settle(st) {
-    if (st.ended) return; cleanup(st); wipeRun();
+    if (st.ended) return; cleanup(st); sweep(st.W); wipeRun();
     try { st.W.mvpsKilled = []; } catch (e) {}   // 測試場不計入關卡通關／MVP 紀錄
     S.cur = null;
     try { R.END(true); } catch (e) { leave(st); }
@@ -370,7 +398,10 @@ function panel() {
     ["W.standaloneParty=localParty,", "W.standaloneParty=localParty,window.__roGT&&window.__roGT.hook&&window.__roGT.hook(W,a,s," + REFS + "),"],
     ['ce.addNpc("captain","npc_knight"', '(window.__roGT=window.__roGT||{}).ce=ce,ce.addNpc("gefftest","npc_guard","密穴測試場","與密穴測試場交談",-775,285,3,()=>window.__roGT.open(e,' + REFS + ')),ce.addNpc("captain","npc_knight"']
   ];
+  // 測試場戰鬥不寫中途存檔，否則關網頁後會變成「未完成的關卡」，能帶著測試設定接著打正式地圖
+  var SAVE = "W?.guildWar||W?.isSkillTest)return false;";
+  if (main.split(SAVE).length === 2) edits.push([SAVE, "W?.guildWar||W?.isSkillTest||W?.__rogt)return false;"]);
   edits.forEach(function (e) { var c = main.split(e[0]).length - 1; if (c !== 1) throw new Error("主程式錨點出現 " + c + " 次（需恰好 1 次）：" + e[0].slice(0, 50)); });
 
-  ROMODS.register({ id: "gefftest", name: "密穴測試場", version: "2", data: { main: edits, css: css, js: "(" + panel.toString() + ")();" } });
+  ROMODS.register({ id: "gefftest", name: "密穴測試場", version: "4", data: { main: edits, css: css, js: "(" + panel.toString() + ")();" } });
 })();
