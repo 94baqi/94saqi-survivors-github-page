@@ -59,7 +59,7 @@ import { partySpawnExtras, partyBossTimers, restorePartyWaveStats, mayaReplicaHp
 import { showPartyLootDrop, clearPartyLootDrops } from "../standalone-party-loot-feed.js";
 import { installPartyPickerTaps } from "../standalone-party-picker-taps.js";
 import { createSkillJewelCatalog } from "../standalone-skill-jewels.js";
-import { createStandaloneJeweler } from "../standalone-jeweler.js";
+import { createStandaloneJeweler, MAX_CRAFT_COUNT } from "../standalone-jeweler.js";
 import { towerSkillSelection } from "../standalone-tower-skills.js";
 import { createStandaloneTowerStore, StandaloneTowerError } from "../standalone-tower.js";
 import { createStandaloneTowerRuntime } from "../standalone-tower-runtime.js";
@@ -4918,6 +4918,7 @@ const Dt=a=>document.getElementById(a),Yt=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;
 function QU(a,e){let t=st(a),s=!0,n="";
   let selectedJewelJob;
   const local=isStandaloneGame();
+  let craftQty=1;
   const o=new Map;let i="g",r="",l="haste",c=null,u=null,h=!1,m=null;const f=()=>Pt().jewels??{},g=local||en(),y=()=>{const G=Pt();Dt("jw-wallet").innerHTML=`<span>${d("Gem dust")}: <b>${Dl(G.dust??0)}</b></span><span>${d("Puntos Kafra")}: <b>${Dl(Ho())}</b></span>`},p=()=>{if(s){if(t=st(a)??t,Dt("jw-tabs").querySelectorAll(".tab-btn").forEach(G=>{
   G.classList.toggle("active",G.dataset.tab===Nl);
   G.classList.remove("hidden");
@@ -4951,7 +4952,8 @@ function QU(a,e){let t=st(a),s=!0,n="";
       <div class="jw-colors">${A}</div>
       ${_}
       ${V?`<div class="jw-preview">${Xp(V)}<div><b>${Yt(Yn(V))}</b><small>${d("La calidad sale al craftearla:")}</small></div></div><div class="jw-odds">${J}</div>`:""}
-      <div class="jw-cost"><span class="${oe?"":"jw-short"}">${d("{n} de gem dust",{n:Tr})}</span> + <span class="${Ie?"":"jw-short"}">${d("{n} Puntos Kafra",{n:Dl(Ar)})}</span></div>
+      ${local?`<div class="jw-qty"><label for="jw-qty">${glastText("Quantity","製作數量")}</label><button class="ro-btn small" data-qty="-1" aria-label="-1">－</button><input id="jw-qty" type="number" min="1" max="${MAX_CRAFT_COUNT}" step="1" inputmode="numeric" value="${craftQty}"><button class="ro-btn small" data-qty="1" aria-label="+1">＋</button><button class="ro-btn small" data-qty="10">+10</button><button class="ro-btn small" data-qty="max">${glastText("Max","最大")}</button></div>`:""}
+      <div class="jw-cost" id="jw-cost"></div>
       ${u?C(u):rt?L(rt):""}
       ${n}`;
     Dt("jw-content").querySelectorAll("[data-jewel-job]").forEach(button => {
@@ -4962,7 +4964,39 @@ function QU(a,e){let t=st(a),s=!0,n="";
         p();
       };
     });
-    const ht=Dt("jw-go");ht.textContent=d("Craftear"),ht.disabled=!F||!oe||!Ie||br,Dt("jw-content").querySelectorAll("[data-col]").forEach(fe=>fe.onclick=()=>(i=fe.dataset.col,r="",c=null,n="",p())),Dt("jw-content").querySelectorAll("[data-what]").forEach(fe=>fe.onclick=()=>(r=fe.dataset.what,c=null,n="",p())),Dt("jw-content").querySelectorAll("[data-util]").forEach(fe=>fe.onclick=()=>(l=fe.dataset.util,c=null,n="",p()))},C=G=>`<div class="jw-preview jw-forge" style="--jc:${_s[G].css}"><div class="item-cell jw-cell"><img src="${pu(G)}" alt=""></div><div><b>${d("Creando la gema…")}</b></div></div>`,L=G=>{const O=h?" jw-reveal":"";return h=!1,`<div class="jw-preview jw-got${O}" style="--qc:${G.quality?ia(G.quality):"#9aa8c8"}">${Xp(G)}<div><span>${d("¡Has creado {what}!",{what:vr(G)})}</span><small>${Yt(Ue[G.quality].name)} · ${Yt(yi(G))}</small></div></div>`},T=()=>{if(!r)return null;const G=i==="y"?`y.${r}.${l}`:`${i}.${r}`;return na(`${G}.0`)?G:null},q=()=>{const G=T();if(!G||br)return;const O=performance.now();u=i,c=null,n="",p(),b(async()=>{var A;try{const _=await PB(G,a),F=YU-(performance.now()-O);F>0&&await new Promise(J=>setTimeout(J,F)),c=_,h=!0;const V=((A=na(_))==null?void 0:A.quality)??0;H.ui(V>=3?"ef_angelus":"bs_refinesuccess",.5)}finally{u=null}})},j=()=>t.inventory.filter(G=>Lo(t,G)&&!G.unid&&!G.owner&&ub(G.tier,G.quality)>0&&Ae[G.itemId]).sort((G,O)=>Number(Jn(t,O.uid))-Number(Jn(t,G.uid))||ua.findIndex(A=>A.gear===Ae[G.itemId].slot)-ua.findIndex(A=>A.gear===Ae[O.itemId].slot)||Xo(O,t.job,t)-Xo(G,t.job,t)),N=G=>{const O=ub(G.tier,G.quality);return Array.from({length:O},(A,_)=>{var F;return((F=G.jewels)==null?void 0:F[_])??null})},D=()=>{var V;const G=j();m&&!G.some(J=>J.uid===m)&&(m=null),m??(m=((V=G[0])==null?void 0:V.uid)??null);const O=G.map(J=>{var Ie;const ne=((Ie=ua.find(rt=>rt.gear===Ae[J.itemId].slot))==null?void 0:Ie.name)??"",oe=N(J).map(rt=>{const ht=rt?na(rt):null;return`<span class="jw-dot" style="${ht?`background:${_s[ht.color].css}`:""}"></span>`}).join("");return`<div class="cand${J.quality?` q${J.quality}`:""}${J.uid===m?" sel":""}" data-uid="${J.uid}">
+    const ht=Dt("jw-go");bindCraftQuantity(F,ht),Dt("jw-content").querySelectorAll("[data-col]").forEach(fe=>fe.onclick=()=>(i=fe.dataset.col,r="",c=null,n="",p())),Dt("jw-content").querySelectorAll("[data-what]").forEach(fe=>fe.onclick=()=>(r=fe.dataset.what,c=null,n="",p())),Dt("jw-content").querySelectorAll("[data-util]").forEach(fe=>fe.onclick=()=>(l=fe.dataset.util,c=null,n="",p()))},C=G=>`<div class="jw-preview jw-forge" style="--jc:${_s[G].css}"><div class="item-cell jw-cell"><img src="${pu(G)}" alt=""></div><div><b>${d("Creando la gema…")}</b></div></div>`,L=G=>{const O=h?" jw-reveal":"";return h=!1,`<div class="jw-preview jw-got${O}" style="--qc:${G.quality?ia(G.quality):"#9aa8c8"}">${Xp(G)}<div><span>${d("¡Has creado {what}!",{what:vr(G)})}</span><small>${Yt(Ue[G.quality].name)} · ${Yt(yi(G))}</small></div></div>`},T=()=>{if(!r)return null;const G=i==="y"?`y.${r}.${l}`:`${i}.${r}`;return na(`${G}.0`)?G:null},craftable=()=>Math.max(0,Math.min(MAX_CRAFT_COUNT,Math.floor((Pt().dust??0)/Tr),Math.floor((Ho()??0)/Ar))),bindCraftQuantity=(spec,button)=>{
+    const input=Dt("jw-qty"),update=()=>{
+      const dust=Pt().dust??0,kafra=Ho()??0,enoughDust=dust>=Tr*craftQty,enoughKafra=kafra>=Ar*craftQty;
+      Dt("jw-cost").innerHTML=`<span class="${enoughDust?"":"jw-short"}">${d("{n} de gem dust",{n:Dl(Tr*craftQty)})}</span> + <span class="${enoughKafra?"":"jw-short"}">${d("{n} Puntos Kafra",{n:Dl(Ar*craftQty)})}</span>${craftQty>1&&!(enoughDust&&enoughKafra)?`<div class="jw-short">${glastText("Not enough. You can craft up to","材料不足，最多可製作")} ${Dl(craftable())}</div>`:""}`;
+      button.textContent=d("Craftear")+(craftQty>1?` ×${Dl(craftQty)}`:"");
+      button.disabled=!spec||!enoughDust||!enoughKafra||br;
+    },setQuantity=value=>{craftQty=Math.max(1,Math.min(MAX_CRAFT_COUNT,Math.floor(value)||1)),input.value=craftQty,update()};
+    if(input){
+      // Typing updates the price at once; an empty or invalid box settles on blur.
+      input.oninput=()=>{const value=Math.floor(Number(input.value));value>=1&&(craftQty=Math.min(MAX_CRAFT_COUNT,value),update())};
+      input.onchange=()=>setQuantity(Number(input.value));
+      input.onkeydown=event=>{event.key==="Enter"&&(event.preventDefault(),setQuantity(Number(input.value)),button.disabled||button.click())};
+      Dt("jw-content").querySelectorAll("[data-qty]").forEach(step=>{step.onclick=()=>setQuantity(step.dataset.qty==="max"?craftable():craftQty+Number(step.dataset.qty))});
+    }
+    update();
+  },confirmCraftBatch=spec=>{
+    const gem=na(`${spec}.0`),count=craftQty,dust=Pt().dust??0,kafra=Ho()??0;
+    if(!gem||dust<Tr*count||kafra<Ar*count)return;
+    ga(glastText("Craft in bulk","批量製作"),`<div class="jw-confirm"><b>${Yt(Yn(gem))} × ${Dl(count)}</b><small>${glastText("Each gem rolls its own quality, at the same odds as crafting one.","每顆的品質各自隨機，機率與單顆製作相同。")}</small><div>${d("Gem dust")}: <b>${Dl(Tr*count)}</b>（${glastText("left","剩")} ${Dl(dust-Tr*count)}）</div><div>${d("Puntos Kafra")}: <b>${Dl(Ar*count)}</b>（${glastText("left","剩")} ${Dl(kafra-Ar*count)}）</div></div>`,`${d("Craftear")} ×${Dl(count)}`,()=>craftBatch(spec,count));
+  },craftBatch=(spec,count)=>{
+    if(br)return;
+    const started=performance.now();
+    u=i,c=null,n="",p(),b(async()=>{try{
+      const keys=standaloneJeweler.craftMany(spec,a,count),wait=YU-(performance.now()-started);
+      wait>0&&await new Promise(done=>setTimeout(done,wait));
+      const made=[0,0,0,0,0];
+      for(const key of keys)made[na(key).quality]++;
+      // Keep the quantity affordable, so the button is ready for the next batch.
+      craftQty=Math.max(1,Math.min(craftQty,craftable()));
+      H.ui(made[3]||made[4]?"ef_angelus":"bs_refinesuccess",.5);
+      n=`<div class="ref-result ok jw-batch"><b>${glastText("Crafted","已製作")} ${Yt(Yn(na(`${spec}.0`)))} × ${Dl(count)}</b><div>${made.map((total,quality)=>total?`<span style="color:${JA(quality)}">${Yt(Ue[quality].name)} ×${Dl(total)}</span>`:"").join("")}</div></div>`;
+    }finally{u=null}});
+  },q=()=>{const G=T();if(!G||br)return;if(local&&craftQty>1)return confirmCraftBatch(G);const O=performance.now();u=i,c=null,n="",p(),b(async()=>{var A;try{const _=await PB(G,a),F=YU-(performance.now()-O);F>0&&await new Promise(J=>setTimeout(J,F)),c=_,h=!0;const V=((A=na(_))==null?void 0:A.quality)??0;H.ui(V>=3?"ef_angelus":"bs_refinesuccess",.5)}finally{u=null}})},j=()=>t.inventory.filter(G=>Lo(t,G)&&!G.unid&&!G.owner&&ub(G.tier,G.quality)>0&&Ae[G.itemId]).sort((G,O)=>Number(Jn(t,O.uid))-Number(Jn(t,G.uid))||ua.findIndex(A=>A.gear===Ae[G.itemId].slot)-ua.findIndex(A=>A.gear===Ae[O.itemId].slot)||Xo(O,t.job,t)-Xo(G,t.job,t)),N=G=>{const O=ub(G.tier,G.quality);return Array.from({length:O},(A,_)=>{var F;return((F=G.jewels)==null?void 0:F[_])??null})},D=()=>{var V;const G=j();m&&!G.some(J=>J.uid===m)&&(m=null),m??(m=((V=G[0])==null?void 0:V.uid)??null);const O=G.map(J=>{var Ie;const ne=((Ie=ua.find(rt=>rt.gear===Ae[J.itemId].slot))==null?void 0:Ie.name)??"",oe=N(J).map(rt=>{const ht=rt?na(rt):null;return`<span class="jw-dot" style="${ht?`background:${_s[ht.color].css}`:""}"></span>`}).join("");return`<div class="cand${J.quality?` q${J.quality}`:""}${J.uid===m?" sel":""}" data-uid="${J.uid}">
           <div class="ico"><img src="${Ee(J.itemId)}"></div>
           <div class="cand-info"><b style="color:${J.quality?ia(J.quality):"inherit"}">${Yt(ea(J))}</b><small>${Yt(Jn(t,J.uid)?d("Equipado"):d(ne))}</small></div>
           <div class="cand-side">${oe}</div>
