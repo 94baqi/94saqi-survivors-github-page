@@ -1,4 +1,4 @@
-/* RO Survivors「衝鋒／影步類技能開關」MOD v4（MOD Loader 格式）
+/* RO Survivors「衝鋒／影步類技能開關」MOD v5（MOD Loader 格式）
  *
  * 玩家反應：衝鋒、影步這類「會把角色帶走」的技能，有時候不想讓它自動施放。
  * 這個 MOD 讓這些技能可以隨時開關：
@@ -148,6 +148,7 @@
       return t && SKILLS[t.dataset.skill] && bar() && bar().contains(t) ? t : null;
     }
     document.addEventListener("pointerdown", function (ev) {
+      lastPointer = ev.pointerType;
       var el = slotFrom(ev); if (!el) return;
       if (ev.button !== undefined && ev.button > 0) return;
       ev.stopPropagation();
@@ -165,7 +166,7 @@
       ev.preventDefault();
       toggleOne(el.dataset.skill);
     }, true);
-    var hold = { t: 0 };
+    var hold = { t: 0 }, lastPointer = "";
     function cancelHold() { clearTimeout(hold.t); hold.t = 0; }
     document.addEventListener("pointerup", cancelHold, true);
     document.addEventListener("pointercancel", cancelHold, true);
@@ -175,7 +176,12 @@
     document.addEventListener("contextmenu", function (ev) { if (slotFrom(ev)) ev.preventDefault(); }, true);   // 長按不要跳出系統選單
     // 擋掉同一次點擊衍生的事件，避免手機上同時被當成搖桿或點地移動
     ["touchstart", "mousedown", "click"].forEach(function (type) {
-      document.addEventListener(type, function (ev) { if (slotFrom(ev)) { ev.stopPropagation(); if (type !== "touchstart") ev.preventDefault(); } }, { capture: true, passive: type !== "touchstart" ? false : true });
+      document.addEventListener(type, function (ev) {
+        if (!slotFrom(ev)) return;
+        // 手機的 click 要放行：遊戲靠它記住「目前打開的說明框」，之後點別處／移動才會自動關掉
+        if (type === "click" && lastPointer === "touch") return;
+        ev.stopPropagation(); if (type !== "touchstart") ev.preventDefault();
+      }, { capture: true, passive: type !== "touchstart" ? false : true });
     });
 
     if (HOTKEY) window.addEventListener("keydown", function (ev) {
