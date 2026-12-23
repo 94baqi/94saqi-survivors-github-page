@@ -1,9 +1,9 @@
-/* RO Survivors「衝鋒／影步類技能開關」MOD v3（MOD Loader 格式）
+/* RO Survivors「衝鋒／影步類技能開關」MOD v4（MOD Loader 格式）
  *
  * 玩家反應：衝鋒、影步這類「會把角色帶走」的技能，有時候不想讓它自動施放。
  * 這個 MOD 讓這些技能可以隨時開關：
  *   ・電腦：按下方技能列上的技能圖示，或按鍵盤「F」鍵（一次切換全部衝鋒／影步類技能）。
- *   ・手機：直接點下方技能列上的技能圖示。
+ *   ・手機：「長按」下方技能列上的技能圖示約 0.5 秒（點一下＝照常顯示技能說明）。
  *   ・關閉中的技能圖示會變灰並顯示紅色「OFF」，冷卻照樣保持就緒，打開後立刻可以施放。
  *   ・開關狀態會記住，下一場、重新整理後都一樣。
  *   ・每場戰鬥開場，以及第一次拿到這類技能時，技能列正上方會短暫跳出一行提示（約 5 秒後淡出），
@@ -13,7 +13,7 @@
  *   影步（盜賊）、背刺（流氓）、新月踢（拳聖）、衝鋒攻擊（騎士）、
  *   盾擊（十字軍）、手推車衝撞（商人）、後跳射擊（弓箭手）
  *
- * 想調整：改下面的「設定區」。停用整個 MOD：網址加 ?nomod=movetoggle
+ * 想調整：改下面的「設定區」。停用整個 MOD：網址加 ?nomod=move-toggle
  */
 (function () {
   "use strict";
@@ -32,6 +32,7 @@
   var HOTKEY = "f";        // 電腦快捷鍵（一次切換全部）；設成 "" 就不用快捷鍵
   var START_OFF = false;   // 第一次使用時的預設：false = 預設開啟，true = 預設關閉
   var HINT_SECONDS = 6;    // 技能列上方提示顯示幾秒；0 = 不顯示提示
+  var HOLD_MS = 500;       // 手機長按多久（毫秒）才算開／關；點一下不會切換，會照常顯示技能說明
   // ────────────────────────────────────────────────────────
 
   function get(u) { var x = new XMLHttpRequest(); x.open("GET", u, false); x.send(); return (x.status === 200 || x.status === 0) ? x.responseText : ""; }
@@ -49,7 +50,7 @@
   var B_OLD = "onLowHp(a){return this.lowHp<=0||";
   var B_NEW = B_OLD + "(window.__roMoveOff&&window.__roMoveOff(this.id))||";
 
-  var js = "(" + function (SKILLS, HOTKEY, START_OFF, HINT_SECONDS) {
+  var js = "(" + function (SKILLS, HOTKEY, START_OFF, HINT_SECONDS, HOLD_MS) {
     var KEY = "ro-move-toggle-off";
     var off = Object.create(null);
     try {
@@ -76,7 +77,7 @@
       // 第二行：怎麼用（電腦寫出快捷鍵，手機只寫點圖示）
       var how = HOTKEY && !touch
         ? "按鍵盤「" + K + "」＝一鍵開／關　｜　點技能圖示＝單獨開／關"
-        : "點一下技能圖示＝開／關";
+        : "長按技能圖示＝開／關（點一下看說明）";
       var title;
       if (ids.length) {
         title = "「" + ids.map(function (id) { return SKILLS[id] + (off[id] ? "（目前關閉）" : ""); }).join("、") + "」可以開關";
@@ -149,12 +150,29 @@
     document.addEventListener("pointerdown", function (ev) {
       var el = slotFrom(ev); if (!el) return;
       if (ev.button !== undefined && ev.button > 0) return;
-      ev.preventDefault(); ev.stopPropagation();
-      toggleOne(el.dataset.skill);
-      if (ev.pointerType === "touch") {   // 手機點一下時，遊戲會跳出技能說明框，自動收起
-        [60, 400].forEach(function (ms) { setTimeout(function () { var tip = document.getElementById("skill-tip"); if (tip) tip.classList.add("hidden"); }, ms); });
+      ev.stopPropagation();
+      if (ev.pointerType === "touch") {   // 手機：點一下照常看技能說明；按住 HOLD_MS 才切換開關
+        if (hintEl) hintEl.classList.remove("show");   // 收起提示，免得蓋住技能說明
+        var id = el.dataset.skill, x0 = ev.clientX, y0 = ev.clientY;
+        clearTimeout(hold.t);
+        hold = { x: x0, y: y0, t: setTimeout(function () {
+          hold.t = 0;
+          toggleOne(id);
+          try { if (navigator.vibrate) navigator.vibrate(30); } catch (e) {}
+        }, HOLD_MS) };
+        return;
       }
+      ev.preventDefault();
+      toggleOne(el.dataset.skill);
     }, true);
+    var hold = { t: 0 };
+    function cancelHold() { clearTimeout(hold.t); hold.t = 0; }
+    document.addEventListener("pointerup", cancelHold, true);
+    document.addEventListener("pointercancel", cancelHold, true);
+    document.addEventListener("pointermove", function (ev) {   // 手指滑開就不算長按
+      if (hold.t && Math.abs(ev.clientX - hold.x) + Math.abs(ev.clientY - hold.y) > 12) cancelHold();
+    }, true);
+    document.addEventListener("contextmenu", function (ev) { if (slotFrom(ev)) ev.preventDefault(); }, true);   // 長按不要跳出系統選單
     // 擋掉同一次點擊衍生的事件，避免手機上同時被當成搖桿或點地移動
     ["touchstart", "mousedown", "click"].forEach(function (type) {
       document.addEventListener(type, function (ev) { if (slotFrom(ev)) { ev.stopPropagation(); if (type !== "touchstart") ev.preventDefault(); } }, { capture: true, passive: type !== "touchstart" ? false : true });
@@ -191,11 +209,11 @@
       paint();
     }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", watch); else watch();
-  }.toString() + ")(" + JSON.stringify(MOVE_SKILLS) + "," + JSON.stringify(String(HOTKEY || "").toLowerCase()) + "," + (START_OFF ? "true" : "false") + "," + (Number(HINT_SECONDS) || 0) + ");";
+  }.toString() + ")(" + JSON.stringify(MOVE_SKILLS) + "," + JSON.stringify(String(HOTKEY || "").toLowerCase()) + "," + (START_OFF ? "true" : "false") + "," + (Number(HINT_SECONDS) || 0) + "," + (Number(HOLD_MS) || 500) + ");";
 
   var css =
     "html.touch #skillbar .skill-slot.mvt-slot{pointer-events:auto}" +
-    "#skillbar .skill-slot.mvt-slot{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}" +
+    "#skillbar .skill-slot.mvt-slot{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}" +
     "#skillbar .skill-slot.mvt-slot::before{content:'';position:absolute;left:2px;top:2px;width:7px;height:7px;border-radius:50%;background:#2fbf5b;box-shadow:0 0 0 1px #fff;z-index:2;pointer-events:none}" +
     "#skillbar .skill-slot.mvt-off::before{display:none}" +
     "#skillbar .skill-slot.mvt-off img{filter:grayscale(1) brightness(.6)}" +
