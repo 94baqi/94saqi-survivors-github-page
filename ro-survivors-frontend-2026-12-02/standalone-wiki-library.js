@@ -14,6 +14,7 @@ import { ARENA_CAP } from "./standalone-world-boss-arena-protocol.js";
 import { ANT_NEST_WORLD_WAVES, MAYA_EGGS, MAYA_PHASES, WORLD_BOSS_BURROW_LOOT_CHANCE } from "./standalone-ant-hell.js";
 import { PVP_SECONDS, PVP_DELAY_MS, PVP_FORWARD_HP, PVP_FORWARD_DAMAGE, PVP_CHEST_SECONDS, PVP_TRIP } from "./standalone-pvp-protocol.js";
 import { STANDALONE_TOWER_RESUME_WINDOW } from "./standalone-tower.js";
+import { ADVANCED_DAMAGE_NEWS } from "./standalone-wiki-news.js";
 
 const percent = value => Math.round(value * 100) + "%";
 const clock = seconds => Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
@@ -35,7 +36,7 @@ export function createWikiLibrary(data) {
   };
   const groups = [
     ["",["home"]],
-    [group.basics,["start","plaza","saves","more"]],
+    [group.basics,["news","start","plaza","saves","more"]],
     [group.world,["stages","monsters","festival","special","tower"]],
     [group.character,["jobs","skills","talents","progress","stats","deity","pets"]],
     [group.loot,["equip","cards","gear","jewels","collection","quality"]],
@@ -55,6 +56,7 @@ export function createWikiLibrary(data) {
   }
   const npc = (id,title,body,to) => `<div class="wk-npc"><span class="wk-npc-face">${face(id)}</span><div>
     <b>${title}</b><small>${body}</small>${to ? links(to) : ""}</div></div>`;
+  const advancedNews = {...ADVANCED_DAMAGE_NEWS, title:t("進階二轉技能傷害提高","Advanced skills hit harder","Habilidades avançadas mais fortes")};
   const home = t("冒險百科","Adventurer’s guide", "Guia do aventureiro");
   pages.set("home", {id:"home",name:()=>home,sub:()=>t("圖書館總覽","Library index", "Índice da biblioteca"),face:()=>face("npc_librarian"),
     render() {
@@ -68,6 +70,7 @@ export function createWikiLibrary(data) {
         `<div class="wk-featured">${featured.map(([id,map,portrait,count,unit])=>`
           <button type="button" data-wk-go="${id}" style="--art:url('${art(map)}')">${image(sprite(portrait,1.5))}
           <span><b>${pages.get(id).name()}</b><small>${count} ${unit} ›</small></span></button>`).join("")}</div>
+        ${box(t("最新調整","Latest changes","Ajustes recentes"),p(`${advancedNews.date}｜${advancedNews.title}`) + links("news"))}
         <div class="wk-directory">${groups.slice(1).map(([title,ids])=>`<section><h3>${title}</h3>
         ${ids.map(id=>`<button type="button" data-wk-go="${id}"><span>${pages.get(id).face()}</span>${pages.get(id).name()}<i>›</i></button>`).join("")}</section>`).join("")}</div>`;
     }});
@@ -434,6 +437,50 @@ export function createWikiLibrary(data) {
       (next.length ? p(t("可轉職為","Promotion", "Mudança de classe") + " · " + next.join(" / ")) : "") +
       (AWAKENING_JOBS.includes(job.id)?p(t("通過普隆德拉城自動覺醒。","Awakens at Prontera Castle.", "Desperta no Castelo de Prontera.")):"") +
       `<div class="wk-links">${skills.map(id=>wikiLink("skills",data.skill(id).name,(job.inherited.includes(id)?job.baseId:job.key)+"-"+id)).join("")}</div>`, "wk-job-box") + "</div>";
+  });
+  // Shared performer skills belong to both routes, but link to the first one.
+  function advancedSkillLink(id) {
+    const owners = routes.filter(route=>route.advanced.some(skill=>skill.id===id));
+    return {job:owners.map(route=>route.next).join("／"),
+      link:wikiLink("skills",data.skill(id,owners[0].id).name,owners[0].key+"-"+id)};
+  }
+  const newsTable = (heads,rows) => `<div class="wk-table-wrap"><table class="wk-table"><thead><tr>${heads.map(head=>`<th>${head}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map(cells=>`<tr>${cells.map(cell=>`<td>${cell}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  const figure = value => `<span class="wk-figure">${String(value).replace(".",t(".",".",","))}</span>`;
+  const change = (before,after) => before == null ? "—" : before === after ? figure(before.toFixed(1)) : `${figure(before.toFixed(1))} → <b>${figure(after.toFixed(1))}</b>`;
+  add("news",t("平衡調整","Balance changes","Ajustes de equilíbrio"),t("最新改動與詳細數據","Latest changes in detail","Mudanças recentes em detalhes"),"npc_postman","glast_heim",()=>{
+    const {date,title,raised,unchanged,strength} = advancedNews;
+    return `<div data-wk-key="advanced-damage">` + box(`${date}｜${title}`,
+      p(t(`${raised.length} 招進階二轉攻擊技能的基礎傷害提高為原本的 1.5 倍以上，偏弱的技能提高更多，最高 3 倍。適用於遠征、組隊、決鬥與世界王等模式，公會戰不變。`,
+        `${raised.length} advanced attack skills now have at least 1.5 times their base damage. Weaker skills gained more, up to 3 times. This applies to expeditions, parties, duels and world bosses, but not the guild siege.`,
+          `${raised.length} habilidades de ataque avançadas agora têm pelo menos 1,5 vez o dano base. As mais fracas ganharam mais, até 3 vezes. Vale para expedições, grupos, duelos e chefes mundiais, mas não para a guerra de clãs.`)) +
+      p(t("一轉與二轉技能的傷害都沒有調整。升級卡的張數加成維持不變，二轉最高 +25%，進階最高 +50%。進階天賦也不變。",
+        "First- and second-job skills keep their damage. Bonuses from upgrade cards are unchanged, up to +25% for second-job skills and +50% for advanced skills. Advanced talents are also unchanged.",
+          "O dano das habilidades da primeira e da segunda classe não mudou. Os bônus das cartas de melhoria também não: até +25% para a segunda classe e +50% para habilidades avançadas. Os talentos avançados continuam iguais.")) +
+      `<div class="wk-links">${wikiLink("damage",upgradeTitle,"skill-upgrades")}${wikiLink("skills",pages.get("skills").name())}</div>`) + "</div>" +
+      box(t("提高傷害的技能","Raised skills","Habilidades fortalecidas"),
+        p(t("數字是每一擊的基礎傷害，還沒計入技能等級、角色攻擊力與各種加成。",
+          "Figures are base damage per hit, before skill level, attack power and other bonuses.",
+            "Os valores são o dano base por golpe, antes do nível da habilidade, do poder de ataque e de outros bônus.")) +
+        newsTable([t("職業","Job","Classe"),t("技能","Skill","Habilidade"),t("調整前","Before","Antes"),t("調整後","After","Depois"),t("倍率","Change","Aumento")],
+          raised.map(([id,before,after])=>{
+            const {job,link} = advancedSkillLink(id);
+            return [job,link,figure(before),`<b>${figure(after)}</b>`,figure("×"+(after/before).toFixed(2))];
+          }))) +
+      box(t("維持不變的技能","Unchanged skills","Habilidades sem alteração"),
+        p(t("超魔導師的群體傷害原本就很高。其他幾招會隨混合攻擊力、最大 HP 或被複製的技能變強，因此這次不調整。",
+          "High Wizards already deal high area damage. The others grow with hybrid attack power, max HP or the skill they copy, so they stay the same.",
+            "Os Arquimagos já causam muito dano em área. As demais crescem com o poder de ataque híbrido, o HP máximo ou a habilidade copiada, por isso continuam iguais.")) +
+        `<div class="wk-links">${unchanged.map(id=>advancedSkillLink(id).link).join("")}</div>`) +
+      box(t("進階與二轉的強度比較","Advanced vs. second-job strength","Comparação entre avançadas e segunda classe"),
+        p(t("同職業「最強的進階技能 ÷ 最強的二轉技能」，大於 1 表示進階較強。測試條件為技能滿級、各選 10 張升級卡，不計裝備、天賦與其他升級效果。",
+          "Each job’s best advanced skill divided by its best second-job skill. Above 1 means the advanced skill is stronger. Tested at max level with 10 upgrades each, without gear, talents or other upgrade effects.",
+            "A melhor habilidade avançada de cada classe dividida pela melhor da segunda classe. Acima de 1, a avançada é mais forte. Teste no nível máximo com 10 melhorias cada, sem equipamentos, talentos ou outros efeitos.")) +
+        newsTable([t("職業","Job","Classe"),t("單體","Single target","Alvo único"),t("群體（40 隻）","Area (40 targets)","Área (40 alvos)")],
+          strength.map(([job,...n])=>[jobs.find(row=>row.id===job).name,change(n[0],n[1]),change(n[2],n[3])])) +
+        p(t("群體數值會因站位有一到兩成誤差。流氓的單體數值是「自由保護」複製施毒的結果。",
+          "Area results vary by 10–20% with positioning. The Rogue single-target result has Preserve copying Envenom.",
+            "Os resultados em área variam de 10% a 20% conforme a posição. No Arruaceiro, o resultado de alvo único usa Preservar copiando Envenenar.")));
   });
   const upgradeTitle = t("升級卡與技能傷害","Skill upgrades and damage", "Melhorias de habilidades e dano");
   appendGuide("damage",()=>`<div data-wk-key="skill-upgrades">` + box(upgradeTitle,
