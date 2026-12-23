@@ -2,6 +2,8 @@ import {PARTY_LIMIT, RAID_LIMIT} from "./standalone-party-protocol.js";
 
 // This script is built per run and never registered in the expedition catalogue.
 export const RAID_NAME = "大型遠征・黑暗之王";
+// Hidden for now: set to true to list it in the special dungeons again.
+export const RAID_OPEN = false;
 export const RAID_CARDS = 10;
 // Fixed five-player tuning. Only the spawn formation depends on the roster.
 // Keep the three-player damage budget per slot and raise incoming hits by 25%.
@@ -271,11 +273,11 @@ export class DarkLordRaid {
     if (this.hitId >= s.hit || !boss) return;
     this.hitId = s.hit;
     if (s.time - s.hitAt > 1 || g.player.dead || (s.attack === "heavy" && s.struck !== this.me)) return;
-    const attack = attacks[s.attack];
-    if (!attack) return;
+    if (!attacks[s.attack]) return;
     this.effects.strike?.(s.attack, g.player);
-    g.hurtPlayer(Math.round(boss.damage * attack.factor), boss, false, s.attack !== "heavy");
+    g.hurtPlayer(Math.round(boss.damage * this.impactFactor(s.attack)), boss, false, s.attack !== "heavy");
   }
+  impactFactor(kind) { return attacks[kind].factor; }
   // Native boss brain interface. No regular Dark Lord spells in this encounter.
   update(game, dt) {
     const s = this.state, boss = this.boss;
@@ -320,10 +322,11 @@ export class DarkLordRaid {
     this.applyImpact();
     this.render();
   }
+  nameOf(id) { return id === this.me ? "你" : this.game.coop?.mates.get(id)?.avatar.name ?? "隊友"; }
   render() {
     const s = this.state;
     if (!this.boss || !this.effects.status) return;
-    const name = id => id === this.me ? "你" : this.game.coop?.mates.get(id)?.avatar.name ?? "隊友";
+    const name = id => this.nameOf(id);
     const left = end => Math.max(0,end - s.time).toFixed(1) + " 秒";
     const lock = s.shout ? "吶喊" : "挑釁";
     const threat = "仇恨  " + name(s.target) + (s.until > s.time ? " · " + lock + " " + left(s.until) : "");
@@ -350,10 +353,47 @@ export class DarkLordRaid {
   }
 }
 
+// Threat shared by the large expeditions: the boss follows whoever leads the
+// list, and taunts, healing and wounds feed it.
+export function threatBattle(Game) {
+  return class ThreatBattle extends Game {
+    bossTarget() { return this.raid.target(); }
+    chaseTarget(enemy) {
+      const target = enemy === this.raid.boss ? this.bossTarget() : null;
+      if (!target) return super.chaseTarget(enemy);
+      enemy.netTo = target.mid;
+      return target.pos();
+    }
+    applyStatus(enemy, status) {
+      super.applyStatus(enemy, status);
+      if (status.src === "provoke" && status.mark && enemy === this.raid.boss) this.raid.provoke();
+    }
+    addChargeBuff(effect, amount, skill, ...rest) {
+      super.addChargeBuff(effect, amount, skill, ...rest);
+      if (effect === "targets" && skill === "crazy_uproar") this.raid?.shout();
+    }
+    receiveParty(effect, x, y, source) {
+      this.healer = source;
+      try { super.receiveParty(effect, x, y); }
+      finally { this.healer = undefined; }
+    }
+    healPlayer(amount) {
+      const before = this.hp;
+      super.healPlayer(amount);
+      this.raid?.supportThreat(this.hp - before, this.healer);
+    }
+    hurtPlayer(...args) {
+      const before = this.hp;
+      super.hurtPlayer(...args);
+      if (!args[1] || args[1] === this.raid.boss) this.raid.supportThreat(before - this.hp);
+    }
+  };
+}
+
 // All native overrides are confined to this run. In particular the original
 // Castle boss AI, drops, party multiplier and story hooks are unchanged.
 export function raidBattle(Game, nextExp, effects) {
-  return class RaidBattle extends Game {
+  return class RaidBattle extends threatBattle(Game) {
     prepareRaid(job, tanks) {
       this.localStageLoot = this.serverLoot = this.serverDrops = false;
       this.raid = new DarkLordRaid(this, effects(this), {job, tanks});
@@ -389,36 +429,6 @@ export function raidBattle(Game, nextExp, effects) {
       return enemy;
     }
     bossBrain() { return this.raid; }
-    bossTarget() { return this.raid.target(); }
-    chaseTarget(enemy) {
-      const target = this.bossTarget();
-      if (!target) return super.chaseTarget(enemy);
-      enemy.netTo = target.mid;
-      return target.pos();
-    }
-    applyStatus(enemy, status) {
-      super.applyStatus(enemy, status);
-      if (status.src === "provoke" && status.mark && enemy === this.raid.boss) this.raid.provoke();
-    }
-    addChargeBuff(effect, amount, skill, ...rest) {
-      super.addChargeBuff(effect, amount, skill, ...rest);
-      if (effect === "targets" && skill === "crazy_uproar") this.raid?.shout();
-    }
-    receiveParty(effect, x, y, source) {
-      this.healer = source;
-      try { super.receiveParty(effect, x, y); }
-      finally { this.healer = undefined; }
-    }
-    healPlayer(amount) {
-      const before = this.hp;
-      super.healPlayer(amount);
-      this.raid?.supportThreat(this.hp - before, this.healer);
-    }
-    hurtPlayer(...args) {
-      const before = this.hp;
-      super.hurtPlayer(...args);
-      this.raid.supportThreat(before - this.hp);
-    }
     takeDealt() { return this.raid.takeDamage(); }
     netKilled() {} // Only the host can decide if a hit passed the shield.
     netHit(enemy, amount, id) {
@@ -450,11 +460,11 @@ export function raidBattle(Game, nextExp, effects) {
   };
 }
 
-export function raidHud() {
+export function raidHud(name = () => "黑暗之王") {
   const root = document.createElement("div");
   root.id = "dark-lord-raid";
   root.hidden = true;
-  root.innerHTML = '<header><b>黑暗之王</b><progress max="1" aria-label="黑暗之王 HP"></progress><small></small></header><div><span></span><strong></strong></div><progress max="1"></progress>';
+  root.innerHTML = '<header><b>黑暗之王</b><progress max="1" aria-label="頭目 HP"></progress><small></small></header><div><span></span><strong></strong></div><progress max="1"></progress>';
   document.getElementById("hud").append(root);
   const title = root.querySelector("b");
   const threat = root.querySelector("span"), warning = root.querySelector("strong"), bar = root.querySelector(":scope > progress");
@@ -464,12 +474,13 @@ export function raidHud() {
     destroy: () => root.remove(),
     status(text, label, kind, fill, boss, tank) {
       root.hidden = false;
-      const heading = tank ? "黑暗之王 · 坦克姿態" : "黑暗之王";
+      const heading = name(boss) + (tank ? " · 坦克姿態" : "");
       if (title.textContent !== heading) title.textContent = heading;
       if (root.dataset.phase !== kind) root.dataset.phase = kind;
       if (threat.textContent !== text) threat.textContent = text;
       if (warning.textContent !== label) warning.textContent = label;
-      hp.value = boss.hp / boss.maxHp;
+      hp.hidden = total.hidden = !boss;
+      hp.value = boss ? boss.hp / boss.maxHp : 0;
       const ratio = Math.ceil(hp.value * 100) + "%";
       if (total.textContent !== ratio) total.textContent = ratio;
       bar.hidden = kind === "normal";
