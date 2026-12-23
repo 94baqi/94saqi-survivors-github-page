@@ -118,3 +118,23 @@ test("expedition labels follow the locale without changing the raid data", async
   assert.match(raidTankOption(), /坦克姿態/);
   assert.equal(uiText(ABYSS_LEVELS[0].name), "簡單");
 });
+
+test("2.8.0 and 2.7.0 keep their own Brazilian notes when shown on the same day", async t => {
+  const entries = [release, ...release.history];
+  const versions = ["2.8.0", "2.7.0"].map(version => entries.find(entry => entry.version === version));
+  const [current, previous] = versions;
+  assert.equal(current.date, previous.date);
+  assert.equal(current.translations["pt-BR"].length, 7);
+  assert.match(current.translations["pt-BR"][0], /Lago do Abismo/);
+  assert.match(current.translations["pt-BR"][1], /Postura de tanque.*15%.*20%/);
+  assert.match(current.translations["pt-BR"][3], /31 habilidades.*50%.*Guerra de Clãs/);
+  assert.match(previous.translations["pt-BR"][0], /Defesa do Acampamento Goblin/);
+  const news = await import(new URL("standalone-news.js?same-day-pt-br", root));
+  const fixture = { ...current, history: [previous] };
+  t.mock.method(globalThis, "fetch", async () => ({ ok: true, json: () => fixture }));
+  await news.loadStandaloneReleaseNotes();
+  const notes = news.standaloneReleaseNotes("pt-BR");
+  assert.doesNotMatch(notes, /\p{Script=Han}/u);
+  assert.equal(news.standaloneTodayReleases().length, 2);
+  assert.match(notes, /2\.8\.0.*Lago do Abismo.*2\.7\.0.*Defesa do Acampamento Goblin/s);
+});
