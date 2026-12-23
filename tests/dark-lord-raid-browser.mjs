@@ -208,7 +208,8 @@ try {
     await open(p);
     if(!await p.locator(".party-more").evaluate(el=>el.open))await p.locator(".party-more summary").click();
     await p.locator("#party-room-code").fill(code);
-    await p.locator("#party-room-code").press("Enter");
+    assert.equal(await p.locator("#party-room-code").inputValue(),code);
+    await action(p,"join").click();
     await p.locator(".party-members").waitFor({timeout:12000});
   }
   for(const p of [tank,healer])await join(p);
