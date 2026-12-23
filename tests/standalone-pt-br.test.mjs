@@ -92,3 +92,29 @@ test("advanced classes, including both performers, have Brazilian names and desc
   }
   assert.ok(seen.size >= 73);
 });
+
+test("2.7.0 includes all four pt-BR notes and both projectile speed bonuses", () => {
+  const entry = [release, ...release.history].find(item => item.version === "2.7.0");
+  const notes = entry.translations["pt-BR"];
+  assert.equal(notes.length, 4);
+  assert.match(notes[0], /Defesa do Acampamento Goblin/);
+  assert.match(notes[1], /15%.*45%/);
+  assert.match(notes[2], /Progresso não salvo.*Tentar de novo/);
+  assert.match(notes[3], /fim da batalha/);
+});
+
+test("expedition labels follow the locale without changing the raid data", async t => {
+  const { ABYSS_LEVELS, ABYSS_FLOORS } = await import(new URL("standalone-abyss-lake.js", root));
+  const { raidJobHint, raidTankOption } = await import(new URL("standalone-dark-lord-raid.js", root));
+  const original = globalThis.document;
+  t.after(() => { if (original) globalThis.document = original; else delete globalThis.document; });
+  globalThis.document = { documentElement: { lang: "pt-BR" } };
+  assert.deepEqual(ABYSS_LEVELS.map(level => uiText(level.name)), ["Fácil", "Normal", "Difícil"]);
+  for (const level of ABYSS_LEVELS) assert.match(uiText(level.note), /dificuldade para 5 jogadores/);
+  for (const floor of ABYSS_FLOORS) assert.match(uiText(floor.title), /Lago do Abismo/);
+  assert.match(raidTankOption(), /Postura de tanque/);
+  assert.match(raidJobHint({ job: "knight" }), /Provocar/);
+  document.documentElement.lang = "zh-TW";
+  assert.match(raidTankOption(), /坦克姿態/);
+  assert.equal(uiText(ABYSS_LEVELS[0].name), "簡單");
+});

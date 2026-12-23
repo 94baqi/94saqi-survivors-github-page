@@ -7,6 +7,14 @@
     "[修正] 更新後裝備消失：本機存檔寫入失敗時會自動重試。按下更新前會先確認進度已存好，存不進去就暫停更新並顯示「進度尚未存好」，可按「重試」。",
     "[改善] 戰鬥中更新：按下更新後若已進入戰鬥，不會中途重新載入，等戰鬥結束再提示。"
   ],
+  "translations": {
+    "pt-BR": [
+      "[Novo] Defesa do Acampamento Goblin: procure “Masmorra especial” na Praça da Fonte ou no Portão Sul. Defenda o acampamento por cerca de cinco minutos e enfrente o Líder Goblin. A resistência restante do acampamento define sua pontuação de 1 a 3 estrelas.",
+      "[Ajuste] Velocidade dos projéteis: Faca Envenenada, Arremessar Kunai, Arremessar Shuriken, flechas e outros disparos em linha reta, além de ataques básicos com armas de fogo, cajados e instrumentos, não têm mais cartas de velocidade separadas. Agora, as cartas de dano comuns também aceleram os projéteis em 15% e as lendárias, em 45%. Arremessar Huuma, Lança Bumerangue, Escudo Bumerangue e Arremesso de Machado mantêm as cartas de velocidade, pois ela também afeta o alcance.",
+      "[Correção] Equipamentos que sumiam após a atualização: se o jogo não conseguir salvar o progresso no dispositivo, ele tenta de novo automaticamente. Antes de atualizar, o jogo confirma se o progresso foi salvo. Se ainda houver erro, a atualização será pausada e você verá “Progresso não salvo”. Toque em “Tentar de novo”.",
+      "[Melhoria] Atualização durante a batalha: se você entrar em combate depois de tocar em “Atualizar”, o jogo aguardará o fim da batalha para avisar de novo, sem recarregar a página no meio da luta."
+    ]
+  },
   "history": [
     {
       "version": "2.6.0",
