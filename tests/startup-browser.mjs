@@ -64,7 +64,8 @@ try {
     // 127: its cards (standalone-xmas-cards.js) register with the other monster cards.
     // 128: the Dark Lord raid (standalone-dark-lord-raid.js) and Brazilian labels
     // (standalone-pt-br.js) are both imported by the party UI.
-    assert.ok(metrics.requests <= 128, "title request budget exceeded");
+    // 129: battle pacing (standalone-battle-pace.js) is shared by the engine and the renderer.
+    assert.ok(metrics.requests <= 129, "title request budget exceeded");
     // Worker responses can appear as already decompressed in Resource Timing.
     if (serviceWorkers === "block") assert.ok(metrics.bytes <= 4_000_000, "compressed title byte budget exceeded");
     console.log(metrics);
