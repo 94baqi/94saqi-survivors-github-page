@@ -469,8 +469,11 @@ class DefenseScene {
       card.dataset.id = op.id;
       card.title = `${i + 1} · ${op.name} · ${T(...ROLE_NOTES[op.rules.role])}`;
       card.addEventListener("pointerdown", event => this.cardDown(event, op.id));
-      // Keyboard and assistive technology send a click without a pointer.
-      card.addEventListener("click", event => { if (event.detail === 0) this.cardTap(op.id); });
+      // A touch click can have detail 0 even though pointerUp already handled
+      // the tap. Keep clicks without a pointer for keyboards and assistive tech.
+      card.addEventListener("click", event => {
+        if (event.detail === 0 && !event.pointerType) this.cardTap(op.id);
+      });
       this.deck.append(card);
       return [op.id, { card, cost, cover, hp, sp }];
     }));
