@@ -103,7 +103,7 @@ export function pushProgress(ms) {
 
 // Cards. Fire Pillar and Meteor Storm are the two fire spells of the RO card.
 export const NOVUS_BLIND = Object.freeze({ chance: .05, seconds: 3 });
-export const DETALE_WARD = Object.freeze({ chance: .07, seconds: 4 });
+export const DETALE_WARD = Object.freeze({ chance: .05, seconds: 2 });
 const wizardFire = new Set(["fire_pillar", "meteor_storm"]);
 
 export function registerAbyssCards(define, { hp, hpPct, regen, vit, haste, extra, text }) {
@@ -114,20 +114,20 @@ export function registerAbyssCards(define, { hp, hpPct, regen, vit, haste, extra
       `受到的魔法傷害 -${percent(amount)}`, `Dano mágico recebido -${percent(amount)}`, `受ける魔法ダメージ -${percent(amount)}`
     ))(.10),
     extra("magicWardChance", chance => text(
-      `${percent(chance)} de probabilidad al recibir daño mágico de ser inmune a la magia durante ${DETALE_WARD.seconds} s, incluido ese golpe. No funciona contra jugadores.`,
-      `${percent(chance)} chance when hit by magic to become immune to magic damage for ${DETALE_WARD.seconds} s, including that hit. Does not work against players.`,
-      `受到魔法傷害時，有 ${percent(chance)} 機率在 ${DETALE_WARD.seconds} 秒內免疫魔法傷害，包含該次傷害。對玩家無效。`,
-      `${percent(chance)} de chance ao receber dano mágico de ficar imune a dano mágico por ${DETALE_WARD.seconds} s, incluindo esse golpe. Não funciona contra jogadores.`,
-      `魔法ダメージを受けた時、${percent(chance)}の確率でその攻撃を含め${DETALE_WARD.seconds}秒間魔法ダメージを無効化。プレイヤーには無効。`
+      `${percent(chance)} de probabilidad al recibir daño mágico de ser inmune a la magia durante ${DETALE_WARD.seconds} s, incluido ese golpe.`,
+      `${percent(chance)} chance when hit by magic to become immune to magic damage for ${DETALE_WARD.seconds} s, including that hit.`,
+      `受到魔法傷害時，有 ${percent(chance)} 機率在 ${DETALE_WARD.seconds} 秒內免疫魔法傷害，包含該次傷害。`,
+      `${percent(chance)} de chance ao receber dano mágico de ficar imune a dano mágico por ${DETALE_WARD.seconds} s, incluindo esse golpe.`,
+      `魔法ダメージを受けた時、${percent(chance)}の確率でその攻撃を含め${DETALE_WARD.seconds}秒間魔法ダメージを無効化。`
     ))(DETALE_WARD.chance),
   ]);
   define(4384, "hydrolancer", "accessory", [
     extra("spellBreakChance", chance => text(
-      `${percent(chance)} de probabilidad de anular un golpe mágico. No funciona contra jugadores.`,
-      `${percent(chance)} chance to cancel a magic hit. Does not work against players.`,
-      `受到魔法傷害時，有 ${percent(chance)} 機率抵銷該次傷害。對玩家無效。`,
-      `${percent(chance)} de chance de anular um golpe mágico. Não funciona contra jogadores.`,
-      `魔法ダメージを受けた時、${percent(chance)}の確率でそのダメージを無効化。プレイヤーには無効。`
+      `${percent(chance)} de probabilidad de anular un golpe mágico.`,
+      `${percent(chance)} chance to cancel a magic hit.`,
+      `受到魔法傷害時，有 ${percent(chance)} 機率抵銷該次傷害。`,
+      `${percent(chance)} de chance de anular um golpe mágico.`,
+      `魔法ダメージを受けた時、${percent(chance)}の確率でそのダメージを無効化。`
     ))(.08),
   ]);
   define(4378, "acidus", "shoes", [hpPct(.08)]);
@@ -143,11 +143,11 @@ export function registerAbyssCards(define, { hp, hpPct, regen, vit, haste, extra
   define(4382, "novus_yellow", "armor", [hp(60), regen(1)]);
   define(4383, "novus", "armor", [
     extra("counterBlindChance", chance => text(
-      `${percent(chance)} de probabilidad al recibir un golpe físico de cegar al atacante ${NOVUS_BLIND.seconds} s: deambula sin atacar. No afecta a jefes.`,
-      `${percent(chance)} chance when physically hit to blind the attacker for ${NOVUS_BLIND.seconds} s, so it wanders without attacking. Bosses are immune.`,
-      `受到物理傷害時，有 ${percent(chance)} 機率致盲攻擊者 ${NOVUS_BLIND.seconds} 秒，使其四處遊蕩、不攻擊。對頭目無效。`,
-      `${percent(chance)} de chance ao receber um golpe físico de cegar o atacante por ${NOVUS_BLIND.seconds} s: ele vagueia sem atacar. Não afeta chefes.`,
-      `物理ダメージを受けた時、${percent(chance)}の確率で攻撃者を${NOVUS_BLIND.seconds}秒間暗闇にし、攻撃せずさまよわせる。ボスには無効。`
+      `${percent(chance)} de probabilidad al recibir un golpe físico de cegar al atacante ${NOVUS_BLIND.seconds} s: deambula sin atacar. No afecta a jefes ni jugadores.`,
+      `${percent(chance)} chance when physically hit to blind the attacker for ${NOVUS_BLIND.seconds} s, so it wanders without attacking. Bosses and players are immune.`,
+      `受到物理傷害時，有 ${percent(chance)} 機率致盲攻擊者 ${NOVUS_BLIND.seconds} 秒，使其四處遊蕩、不攻擊。對頭目和玩家無效。`,
+      `${percent(chance)} de chance ao receber um golpe físico de cegar o atacante por ${NOVUS_BLIND.seconds} s: ele vagueia sem atacar. Não afeta chefes nem jogadores.`,
+      `物理ダメージを受けた時、${percent(chance)}の確率で攻撃者を${NOVUS_BLIND.seconds}秒間暗闇にし、攻撃せずさまよわせる。ボスとプレイヤーには無効。`
     ))(NOVUS_BLIND.chance),
   ]);
   define(4385, "dragon_egg", "accessory", [
@@ -159,21 +159,24 @@ export function registerAbyssCards(define, { hp, hpPct, regen, vit, haste, extra
   ]);
 }
 
-export const abyssCardDamage = (ext, hit) =>
-  ext.wizardFireDamage && !hit.final && wizardFire.has(hit.src) ? 1 + ext.wizardFireDamage : 1;
+export const wizardFireFactor = (stats, skill) =>
+  stats.wizardFireDamage && wizardFire.has(skill) ? 1 + stats.wizardFireDamage : 1;
+export const abyssCardDamage = (ext, hit) => hit.final ? 1 : wizardFireFactor(ext, hit.src);
 
 // True when a magic hit does nothing. Detardeurus's ward outlasts the hit that
-// raised it; Hydrolancer only breaks that one spell.
-export function abyssMagicWard(game, random) {
-  if (game.guildWar || game.pvp) return false;
-  if (game.magicWardUntil > game.time) return true;
-  const { magicWardChance = 0, spellBreakChance = 0 } = game.stats.ext;
-  if (magicWardChance && random() < magicWardChance) {
-    game.magicWardUntil = game.time + DETALE_WARD.seconds;
+// raised it; Hydrolancer only breaks that one spell. The battle service applies
+// the same rule to duels and guild wars, where `target` is a seat and `second`
+// is 1000 because its clock runs in milliseconds.
+export function magicWarded(target, stats, now, random, second = 1) {
+  if (target.magicWardUntil > now) return true;
+  const { magicWardChance = 0, spellBreakChance = 0 } = stats;
+  if (magicWardChance > 0 && random() < magicWardChance) {
+    target.magicWardUntil = now + DETALE_WARD.seconds * second;
     return true;
   }
   return spellBreakChance > 0 && random() < spellBreakChance;
 }
+export const abyssMagicWard = (game, random) => magicWarded(game, game.stats.ext, game.time, random);
 
 export function abyssCardCounter(game, attacker, random) {
   const { counterBlindChance = 0 } = game.stats.ext;

@@ -3338,9 +3338,7 @@ dropPickup(e,t,s,n,o=0,i=-1,r="",l=!1){if(e==="egg")this.partyEggs?.dropped.add(
       return;
     }
     if (magic && !s && e > 0 && abyssMagicWard(this,ge)) {
-      const effect = xt("str_guardstance",n.x,n.y);
-      if (effect) this.addFx(effect);
-      H.play("ef_shieldpress",.3,2);
+      magicWardFx(this,n);
       return;
     }
     if(e>0&&!(this.timeStopUntil>this.time)&&this.tryMayaCounter(t))return;
@@ -9700,6 +9698,7 @@ function createStandaloneCoop(game, character, members) {
       chest:(cards,done)=>{game.openingCost=0;game.state="levelup";_b(game,cards,0,pick=>{if(!pick)return;game.chooseChest(pick);done();});},
       close:()=>{rf();ve("skill-tip");},facing:()=>Ev(game.player.facingX,game.player.facingY)&7,
       healed:(actor,amount)=>game.addNumber(Math.ceil(amount),actor.x,actor.y,100,pM,1.8),
+      magic:src=>!!we[src]?.tags?.includes("magic"),warded:actor=>magicWardFx(game,actor),
       miss:actor=>{game.addFx(hd(ze("fx_miss",actor.x,actor.y-95,{add:!1,ms:600}),95));if(actor===game.player){const value=game.stats.ext.dodgeDmg;if(value)game.addBuff("dodgeDmg",value,CP,"g_trickery");castMarionetteOnDodge(game);}},
       react:(enemy,amount)=>{game.castDarkLordMeteor(enemy);game.applyNightmareCurse(enemy);game.applyKillerMantisBleed(enemy);for(const weapon of game.weapons)if(game.canUseRunWeapon(weapon))weapon.onPlayerHit(game,enemy);game.reflectHighOrcHit(enemy,amount);xmasIceTitanGuard(game,enemy);const buff=game.buffs.get("reduction");if(game.stats.endureReflect>0&&buff?.skill==="endure"&&buff.until>game.time)subtractEnemyHp(game,enemy,Math.max(1,Math.round(amount*game.stats.endureReflect)));},
       cast:weapon=>{const id=nc(weapon.id)&&game.weaponBasic?game.weaponBasic:game.coldClone(weapon.id)?"coldbolt":weapon.id;return ["firedBow"in weapon&&weapon.firedBow?id+Tv:id,weapon.level,bU(weapon.shot)];},
@@ -10102,6 +10101,11 @@ function warCharacter({name,look},build) {
   return hero;
 }
 
+function magicWardFx(game, actor) {
+  const effect = xt("str_guardstance",actor.x,actor.y);
+  if (effect) game.addFx(effect);
+  H.play("ef_shieldpress",.3,2);
+}
 ns.damageMult.push((game, _enemy, hit) => prisonCardDamage(game.stats.ext, hit) * abyssCardDamage(game.stats.ext, hit));
 ns.hit.push((game, enemy, damage, hit) => prisonCardHit(game, enemy, damage, hit, {
   tags: we[hit.src]?.tags, race: jr[enemy.def.id]?.race, random: ge,
