@@ -10,6 +10,17 @@
     "[改善] 特殊副本選單：改為可捲動的清單，並預選上次挑戰的副本。",
     "[改善] 倍速戰鬥：單人開 2／3 倍速時更順暢。手機持續跑不順時會自動降低張數與解析度，切回 1 倍速或離開戰鬥就會恢復。"
   ],
+  "translations": {
+    "pt-BR": [
+      "[Novo] Grande expedição ao Lago do Abismo: entre em “Masmorra especial” e explore a caverna subterrânea a sós ou em um grupo de até 5 jogadores, sem requisitos de entrada. Enfrente Acidus Dourado, Hidrolancer e Detardeurus, um por andar. Escolha entre três dificuldades e velocidades de 1× a 3×. O jogo não salva durante a expedição. Se fechar a página, você perderá tudo o que ganhou nessa partida.",
+      "[Novo] Postura de tanque: na grande expedição, o chefe persegue quem gera mais ameaça. Qualquer classe pode ativar a postura antes de partir. Ela multiplica a ameaça por 5 e reduz o dano recebido em 15% e o dano causado em 20%. Provocar, da linha de Espadachim, e Grito de Guerra, do Ferreiro, atraem o chefe por 5 segundos.",
+      "[Novo] Cartas do Lago do Abismo: chegaram 9 cartas. A Carta Detardeurus reduz em 10% o dano mágico recebido. Ao sofrer dano mágico, você também tem 5% de chance de ficar imune a esse tipo de dano por 2 segundos.",
+      "[Ajuste] Habilidades avançadas: o dano base de 31 habilidades de ataque aumentou em pelo menos 50%. Consulte os valores em “Wiki” → “Ajustes de equilíbrio”. A mudança não afeta a Guerra de Clãs, que receberá novas mecânicas nos próximos dias.",
+      "[Melhoria] Joalheiro: agora você pode criar várias gemas de uma vez. A qualidade de cada gema é sorteada separadamente, com as mesmas chances de antes. A aba “Engastar” também deixou de travar quando há muitos equipamentos.",
+      "[Melhoria] Masmorras especiais: agora você pode rolar a lista. Ao abrir o menu, a última masmorra que você enfrentou já vem selecionada.",
+      "[Melhoria] Velocidade de batalha: jogar a sós em 2× ou 3× ficou mais fluido. Se o celular continuar lento, o jogo reduzirá automaticamente a taxa de quadros e a resolução. Ambas voltarão ao normal quando você retornar a 1× ou sair da batalha."
+    ]
+  },
   "history": [
     {
       "version": "2.7.0",
@@ -19,7 +30,15 @@
         "[調整] 投射速度：毒刃、苦無、手裡劍、箭類等直射技能，以及槍、法杖、樂器等普攻，不再出現單獨的速度卡。改為選傷害卡時同時提高投射速度，普通 +15%，傳說 +45%。投擲風魔飛鏢、投擲長矛攻擊、迴旋盾擊和回力斧仍有獨立的速度卡，因為速度會影響它們飛多遠。",
         "[修正] 更新後裝備消失：本機存檔寫入失敗時會自動重試。按下更新前會先確認進度已存好，存不進去就暫停更新並顯示「進度尚未存好」，可按「重試」。",
         "[改善] 戰鬥中更新：按下更新後若已進入戰鬥，不會中途重新載入，等戰鬥結束再提示。"
-      ]
+      ],
+      "translations": {
+        "pt-BR": [
+          "[Novo] Defesa do Acampamento Goblin: procure “Masmorra especial” na Praça da Fonte ou no Portão Sul. Defenda o acampamento por cerca de cinco minutos e enfrente o Líder Goblin. A resistência restante do acampamento define sua pontuação de 1 a 3 estrelas.",
+          "[Ajuste] Velocidade dos projéteis: Faca Envenenada, Arremessar Kunai, Arremessar Shuriken, flechas e outros disparos em linha reta, além de ataques básicos com armas de fogo, cajados e instrumentos, não têm mais cartas de velocidade separadas. Agora, as cartas de dano comuns também aceleram os projéteis em 15% e as lendárias, em 45%. Arremessar Huuma, Lança Bumerangue, Escudo Bumerangue e Arremesso de Machado mantêm as cartas de velocidade, pois ela também afeta o alcance.",
+          "[Correção] Equipamentos que sumiam após a atualização: se o jogo não conseguir salvar o progresso no dispositivo, ele tenta de novo automaticamente. Antes de atualizar, o jogo confirma se o progresso foi salvo. Se ainda houver erro, a atualização será pausada e você verá “Progresso não salvo”. Toque em “Tentar de novo”.",
+          "[Melhoria] Atualização durante a batalha: se você entrar em combate depois de tocar em “Atualizar”, o jogo aguardará o fim da batalha para avisar de novo, sem recarregar a página no meio da luta."
+        ]
+      }
     },
     {
       "version": "2.6.0",
