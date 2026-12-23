@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { abyssBattle, BOSS_SECS, FLOOR_BREAK, FLOOR_SECS } from "../ro-survivors-frontend-2026-12-02/standalone-abyss-raid.js";
-import { ABYSS_FLOORS, ABYSS_LEVELS, ABYSS_STAGE } from "../ro-survivors-frontend-2026-12-02/standalone-abyss-lake.js";
+import { ABYSS_BOSS_HIT, ABYSS_FLOORS, ABYSS_LEVELS, ABYSS_STAGE } from "../ro-survivors-frontend-2026-12-02/standalone-abyss-lake.js";
 import { keepPyramidPlayerOnSide } from "../ro-survivors-frontend-2026-12-02/standalone-pyramid.js";
 import { ABYSS_RAID, DARK_LORD_RAID, PARTY_STAGES, isRaidStage, partyRoomLimit, raidTrip, validatePartyTrip } from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
@@ -79,6 +79,7 @@ test("each level has one strength for any party, from five players up", () => {
     assert.ok(Math.abs(level.boss / five.boss / times - 1) < .02, level.name);
   }
   for (const key of ["hp", "boss", "damage", "loot"]) assert.ok(easy[key] < standard[key] && standard[key] < hard[key], key);
+  assert.deepEqual(ABYSS_STAGE.bossDmg, Object.fromEntries(ABYSS_STAGE.bosses.map(({ id }) => [id, ABYSS_BOSS_HIT])));
   ABYSS_LEVELS.forEach((level, raid) => {
     const { game } = run({}, [], { raid });
     assert.deepEqual([game.raid.scale, game.raid.loot, game.mobDmg], [level, level.loot, level.damage]);

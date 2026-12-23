@@ -26,6 +26,8 @@ export const ABYSS_LEVELS = Object.freeze([
   { name: "標準", note: "約五人強度的 2 倍", count: 2.5, hp: 8.2, boss: 13.4, damage: 2.5, loot: 2 },
   { name: "困難", note: "約五人強度的 3 倍", count: 2.5, hp: 11.6, boss: 18.8, damage: 3.2, loot: 3, rolls: 1 },
 ].map(Object.freeze));
+// Floor bosses hit this much harder than the damage of the level.
+export const ABYSS_BOSS_HIT = 2;
 export const abyssLevel = diff => ABYSS_LEVELS[diff?.raid] ?? ABYSS_LEVELS[1];
 
 export const ABYSS_MONSTERS = [
@@ -66,6 +68,7 @@ export const ABYSS_STAGE = {
     { from: 450, to: 720, pool: ["ferus", "ferus_green", "acidus_silver", "novus", "ferus_green", "dragon_egg"], perSecond: 4.5, maxAlive: 230 },
   ],
   bosses: [{ t: 180, id: "acidus" }, { t: 360, id: "hydrolancer" }, { t: 540, id: "detale" }],
+  bossDmg: { acidus: ABYSS_BOSS_HIT, hydrolancer: ABYSS_BOSS_HIT, detale: ABYSS_BOSS_HIT },
   mobCurve: { like: "payon_cave", mult: 1.3 * 1.15 * 1.1 * 1.12 ** 10, hpMult: 1.4641 },
   ramp: { hp: .104, damage: .3, gems: .25, full: 450, early: { hp: .24, until: 60 } },
   climb: 2.059, hpClimb: 2.091, mobHp: .791, mobAtk: .857, mobDmg: .75, gemExp: 1.38,

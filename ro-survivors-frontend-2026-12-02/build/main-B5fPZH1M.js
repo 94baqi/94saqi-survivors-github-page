@@ -20,7 +20,7 @@ import { BIOLAB_AURA } from "../standalone-biolab-aura.js";
 import { DOPPELGANGER_FRENZY, expireDoppelgangerFrenzy, activateBossFury, bossAttackRate, captureBossFury, restoreBossFury, limitFuryDamage as nativeFuryLimit, inFuryBurst } from "../standalone-boss-fury.js";
 import { TIME_STOP, startTimeStop, updateClockCast, releaseTimeStop, captureTimeStop, restoreTimeStop } from "../standalone-time-stop.js";
 import { BIOLAB_ID, BIOLAB_NAME, BIOLAB_PREREQUISITE, BIOLAB_STORY_ID, BIOLAB_TRAITS, createLabHeal, resumeBiolab, spawnBiolabPair } from "../standalone-biolab.js";
-import { ABYSS_FLOORS, ABYSS_LEVELS, abyssLevel, ABYSS_RAID_NAME, ABYSS_ID, ABYSS_NAME, ABYSS_TRAITS, ABYSS_HINT, FIRE_BREATH, DARK_BREATH, DRAGON_FEAR, HEADS, headAngles, pushProgress, abyssCardDamage, abyssMagicWard, abyssCardCounter } from "../standalone-abyss-lake.js";
+import { ABYSS_FLOORS, ABYSS_LEVELS, ABYSS_BOSS_HIT, abyssLevel, ABYSS_RAID_NAME, ABYSS_ID, ABYSS_NAME, ABYSS_TRAITS, ABYSS_HINT, FIRE_BREATH, DARK_BREATH, DRAGON_FEAR, HEADS, headAngles, pushProgress, abyssCardDamage, abyssMagicWard, abyssCardCounter } from "../standalone-abyss-lake.js";
 import { PRISON_ID, PRISON_NAME, PRISON_TRAITS, PRISON_HINT, KNIGHTS_ID, KNIGHTS_NAME, KNIGHTS_TRAITS, KNIGHTS_HINT, ALICE_EGG, ALICE_PET, ALIZA_EGG, ALIZA_PET, ZEALOTUS_EGG, ZEALOTUS_PET, lanceFormation, hallClearIds, hallChronicle, resumeKnightsHall, applyKnightsCardStats, prisonCardDamage, prisonCardHit, prisonCardCounter, variableCastFactor, aliceHitFactor, isMagicBurst, WHIP, whipSwing, CHAINS, chainAngles, darkWaveAngles } from "../standalone-glast-heim.js";
 import { createBiolabStory } from "../standalone-biolab-story.js";
 import { CLOCK_TOWER_ID, CLOCK_TOWER_NAME, CLOCK_TOWER_TRAITS } from "../standalone-clock-tower.js";
@@ -10693,7 +10693,7 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
     const group=partyRoom();
     // Start from the party's current goal when there is one.
     if(group?.room.trip?.stage===ABYSS_RAID){const {pace,raid}=group.room.trip.diff;abyssPick={pace,raid};}
-    const levelNote=()=>{const {note,hp,boss,damage,loot,rolls}=ABYSS_LEVELS[abyssPick.raid];return `${note} · 小怪 HP ×${hp} · 頭目 HP ×${boss} · 傷害 ×${damage} · 掉率 ×${loot}${rolls?` · 頭目多判定 ${rolls} 次掉寶`:""}`;};
+    const levelNote=()=>{const {note,hp,boss,damage,loot,rolls}=ABYSS_LEVELS[abyssPick.raid];return `${note} · 小怪 HP ×${hp} · 頭目 HP ×${boss} · 小怪傷害 ×${damage} · 頭目傷害 ×${damage*ABYSS_BOSS_HIT} · 掉率 ×${loot}${rolls?` · 頭目多判定 ${rolls} 次掉寶`:""}`;};
     const choices=(key,values)=>`<div class="diff-bank"><div class="seg">${values.map(([value,label])=>`<button type="button" class="ro-btn small${abyssPick[key]===value?" active":""}" aria-pressed="${abyssPick[key]===value}" data-raid-${key}="${value}">${label}</button>`).join("")}</div></div>`;
     const loot=xG(abyss),portrait=Tt(abyss.mvp.id,2);
     const floorBoss=(id,floor)=>{const img=Tt(id);return `<div class="stg-boss${id===abyss.mvp.id?" mvp":""}" data-mob="${id}"><span class="stg-boss-face">${img?`<img src="${img}" alt="">`:"?"}</span><b>${jo(uu(id))}</b><small>${floor} 樓${id===abyss.mvp.id?" · MVP":""}</small></div>`;};
