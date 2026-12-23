@@ -7,6 +7,32 @@
     "[修正] 更新後裝備消失：本機存檔寫入失敗時會自動重試。按下更新前會先確認進度已存好，存不進去就暫停更新並顯示「進度尚未存好」，可按「重試」。",
     "[改善] 戰鬥中更新：按下更新後若已進入戰鬥，不會中途重新載入，等戰鬥結束再提示。"
   ],
+  "translations": {
+    "en": [
+      "[New] Goblin Camp Defense: play this tower defense mini-game from “Special Dungeon” in the Fountain Plaza or at the South Gate. Hold the camp for about five minutes, face the goblin leader and earn one to three stars for the durability you have left.",
+      "[Changed] Projectile speed: direct shots such as Venom Knife, kunai, shuriken and arrows, and basic attacks with guns, staves and instruments, no longer offer separate speed cards. Damage cards now raise projectile speed too: Common +15%, Legendary +45%. Throw Huuma Shuriken, Spear Boomerang, Shield Boomerang and Tomahawk keep their speed cards because speed changes how far they fly.",
+      "[Fixed] Gear missing after an update: local saves now retry automatically if writing fails. The game confirms your progress is saved before updating. If it can't save, the update pauses and shows a notice with a “Retry” button.",
+      "[Improved] Updating during battle: if you enter a battle after pressing update, the game no longer reloads midway. It asks again when the battle ends."
+    ],
+    "es": [
+      "[Nuevo] Defensa del Campamento Goblin: juega a este minijuego de defensa de torres desde “Mazmorra especial” en la Plaza de la Fuente o la Puerta Sur. Defiende el campamento unos cinco minutos, enfréntate al líder goblin y gana de una a tres estrellas según la resistencia que te quede.",
+      "[Cambio] Velocidad de proyectil: los disparos directos, como cuchillo venenoso, kunai, shuriken y flechas, y los ataques básicos con armas de fuego, bastones e instrumentos ya no tienen cartas de velocidad aparte. Las cartas de daño también suben la velocidad: Común +15%, Legendaria +45%. El shuriken Huuma, la lanza bumerán, el escudo bumerán y el tomahawk conservan sus cartas, porque la velocidad cambia su alcance.",
+      "[Corrección] Equipo perdido tras actualizar: si falla el guardado local, el juego lo reintenta solo. Antes de actualizar confirma que tu progreso está guardado. Si no puede, detiene la actualización y muestra un aviso con el botón “Reintentar”.",
+      "[Mejora] Actualizar en combate: si entras en combate tras pulsar actualizar, el juego ya no se recarga a mitad. Vuelve a avisar al terminar."
+    ],
+    "ja": [
+      "[追加] ゴブリンキャンプ防衛戦：噴水広場か南門の「特殊ダンジョン」から遊べるタワーディフェンスのミニゲームです。約5分間キャンプを守ってゴブリンリーダーに挑み、残った耐久に応じて星1～3つを獲得できます。",
+      "[調整] 弾速：ベナムナイフ、苦無、手裏剣、矢などの直射スキルと、銃、杖、楽器などの通常攻撃では、単独の速度カードが出なくなりました。代わりにダメージカードで弾速も上がります（コモン+15%、レジェンダリー+45%）。風魔手裏剣投げ、スピアブーメラン、シールドブーメラン、トマホークは、速度で飛距離が変わるため速度カードが残ります。",
+      "[修正] 更新後に装備が消える問題：ローカルセーブの書き込みに失敗すると自動で再試行します。更新の前に進行が保存されたことを確認し、保存できなければ更新を止めて通知と「再試行」ボタンを表示します。",
+      "[改善] 戦闘中の更新：更新を押した後に戦闘へ入っても、途中で再読み込みしません。戦闘が終わってから改めてお知らせします。"
+    ],
+    "pt-BR": [
+      "[Novo] Defesa do Acampamento Goblin: jogue este minijogo de defesa de torres em “Masmorra especial”, na Praça da Fonte ou no Portão Sul. Defenda o acampamento por cerca de cinco minutos, enfrente o líder goblin e ganhe de uma a três estrelas conforme a resistência restante.",
+      "[Ajuste] Velocidade dos projéteis: disparos diretos, como faca envenenada, kunai, shuriken e flechas, e ataques básicos com armas de fogo, cajados e instrumentos não têm mais cartas separadas de velocidade. As cartas de dano também aumentam a velocidade: Comum +15%, Lendária +45%. Shuriken Huuma, lança bumerangue, escudo bumerangue e tomahawk mantêm essas cartas, porque a velocidade muda o alcance.",
+      "[Correção] Equipamento perdido após atualizar: se o salvamento local falhar, o jogo tenta de novo sozinho. Antes de atualizar, ele confirma que o progresso foi salvo. Se não conseguir, pausa a atualização e mostra um aviso com o botão “Tentar de novo”.",
+      "[Melhoria] Atualização em combate: se você entrar em combate depois de tocar em atualizar, o jogo não recarrega mais no meio. Ele avisa de novo quando o combate acabar."
+    ]
+  },
   "history": [
     {
       "version": "2.6.0",
@@ -24,6 +50,42 @@
         "[新增] 分站自製素材：自架站可將素材放進 `custom-assets/`，部署時自動套用，不影響 Auto Sync。做法請見 GitHub 專案的說明文件。"
       ],
       "translations": {
+        "en": [
+          "[New] Glast Heim Underprison 2F (T4, Lv 72–76): defeat Dark Illusion in Glast Heim Chivalry 1F and reach 610 GS to challenge Zealotus alone or in a party.",
+          "[New] Shared world boss: opens at 30 minutes past every hour. Up to 100 players per map hunt the same Maya. Enter from “Special Dungeon” at the South Gate, alone or with your party. Her attack is three times that of the dungeon boss, and the fight goes on while you choose cards.",
+          "[New] World boss parties: party members share a map, heal and buff each other and can use party chat. If you fall first, press “Rejoin party” to rejoin. Your hunt points are kept.",
+          "[Changed] Dungeon boss: the former world boss now has this name. It opens every hour on the hour, and you still fight on your own map, alone or in a party. Shared HP, rankings and rewards are separate for the two events.",
+          "[New] Prison cards: six new cards. For example, the Skeleton Prisoner Card has a 3% chance to put an attacker to sleep for 3 seconds when you take physical damage. Sleeping monsters wake when hit. Bosses are immune.",
+          "[New] Zealotus pet: defeating Zealotus has a 1% base chance to drop her egg, unless you already own her. When Loyal she gives +4% damage and +5% critical damage.",
+          "[New] T4 gear: Glast Heim Underprison 2F drops one-handed swords, spears and axes, revolvers and several mid and lower headgears. Skill affixes on this T4 headgear can roll second-job skills.",
+          "[Improved] Guild war cards: cards the battle server does not support yet are marked as unavailable. If an old setup has them, you can remove them all at once before entering. Saved records are kept.",
+          "[Fixed] Interrupted loading: failed downloads on the start screen or in the plaza are retried, and damaged files are downloaded again. If the game still won't open, press “Reload” in the same tab.",
+          "[New] Custom assets for self-hosted sites: put your files in `custom-assets/` and they are applied on deployment without affecting Auto Sync. See the project's guide on GitHub."
+        ],
+        "es": [
+          "[Nuevo] Prisión subterránea de Glast Heim 2F (T4, Lv 72–76): derrota a Dark Illusion en Caballería de Glast Heim 1F y alcanza 610 de GS para enfrentarte a Zealotus en solitario o en grupo.",
+          "[Nuevo] Jefe mundial compartido: abre a los 30 minutos de cada hora. Hasta 100 jugadores por mapa cazan a la misma Maya. Entra desde “Mazmorra especial” en la Puerta Sur, solo o con tu grupo. Su ataque triplica el del jefe de mazmorra y el combate sigue mientras eliges cartas.",
+          "[Nuevo] Grupos en el jefe mundial: los compañeros comparten mapa, curas, mejoras y chat de grupo. Si caes antes, pulsa “Volver con el grupo” para entrar de nuevo. Conservas tus puntos de cacería.",
+          "[Cambio] Jefe de mazmorra: es el antiguo jefe mundial con nuevo nombre. Abre cada hora en punto y sigues luchando en tu propio mapa, solo o en grupo. HP compartido, clasificación y recompensas van aparte en cada evento.",
+          "[Nuevo] Cartas de la prisión: seis cartas nuevas. Por ejemplo, la Carta Skeleton Prisoner tiene un 3% de probabilidad de dormir 3 segundos al atacante cuando recibes daño físico. Los monstruos despiertan al recibir daño. Los jefes son inmunes.",
+          "[Nuevo] Mascota Zealotus: al derrotarla hay un 1% base de obtener su huevo, si aún no la tienes. Leal, da +4% de daño y +5% de daño crítico.",
+          "[Nuevo] Equipo T4: la Prisión subterránea de Glast Heim 2F da espadas, lanzas y hachas de una mano, revólveres y varios tocados medios e inferiores. Los afijos de habilidad de estos tocados T4 pueden ser de segunda clase.",
+          "[Mejora] Cartas de la guerra de gremios: las que el servidor de combate aún no admite aparecen como no disponibles. Si una configuración antigua las incluye, puedes quitarlas todas de una vez antes de entrar. Los registros guardados se conservan.",
+          "[Corrección] Carga interrumpida: si falla la descarga de la pantalla inicial o la plaza, se reintenta y se vuelven a bajar los archivos dañados. Si el juego sigue sin abrir, pulsa “Recargar” en la misma pestaña.",
+          "[Nuevo] Recursos propios en sitios autoalojados: pon tus archivos en `custom-assets/` y se aplicarán al publicar sin afectar a Auto Sync. Consulta la guía del proyecto en GitHub."
+        ],
+        "ja": [
+          "[追加] グラストヘイム地下監獄 2F（T4、Lv 72～76）：グラストヘイム騎士団1Fでダークイリュージョンを倒し、GSが610に達すると、ソロかパーティでジェルツシュに挑めます。",
+          "[追加] 全員参加の世界ボス：毎時30分に開放され、1マップ最大100人で同じマヤを討伐します。南門の「特殊ダンジョン」から、ソロでもパーティでも入れます。攻撃力はダンジョンボスの3倍で、カード選択中も戦闘は止まりません。",
+          "[追加] 世界ボスのパーティ：仲間は同じマップに入り、回復と支援を共有し、パーティチャットも使えます。先に倒れても「仲間のもとへ戻る」で再入場でき、討伐ポイントは残ります。",
+          "[調整] ダンジョンボス：これまでの世界ボスの名前を変更しました。毎時0分に開放され、従来どおりソロかパーティで専用マップで戦います。共有HP、順位、報酬は2つのイベントで別々です。",
+          "[追加] 監獄カード：6種を追加しました。例えばスケルトンプリズナーカードは、物理ダメージを受けると3%の確率で攻撃者を3秒間眠らせます。眠ったモンスターはダメージで目を覚まし、ボスには効きません。",
+          "[追加] ジェルツシュのペット：倒すと1%の基本確率で卵が出ます。すでに持っている場合は出ません。親密なとき、ダメージ+4%、クリティカルダメージ+5%です。",
+          "[追加] T4装備：グラストヘイム地下監獄 2Fで片手剣、片手槍、片手斧、リボルバー、頭中段と下段の装備が手に入ります。これらのT4頭装備のスキル効果には二次職のスキルも付きます。",
+          "[改善] ギルド戦のカード選択：戦闘サーバーが未対応のカードは「未開放」と表示されます。古い設定に含まれる場合は入場前にまとめて外せ、保存した記録は残ります。",
+          "[修正] 読み込みの中断：起動画面や広場の素材のダウンロードに失敗すると自動で再試行し、壊れたファイルも取り直します。それでも開けないときは、同じタブで「再読み込み」を押してください。",
+          "[追加] 自作素材：自前のサイトでは `custom-assets/` に素材を置くと公開時に自動で適用され、Auto Syncには影響しません。方法はGitHubの説明をご覧ください。"
+        ],
         "pt-BR": [
           "[Novo] Prisão Subterrânea de Glast Heim 2F (T4, Nv. 72–76): derrote a Ilusão das Trevas na Cavalaria de Glast Heim 1F e alcance 610 de GS para enfrentar Zealotus a sós ou em grupo.",
           "[Novo] Chefe mundial: aos 30 minutos de cada hora, entre em “Masmorra especial” no Portão Sul, a sós ou com o grupo. Até 100 jogadores enfrentam a mesma Maya por mapa. Ela tem o triplo do ataque da chefe de masmorra. A luta continua enquanto você escolhe cartas.",

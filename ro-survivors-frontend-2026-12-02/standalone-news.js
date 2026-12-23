@@ -1,6 +1,7 @@
 // Keep the standalone announcement in release.json; the native news parser
 // renders it alongside the bundled original release history.
-let notes = "", brazilianNotes = "";
+let notes = "";
+const localizedNotes = {};
 let latestRelease = null;
 // The title screen's 今日更新 lists every release that shares the latest
 // release's date, newest first, so a second release on the same day does not
@@ -8,7 +9,7 @@ let latestRelease = null;
 let todayReleases = [];
 
 export function standaloneReleaseNotes(language) {
-  return language === "pt-BR" ? brazilianNotes : notes;
+  return localizedNotes[language] || notes;
 }
 
 export function standaloneLatestRelease() {
@@ -19,18 +20,30 @@ export function standaloneTodayReleases() {
   return todayReleases;
 }
 
+const languages = {
+  en: { heading: "Changes", separator: ", ", empty: "Today's updates can't be shown. Refresh later.",
+    date: (y, m, d) => y + "-" + m + "-" + d },
+  es: { heading: "Novedades", separator: ", ", empty: "No se pueden mostrar las novedades. Actualiza más tarde.",
+    date: (y, m, d) => d + "/" + m + "/" + y },
+  ja: { heading: "更新内容", separator: "、", empty: "今日の更新を表示できません。後で更新してください。",
+    date: (y, m, d) => y + "年" + Number(m) + "月" + Number(d) + "日" },
+  "pt-BR": { heading: "Novidades", separator: ", ", empty: "Não foi possível exibir as novidades. Atualize a página mais tarde.",
+    date: (y, m, d) => d + "/" + m + "/" + y },
+};
+
 function localizedRelease(entry, language) {
-  if (language !== "pt-BR") return entry;
+  const locale = languages[language];
+  if (!locale) return entry;
   const changes = entry.translations?.[language];
   const date = (entry.date ?? "").replace(/^(\d{4}) 年 (\d{1,2}) 月 (\d{1,2}) 日$/, (_, y, m, d) =>
-    d.padStart(2, "0") + "/" + m.padStart(2, "0") + "/" + y);
+    locale.date(y, m.padStart(2, "0"), d.padStart(2, "0")));
   // A fork may publish only the original notes or a partial translation.
   return { ...entry, date, changes: entry.changes.map((change, i) =>
     Array.isArray(changes) && typeof changes[i] === "string" && changes[i].trim() ? changes[i] : change) };
 }
 
 export function renderSplashRelease(release, root = globalThis.document?.getElementById("sp-today"), language) {
-  const pt = language === "pt-BR";
+  const locale = languages[language];
   const releases = Array.isArray(release) ? release.filter(Boolean)
     : !release ? [] : release === latestRelease && todayReleases.length ? todayReleases : [release];
   if (!root) return;
@@ -44,11 +57,11 @@ export function renderSplashRelease(release, root = globalThis.document?.getElem
   list.hidden = !releases.length;
   metadata.hidden = !releases.length;
   if (!releases.length) {
-    status.textContent = pt ? "Não foi possível exibir as novidades. Atualize a página mais tarde." : "今日更新暫時無法顯示，請稍後重新整理。";
+    status.textContent = locale?.empty ?? "今日更新暫時無法顯示，請稍後重新整理。";
     return;
   }
   const entries = releases.map(entry => localizedRelease(entry, language));
-  const versions = entries.map(entry => entry.version).join(pt ? ", " : "、");
+  const versions = entries.map(entry => entry.version).join(locale?.separator ?? "、");
   metadata.textContent = entries[0].date ? `${versions} — ${entries[0].date}` : versions;
   const document = root.ownerDocument;
   for (const change of entries.flatMap(entry => entry.changes)) {
@@ -111,7 +124,9 @@ export async function loadStandaloneReleaseNotes() {
       return [block];
     });
     notes = current + previous.join("");
-    brazilianNotes = entries.map(entry => releaseBlock(localizedRelease(entry, "pt-BR"), "Novidades")).join("");
+    for (const [language, locale] of Object.entries(languages)) {
+      localizedNotes[language] = entries.map(entry => releaseBlock(localizedRelease(entry, language), locale.heading)).join("");
+    }
     return notes;
   } catch {
     // A missing or invalid announcement must not prevent opening the game

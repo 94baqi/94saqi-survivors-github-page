@@ -131,8 +131,8 @@ export function openDefenseSquad(kit, roster, onStart) {
       const info = element("span", "td-pick-info");
       const role = element("span", `td-role ${rules.role}`, T(...ROLE_NAMES[rules.role]));
       info.append(element("b", "", op.name), element("small", "", op.jobName), role,
-        stats(T(`HP ${rules.maxHp}`, `生命 ${rules.maxHp}`), T(`ATK ${rules.atk}`, `攻擊 ${rules.atk}`)),
-        stats(T(`Cost ${rules.cost}`, `費用 ${rules.cost}`), T(`Block ${rules.block}`, `阻擋 ${rules.block}`)));
+        stats(T(`HP ${rules.maxHp}`, `生命 ${rules.maxHp}`, `HP ${rules.maxHp}`, `HP ${rules.maxHp}`, `HP ${rules.maxHp}`), T(`ATK ${rules.atk}`, `攻擊 ${rules.atk}`, `ATQ ${rules.atk}`, `ATK ${rules.atk}`, `攻撃 ${rules.atk}`)),
+        stats(T(`Cost ${rules.cost}`, `費用 ${rules.cost}`, `Custo ${rules.cost}`, `Coste ${rules.cost}`, `コスト ${rules.cost}`), T(`Block ${rules.block}`, `阻擋 ${rules.block}`, `Bloqueio ${rules.block}`, `Bloqueo ${rules.block}`, `ブロック ${rules.block}`)));
       card.append(canvas, info);
       card.title = T(...ROLE_NOTES[rules.role]);
       grid.append(card);
@@ -157,7 +157,7 @@ export function openDefenseSquad(kit, roster, onStart) {
       card.setAttribute("aria-pressed", chosen);
       card.classList.toggle("full", !chosen && squad.length >= SQUAD_LIMIT);
     }
-    count.textContent = T(`Squad ${squad.length}/${SQUAD_LIMIT}`, `已選 ${squad.length}/${SQUAD_LIMIT}`);
+    count.textContent = T(`Squad ${squad.length}/${SQUAD_LIMIT}`, `已選 ${squad.length}/${SQUAD_LIMIT}`, `Equipe ${squad.length}/${SQUAD_LIMIT}`, `Equipo ${squad.length}/${SQUAD_LIMIT}`, `選択中 ${squad.length}/${SQUAD_LIMIT}`);
     start.disabled = !squad.length;
   }
   const close = () => { window.removeEventListener("keydown", keys, true); overlay.remove(); };
@@ -478,7 +478,7 @@ class DefenseScene {
     this.facing.hidden = true;
     this.arrows = FACINGS.map((_, i) => {
       const arrow = button("td-arrow", "➤", () => this.confirm(i));
-      arrow.setAttribute("aria-label", T(`Face direction ${i + 1}`, `朝向 ${["右", "下", "左", "上"][i]}`));
+      arrow.setAttribute("aria-label", T(`Face direction ${i + 1}`, `朝向 ${["右", "下", "左", "上"][i]}`, `Virar para a direção ${i + 1}`, `Mirar en dirección ${i + 1}`, `向き ${["右", "下", "左", "上"][i]}`));
       arrow.addEventListener("pointerenter", () => this.turn(i));
       return arrow;
     });
@@ -577,7 +577,7 @@ class DefenseScene {
     const { T } = this;
     return {
       cooldown: T("Still recovering.", "還在再部署冷卻中。"), points: T("Not enough deployment points.", "部署費用不足。"),
-      limit: T(`Only ${DEPLOY_LIMIT} can be on the field.`, `場上最多 ${DEPLOY_LIMIT} 人。`),
+      limit: T(`Only ${DEPLOY_LIMIT} can be on the field.`, `場上最多 ${DEPLOY_LIMIT} 人。`, `Máximo de ${DEPLOY_LIMIT} em campo.`, `Máximo ${DEPLOY_LIMIT} en el campo.`, `戦場に出せるのは${DEPLOY_LIMIT}人までです。`),
     }[this.battle.blocked(id)] ?? null;
   }
 
@@ -1151,11 +1151,11 @@ class DefenseScene {
     const before = readRecord(this.kit.storage, this.kit.recordKey);
     if (won) writeRecord(this.kit.storage, this.kit.recordKey, { stars, lives: battle.lives });
     const row = element("div", "td-stars");
-    row.setAttribute("aria-label", T(`${stars} of 3 stars`, `${stars} 顆星，共 3 顆`));
+    row.setAttribute("aria-label", T(`${stars} of 3 stars`, `${stars} 顆星，共 3 顆`, `${stars} de 3 estrelas`, `${stars} de 3 estrellas`, `星3つ中${stars}つ`));
     for (let i = 0; i < 3; i++) row.append(element("span", i < stars ? "on" : "", "★"));
     const facts = element("p", "td-facts", T(
       `Camp ${battle.lives}/${LIVES} · Defeated ${battle.kills}/${battle.total} · ${clock(battle.time)}`,
-      `營地耐久 ${battle.lives}/${LIVES} · 擊倒 ${battle.kills}/${battle.total} · ${clock(battle.time)}`));
+      `營地耐久 ${battle.lives}/${LIVES} · 擊倒 ${battle.kills}/${battle.total} · ${clock(battle.time)}`, `Acampamento ${battle.lives}/${LIVES} · Derrotados ${battle.kills}/${battle.total} · ${clock(battle.time)}`, `Campamento ${battle.lives}/${LIVES} · Derrotados ${battle.kills}/${battle.total} · ${clock(battle.time)}`, `キャンプ ${battle.lives}/${LIVES} · 撃破 ${battle.kills}/${battle.total} · ${clock(battle.time)}`));
     const list = element("ol", "td-scores"), scores = [...this.damage].sort((a, b) => b[1] - a[1]);
     for (const [id, value] of scores) {
       const op = this.operators.find(other => other.id === id), item = element("li"), track = element("i");

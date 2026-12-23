@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { localizedAdminGift } from "../ro-survivors-frontend-2026-12-02/standalone-support-mail.js";
-import { uiText } from "../ro-survivors-frontend-2026-12-02/standalone-pt-br.js";
+import { loadUiText, uiText } from "../ro-survivors-frontend-2026-12-02/standalone-ui-text.js";
 import { partyErrorText } from "../ro-survivors-frontend-2026-12-02/standalone-party-client.js";
 import { extensions } from "../ro-survivors-frontend-2026-12-02/extensions/index.js";
 
@@ -36,7 +36,8 @@ test("Brazilian release notes retain the original order, badges and item counts"
   assert.match(pt, /- Original/);
   assert.equal(news.standaloneTodayReleases().length, 2);
   assert.equal(news.standaloneReleaseNotes("zh-TW"), original);
-  assert.equal(news.standaloneReleaseNotes("en"), original);
+  assert.match(news.standaloneReleaseNotes("en"), /^## 2\.6\.0 — 2026-12-22\n\n### Changes/);
+  assert.match(news.standaloneReleaseNotes("en"), /- one\n- two/, "an untranslated release keeps its original notes");
 });
 
 test("only the published admin gift is translated and its links and reward are unchanged", () => {
@@ -58,11 +59,12 @@ test("only the published admin gift is translated and its links and reward are u
   }
 });
 
-test("UI uses the selected locale, preserves player names and falls back on unknown keys", t => {
+test("UI uses the selected locale, preserves player names and falls back on unknown keys", async t => {
   const original = globalThis.document;
   t.after(() => { if (original) globalThis.document = original; else delete globalThis.document; });
   globalThis.document = { documentElement: { lang: "pt-BR" } };
   assert.equal(extensions.translate("pt-BR", "今日更新"), "Novidades de hoje");
+  await loadUiText("pt-BR");
   assert.equal(uiText("回到隊友身邊"), "Voltar para o grupo");
   assert.equal(uiText("選擇玩家 {0}", "組隊 $& {0}"), "Selecionar 組隊 $& {0}");
   assert.equal(uiText("unknown"), "unknown");

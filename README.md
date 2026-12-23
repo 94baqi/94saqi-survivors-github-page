@@ -1,5 +1,7 @@
 # RO Survivors github page 網頁版
 
+**繁體中文** · [English](README.en.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [日本語](README.ja.md)
+
 RO Survivors 是一款受《Ragnarok Online》啟發的生存動作遊戲。選擇職業、迎戰一波波怪物，並在升級時挑選技能。這個版本可直接在瀏覽器用訪客模式單機遊玩，免安裝、免註冊。
 此版本主打每個人可自架網站，存檔可自由匯入匯出帶著走，不怕關服。
 
@@ -316,6 +318,8 @@ Supabase 的[預設寄信服務](https://supabase.com/docs/guides/auth/auth-smtp
 主專案在 `dev` 分支開發，`main` 只放已發布的正式版本。Pull request 請選 `dev` 作為目標分支；送到 `main` 的 PR 若包含尚未上線的遊戲內容，檢查會失敗。
 
 `ro-survivors-frontend-2026-12-02/sw.js` 裡的 `SHELL`、`ASSETS`、`PRECACHE` 在 git 中是佔位值，由 `scripts/precache.py` 依實際檔案計算：本機伺服器 `serve_local.py` 每次送出 `sw.js` 時計算，部署時寫進發布的副本。修改遊戲檔案不必更新 `sw.js`，也不要提交算好的值，`npm run check:light` 會擋下。新增的頂層 `.js`、`.css`、`.json` 會自動列入離線快取。
+
+介面文字以繁體中文原文為鍵：用 `uiText()` 包起來，再加進 `standalone-ui-en.js`、`standalone-ui-es.js`、`standalone-ui-ja.js` 和 `standalone-ui-pt-br.js`。漏翻時 `npm test` 會指出來。
 
 ## MOD 與插件開發
 
