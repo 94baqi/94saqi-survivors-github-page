@@ -3509,10 +3509,13 @@ function bindStageTips(detail, lootTip, script) {
 // Update only that field on disk so starting a run never writes the shared stash.
 function rememberExpeditionStage(character, stageId) {
   const stage = zg(stageId);
-  if (!stage || stage.season || character.lastExpeditionStage === stage.id) return;
+  if (stage && !stage.season) rememberPickerChoice(character, "lastExpeditionStage", stage.id);
+}
+function rememberPickerChoice(character, field, id) {
+  if (!character || character[field] === id) return;
   const characters = Tn(), saved = characters.find(entry => entry.id === character.id);
   if (!saved) return;
-  character.lastExpeditionStage = saved.lastExpeditionStage = stage.id;
+  character[field] = saved[field] = id;
   sd(characters);
 }
 // Keep the chapter boundary after Goblin Throne even when a party filter
@@ -3527,7 +3530,7 @@ function expeditionPages(only) {
 }
 // Rotation switches the list between horizontal and vertical scrolling.
 function revealExpeditionSelection() {
-  document.querySelector("#stages:not(.hidden) #stg-list .sel")?.scrollIntoView({block:"nearest",inline:"nearest"});
+  document.querySelector(":is(#stages, #special-dungeons):not(.hidden) :is(#stg-list, #sd-list) .sel")?.scrollIntoView({block:"nearest",inline:"nearest"});
 }
 window.addEventListener("resize", revealExpeditionSelection);
 function EG(a,e,t){
@@ -10721,7 +10724,9 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
     }
   };
   for(const c of g("sd-list").querySelectorAll(".stg-card"))c.onclick=()=>select(c);
-  select(g("sd-list").querySelector(".stg-card.sel"));
+  // Open on the last dungeon this character left for. The offline plaza cannot start a hunt.
+  const lastDungeon=st(a)?.lastSpecialDungeon;
+  select((online||!huntModes[lastDungeon])&&[...g("sd-list").children].find(c=>c.dataset.stage===lastDungeon)||g("sd-list").firstElementChild);
   const close=()=>{cancelNest();hideTips();ve("special-dungeons")};
   g("sd-close").textContent=d("Cerrar");g("sd-close").onclick=close;
   const say=html=>qe(huntModes[chosen]?bossTitle(huntModes[chosen],S):antTitle,`<p>${html}</p>`,[{label:d("Vale"),primary:!0}]);
@@ -10734,6 +10739,7 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
   }
   goButton.onclick=()=>{
     if(goButton.disabled)return;
+    rememberPickerChoice(st(a),"lastSpecialDungeon",chosen);
     if(huntModes[chosen])return queryNest(true);
     if(chosen===TOWER_DEFENSE_STAGE){close();return go(a,TOWER_DEFENSE_STAGE);}
     if(chosen===DARK_LORD_RAID){
@@ -10748,8 +10754,9 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
     disarmWorldBossRun();close();OT({...Nr(),bank});go(a,Ou);
   };
   const card=()=>g("sd-list").querySelector(".stg-card.sel"),cards=()=>[...g("sd-list").querySelectorAll(".stg-card")],btns=()=>[...g("sd-detail").querySelectorAll("[data-bank]"),g("sd-go")];
-  ro("special-dungeons",p=>{const b=p.focused;if(b!=null&&b.classList.contains("stg-card")){if(p.kind==="move"){if(p.dy){const list=cards(),next=list[(list.indexOf(b)+(p.dy>0?1:list.length-1))%list.length];select(next),Ct(next)}else p.dx>0&&Ct(g("sd-go"));return!0}if(p.kind==="A")return Ct(g("sd-go")),!0;return!1}if(b&&btns().includes(b)){if(p.kind==="move")return p.dx&&Ct(Un(btns(),b,p.dx,0)??b),!0;if(p.kind==="B")return Ct(card()),!0;return!1}return p.kind==="move"||p.kind==="enter"?(Ct(card()),!0):!1},p=>p&&btns().includes(p)?[["A",p.textContent??""],["B","Volver"]]:[["A","Elegir"],["B","Cerrar"]]);
+  ro("special-dungeons",p=>{const b=p.focused;if(b!=null&&b.classList.contains("stg-card")){if(p.kind==="move"){const row=getComputedStyle(g("sd-list")).flexDirection==="row",[step,aside]=row?[p.dx,p.dy]:[p.dy,p.dx];if(step){const list=cards(),next=list[(list.indexOf(b)+(step>0?1:list.length-1))%list.length];select(next),Ct(next)}else aside>0&&Ct(g("sd-go"));return!0}if(p.kind==="A")return Ct(g("sd-go")),!0;return!1}if(b&&btns().includes(b)){if(p.kind==="move")return p.dx&&Ct(Un(btns(),b,p.dx,0)??b),!0;if(p.kind==="B")return Ct(card()),!0;return!1}return p.kind==="move"||p.kind==="enter"?(Ct(card()),!0):!1},p=>p&&btns().includes(p)?[["A",p.textContent??""],["B","Volver"]]:[["A","Elegir"],["B","Cerrar"]]);
   hideTips();gt("special-dungeons");
+  revealExpeditionSelection();
 }function zV(a){if(isStandaloneGame())return openSpecialDungeons(a);var c;const e=pt[Ou].bosses.length,t=((c=pt[Ou].arena)==null?void 0:c.chestCost)??1,n=`<div class="arena-info">${`<img class="arena-card" src="${menuCard(4147)}" alt="">`}<div><p>${d("Ms008 te reta a vencer a todos los jefes de Midgard a la vez.")}</p><ul>
     <li>${d("45 segundos de porings, con porings élite que sueltan cofres de {n} z.",{n:t})}</li>
     <li>${d("Al minuto salen a la vez todos los MVP y jefes ({n}), repartidos por el mapa, y vienen a por ti.",{n:e})}</li>
