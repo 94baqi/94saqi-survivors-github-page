@@ -59,7 +59,7 @@ try {
   const back = () => page.click("#wk-back");
   const chapter = id => page.click(`#wk-nav [data-sec="${id}"]`);
   const ids = await page.locator("#wk-nav [data-sec]").evaluateAll(nodes=>nodes.map(el=>el.dataset.sec));
-  assert.equal(new Set(ids).size,32);
+  assert.equal(new Set(ids).size,33);
   assert.ok(!ids.includes("knights"));
   assert.equal(await page.locator('#wk-select option[value="knights"]').count(),0);
   assert.equal(await detail.locator(".wk-featured button").count(),3);
@@ -91,6 +91,12 @@ try {
         assert.match(desc,/每一擊.*所有敵人/);
         assert.doesNotMatch(desc,/隨機落在/);
       }
+    }
+    if (id==="news") {
+      const tables = detail.locator(".wk-table");
+      assert.equal(await tables.nth(0).locator("tbody tr").count(),31);
+      assert.match(await tables.nth(0).innerText(),/螺旋擊刺\s+18\s+45\.9\s+×2\.55/);
+      assert.equal(await tables.nth(1).locator("tbody tr").count(),12);
     }
     if (id==="more") assert.ok(await detail.locator(".wk-ach").count() >= 158);
     if (id==="stages") {
