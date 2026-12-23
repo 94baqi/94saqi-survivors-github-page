@@ -16,7 +16,7 @@ import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 import { WebSocketServer, WebSocket } from "ws";
-import { DARK_LORD_RAID, partyRoomLimit, partyRoomMinimum, PARTY_VERSION, PARTY_LIMIT, PARTY_MAX_PACKET, PARTY_DEFAULT_TRIP, PARTY_HOST_MESSAGES, PARTY_TO_HOST, PARTY_WORLD_BOSS_STAGE, PARTY_SHARED_BOSS_STAGE, partyDecider,
+import { isRaidStage, partyRoomLimit, partyRoomMinimum, PARTY_VERSION, PARTY_LIMIT, PARTY_MAX_PACKET, PARTY_DEFAULT_TRIP, PARTY_HOST_MESSAGES, PARTY_TO_HOST, PARTY_WORLD_BOSS_STAGE, PARTY_SHARED_BOSS_STAGE, partyDecider,
   validatePartyProfile, validatePartyTrip, validateBattleData, validateSharedPartyLoot, validRoomCode, partyText } from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
 // An allowed origin is exact ("https://ro.example.com") or wildcards only its
@@ -86,7 +86,7 @@ export function createPartyServer({guildWar=null,worldBoss=null,sharedBoss=null,
   }
   const view = room => ({id:room.monitorId,v:room.version,code:room.code,phase:room.phase,leader:room.leader,host:room.host,
     trip:room.trip,run:room.run,...room.warWaiting?{warWaiting:true}:{},...room.quickQueue?{quickQueue:room.quickQueue}:{},...room.quick?{quick:true}:{},...room.mode==="pvp"?{mode:"pvp",pvpRulesVersion:PVP_RULES_VERSION,pvpRules:pvpRules(room),teamSize:pvpTeamSize(room),hosts:room.hosts,pvp:room.pvp?.view()}: {},members:[...room.members.values()].map(member => ({...memberView(member),online:live(member),ready:member.ready,...member.hunting?{hunting:true}:{},
-      ...room.trip.stage===DARK_LORD_RAID && member.raidTank && (member.ready || room.phase==="running") ? {raidTank:true} : {}}))});
+      ...isRaidStage(room.trip.stage) && member.raidTank && (member.ready || room.phase==="running") ? {raidTank:true} : {}}))});
   const broadcast = (room,message,except=0) => {for(const member of room.members.values())if(member.mid!==except)send(member,message);};
   const announce = room => broadcast(room,{t:"room",room:view(room)});
   const active = room => [...room.members.values()].filter(member => member.running && live(member));
@@ -638,7 +638,7 @@ export function createPartyServer({guildWar=null,worldBoss=null,sharedBoss=null,
         room.trip=trip;for(const other of room.members.values())other.ready=false;
       }else if(packet.t==="ready"){
         member.ready=packet.ready===true;member.hunting=null;
-        if(room.trip.stage===DARK_LORD_RAID)member.raidTank=member.ready && packet.raidTank===true;
+        if(isRaidStage(room.trip.stage))member.raidTank=member.ready && packet.raidTank===true;
       }else if(packet.t==="start"){
         if(member.mid!==room.leader)return reject("leader_only");
         // The shared pool can close while the party readies up or between runs.
