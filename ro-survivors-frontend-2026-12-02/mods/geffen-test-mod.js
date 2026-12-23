@@ -1,4 +1,4 @@
-/* RO Survivors「密穴測試場」MOD v1（MOD Loader 格式）
+/* RO Survivors「密穴測試場」MOD v2（MOD Loader 格式）
  * 廣場 NPC「密穴測試場」：點擊要輸入密碼 → 設定 → 進入「吉芬地下密穴 2 樓」真正的地圖。
  * 功能：技能測試場的「寶箱 5 樣(+10)」「開場 15 張升級卡」（選了技能才有）＋怪物種類／數量自選（原始數值或關卡強化數值）；
  *       全數擊敗後自動吸取掉落物並走遊戲正式結算，經驗／裝備／卡片／寶石照正常規則帶出。
@@ -10,7 +10,8 @@
   if (!mm) throw new Error("index.html 找不到 build/main-*.js");
   var main = get(mm[0]);
   function cap(re, name) { var m = main.match(re); if (!m) throw new Error("遊戲主程式找不到「" + name + "」（遊戲更新過，此 MOD 需要更新）"); return m; }
-  var PT = cap(/(\w+)\[s\]\|\|\(s="prontera"\);const m=\1\[s\]/, "關卡表")[1];
+  // 關卡表：新版寫法 if (!raid && !pt[s]) s="prontera"; 舊版寫法 pt[s]||(s="prontera")。兩種都認得
+  var pm = cap(/!(\w+)\[s\]\)\s*s\s*=\s*"prontera"|(\w+)\[s\]\|\|\(s="prontera"\)/, "關卡表"), PT = pm[1] || pm[2];
   var yv = cap(/async function (\w+)\(a,e,t=(\w+)\(\),s="prontera"/, "進場函式"), YV = yv[1], NR = yv[2];
   var ZI = cap(/async function (\w+)\(\.\.\.a\)\{if\(!(\w+)\)\{\2=!0;try\{await \w+\(\.\.\.a\)/, "進場守門函式")[1];
   var WE = cap(/if\((\w+)\[e\.id\]\.kind==="weapon"\)\{const t=this\.weapons/, "技能表")[1];
@@ -195,6 +196,7 @@ function panel() {
       var sp0 = W.spawnEnemy.bind(W);
       W.spawnEnemy = function () { var u = sp0.apply(null, arguments); if (u && u.def) { u.maxHp = u.hp = Math.max(1, Math.round(u.def.hp)); u.damage = u.def.damage; } return u; };
     }
+    if (P.god) set("god", true);   // 遊戲內建的無敵旗標：高攻擊 MVP 一擊也打不死
     if (P.mult > 1) { var dm0 = W.damageMultiplier.bind(W); W.damageMultiplier = function () { return dm0() * P.mult; }; }
     if (P.skill) {
       set("gainExp", nop); set("syncSkillDeity", nop);
@@ -370,5 +372,5 @@ function panel() {
   ];
   edits.forEach(function (e) { var c = main.split(e[0]).length - 1; if (c !== 1) throw new Error("主程式錨點出現 " + c + " 次（需恰好 1 次）：" + e[0].slice(0, 50)); });
 
-  ROMODS.register({ id: "gefftest", name: "密穴測試場", version: "1", data: { main: edits, css: css, js: "(" + panel.toString() + ")();" } });
+  ROMODS.register({ id: "gefftest", name: "密穴測試場", version: "2", data: { main: edits, css: css, js: "(" + panel.toString() + ")();" } });
 })();
