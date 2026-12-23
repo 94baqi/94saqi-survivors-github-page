@@ -65,7 +65,8 @@ async function hunter(job, name, viewport, touch = false) {
     t.openSpecialDungeons(c.id, undefined, () => null);
     document.querySelector('#sd-list [data-stage="shared_boss"]').click();
   }, [job, name]);
-  assert.deepEqual(await page.locator("#sd-list .stg-card b").allInnerTexts(), ["Ms008的挑戰", "世界王：蟻后", "副本王：蟻后"]);
+  assert.deepEqual(await page.locator("#sd-list .stg-card b").allInnerTexts(),
+    ["Ms008的挑戰", "世界王：蟻后", "副本王：蟻后", "哥布靈營地防衛戰", "大型遠征"]);
   await page.waitForFunction(() => !document.querySelector("#sd-go").disabled, undefined, { timeout: 15000 });
   const panel = await page.locator("#sd-detail").innerText();
   assert.match(panel, /同一張地圖迎戰同一隻蟻后，每張地圖最多 100 人/);
@@ -110,6 +111,11 @@ try {
   await Promise.all([a, b].map(async (p, i) => { await surfaced(p); await p.shot(["world-boss-arena-desktop.png", "world-boss-arena-phone.png"][i]); }));
   const fps = await Promise.all([a, b].map(p => p.page.evaluate(() => new Promise(done => { let n = 0; const t0 = performance.now(); const f = () => { n++; performance.now() - t0 < 3000 ? requestAnimationFrame(f) : done(n / 3); }; requestAnimationFrame(f); }))));
   console.log("Frames per second:", fps.map(n => n.toFixed(0)).join(" / "));
+
+  // A change in the dashboard reaches a running battle with the next report.
+  const { rules, version } = boss.manage("tester", { mode: "read" });
+  assert.equal(boss.manage("tester", { mode: "now", version, rules: { ...rules, attack: 600, size: 200 } }).error, undefined);
+  await Promise.all([a, b].map(p => p.page.waitForFunction(() => { const s = window.__arena.state(); return [6, 7.8].some(times => Math.abs(s.attack - times) < .04) && s.body.join() === "144,4,4"; }, undefined, { timeout: 15000 })));
 
   // With only the two browsers left they must draw each other.
   crowd.close(); crowd = null;

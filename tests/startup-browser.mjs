@@ -62,7 +62,9 @@ try {
     assert.ok(metrics.decodedBytes <= 9_000_000, "decoded title byte budget exceeded");
     // 126: the Snow Festival module (standalone-xmas.js) registers its stage at startup.
     // 127: its cards (standalone-xmas-cards.js) register with the other monster cards.
-    assert.ok(metrics.requests <= 127, "title request budget exceeded");
+    // 128: the Dark Lord raid (standalone-dark-lord-raid.js) and Brazilian labels
+    // (standalone-pt-br.js) are both imported by the party UI.
+    assert.ok(metrics.requests <= 128, "title request budget exceeded");
     // Worker responses can appear as already decompressed in Resource Timing.
     if (serviceWorkers === "block") assert.ok(metrics.bytes <= 4_000_000, "compressed title byte budget exceeded");
     console.log(metrics);

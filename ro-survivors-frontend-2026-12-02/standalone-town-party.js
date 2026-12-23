@@ -1,8 +1,7 @@
 import { uiText } from "./standalone-pt-br.js";
 import {appendGuildLabel, guildService} from "./standalone-guilds.js";
 import {DUEL_UI_ENABLED} from "./standalone-duel-protocol.js";
-import {pvpRoomLimit} from "./standalone-pvp-protocol.js";
-import {PARTY_LIMIT} from "./standalone-party-protocol.js";
+import {partyRoomLimit} from "./standalone-party-protocol.js";
 import {TOWN_INVITE_LIFETIME, validTownPartyMessage} from "./standalone-town-party-protocol.js";
 
 // Guest invitations use south-gate session IDs, never a possibly duplicated name.
@@ -70,7 +69,7 @@ export function mountTownPartyInvites({lobby,townFriends,getNetwork,getParty,sys
       const room=await party.ensureRoom();
       if(destroyed)return;
       if(!room){system(uiText("無法建立隊伍，請打開組隊視窗查看原因。"));return;}
-      if(room.phase!=="lobby"||room.members.length>=(room.mode==="pvp"?pvpRoomLimit(room):PARTY_LIMIT)){system(uiText("隊伍已滿或已出發，無法邀請。"));return;}
+      if(room.phase!=="lobby"||room.members.length>=partyRoomLimit(room)){system(uiText("隊伍已滿或已出發，無法邀請。"));return;}
       if(!network.peer(peerId)){system(failures.missing);return;}
       const data={type:"invite",inviteId:crypto.randomUUID(),code:room.code,expiresAt:Date.now()+TOWN_INVITE_LIFETIME};
       outgoing.set(data.inviteId,{...data,id:peerId,name:peer.name});cooldowns.set(peerId,now);
@@ -85,7 +84,7 @@ export function mountTownPartyInvites({lobby,townFriends,getNetwork,getParty,sys
   // Quick party: no panel, no chat line; the room service still enforces the limit.
   async function inviteQuick(peerId,key,room){
     const network=getNetwork(),peer=network?.peer(peerId);
-    if(destroyed||!network?.online||!peer?.partyInvites||!room||room.phase!=="lobby"||room.members.length>=(room.mode==="pvp"?pvpRoomLimit(room):PARTY_LIMIT))return false;
+    if(destroyed||!network?.online||!peer?.partyInvites||!room||room.phase!=="lobby"||room.members.length>=partyRoomLimit(room))return false;
     const data={type:"invite",inviteId:crypto.randomUUID(),code:room.code,expiresAt:Date.now()+TOWN_INVITE_LIFETIME,quick:key};
     outgoing.set(data.inviteId,{...data,id:peerId,name:peer.name,quiet:true});
     try{
