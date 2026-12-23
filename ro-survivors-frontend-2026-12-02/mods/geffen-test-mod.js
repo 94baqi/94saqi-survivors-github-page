@@ -1,4 +1,4 @@
-/* RO Survivors「密穴測試場」MOD v4（MOD Loader 格式）
+/* RO Survivors「密穴測試場」MOD v5（MOD Loader 格式）
  * 廣場 NPC「密穴測試場」：點擊要輸入密碼 → 設定 → 進入「吉芬地下密穴 2 樓」真正的地圖；選了蛇王則改在「龍之城燈籠祭」。
  * 功能：技能測試場的「寶箱 5 樣(+10)」「開場 15 張升級卡」（選了技能才有）＋怪物種類／數量自選（原始數值或關卡強化數值）；
  *       全數擊敗後自動吸取掉落物並走遊戲正式結算，經驗／裝備／卡片／寶石照正常規則帶出。
@@ -27,7 +27,10 @@
   // 依編號讀取「最新存檔」的角色（正規出征也是用它）
   var GETC = cap(/function (\w+)\(a\)\{return \w+\(\)\.find\(e=>e\.id===a\)\}/, "讀取角色函式")[1];
 
-  var REFS = "{GETC:" + GETC + ",WE:" + WE + ",D:" + D + ",XS:" + XS + ",ZI:" + ZI + ",NR:" + NR + ",CL:" + CL + ",OS:" + OS + ",WS:" + WS + ",AN:" + AN + ",RE:" + RE + ",XE:" + XE + ",END:" + END + ",ST:isStandaloneGame}";
+  // 寵物表（可有可無：找不到時只是不顯示「沒有掉落」那一行）
+  var pt0 = main.match(/const h=([\w$]+)\[e\.def\.id\],festivalEgg=/), PETS = pt0 ? pt0[1] : "null";
+
+  var REFS = "{PETS:" + PETS + ",GETC:" + GETC + ",WE:" + WE + ",D:" + D + ",XS:" + XS + ",ZI:" + ZI + ",NR:" + NR + ",CL:" + CL + ",OS:" + OS + ",WS:" + WS + ",AN:" + AN + ",RE:" + RE + ",XE:" + XE + ",END:" + END + ",ST:isStandaloneGame}";
 
   /* ===================== 頁面端程式（密碼、面板、生怪、結算） ===================== */
 function panel() {
@@ -200,6 +203,7 @@ function panel() {
     S.entering = false; restore();
     R = refs || R; ctxChar = a;
     var P = S.pending, st = { W: W, a: a, P: P, stage: s, started: false, ended: false, clearing: 0, spawned: 0, kills0: 0, t0: 0, picks: [], iv: 0 };
+    st.owned = new Set(W.noEgg || []);   // 進場時已經擁有的寵物
     S.cur = st; W.__rogt = true;   // 標記為測試場戰鬥（不寫中途存檔）
     var set = function (k, v) { try { W[k] = v; } catch (e) {} }, nop = function () {};
     set("eliteEvery", 1e9); set("hordeEvery", 1e9); set("nextEliteAt", 1e9); set("nextHordeAt", 1e9); set("horde", nop);
@@ -361,11 +365,25 @@ function panel() {
       } catch (e) { console.error("[密穴測試場] 撿取失敗", e); }
     });
   }
+  // 遊戲的結算畫面不會列出寵物蛋，這裡補上：這場打的怪物裡，有寵物蛋的各自是什麼結果
+  function eggReport(st) {
+    var box = document.getElementById("go-stats"); if (!box || !R.PETS) return;
+    var got = st.W.noEgg || new Set(), killed = st.W.killsBy || new Map();
+    var rows = Object.keys(st.P.counts).filter(function (id) { var p = R.PETS[id]; return p && !p.from && p.egg; }).map(function (id) {
+      var n = killed.get(id) || 0, res = st.owned.has(id) ? "已經擁有這隻寵物，不會再掉" : got.has(id) ? "🎉 獲得！已加入「角色 → 寵物」" : "這場沒有掉";
+      return "<div><b>" + esc(mname(id)) + "</b>（擊殺 " + n + "）：" + res + "</div>";
+    });
+    if (!rows.length) return;
+    var el = document.createElement("section"); el.className = "go-box"; el.id = "rogt-eggs";
+    el.innerHTML = '<div class="go-box-title"><span>寵物蛋</span></div>' + rows.join("");
+    box.insertBefore(el, box.children[1] || null);
+  }
   function settle(st) {
     if (st.ended) return; cleanup(st); sweep(st.W); wipeRun();
     try { st.W.mvpsKilled = []; } catch (e) {}   // 測試場不計入關卡通關／MVP 紀錄
     S.cur = null;
-    try { R.END(true); } catch (e) { leave(st); }
+    try { R.END(true); } catch (e) { leave(st); return; }
+    try { eggReport(st); } catch (e) { console.error("[密穴測試場] 寵物蛋結果", e); }
   }
   function cleanup(st) { st.ended = true; clearInterval(st.iv); if (hud) { hud.remove(); hud = null; } }
   function leave(st) { cleanup(st); wipeRun(); S.cur = null; try { R.CL(); } catch (e) {} R.OS(st.a.id); }
@@ -403,5 +421,5 @@ function panel() {
   if (main.split(SAVE).length === 2) edits.push([SAVE, "W?.guildWar||W?.isSkillTest||W?.__rogt)return false;"]);
   edits.forEach(function (e) { var c = main.split(e[0]).length - 1; if (c !== 1) throw new Error("主程式錨點出現 " + c + " 次（需恰好 1 次）：" + e[0].slice(0, 50)); });
 
-  ROMODS.register({ id: "gefftest", name: "密穴測試場", version: "4", data: { main: edits, css: css, js: "(" + panel.toString() + ")();" } });
+  ROMODS.register({ id: "gefftest", name: "密穴測試場", version: "5", data: { main: edits, css: css, js: "(" + panel.toString() + ")();" } });
 })();
