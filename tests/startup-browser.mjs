@@ -66,7 +66,8 @@ try {
     // (standalone-pt-br.js) are both imported by the party UI.
     // 129: the Abyss Lake stage and its cards (standalone-abyss-lake.js). The rules of its raid load with the run.
     assert.ok(!paths.includes("/standalone-abyss-raid.js"), "raid rules load when the run starts");
-    assert.ok(metrics.requests <= 129, "title request budget exceeded");
+    // 130: battle pacing (standalone-battle-pace.js) is shared by the engine and the renderer.
+    assert.ok(metrics.requests <= 130, "title request budget exceeded");
     // Worker responses can appear as already decompressed in Resource Timing.
     if (serviceWorkers === "block") assert.ok(metrics.bytes <= 4_000_000, "compressed title byte budget exceeded");
     console.log(metrics);
