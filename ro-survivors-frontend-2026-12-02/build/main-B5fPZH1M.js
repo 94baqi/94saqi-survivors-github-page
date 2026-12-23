@@ -9457,6 +9457,7 @@ function southGateSoloStart(characterId,onBack,canLaunch,title="單人遠征"){
 // The festival host and the special dungeon start one fixed stage through the
 // usual difficulty or resume dialog.
 function launchSouthGateStage(characterId,onBack,canLaunch,stage,title){
+  if(stage===TOWER_DEFENSE_STAGE)return void openTowerDefense(characterId,()=>enterStandaloneSouthGate(characterId,onBack),canLaunch);
   const blocked=canLaunch();if(blocked)return qe(title,blocked,[{label:"確定",primary:true}]);
   const current=st(characterId);if(current)K1(current,stage,southGateSoloStart(characterId,onBack,canLaunch,title));
 }
@@ -9915,10 +9916,102 @@ function offerPractice(characterId) {
   });
 }
 
+// The tower defense mini-game is its own scene: no expedition, no rewards, and
+// characters are only read to work out their stats and appearance.
+const TOWER_DEFENSE_STAGE = "goblin_defense";
+const towerDefenseName = () => glastText("Goblin Camp Defense", "哥布靈營地防衛戰");
+let towerDefense = null, towerDefenseOpening = false, towerDefenseImportFailures = 0;
+async function loadTowerDefenseModule() {
+  try {
+    // A failed module stays failed under the same address until the page reloads.
+    return await (towerDefenseImportFailures
+      ? import(new URL(`../standalone-tower-defense.js?retry=${towerDefenseImportFailures}`, import.meta.url).href)
+      : import("../standalone-tower-defense.js"));
+  } catch (error) {
+    towerDefenseImportFailures++;
+    throw error;
+  }
+}
+const towerDefenseKit = () => ({
+  text: glastText, app: Es, assets: re, audio: H, camera: ut, World: UE, Container: be, Graphics: no, Avatar: fc, Sheet: cs, Number: jP,
+  three: { Geometry: _i, Attribute: fn, Material: ls, Mesh: Va, DoubleSide: vn, Texture: ew },
+  cell: me, parts: Ta, drawCharacter: Ui, direction: nr, monsters: Xe, classDef: _e,
+  shadow: graphics => rw(graphics, "shadow", 0, .4),
+  requireSheets: ids => requireSheets(re, ids),
+  jobName: (job, gender) => d(La(_e(job), gender)), skillName: id => d(we[id].name), monsterName: uu,
+  storage: localStorage, recordKey: saveKey("ro-survivors.tower-defense.v1"),
+  effects: {
+    spark: Qh, flash: bk,
+    miss: (x, y) => ze("fx_miss", x, y, { add: false, ms: 600 }),
+    ice: (x, y, ms) => ab(x, y, Io("tex_ice"), 9, 0xd8f0ff, ms, 96, .5),
+    light: (x, y, ms) => ab(x, y, Io("tex_alpha_center"), 6, 0xa8ffb0, ms, 90, .3),
+  },
+});
+const towerDefenseRoster = () => js().filter(character => !character.dev).map(character => {
+  const hero = character.job === "novice" ? { ...character, job: "swordsman" } : character;
+  return { id: `hero:${hero.id}`, name: hero.name, job: hero.job, jobName: Ju(hero), stats: K5(hero), classDef: Oc(hero),
+    sprite: Cn(hero), look: characterSpriteLook(hero), equip: Qs(hero) };
+});
+async function openTowerDefense(characterId, back, blocked = () => null) {
+  if (!isStandaloneGame() || !ce || W || X0 || towerDefense || towerDefenseOpening || standalonePartyLaunch || cloudPlayBlocked) return;
+  const refuse = message => qe(towerDefenseName(), message, [{ label: d("Vale"), primary: true }]);
+  const reason = () => blocked() || (ce?.inParty() ? glastText("Leave the party first.", "請先離開隊伍再進行單人挑戰。") : null);
+  if (reason()) return refuse(reason());
+  const town = ce;
+  towerDefenseOpening = true;
+  try {
+    const module = await loadTowerDefenseModule();
+    if (ce !== town) return;
+    module.openDefenseSquad(towerDefenseKit(), towerDefenseRoster(), squad => {
+      if (ce !== town || cloudPlayBlocked) return;
+      if (reason()) return refuse(reason());
+      void startTowerDefense(module, squad, back);
+    });
+  } catch (error) {
+    console.error("Tower defense failed to open", error);
+    if (ce === town) refuse(glastText("Couldn't load the stage. Check your connection.", "無法載入關卡，請檢查網路後再試。"));
+  } finally {
+    towerDefenseOpening = false;
+  }
+}
+async function startTowerDefense(module, squad, back) {
+  if (W || X0 || towerDefense || standalonePartyLaunch) return;
+  X0 = true;
+  let scene;
+  const exit = async () => {
+    if (!scene || towerDefense !== scene) return;
+    towerDefense = null;
+    scene.destroy();
+    await back();
+  };
+  try {
+    H.unlock();
+    Ws();
+    Gt.hide();
+    r5();
+    document.querySelector("#loading .loading-text").textContent = glastText("Marching to the goblin camp…", "正在前往哥布靈營地…");
+    gt("loading");
+    re.releaseScene([module.DEFENSE_MAP_ID, Hf]);
+    re.parkMap(Hf);
+    scene = await module.createDefense(towerDefenseKit(), squad, { exit });
+    await scene.world.whenReady();
+    towerDefense = scene;
+    ve("loading");
+  } catch (error) {
+    console.error("Tower defense failed", error);
+    scene?.destroy();
+    ve("loading");
+    await back();
+    qe(towerDefenseName(), glastText("Couldn't load the stage. Check your connection.", "無法載入關卡，請檢查網路後再試。"), [{ label: d("Vale"), primary: true }]);
+  } finally {
+    X0 = false;
+  }
+}
+
 // A separate scene keeps the expedition admission, progress, extensions and
 // settlement paths out of practice, including retries and failed asset loads.
 async function startPractice(characterId, config) {
-  if (!isStandaloneGame() || W || X0 || standalonePartyLaunch) return;
+  if (!isStandaloneGame() || W || X0 || towerDefense || standalonePartyLaunch) return;
   const hero = structuredClone(st(characterId));
   if (!hero) return;
   const stage = practiceStage(pt.prontera, config.count);
@@ -10157,7 +10250,7 @@ async function LV(){var c;const offline=isStandaloneGame();if(offline)installPar
     });
   }
   window.roBoot?.done();
-  xq();const a=DR();qK(),jD(),N4(()=>!!W&&W.state!=="over"),offline||HB(),at.enabled=!offline,at.login=async(u,h)=>{await YB(u,h),ff()},at.register=JB,at.checkRecovery=QB,at.recover=async(u,h)=>{await ZB(u,h),ff()},at.current=()=>{var u;return((u=ws())==null?void 0:u.name)??null},at.logout=t2,at.hasGuest=sT,Q7(),ec||v4(),I4(),UC(u=>{u.state==="maintenance"?T3():(u.state==="warn"||u.state==="info")&&(ce==null||ce.notice(oh()))}),A4(u=>ce==null?void 0:ce.notice(d(u===1?"El mantenimiento empieza en 1 minuto: termina lo que estés haciendo.":"El mantenimiento empieza en {n} minutos.",{n:u}))),b4({quiet:()=>!W&&!ce,playing:()=>!!W,saved:()=>progressSaved()}),Gt=ZK(),ec||$d().then(_V);const e=document.getElementById("wiki-btn");e.onclick=()=>i3(),bV(),ec||G4(),a.then(u=>{u.length&&$d().then(()=>u.forEach(h=>QC(h)))}),$d().then(()=>Q4(js())),await Es.init({resizeTo:window,backgroundAlpha:0,antialias:!1,resolution:Hk(Be.resolution),autoDensity:!0}),Qc(u=>{const h=Hk(u.resolution);Es.renderer.resolution!==h&&Es.renderer.resize(window.innerWidth,window.innerHeight,h)}),document.getElementById("stage").appendChild(Es.canvas);const t=()=>{(Es.renderer.screen.width!==window.innerWidth||Es.renderer.screen.height!==window.innerHeight)&&window.dispatchEvent(new Event("resize"))},s=()=>{t(),setTimeout(t,400)};document.addEventListener("visibilitychange",()=>{battleEffects.suspend();document.hidden||s()}),window.addEventListener("pageshow",s),(c=window.visualViewport)==null||c.addEventListener("resize",s);const n=document.querySelector("#loading .loading-text");await Ib;let o=Date.now(),lastPercent=-1;const i=window.setInterval(()=>{Date.now()-o<AV||(clearInterval(i),Gt.fail(d("No se pudo cargar el juego. Pulsa para reintentar."),()=>location.reload()))},5e3);try{await re.load(u=>{o=Date.now();const percent=Math.round(u*100);if(percent===lastPercent)return;lastPercent=percent;n.textContent=d("Cargando assets de Ragnarok… {p}%",{p:percent});Gt.progress(u)}),clearInterval(i)}catch(u){if(clearInterval(i),await Rb())return;n.textContent=d("No se encontraron los assets. Ejecuta primero: npm run extract"),Gt.fail(d("No se pudo cargar el juego. Pulsa para reintentar.")),console.error(u);return}
+  xq();const a=DR();qK(),jD(),N4(()=>!!W&&W.state!=="over"),offline||HB(),at.enabled=!offline,at.login=async(u,h)=>{await YB(u,h),ff()},at.register=JB,at.checkRecovery=QB,at.recover=async(u,h)=>{await ZB(u,h),ff()},at.current=()=>{var u;return((u=ws())==null?void 0:u.name)??null},at.logout=t2,at.hasGuest=sT,Q7(),ec||v4(),I4(),UC(u=>{u.state==="maintenance"?T3():(u.state==="warn"||u.state==="info")&&(ce==null||ce.notice(oh()))}),A4(u=>ce==null?void 0:ce.notice(d(u===1?"El mantenimiento empieza en 1 minuto: termina lo que estés haciendo.":"El mantenimiento empieza en {n} minutos.",{n:u}))),b4({quiet:()=>!W&&!ce&&!towerDefense,playing:()=>!!W||!!towerDefense,saved:()=>progressSaved()}),Gt=ZK(),ec||$d().then(_V);const e=document.getElementById("wiki-btn");e.onclick=()=>i3(),bV(),ec||G4(),a.then(u=>{u.length&&$d().then(()=>u.forEach(h=>QC(h)))}),$d().then(()=>Q4(js())),await Es.init({resizeTo:window,backgroundAlpha:0,antialias:!1,resolution:Hk(Be.resolution),autoDensity:!0}),Qc(u=>{const h=Hk(u.resolution);Es.renderer.resolution!==h&&Es.renderer.resize(window.innerWidth,window.innerHeight,h)}),document.getElementById("stage").appendChild(Es.canvas);const t=()=>{(Es.renderer.screen.width!==window.innerWidth||Es.renderer.screen.height!==window.innerHeight)&&window.dispatchEvent(new Event("resize"))},s=()=>{t(),setTimeout(t,400)};document.addEventListener("visibilitychange",()=>{battleEffects.suspend();document.hidden||s()}),window.addEventListener("pageshow",s),(c=window.visualViewport)==null||c.addEventListener("resize",s);const n=document.querySelector("#loading .loading-text");await Ib;let o=Date.now(),lastPercent=-1;const i=window.setInterval(()=>{Date.now()-o<AV||(clearInterval(i),Gt.fail(d("No se pudo cargar el juego. Pulsa para reintentar."),()=>location.reload()))},5e3);try{await re.load(u=>{o=Date.now();const percent=Math.round(u*100);if(percent===lastPercent)return;lastPercent=percent;n.textContent=d("Cargando assets de Ragnarok… {p}%",{p:percent});Gt.progress(u)}),clearInterval(i)}catch(u){if(clearInterval(i),await Rb())return;n.textContent=d("No se encontraron los assets. Ejecuta primero: npm run extract"),Gt.fail(d("No se pudo cargar el juego. Pulsa para reintentar.")),console.error(u);return}
   // Invalid extension data is deterministic. Do not run service worker repair
   // or clear the player's offline cache on failure or on an explicit retry.
   try {
@@ -10194,7 +10287,7 @@ window.addEventListener("ro-perf-toggle",()=>{
   if(!isStandaloneGame())return;
   const enabled=vV();if(!r&&enabled)r=z1.create(Es);
   r?.box.classList.toggle("hidden",!enabled);
-});if(Es.ticker.add(u=>{if(cloudPlayBlocked)return;const h=performance.now(),m=ce||W?Be.fpsCap?Be.fpsLimit:0:M3()?10:30;if(Es.ticker.maxFPS!==m&&(Es.ticker.maxFPS=m),ce)try{ce.tick(u.deltaMS/1e3),ce.render()}catch(f){pE("plaza",f)}if(!W)return r==null?void 0:r.frame(u.deltaMS,performance.now()-h,0,null);rl.hidden&&rl.frames++;try{
+});if(Es.ticker.add(u=>{if(cloudPlayBlocked)return;const h=performance.now(),m=ce||W||towerDefense?Be.fpsCap?Be.fpsLimit:0:M3()?10:30;if(Es.ticker.maxFPS!==m&&(Es.ticker.maxFPS=m),ce)try{ce.tick(u.deltaMS/1e3),ce.render()}catch(f){pE("plaza",f)}if(towerDefense)try{towerDefense.tick(u.deltaMS/1e3),towerDefense?.render()}catch(f){pE("tower defense",f)}if(!W)return r==null?void 0:r.frame(u.deltaMS,performance.now()-h,0,null);rl.hidden&&rl.frames++;try{
   if (qc > 1 || gh > 1) {
     if (W.state === "over") battleEffects.reset();
     else if (document.hidden || W.state !== "playing" || er || Ko || W.world3d.loading ||
@@ -10271,7 +10364,7 @@ function expeditionSpace(event) {
     button.click();
   }
 }
-function RV(a){if(gi("npc-dialog"))return a.stopImmediatePropagation(),ve("npc-dialog");if(gi("shop")||gi("charcreate"))return;if(gi("stages"))return ve("stages");if(gi("special-dungeons"))return document.getElementById("sd-close").click();if(gi("friends"))return ve("friends");if(gi("cp-sock"))return ve("cp-sock");if(gi("charpanel"))return document.getElementById("cp-back").click();if(W&&(yt!=null&&yt.runStats.isOpen))return yt.runStats.close();if(W)return _c();[...document.querySelectorAll(".overlay:not(.hidden)")].filter(t=>t.id!=="charselect").length||jV()}function A3(a){
+function RV(a){if(towerDefense)return towerDefense.escape();if(gi("npc-dialog"))return a.stopImmediatePropagation(),ve("npc-dialog");if(gi("shop")||gi("charcreate"))return;if(gi("stages"))return ve("stages");if(gi("special-dungeons"))return document.getElementById("sd-close").click();if(gi("friends"))return ve("friends");if(gi("cp-sock"))return ve("cp-sock");if(gi("charpanel"))return document.getElementById("cp-back").click();if(W&&(yt!=null&&yt.runStats.isOpen))return yt.runStats.close();if(W)return _c();[...document.querySelectorAll(".overlay:not(.hidden)")].filter(t=>t.id!=="charselect").length||jV()}function A3(a){
   const inSouthGate = document.body.classList.contains("in-south-gate-town");
   if (inSouthGate && ce) {
     ce.keys.clear();
@@ -10330,7 +10423,7 @@ function Ws(){closePracticeSetup?.();closePracticeSetup=undefined;leaveTownExten
 function xmasPanel(a){x9(isStandaloneGame()?xmasFestivalControls:null,()=>xmasTrip(a),"gacha",XMAS_PANEL)}
 function xmasTrip(a){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,XMAS_STAGE);K1(e,XMAS_STAGE)}}function specialDungeonNpcName(){return isStandaloneGame()?S("Mazmorra especial","Special Dungeon","特殊副本","Masmorra especial","特殊ダンジョン"):aE}
 function specialDungeonPrizeClaimed(){try{return Pt().unlocks.includes(STANDALONE_ARENA_PRIZE_UNLOCK)}catch{return!1}}
-function specialDungeonGo(a,stage=Ou){if(stage===Ou)return HV(a);const e=st(a);e&&K1(e,stage)}
+function specialDungeonGo(a,stage=Ou){if(stage===Ou)return HV(a);if(stage===TOWER_DEFENSE_STAGE)return void openTowerDefense(a,()=>os(a));const e=st(a);e&&K1(e,stage)}
 function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
   // The world boss and the dungeon boss are online events: only the south gate (which passes getParty)
   // can launch a hunt. The offline fountain plaza points players to the gate.
@@ -10350,8 +10443,10 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
   g("sd-note").textContent=S("Elige una mazmorra especial","Choose a special dungeon","選擇要挑戰的特殊副本","Escolha uma masmorra especial","挑戦する特殊ダンジョンを選択");
   const faceImg=Tt(face),nestFace=Tt("maya");
   const huntModes={shared_boss:"world",[ANT_NEST_STAGE]:"dungeon"},nestEndpoints={};
+  const defenseFace=Tt("goblin_leader");
+  const defenseCard=`<button class="stg-card open" data-i="3" data-stage="${TOWER_DEFENSE_STAGE}"><span class="stg-face">${defenseFace?`<img src="${defenseFace}" alt="">`:"?"}</span><span class="stg-card-info"><b>${towerDefenseName()}</b><small>${glastText("Tower defense","塔防小遊戲")}</small></span><span class="stg-state">${d("Disponible")}</span></button>`;
   let chosen=Ou;const nestPid=online?worldBossPlayerId(ds):null;
-  g("sd-list").innerHTML=`<button class="stg-card ${state.cls} sel" data-i="0" data-stage="${Ou}"><span class="stg-face">${faceImg?`<img src="${faceImg}" alt="">`:"?"}</span><span class="stg-card-info"><b>${d("Desafío de Ms008")}</b><small>${d("Jefes")} ${count}</small></span><span class="stg-state">${state.text}</span></button>${Object.entries(huntModes).map(([stage,mode],i)=>`<button class="stg-card" data-i="${i+1}" data-stage="${stage}"><span class="stg-face">${nestFace?`<img src="${nestFace}" alt="">`:"?"}</span><span class="stg-card-info"><b>${bossTitle(mode,S)}</b><small>${mode==="world"?S("Todos en el mismo mapa","Everyone on one map","多人同圖","Todos no mesmo mapa","全員が同じマップ"):S("A solas o en grupo","Solo or party","單人或組隊","A sós ou em grupo","ソロ・パーティ")}</small></span><span class="stg-state"></span></button>`).join("")}`;
+  g("sd-list").innerHTML=`<button class="stg-card ${state.cls} sel" data-i="0" data-stage="${Ou}"><span class="stg-face">${faceImg?`<img src="${faceImg}" alt="">`:"?"}</span><span class="stg-card-info"><b>${d("Desafío de Ms008")}</b><small>${d("Jefes")} ${count}</small></span><span class="stg-state">${state.text}</span></button>${Object.entries(huntModes).map(([stage,mode],i)=>`<button class="stg-card" data-i="${i+1}" data-stage="${stage}"><span class="stg-face">${nestFace?`<img src="${nestFace}" alt="">`:"?"}</span><span class="stg-card-info"><b>${bossTitle(mode,S)}</b><small>${mode==="world"?S("Todos en el mismo mapa","Everyone on one map","多人同圖","Todos no mesmo mapa","全員が同じマップ"):S("A solas o en grupo","Solo or party","單人或組隊","A sós ou em grupo","ソロ・パーティ")}</small></span><span class="stg-state"></span></button>`).join("")}${defenseCard}`;
   const bigFace=Tt(face,2),prize=`<div class="sd-prize"><span class="stg-loot card" data-card="${Zt[STANDALONE_ARENA_PRIZE_CARD]?STANDALONE_ARENA_PRIZE_CARD:4147}" tabindex="0"><img src="${menuCard(4147)}" alt="${jo(jt(4147))}"></span><span>${isStandaloneGame()?S("si caen todos los jefes, una Baphomet Card [Premio] directa a tus cartas (una por partida guardada).","if every boss falls, a Baphomet Card [Prize] goes straight to your cards (one per save).","擊敗所有頭目後，Baphomet Card [獎品] 直接放入你的卡片（每個存檔一次）。","se todos os chefes caírem, uma Carta Bafomé [Prêmio] vai direto para as suas cartas (uma por save).","全てのボスを倒すと、Baphomet Card [賞品] がカードに直接届く(セーブごとに1回)。"):d("si caen todos los jefes, una Baphomet Card [Premio] por el Cartero a cada jugador (una por cuenta).")}${claimed?`<small class="sd-claimed">${S("Ya conseguido en esta partida guardada.","Already earned on this save.","此存檔已領取。","Já obtido neste save.","このセーブでは受け取り済み。")}</small>`:""}</span></div>`;
   const showMs008=()=>{
     goButton.disabled=false;
@@ -10373,6 +10468,27 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
     ${sec(d("Jefes"),`<div class="stg-bosses">${bosses.map(boss).join("")}</div>`)}
     ${sec(d("Subidas"),`<div class="diff-bank"><div class="seg">${[0,1].map(u=>`<button type="button" class="ro-btn small${bank===u?" active":""}" data-bank="${u}">${u?d("Acumular"):d("Al momento")}</button>`).join("")}</div></div><small class="diff-note" data-out="bank">${note()}</small>`)}`;
   for(const u of g("sd-detail").querySelectorAll("[data-bank]"))u.onclick=()=>{bank=u.dataset.bank==="1"?1:0;for(const h of g("sd-detail").querySelectorAll("[data-bank]"))h.classList.toggle("active",h===u);g("sd-detail").querySelector('[data-out="bank"]').textContent=note()};};
+  const showDefense=()=>{
+    goButton.disabled=false;
+    goButton.textContent=glastText("Choose squad","編隊");
+    resetHunts();
+    const big=Tt("goblin_leader",2),rules=[
+      glastText("Goblins attack along two roads. Hold the camp for about five minutes.","哥布靈從兩條路進攻，守住營地約五分鐘。"),
+      glastText("Bring up to eight fighters from every character on this save. Attributes, equipment, refinement, cards and talents all count.","可帶此存檔的任何角色，最多八名。素質、裝備、精煉、卡片與天賦都會套用。"),
+      glastText("Mercenaries with fixed stats fill the missing jobs.","缺少的職業由固定數值的傭兵補上。"),
+      glastText("Drag a card onto the field, then choose its direction. Fighters block the road; archers, mages and healers stand on high ground.","把卡片拖到場上，再選擇朝向。近戰在道路上擋人，弓箭手、法師與補師站高台。"),
+      glastText("Skills are released by hand. Allies can retreat and come back.","技能由你手動施放，隊友可以撤退後再部署。"),
+      glastText("Up to three stars. No loot or character EXP. The best result is kept on this device.","最高三星。沒有掉落物與角色經驗，最佳紀錄保存在此裝置。"),
+    ];
+    g("sd-detail").innerHTML=`
+    <div class="stg-banner" style="--art:url('${menuBanner("goblin_camp")}')">
+      <span class="stg-banner-lv">${glastText("Tower defense","塔防")}</span>
+      <span class="stg-banner-state open">${d("Disponible")}</span>
+      <span class="stg-banner-mvp" data-mvp="goblin_leader">${big?`<img src="${big}" alt="">`:""}</span>
+      <div class="stg-banner-text"><b>${towerDefenseName()}</b><small>${glastText("Your characters stand guard over the camp.","讓你的角色一起守住營地。")}</small></div>
+    </div>
+    ${sec(S("Reglas","Rules","挑戰規則","Regras","ルール"),`<ul class="sd-rules">${rules.map(rule=>`<li>${rule}</li>`).join("")}</ul>`)}`;
+  };
   const antTitle=d("Nido de hormigas"), goButton=g("sd-go");
   const checking=S("Consultando…","Checking…","查詢中…","Consultando…","確認中…");
   const gateOnly=S("Puerta Sur","South Gate","南門限定","Portão Sul","南門限定");
@@ -10486,6 +10602,7 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
     for(const c of g("sd-list").querySelectorAll(".stg-card"))c.classList.toggle("sel",c===b);
     chosen=b.dataset.stage;
     if(huntModes[chosen])showAntNest(huntModes[chosen]);
+    else if(chosen===TOWER_DEFENSE_STAGE)showDefense();
     else showMs008();
     for(const prize of detail.querySelectorAll("[data-prize], [data-card]")){
       prize.onfocus=detail.onmouseover;
@@ -10507,6 +10624,7 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
   goButton.onclick=()=>{
     if(goButton.disabled)return;
     if(huntModes[chosen])return queryNest(true);
+    if(chosen===TOWER_DEFENSE_STAGE){close();return go(a,TOWER_DEFENSE_STAGE);}
     disarmWorldBossRun();close();OT({...Nr(),bank});go(a,Ou);
   };
   const card=()=>g("sd-list").querySelector(".stg-card.sel"),cards=()=>[...g("sd-list").querySelectorAll(".stg-card")],btns=()=>[...g("sd-detail").querySelectorAll("[data-bank]"),g("sd-go")];
