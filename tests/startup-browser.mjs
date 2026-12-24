@@ -71,7 +71,8 @@ try {
     // 130: battle pacing (standalone-battle-pace.js) is shared by the engine and the renderer.
     // 131: the Sphinx Dungeon B5 stage and its cards (standalone-sphinx.js).
     // 132: the title and character screens pace their own drawing (standalone-idle-ticker.js).
-    assert.ok(metrics.requests <= 132, "title request budget exceeded");
+    // 133: the per-skill auto-cast switch (standalone-skill-toggle.js) is part of the engine.
+    assert.ok(metrics.requests <= 133, "title request budget exceeded");
     // Worker responses can appear as already decompressed in Resource Timing.
     if (serviceWorkers === "block") assert.ok(metrics.bytes <= 4_000_000, "compressed title byte budget exceeded");
     console.log(metrics);
