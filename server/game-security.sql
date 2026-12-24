@@ -267,12 +267,12 @@ begin
   if candidate::text ~ '"(__proto__|constructor|prototype)":' then
     raise sqlstate 'PT422' using message='Invalid save format';
   end if;
-  if jsonb_array_length(chars)>15 then
+  if jsonb_array_length(chars)>20 then
     raise sqlstate 'PT422' using message='Invalid character count';
   end if;
   if exists(select from jsonb_array_elements(chars) c
     where jsonb_typeof(c->'id') is distinct from 'string' or c->>'id' !~ '^[a-zA-Z0-9_-]{1,40}$'
-      or jsonb_typeof(c->'slot') is distinct from 'number' or c->>'slot' !~ '^([0-9]|1[0-4])$'
+      or jsonb_typeof(c->'slot') is distinct from 'number' or c->>'slot' !~ '^1?[0-9]$'
       or jsonb_typeof(c->'level')<>'number' or jsonb_typeof(c->'jobLevel')<>'number'
       or jsonb_typeof(c->'look')<>'object' or jsonb_typeof(c->'record')<>'object'
       or jsonb_typeof(c->'equipped')<>'object' or jsonb_typeof(c->'stagesCleared')<>'array')
