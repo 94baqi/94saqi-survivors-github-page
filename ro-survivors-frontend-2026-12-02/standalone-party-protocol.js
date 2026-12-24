@@ -58,7 +58,7 @@ export function validatePartyProfile(value) {
 // story stays in the solo picker, only its regular expedition is a party trip.
 // The Snow Festival (xmas) runs its boss skills, ice and weather through the same
 // replicated boss casts as the Lantern Festival.
-const extraExpeditions = ["pyramid","orc_village","labyrinth","glast_heim","geffen_dungeon","gl_knt01","gl_prison1"];
+const extraExpeditions = ["pyramid","orc_village","labyrinth","glast_heim","geffen_dungeon","gl_knt01","gl_prison1","in_sphinx5"];
 // Festival boss balls carried in party battle packets: the Lantern Festival's 0–2 and
 // the Snow Festival's 3–5 (standalone-xmas.js XMAS_BALL_IDS).
 export const FESTIVAL_BALLS = Object.freeze([0,1,2,3,4,5]);
@@ -88,7 +88,7 @@ const STANDARD_DIFF = Object.freeze({count:1,damage:1,hp:1,speed:1,events:1,pace
 
 // Large expeditions: separate trips, never selectable by the ordinary/quick
 // expedition picker. Their strength is the same for one to five players. The
-// leader picks the level (0 easy, 1 standard, 2 hard) and speed of the Abyss Lake.
+// leader picks the level (0 easy, 1 standard, 2 hard, 3 nightmare) and speed of the Abyss Lake.
 export const DARK_LORD_RAID = "dark_lord_raid";
 export const ABYSS_RAID = "abyss_03";
 export const RAID_STAGES = Object.freeze([DARK_LORD_RAID, ABYSS_RAID]);
@@ -103,7 +103,7 @@ export function partyRoomMinimum(room) {
   if (room.mode === "pvp") return pvpRoomLimit(room);
   return isRaidStage(room.trip?.stage) ? 1 : 2;
 }
-export const RAID_LEVELS = Object.freeze([0,1,2]);
+export const RAID_LEVELS = Object.freeze([0,1,2,3]);
 export const raidTrip = (stage, {pace = 1, raid = 1} = {}) => Object.freeze({stage,
   diff:stage === ABYSS_RAID ? Object.freeze({...STANDARD_DIFF, pace, raid}) : STANDARD_DIFF});
 export const RAID_TRIP = raidTrip(DARK_LORD_RAID);
