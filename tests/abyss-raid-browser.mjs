@@ -36,8 +36,9 @@ const act = (page, id) => page.locator(`[data-party-action="${id}"]`);
 const all = (fn, value) => Promise.all(pages.map(page => page.waitForFunction(fn, value, { timeout: 20000 })));
 const each = (fn, value) => Promise.all(pages.map(page => page.evaluate(fn, value)));
 
-async function player(url, name, job) {
-  const page = await browser.newPage({ locale: "zh-TW", viewport: { width: 1000, height: 760 }, serviceWorkers: "block" });
+async function player(url, name, job, phone) {
+  const page = await browser.newPage({ locale: "zh-TW", viewport: phone ?? { width: 1000, height: 760 },
+    ...(phone ? { hasTouch: true, isMobile: true, screen: phone } : {}), serviceWorkers: "block" });
   pages.push(page);
   await page.context().grantPermissions(["local-network-access"]);
   page.on("pageerror", error => { errors.push(error.message); console.error(name, error); });
@@ -77,7 +78,8 @@ try {
     "--disable-features=LocalNetworkAccessChecks,LocalNetworkAccessChecksWebSockets", "--disable-background-timer-throttling",
     "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows"] });
   await player(url, "深淵隊長", "swordsman");
-  await Promise.all([["深淵補師", "acolyte"], ["深淵法師", "mage"], ["深淵弓手", "archer"]].map(args => player(url, ...args)));
+  await Promise.all([["深淵補師", "acolyte"], ["深淵法師", "mage", { width: 390, height: 844 }],
+    ["深淵弓手", "archer", { width: 844, height: 390 }]].map(args => player(url, ...args)));
   const [leader, healer, mage] = pages;
   await open(leader);
   await act(leader, "create").click();
@@ -171,8 +173,26 @@ try {
   const tank = await leader.evaluate(() => window.raidTest.world().coop.me);
   await leader.evaluate(() => window.raidTest.world().raid.provoke());
   await all(id => window.raidTest.world().raid.state.target === id, tank);
-  await leader.screenshot({ path: output + "party-boss.png" });
+  // A ring around each name shows the threat: all four on every screen, red on the tank.
+  await all(() => document.querySelectorAll(".raid-threat").length === 4 && document.querySelector('.raid-threat[data-threat="target"]'));
+  for (const [i, page] of pages.entries()) {
+    // The mage nearly catches up with the tank.
+    await host.evaluate(([from, to]) => { const { threat } = window.raidTest.world().raid; threat.set(to, threat.get(from) * .9); },
+      [tank, await mage.evaluate(() => window.raidTest.world().coop.me)]);
+    await page.locator('.raid-threat[data-threat="near"]').waitFor();
+    await page.waitForTimeout(300);
+    const seen = await page.evaluate(() => [...document.querySelectorAll(".raid-threat")].map(ring => {
+      const own = !!ring.closest("#basic-info"), box = ring.getBoundingClientRect();
+      return [own ? "" : ring.closest(".rp-row").querySelector("b").textContent, ring.dataset.threat, box.width > 20 && box.height > 15];
+    }));
+    const name = member => member === page ? "" : ["深淵隊長", "深淵補師", "深淵法師", "深淵弓手"][pages.indexOf(member)];
+    const ring = member => seen.find(row => row[0] === name(member));
+    assert.deepEqual([seen.length, ring(leader)[1], ring(mage)[1]], [4, "target", "near"], JSON.stringify(seen));
+    assert.ok(seen.every(row => row[2]));
+    await page.screenshot({ path: output + `party-threat-${i}.png` });
+  }
   await finish();
+  await all(() => !document.querySelector(".raid-threat"));
   await all(() => window.raidTest.world().raid.state.moveAt > 0);
   await all(() => window.raidTest.world().raid.floor === 1);
   const second = await positions();

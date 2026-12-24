@@ -65,6 +65,9 @@ export function raidSkills(job, shield = false) {
   return [];
 }
 
+// From this share of the target's threat, someone is about to pull the boss.
+export const THREAT_WARNING = 80;
+
 const living = mate => mate?.avatar?.player && !mate.down && mate.hp > 0;
 const validAmount = n => Number.isFinite(n) && n > 0 && n <= 1e12;
 const active = (g, key, skill) => {
@@ -324,9 +327,24 @@ export class DarkLordRaid {
     this.render();
   }
   nameOf(id) { return id === this.me ? uiText("你") : this.game.coop?.mates.get(id)?.avatar.name ?? uiText("隊友"); }
+  // Each member's threat as a share of the one the boss follows. During a taunt
+  // someone else can already have more, which still reads as a full ring.
+  standings() {
+    const {target} = this.state;
+    const ids = [this.me, ...(this.game.coop?.mates.keys() ?? [])].filter(id => this.actor(id));
+    if (!this.boss || ids.length < 2 || !ids.includes(target)) return [];
+    const top = this.threat.get(target) ?? 0;
+    return ids.map(id => {
+      const mine = this.threat.get(id) ?? 0;
+      const share = id === target ? 100 : mine ? Math.min(100, top ? Math.floor(mine / top * 100) : 100) : 0;
+      const kind = id === target ? "target" : share >= THREAT_WARNING ? "near" : "safe";
+      return {id, share, kind, row:id === this.me ? null : this.game.coop.mates.get(id).row};
+    });
+  }
   render() {
     const s = this.state;
     if (!this.boss || !this.effects.status) return;
+    this.effects.standings?.(this.standings());
     const name = id => this.nameOf(id);
     const left = end => Math.max(0,end - s.time).toFixed(1) + uiText(" 秒");
     const lock = uiText(s.shout ? "吶喊" : "挑釁");
@@ -461,6 +479,36 @@ export function raidBattle(Game, nextExp, effects) {
   };
 }
 
+// A line that runs around a portrait, or around the compact name plate, and
+// closes as that member's threat reaches the target's.
+function rings() {
+  const drawn = new Map(), svg = "http://www.w3.org/2000/svg";
+  return members => {
+    for (const [id, ring] of drawn) if (!members.some(member => member.id === id)) { ring.root.remove(); drawn.delete(id); }
+    for (const {id, share, kind, row} of members) {
+      const plate = row ?? document.getElementById("basic-info");
+      const host = row?.parentElement?.classList.contains("raid-compact") ? row : plate?.querySelector(".rp-portrait, .hud-portrait");
+      if (!host) continue;
+      let ring = drawn.get(id);
+      if (!ring) {
+        const root = document.createElementNS(svg, "svg"), line = document.createElementNS(svg, "rect");
+        root.setAttribute("class", "raid-threat");
+        root.setAttribute("role", "img");
+        root.append(document.createElementNS(svg, "rect"), line);
+        line.setAttribute("pathLength", "100");
+        drawn.set(id, ring = {root, line, seen:""});
+      }
+      if (ring.root.parentElement !== host) host.prepend(ring.root);
+      const seen = share + kind;
+      if (ring.seen === seen) continue;
+      ring.seen = seen;
+      ring.root.dataset.threat = kind;
+      ring.root.setAttribute("aria-label", uiText("仇恨  ").trim() + " " + share + "%");
+      ring.line.style.strokeDasharray = share + " 100";
+    }
+  };
+}
+
 export function raidHud(name = () => uiText("黑暗之王")) {
   const root = document.createElement("div");
   root.id = "dark-lord-raid";
@@ -469,10 +517,12 @@ export function raidHud(name = () => uiText("黑暗之王")) {
   document.getElementById("hud").append(root);
   const title = root.querySelector("b");
   const threat = root.querySelector("span"), warning = root.querySelector("strong"), bar = root.querySelector(":scope > progress");
+  const threatRings = rings();
   const hp = root.querySelector("header progress"), total = root.querySelector("small");
   return {
     phone: document.documentElement.classList.contains("phone-ui"),
-    destroy: () => root.remove(),
+    destroy: () => { root.remove(); threatRings([]); },
+    standings: threatRings,
     status(text, label, kind, fill, boss, tank) {
       root.hidden = false;
       const heading = name(boss) + (tank ? uiText(" · 坦克姿態") : "");

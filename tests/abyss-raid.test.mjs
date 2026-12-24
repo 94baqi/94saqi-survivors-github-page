@@ -88,6 +88,42 @@ test("each level has one strength for any party, from five players up", () => {
   });
 });
 
+test("the threat rings show how close each member is to pulling the boss", () => {
+  let shown;
+  const Shown = abyssBattle(Engine, () => ({ cell: 32, status() {}, standings: rows => { shown = rows; } }));
+  const start = options => {
+    const game = new Shown(options);
+    game.prepareRaid("knight", []);
+    game.setDifficulty(raidTrip(ABYSS_RAID).diff);
+    return game;
+  };
+  const read = raid => { raid.render(); return shown.map(({ id, share, kind }) => [id, share, kind]); };
+  const game = start({ me: 1, mates: [2, 3] }), { raid } = game;
+  assert.deepEqual(read(raid), [], "nothing before a boss");
+  game.addBoss("acidus");
+  raid.select();
+  assert.deepEqual(read(raid), [[1, 100, "target"], [2, 0, "safe"], [3, 0, "safe"]]);
+  for (const [id, amount] of [[1, 799], [2, 1000], [3, 800]]) raid.add(id, amount);
+  raid.select();
+  assert.deepEqual(read(raid), [[1, 79, "safe"], [2, 100, "target"], [3, 80, "near"]]);
+  // A taunt holds the boss even when somebody else passes it meanwhile.
+  raid.provoke(1);
+  raid.add(2, 1000);
+  raid.select();
+  assert.deepEqual(read(raid), [[1, 100, "target"], [2, 100, "near"], [3, 79, "safe"]]);
+  // Teammates see the same from the host's frame.
+  const other = start({ me: 2, mates: [1, 3], replica: true });
+  other.addBoss("acidus");
+  other.raid.sync(raid.frame());
+  assert.deepEqual(read(other.raid), [[2, 100, "near"], [1, 100, "target"], [3, 79, "safe"]]);
+  game.coop.mates.get(3).hp = 0;
+  assert.deepEqual(read(raid).map(row => row[0]), [1, 2], "the fallen lose their ring");
+  const solo = start({});
+  solo.addBoss("acidus");
+  solo.raid.select();
+  assert.deepEqual(read(solo.raid), []);
+});
+
 test("each floor is three minutes of monsters, one boss and a break before everyone moves on", () => {
   const { game, raid, advance } = run();
   for (let floor = 0; floor < 3; floor++) {
