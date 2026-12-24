@@ -103,7 +103,7 @@ test("server applies PvP setting, armor, shield, evasion and active Endure befor
     return b.spawn[3]-b.hp();
   }
   assert.equal(damage({pvp:0}),0);
-  assert.equal(damage(),Math.round((300-6)*.94*80/93));
+  assert.equal(damage(),Math.round((defaults.pvpBurst-6)*.94*80/93));
   assert.ok(damage({shield:1})>damage());
   assert.ok(damage({endure:true})<damage());
   assert.equal(damage({roll:.05}),0);
@@ -184,10 +184,12 @@ test("real monster contact uses server range, defense and attack timer without a
 
 test("a real lethal cast awards one kill immediately without defender confirmation or replay",t=>{
   const g=battle(t,{initial:{...defaults,pvp:100}}),a=g.enter("a"),b=g.enter("b");
+  // One attacker cannot burst down a full life, so the guild strikes together.
+  const allies=Array.from({length:7},(_,i)=>g.enter("ally"+i,"swordsman",soldier(),"a"));
   g.time(2500);
   a.cast("bash",b);
   b.send({heal:1e6,receipts:[[1,0]],actions:[{skill:"endure"}]});
-  a.cast("magnum",b);
+  for(const ally of allies)ally.cast("bash",b);
   const frame=g.tick();
   const victim=frame.entities.find(row=>row[0]===b.id);
   assert.equal(victim[3],0);
@@ -213,7 +215,7 @@ test("the dragon cards ward and resist magic from players, and raise the two wiz
   // One hit on a target wearing `cards`. Only draw number `lucky` comes out as `low`.
   // The low PvP rate keeps the target alive, so its HP never caps the hit.
   function duel(cards,{job="mage",skill="firebolt",own,lucky=-1,low=.5}={}){
-    const g=battle(t,{initial:{...defaults,pvp:20}});
+    const g=battle(t,{initial:{...defaults,pvp:10}});
     const a=g.enter("a",job,caster(job,skill,own)),c=g.enter("c",job,caster(job,skill,own));
     const b=g.enter("b","swordsman",{...soldier(),cards});
     const hit=(from,at)=>{
@@ -385,7 +387,7 @@ test("the live socket replies with private timers and ignores client combat resu
   const {randomUUID}=await import("node:crypto");
   const tokens=new Map();
   let at=0;
-  const arena=createGuildWar({now:()=>at,random:()=>.5});
+  const arena=createGuildWar({now:()=>at,random:()=>.5,initial:{...defaults,pvp:10}});
   const server=createPartyServer({guildWar:{arena,redeem:token=>tokens.get(token)}});
   const url=await server.listen();
   t.after(()=>server.close());
@@ -424,7 +426,7 @@ test("the live socket replies with private timers and ignores client combat resu
   const state=await b.read("frame",p=>p.events.some(e=>e.kind==="hurt"));
   assert.equal(state.events.filter(e=>e.kind==="hurt").length,1);
   assert.equal(state.hp,METAL_HP);
-  assert.equal(state.entities.find(row=>row[0]===b.me)[3],b.spawn[3]-Math.round((300-6)*.94*80/93));
+  assert.equal(state.entities.find(row=>row[0]===b.me)[3],b.spawn[3]-Math.round((defaults.pvpBurst-6)*.94*80/93));
   assert.equal(state.cooldowns,undefined);
   assert.equal(state.progress,undefined);
 });
