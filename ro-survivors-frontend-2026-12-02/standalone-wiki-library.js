@@ -5,7 +5,7 @@ import { SPHINX_ID } from "./standalone-sphinx.js";
 import { ABYSS_ID } from "./standalone-abyss-lake.js";
 import { glastAdvancement } from "./standalone-glast-heim-story.js";
 import { AWAKENING, AWAKENING_JOBS } from "./standalone-awakening.js";
-import { isRaidStage, PARTY_LIMIT, PARTY_STAGES } from "./standalone-party-protocol.js";
+import { isRaidStage, PARTY_LIMIT, RAID_LIMIT, PARTY_STAGES } from "./standalone-party-protocol.js";
 import { QUICK_PARTY_STAGES, QUICK_PARTY_PACE, QUICK_PARTY_WAIT } from "./standalone-town-quick-party.js";
 import { TIME_STOP } from "./standalone-time-stop.js";
 import { MAYA_CARD, MAYA_WORLD_LOOT, WORLD_BOSS_RANK_LIMIT, WORLD_BOSS_BURROW_BONUS,
@@ -568,9 +568,9 @@ export function createWikiLibrary(data) {
 
   add("online",t("組隊遠征","Party expeditions", "Expedições em grupo"),t("邀請、快速組隊與分配","Invites, matchmaking and loot", "Convites, busca de grupo e saque"),"npc_knight","byalan",()=>
     article(t("從南門出發","Depart from the South Gate", "Partida pelo Portão Sul"),
-      t(`點玩家名字選「邀請組隊」，對方需在 60 秒內接受。也能向遠征隊長開房，分享邀請連結或房號。最多 ${PARTY_LIMIT} 人。隊長選關卡、難度、選卡時間與 1／2／3 倍速。每位隊員都要符合門檻並按準備，更換設定後要重新準備。`,
-        `Select a player and invite them within the South Gate. Invitations last 60 seconds. Or create a room at the Captain and share its link or code. Up to ${PARTY_LIMIT} players. The leader sets map, difficulty, pick timer and speed. Everyone must qualify and ready up again after changes.`,
-          `Selecione um jogador no Portão Sul para convidá-lo. O convite vale por 60 segundos. Outra opção é criar uma sala com o capitão e compartilhar o link ou código. Até ${PARTY_LIMIT} jogadores. O líder escolhe mapa, dificuldade, tempo de escolha e velocidade. Após mudanças, todos precisam cumprir os requisitos e confirmar de novo.`),
+      t(`點玩家名字選「邀請組隊」，對方需在 60 秒內接受。也能向遠征隊長開房，分享邀請連結或房號。一般遠征最多 ${PARTY_LIMIT} 人，大型遠征最多 ${RAID_LIMIT} 人；隊伍超過 ${PARTY_LIMIT} 人時只能選大型遠征。隊長選關卡、難度、選卡時間與 1／2／3 倍速。每位隊員都要符合門檻並按準備，更換設定後要重新準備。`,
+        `Select a player and invite them within the South Gate. Invitations last 60 seconds. Or create a room at the Captain and share its link or code. Ordinary expeditions take up to ${PARTY_LIMIT} players and large ones up to ${RAID_LIMIT}. A party of more than ${PARTY_LIMIT} can only pick a large expedition. The leader sets map, difficulty, pick timer and speed. Everyone must qualify and ready up again after changes.`,
+          `Selecione um jogador no Portão Sul para convidá-lo. O convite vale por 60 segundos. Outra opção é criar uma sala com o capitão e compartilhar o link ou código. Expedições comuns aceitam até ${PARTY_LIMIT} jogadores e as grandes, até ${RAID_LIMIT}. Grupos com mais de ${PARTY_LIMIT} só podem escolher uma grande expedição. O líder escolhe mapa, dificuldade, tempo de escolha e velocidade. Após mudanças, todos precisam cumprir os requisitos e confirmar de novo.`),
       t(`「快速組隊」選地圖即可，一般難度、固定 ${QUICK_PARTY_PACE} 倍速。滿員立即出發，兩人一起等待 ${QUICK_PARTY_WAIT/1000} 秒也會出發。可在關卡圖鑑篩選支援的地圖。`,
         `Quick party matches a map at Normal difficulty and ${QUICK_PARTY_PACE}×. Depart when full or after two players wait ${QUICK_PARTY_WAIT/1000} seconds together. Filter the atlas for eligible maps.`,
           `O grupo rápido reúne jogadores no mesmo mapa, em dificuldade normal e velocidade ${QUICK_PARTY_PACE}×. A partida começa com o grupo completo ou após 2 pessoas esperarem ${QUICK_PARTY_WAIT/1000} segundos juntas. Filtre o atlas para ver os mapas disponíveis.`)) +

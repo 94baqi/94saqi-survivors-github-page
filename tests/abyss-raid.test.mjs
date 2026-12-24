@@ -3,7 +3,7 @@ import test from "node:test";
 import { abyssBattle, BOSS_SECS, FLOOR_BREAK, FLOOR_SECS } from "../ro-survivors-frontend-2026-12-02/standalone-abyss-raid.js";
 import { ABYSS_BOSS_HIT, ABYSS_FLOORS, ABYSS_LEVELS, ABYSS_STAGE } from "../ro-survivors-frontend-2026-12-02/standalone-abyss-lake.js";
 import { keepPyramidPlayerOnSide } from "../ro-survivors-frontend-2026-12-02/standalone-pyramid.js";
-import { RAID_LEVELS, ABYSS_RAID, DARK_LORD_RAID, PARTY_STAGES, isRaidStage, partyRoomLimit, raidTrip, validatePartyTrip } from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
+import { RAID_LEVELS, ABYSS_RAID, DARK_LORD_RAID, PARTY_STAGES, isRaidStage, partyOverTrip, partyRoomLimit, raidTrip, validatePartyTrip } from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
 // The parts of the engine that a raid run touches, without the renderer.
 class Engine {
@@ -57,7 +57,14 @@ test("both large expeditions take one to five players, outside the regular picke
     for (const diff of [{ pace: 4 }, { raid: 4 }, { raid: "1" }, { easy: 1 }, { hp: .5 }, { bossUp: 1 }])
       assert.equal(validatePartyTrip({ stage, diff: { ...raidTrip(stage).diff, ...diff } }), null);
   }
+  // An older battle service reports no seats, so the destination still decides.
   assert.equal(partyRoomLimit({ trip: { stage: "gl_prison1" } }), 3);
+  assert.equal(partyRoomLimit({ trip: { stage: "gl_prison1" }, seats: 5 }), 5);
+  const four = { trip: { stage: "gl_prison1" }, seats: 5, members: [1, 2, 3, 4] };
+  assert.equal(partyOverTrip(four), true);
+  assert.equal(partyOverTrip(four, raidTrip(ABYSS_RAID)), false);
+  assert.equal(partyOverTrip({ ...four, members: [1, 2, 3] }), false);
+  assert.equal(partyOverTrip({ ...four, mode: "pvp" }), false);
   // Only the Abyss Lake lets the leader choose. The Dark Lord trial stays as it is.
   for (const pace of [1, 2, 3]) for (const raid of [0, 1, 2, 3]) {
     const trip = raidTrip(ABYSS_RAID, { pace, raid });
