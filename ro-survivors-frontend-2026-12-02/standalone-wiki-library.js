@@ -425,9 +425,9 @@ export function createWikiLibrary(data) {
         `Ninja and Gunslinger automatically awaken on clear, gaining ×${AWAKENING.hpMult} base HP, second-job power scaling, one skill slot and a Job Lv cap of ${AWAKENING.jobCap}.`,
           `Ninjas e Justiceiros despertam ao concluir o capítulo. Ganham HP base ×${AWAKENING.hpMult}, crescimento de poder da segunda classe, um espaço de habilidade e nível de classe máximo de ${AWAKENING.jobCap}.`)) +
     article(t("古城救援與進階二轉","Glast Heim and advanced jobs", "Glast Heim e classes avançadas"),
-      t(`用同一角色擊敗巴風特並達 Job Lv ${data.glastJob} 後進行古城救援。可進階的職業完成轉職後能選兩條專精，Job Lv 上限 ${data.jobCap}。計入 VIT 後基礎 HP +25%，素質換算的 ATK、MATK +15%。`,
-        `Defeat Baphomet and reach Job Lv ${data.glastJob} for the solo rescue. Advanced jobs can choose two specializations and reach Job Lv ${data.jobCap}. Gain 25% base HP after VIT and 15% more attribute-derived ATK and MATK.`,
-          `Derrote Bafomé e alcance o nível de classe ${data.glastJob} para o resgate solo. Classes avançadas podem escolher duas especializações e chegar ao nível de classe ${data.jobCap}. Ganhe 25% de HP base após a VIT e 15% a mais de ATQ e ATQM dos atributos.`)) + links("stages","progress"));
+      t(`用同一角色擊敗巴風特並達 Job Lv ${data.glastJob} 後進行古城救援。可進階的職業完成轉職後能選兩條專精，Job Lv 上限 ${data.jobCap}。拳聖與悟靈士沒有進階二轉，會在此覺醒並獲得相同的上限、專精和能力加成，但沒有新技能。計入 VIT 後基礎 HP +25%，素質換算的 ATK、MATK +15%。`,
+        `Defeat Baphomet and reach Job Lv ${data.glastJob} for the solo rescue. Advanced jobs can choose two specializations and reach Job Lv ${data.jobCap}. Star Gladiators and Soul Linkers have no advanced job. They awaken here for the same cap, specializations and bonuses, without new skills. Gain 25% base HP after VIT and 15% more attribute-derived ATK and MATK.`,
+          `Derrote Bafomé e alcance o nível de classe ${data.glastJob} para o resgate solo. Classes avançadas podem escolher duas especializações e chegar ao nível de classe ${data.jobCap}. Mestres Taekwon e Espiritualistas não têm classe avançada. Eles despertam aqui e recebem o mesmo limite, especializações e bônus, sem novas habilidades. Ganhe 25% de HP base após a VIT e 15% a mais de ATQ e ATQM dos atributos.`)) + links("stages","progress"));
   jobPanes("jobs",job=>{
     const next = routes.filter(r=>r.baseId===job.id).map(r=>r.name);
     const name = routeName(job);
@@ -654,9 +654,9 @@ export function createWikiLibrary(data) {
         "Set talents, skills, issued gear and cards. Import your character talents or adjust the separate siege build. Each member must confirm party entry. Form a party of 2–3 guildmates.",
           "Escolha talentos, habilidades, equipamentos fornecidos e cartas. Importe talentos do personagem ou ajuste a configuração separada do cerco. Forme um grupo com 2 ou 3 membros do clã. Todos precisam confirmar a entrada.")) +
     article(t("天賦與制式裝備","Talents and issued gear", "Talentos e equipamentos fornecidos"),
-      t("一轉有 50 點天賦和 4 個技能欄。二轉開放第 5 欄，另有一條專精與 50 點。進階二轉的兩條專精共用 100 點。天賦指定的開局技能優先占格，進場後只能強化已攜帶的技能。",
-        "First jobs get 50 talent points and four skill slots. Second jobs add a fifth slot and a 50-point specialization. Advanced jobs share 100 points across two specializations. Talent-granted starters take priority. Only equipped skills can be upgraded in battle.",
-          "A primeira classe tem 50 pontos de talento e 4 espaços de habilidade. A segunda acrescenta um 5º espaço e uma especialização de 50 pontos. Classes avançadas dividem 100 pontos entre duas especializações. Habilidades iniciais dos talentos têm prioridade. Só habilidades equipadas podem melhorar em batalha."),
+      t("一轉有 50 點天賦和 4 個技能欄。二轉開放第 5 欄，另有一條專精與 50 點。進階二轉與覺醒後的兩條專精共用 100 點。天賦指定的開局技能優先占格，進場後只能強化已攜帶的技能。",
+        "First jobs get 50 talent points and four skill slots. Second jobs add a fifth slot and a 50-point specialization. Advanced jobs and awakened second jobs share 100 points across two specializations. Talent-granted starters take priority. Only equipped skills can be upgraded in battle.",
+          "A primeira classe tem 50 pontos de talento e 4 espaços de habilidade. A segunda acrescenta um 5º espaço e uma especialização de 50 pontos. Classes avançadas e segundas classes despertas dividem 100 pontos entre duas especializações. Habilidades iniciais dos talentos têm prioridade. Só habilidades equipadas podem melhorar em batalha."),
       t("制式武器各有 4 孔，其他部位各 2 孔。同一張卡全身只能插一次，無須持有，也不消耗庫存。背包裝備的數值、詞綴與精煉不會帶入。",
         "Each issued weapon has four sockets. Other pieces have two each. Equip each card only once. Cards need no inventory copy and consume none. Your inventory gear stats, affixes and refines stay outside.",
           "Cada arma fornecida tem 4 encaixes. Outras peças têm 2. Use cada carta uma única vez. Não é preciso ter a carta no inventário e nenhuma é consumida. Atributos, bônus e refinos do equipamento do inventário não entram no cerco.")) +

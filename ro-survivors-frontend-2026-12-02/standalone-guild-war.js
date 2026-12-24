@@ -558,7 +558,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
         const load=button("載入",()=>edit("load"),true);
         if(entry.build.advancedJob&&entry.build.advancedJob!==advancedJob){
           load.disabled=true;
-          info.append(text("span","需對應的進階二轉職業"));
+          info.append(text("span","需對應的進階二轉或覺醒職業"));
         }
         actions.append(load);
       }else{
