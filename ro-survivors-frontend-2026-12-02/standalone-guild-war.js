@@ -465,7 +465,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       render(effect);
     }
     const panel=native.createTalentPanel({
-      read:()=>hero,board,tooltip:tip,reset,specReset,
+      read:()=>hero,board,tooltip:tip,reset,specReset,siege:true,
       onChange:update,
       onJob(id){treeJob=id;branch=id===job?(build.spec??0):0;render();},
       onBranch(index){branch=index;render();},

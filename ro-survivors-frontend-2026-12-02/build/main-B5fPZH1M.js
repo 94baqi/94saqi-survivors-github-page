@@ -3868,7 +3868,9 @@ function EG(a,e,t){
 const Se=a=>document.getElementById(a),ot=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),ma=a=>`${Math.round(a*100)}%`,k0=[{id:"all",name:"Todo",slots:null},{id:"weapon",name:"Armas",slots:["weapon"]},{id:"head",name:"Cabeza",slots:["head_top","head_mid","head_low"]},{id:"armor",name:"Armadura",slots:["armor"]},{id:"shield",name:"Escudo",slots:["shield"]},{id:"garment",name:"Capa",slots:["garment"]},{id:"shoes",name:"Calzado",slots:["shoes"]},{id:"acc",name:"Accesorios",slots:["acc"]}],ZM="mats",CG=[Ut.phracon,Ut.emveretarcon,Ut.oridecon,Ut.elunium,Ut.enrichedOridecon,Ut.enrichedElunium],x0=[{id:"all",name:"Todo",slot:null},{id:"weapon",name:"Arma",slot:"weapon"},{id:"headgear",name:"Casco",slot:"headgear"},{id:"armor",name:"Armadura",slot:"armor"},{id:"shield",name:"Escudo",slot:"shield"},{id:"garment",name:"Capa",slot:"garment"},{id:"shoes",name:"Calzado",slot:"shoes"},{id:"accessory",name:"Accesorio",slot:"accessory"}];let S0="all",e$="all",M0=!1,t$=!1;const TG=[{id:"gs",name:"Puntuación"},{id:"quality",name:"Calidad"},{id:"tier",name:"Tier"},{id:"new",name:"Llegada"}];let zd="gs",pi=0,Da="weapon";function AG(a,e){const s=Math.max(...da.map(({id:h})=>e[h])),n=Math.min(ul,Math.max(20,Math.ceil(s/10)*10)),o=(h,m)=>{const f=(h*60-90)*Math.PI/180;return[Math.cos(f)*m,Math.sin(f)*m]},i=h=>da.map((m,f)=>o(f,h(f)).map(g=>g.toFixed(1)).join(",")).join(" "),r=[1,2/3,1/3].map(h=>`<polygon class="ring${h===1?" outer":""}" points="${i(()=>78*h)}"/>`).join(""),l=da.map((h,m)=>{const[f,g]=o(m,78);return`<line class="spoke" x1="0" y1="0" x2="${f.toFixed(1)}" y2="${g.toFixed(1)}"/>`}).join(""),c=h=>m=>78*Math.min(h[da[m].id],n)/n,u=da.map(({id:h,name:m},f)=>{const[g,y]=o(f,100),p=e[h]-a[h];return`<text x="${g.toFixed(1)}" y="${(y-3).toFixed(1)}"><tspan class="lbl">${m}</tspan><tspan class="num" x="${g.toFixed(1)}" dy="13">${a[h]}${p?`<tspan class="bon"> +${p}</tspan>`:""}</tspan></text>`}).join("");return`<svg viewBox="-135 -112 270 228" role="img" aria-label="${d("Estadísticas")}">${r}${l}<polygon class="total" points="${i(c(e))}"/><polygon class="base" points="${i(c(a))}"/>${u}<text class="scale" x="133" y="112">${d("escala")} 0–${n}</text></svg>`}let Hd=null;
 // Both the character screen and the siege draft use the same talent screen.
 // Only the owning screen decides where a point change is saved.
-function createTalentPanel({read,board,tooltip,reset,specReset,onChange,onJob,onBranch,onSpec,onDevJob,locked=false}) {
+function createTalentPanel({read,board,tooltip,reset,specReset,onChange,onJob,onBranch,onSpec,onDevJob,locked=false,siege=false}) {
+  // Siege play may run an older effect than the expedition until its service is updated.
+  const tipHtml=(hero,node)=>zf(hero,siege&&node.siegeDesc?{...node,desc:node.siegeDesc}:node);
   const canAdd=(hero,node)=>!locked&&ob(node,hero.job,hero.jobLevel,hero.talents,Mv(hero));
   const canRemove=(hero,node)=>!locked&&Bk(node,hero.talents);
   function change(node,delta) {
@@ -3902,7 +3904,7 @@ function createTalentPanel({read,board,tooltip,reset,specReset,onChange,onJob,on
     }
   }
   function hover(node,event){
-    tooltip.innerHTML=zf(read(),node);
+    tooltip.innerHTML=tipHtml(read(),node);
     tooltip.classList.remove("hidden");
     const ui=Xi();
     tooltip.style.left=Math.max(0,Math.min(innerWidth-tooltip.offsetWidth*ui-8,event.clientX+14))/ui+"px";
@@ -3912,7 +3914,7 @@ function createTalentPanel({read,board,tooltip,reset,specReset,onChange,onJob,on
     const icon=board.querySelector('.talent[data-t="'+node.id+'"]');
     if(!icon)return close();
     const hero=read();
-    tooltip.innerHTML=zf(hero,node)+'<div class="tp-btns">'+
+    tooltip.innerHTML=tipHtml(hero,node)+'<div class="tp-btns">'+
       '<button class="ro-btn" data-d="-1" '+(canRemove(hero,node)?"":"disabled")+'>−</button>'+
       '<span>'+(hero.talents[node.id]??0)+'/'+node.maxRank+'</span>'+
       '<button class="ro-btn primary" data-d="1" '+(canAdd(hero,node)?"":"disabled")+'>+</button></div>';
