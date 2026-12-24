@@ -25,6 +25,9 @@ const range={charge_attack:420,bowling_bash:145,shield_charge:360,back_stab:300,
 const multipliers={new_moon_kick:1.3,full_moon_kick:1.3,kunai:1.3,shuriken:1.3,lightning_strike:2,
   flaming_petals:2,tornado_kick:2.5,heel_drop:2.5,roundhouse:2.5,counter_kick:2.5};
 const round=n=>Math.round(n*1e6)/1e6;
+// Siege play runs these shields on a timer, so their duration upgrade still works
+// there. The main game keeps them until spent and offers no duration.
+const siegeUpgrades={safety_wall:["cd","duration"],kaupe:["cd","duration"]};
 export function combatData({skills,actions,advanced,weapons,talents,items,neutral,first,second,registry}){
   const profiles={},modifiers={},upgrades={};
   for(const id of new Set([...weapons.map(w=>w.attack),...Object.keys(actions)])){
@@ -55,7 +58,7 @@ export function combatData({skills,actions,advanced,weapons,talents,items,neutra
         buff:values=>Object.assign(effects,values),charge:(key,n)=>effects[key]=n});
       profile.effects=effects;
     }
-    const options=adv?(buff?["cd","duration"]:["dmg","cd",...radius?["area"]:[]]):w.aspects();
+    const options=siegeUpgrades[id]??(adv?(buff?["cd","duration"]:["dmg","cd",...radius?["area"]:[]]):w.aspects());
     upgrades[id]=options.filter(k=>["dmg","cd","duration","reach","area","count","targets"].includes(k));
     if(!upgrades[id].length)upgrades[id]=["cd"];
   }
