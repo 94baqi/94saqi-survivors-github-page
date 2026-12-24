@@ -17,6 +17,7 @@ window.levelCap = {
     look: { gender: "m", hair: 1, hairColor: 0, cloth: 0 }, record: II(), createdAt: Date.now(), jobLevel: 50, ...edit }))),
   read: id => { const { level, exp, stats } = st(id); return { level, exp, stats, left: _r(level, stats) }; },
   hp: id => { const hero = st(id), stats = Ia(Oc(hero)); yg(hero).applyStats(stats); Q0(stats); return stats.maxHp; },
+  stored: () => ds.getItem(xa(Cw)),
   save: id => { io(st(id)); return JSON.parse(ds.getItem(xa(Cw))).find(hero => hero.id === id); },
 };`;
 try {
@@ -54,6 +55,8 @@ try {
   }
   assert.deepEqual([trimmed.stats.int, trimmed.stats.luk], [1, 1]);
   assert.deepEqual([young.level, young.exp, young.stats.str], [60, 25, 30], "ordinary characters are untouched");
+  const stored = await page.evaluate(() => JSON.parse(window.levelCap.stored()).map(hero => hero.level));
+  assert.deepEqual(stored, [99, 99, 99, 99, 99, 60], "loading corrects the local save at once");
   const saved = await page.evaluate(() => window.levelCap.save("cap-2"));
   assert.deepEqual([saved.level, saved.stats], [99, trimmed.stats], "the next save keeps the corrected character");
   console.log("Level cap checks passed", trimmed);
