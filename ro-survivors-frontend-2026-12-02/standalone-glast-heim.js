@@ -477,6 +477,10 @@ export function isMagicBurst(effect) {
   return magicBursts.has(effect);
 }
 
+export function isFireBurst(effect) {
+  return effect === "blaze" || effect === "fire";
+}
+
 export function aliceHitFactor(guard, boss) {
   return boss ? Math.max(0, 1 - guard) : 1 + guard;
 }

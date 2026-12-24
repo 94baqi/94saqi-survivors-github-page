@@ -65,6 +65,9 @@ export function raidSkills(job, shield = false) {
   return [];
 }
 
+// From this share of the target's threat, someone is about to pull the boss.
+export const THREAT_WARNING = 80;
+
 const living = mate => mate?.avatar?.player && !mate.down && mate.hp > 0;
 const validAmount = n => Number.isFinite(n) && n > 0 && n <= 1e12;
 const active = (g, key, skill) => {
@@ -324,9 +327,24 @@ export class DarkLordRaid {
     this.render();
   }
   nameOf(id) { return id === this.me ? uiText("你") : this.game.coop?.mates.get(id)?.avatar.name ?? uiText("隊友"); }
+  // Each member's threat as a share of the one the boss follows. During a taunt
+  // someone else can already have more, which still reads as a full ring.
+  standings() {
+    const {target} = this.state;
+    const ids = [this.me, ...(this.game.coop?.mates.keys() ?? [])].filter(id => this.actor(id));
+    if (!this.boss || ids.length < 2 || !ids.includes(target)) return [];
+    const top = this.threat.get(target) ?? 0;
+    return ids.map(id => {
+      const mine = this.threat.get(id) ?? 0;
+      const share = id === target ? 100 : mine ? Math.min(100, top ? Math.floor(mine / top * 100) : 100) : 0;
+      const kind = id === target ? "target" : share >= THREAT_WARNING ? "near" : "safe";
+      return {id, share, kind, row:id === this.me ? null : this.game.coop.mates.get(id).row};
+    });
+  }
   render() {
     const s = this.state;
     if (!this.boss || !this.effects.status) return;
+    this.effects.standings?.(this.standings());
     const name = id => this.nameOf(id);
     const left = end => Math.max(0,end - s.time).toFixed(1) + uiText(" 秒");
     const lock = uiText(s.shout ? "吶喊" : "挑釁");
@@ -469,10 +487,14 @@ export function raidHud(name = () => uiText("黑暗之王")) {
   document.getElementById("hud").append(root);
   const title = root.querySelector("b");
   const threat = root.querySelector("span"), warning = root.querySelector("strong"), bar = root.querySelector(":scope > progress");
+  // Only a run draws these, so the title screen never downloads them.
+  let rings, gone = false;
+  import("./standalone-raid-threat.js").then(module => { if (!gone) rings = module.threatRings(); }).catch(console.error);
   const hp = root.querySelector("header progress"), total = root.querySelector("small");
   return {
     phone: document.documentElement.classList.contains("phone-ui"),
-    destroy: () => root.remove(),
+    destroy: () => { gone = true; root.remove(); rings?.([]); },
+    standings: members => rings?.(members),
     status(text, label, kind, fill, boss, tank) {
       root.hidden = false;
       const heading = name(boss) + (tank ? uiText(" · 坦克姿態") : "");
