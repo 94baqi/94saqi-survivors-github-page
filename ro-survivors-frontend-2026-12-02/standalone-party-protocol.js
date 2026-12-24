@@ -94,11 +94,17 @@ export const ABYSS_RAID = "abyss_03";
 export const RAID_STAGES = Object.freeze([DARK_LORD_RAID, ABYSS_RAID]);
 export const isRaidStage = stage => RAID_STAGES.includes(stage);
 export const RAID_LIMIT = 5;
-// Only the approved raid trip unlocks the extra seats.
+// How many may leave for this destination.
+export const partyTripLimit = trip => isRaidStage(trip?.stage) ? RAID_LIMIT : PARTY_LIMIT;
+// How many may wait in the lobby. A room with `seats` holds a full raid party
+// whatever its destination; without it (quick party, or an older battle service)
+// only a raid trip unlocks the extra seats.
 export function partyRoomLimit(room) {
   if (room.mode === "pvp") return pvpRoomLimit(room);
-  return isRaidStage(room.trip?.stage) ? RAID_LIMIT : PARTY_LIMIT;
+  return room.seats === RAID_LIMIT ? RAID_LIMIT : partyTripLimit(room.trip);
 }
+// More members than the destination takes: it has to change before they leave.
+export const partyOverTrip = (room, trip = room.trip) => room.mode !== "pvp" && room.members.length > partyTripLimit(trip);
 export function partyRoomMinimum(room) {
   if (room.mode === "pvp") return pvpRoomLimit(room);
   return isRaidStage(room.trip?.stage) ? 1 : 2;

@@ -667,7 +667,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
         const card=native.card(id);
         const filled=text("div",null,"war-socket-card");
         filled.dataset.equippedCard=id;
-        filled.title=card.name+" · "+card.effects;
+        filled.title=[card.name,card.effects,card.set].filter(Boolean).join(" · ");
         filled.append(picture(card.icon),text("span",card.name));
         if(actions){
           const remove=button("",()=>actions.remove(id));
@@ -757,10 +757,11 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       const desc=text("span"),name=text("b",card.name);
       if(card.mvp)name.prepend(text("span","王卡","war-mvp"));
       desc.append(name,text("small",card.effects));
+      if(card.set)desc.append(text("small",card.set,"card-set"));
       const state=text("strong");
       b.append(picture(card.icon),desc,state);
       list.append(b);
-      return {card,b,state,search:[card.name,card.effects,String(card.id)].join(" ").toLowerCase()};
+      return {card,b,state,search:[card.name,card.effects,card.set,String(card.id)].join(" ").toLowerCase()};
     });
     function showRack(key){
       editor.classList.remove("war-browsing");

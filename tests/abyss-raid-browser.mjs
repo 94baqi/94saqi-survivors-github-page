@@ -85,15 +85,7 @@ try {
   await act(leader, "create").click();
   await leader.locator(".party-members").waitFor();
   const code = await leader.locator("#party-current-code").inputValue();
-  await leader.keyboard.press("Escape");
-  await leader.evaluate(() => window.raidTest.dungeons());
-  await leader.locator('#sd-list [data-stage="abyss_03"]').click();
-  await leader.locator("#sd-detail").filter({ hasText: "五人強度" }).waitFor();
-  assert.equal(await leader.locator("#sd-detail [data-raid-tank]").count(), 0);
-  await leader.locator('#sd-detail [data-raid-raid="3"]').click();
-  await leader.locator('#sd-detail [data-raid-pace="2"]').click();
-  await leader.locator("#sd-go").click();
-  // The trip makes room for the fourth member.
+  // Four gather while the party still points at an ordinary expedition.
   for (const page of pages.slice(1)) {
     await open(page);
     if (!await page.locator(".party-more").evaluate(el => el.open)) await page.locator(".party-more summary").click();
@@ -105,6 +97,31 @@ try {
     await act(page, "join").click();
     await page.locator(".party-members").waitFor();
   }
+  const [leaderNote] = await Promise.all([leader, mage].map(async page => {
+    await open(page);
+    const note = page.locator(".standalone-party [role=status]").filter({ hasText: "超過三人只能前往大型遠征" });
+    await note.waitFor();
+    assert.equal(await page.locator(".party-members li").count(), 4, "no empty rows");
+    assert.equal(await act(page, "ready").isDisabled(), true);
+    assert.equal(await page.locator("#town-party").textContent(), "組隊 4/5");
+    await page.screenshot({ path: output + (page === mage ? "party-of-four-phone.png" : "party-of-four.png") });
+    return note.textContent();
+  }));
+  assert.match(leaderNote, /請由隊長改選大型遠征/);
+  assert.equal(await act(leader, "start").isDisabled(), true);
+  await act(leader, "trip").filter({ hasText: "選擇大型遠征" }).click();
+  // The window opens on the large expedition; the other party hunts are closed.
+  await leader.locator('#sd-list .sel[data-stage="abyss_03"]').waitFor();
+  await leader.locator('#sd-list [data-stage="shared_boss"]').click();
+  await leader.locator('#sd-list [data-stage="shared_boss"] .stg-state').filter({ hasText: "最多 3 人" }).waitFor();
+  assert.equal(await leader.locator("#sd-go").isDisabled(), true);
+  await leader.screenshot({ path: output + "party-of-four-dungeons.png" });
+  await leader.locator('#sd-list [data-stage="abyss_03"]').click();
+  await leader.locator("#sd-detail").filter({ hasText: "五人強度" }).waitFor();
+  assert.equal(await leader.locator("#sd-detail [data-raid-tank]").count(), 0);
+  await leader.locator('#sd-detail [data-raid-raid="3"]').click();
+  await leader.locator('#sd-detail [data-raid-pace="2"]').click();
+  await leader.locator("#sd-go").click();
   for (const page of pages) {
     await open(page);
     await page.locator(".party-trip-text").filter({ hasText: "大型遠征・深淵湖地下洞穴" }).filter({ hasText: "噩夢" }).filter({ hasText: "2 倍速" }).waitFor();
