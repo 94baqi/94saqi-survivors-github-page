@@ -13,7 +13,7 @@ export const SPHINX_MONSTERS = [
     ranged: { range: 340, cd: 4.4, warn: 0, windup: .35, radius: 0, fx: "fx_fireball", arrow: 380 } },
   { id: "minorous", name: "Minorous", level: 80, hp: 3_400_000, speed: 120, damage: 142, exp: 1750, radius: 34, scale: 1.6, boss: "mini" },
   { id: "anubis", name: "Anubis", level: 82, hp: 4_200_000, speed: 122, damage: 162, exp: 2150, radius: 34, scale: 1.5, boss: "mini" },
-  { id: "pharaoh", name: "Pharaoh", level: 84, hp: 8_400_000, speed: 132, damage: 190, exp: 5600, radius: 38, scale: 1.6, boss: "mvp", lootRolls: 2 },
+  { id: "pharaoh", name: "Pharaoh", level: 84, hp: 10_000_000, speed: 132, damage: 215, exp: 5600, radius: 38, scale: 1.6, boss: "mvp", lootRolls: 2 },
 ];
 
 export const SPHINX_TRAITS = {
@@ -40,8 +40,9 @@ export const SPHINX_STAGE = {
     { from: 480, to: 720, pool: ["pasana", "requiem", "marduk", "pasana", "requiem"], perSecond: 4.75, maxAlive: 230 },
   ],
   bosses: [{ t: 180, id: "minorous" }, { t: 360, id: "anubis" }, { t: 540, id: "pharaoh" }],
-  // One and a half steps above the Underprison: this stage spans eight levels, not four.
-  mobCurve: { like: "payon_cave", mult: 1.3 * 1.15 * 1.1 * 1.12 ** 10.5, hpMult: 1.1 ** 4.5 },
+  // This stage spans eight levels, not four, so its monsters stand more than one step above the
+  // Underprison: about 37% more HP and 29% more damage. `mult` raises both, `hpMult` only the HP.
+  mobCurve: { like: "payon_cave", mult: 1.3 * 1.15 * 1.1 * 1.12 ** 11.25, hpMult: 1.1 ** 3.6 },
   ramp: { hp: .104, damage: .3, gems: .25, full: 450, early: { hp: .24, until: 60 } },
   climb: 2.059, hpClimb: 2.091, mobHp: .791, mobAtk: .857, mobDmg: .75, gemExp: 1.38,
 };

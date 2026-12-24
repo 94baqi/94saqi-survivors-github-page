@@ -7,7 +7,7 @@ import {
   SPHINX_TRAITS as traits, SUN_RAYS, sunRayVolleys, registerSphinxCards,
   sphinxCardDamage, sphinxText,
 } from "../ro-survivors-frontend-2026-12-02/standalone-sphinx.js";
-import { KNIGHTS_GEAR, PRISON_GEAR, PRISON_STAGE } from "../ro-survivors-frontend-2026-12-02/standalone-glast-heim.js";
+import { KNIGHTS_GEAR, PRISON_GEAR, PRISON_MONSTERS, PRISON_STAGE } from "../ro-survivors-frontend-2026-12-02/standalone-glast-heim.js";
 import { ABYSS_GEAR } from "../ro-survivors-frontend-2026-12-02/standalone-abyss-lake.js";
 import { usesSweptMovement } from "../ro-survivors-frontend-2026-12-02/standalone-pyramid.js";
 import { PARTY_STAGES } from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
@@ -60,7 +60,13 @@ test("the gallery, the inner hall and the throne are one connected area inside t
 test("levels 76-84, one step above the Underprison, with names and gear for every encounter", () => {
   assert.equal(sphinxText("zh-TW", SPHINX_NAME), "人面獅身像 地下 5 樓");
   assert.ok(PARTY_STAGES.includes(SPHINX_ID));
-  assert.ok(stage.mobCurve.mult > PRISON_STAGE.mobCurve.mult && stage.mobCurve.hpMult > PRISON_STAGE.mobCurve.hpMult);
+  // Against the Underprison: monsters 29% more damage and 37% more HP, the MVP 39% more HP and 26% more damage.
+  const [mine, theirs] = [stage.mobCurve, PRISON_STAGE.mobCurve], step = (value, target) => assert.ok(Math.abs(value - target) < .015, value);
+  step(mine.mult / theirs.mult, 1.29);
+  step(mine.mult * mine.hpMult / (theirs.mult * theirs.hpMult), 1.37);
+  const [mvp, witch] = [monsters, PRISON_MONSTERS].map(list => list.find(m => m.boss === "mvp"));
+  step(mvp.hp / witch.hp, 1.39);
+  step(mvp.damage / witch.damage, 1.26);
   assert.ok(stage.mobExp > PRISON_STAGE.mobExp);
   const levels = monsters.map(m => m.level);
   assert.deepEqual([Math.min(...levels), Math.max(...levels)], [76, 84]);
