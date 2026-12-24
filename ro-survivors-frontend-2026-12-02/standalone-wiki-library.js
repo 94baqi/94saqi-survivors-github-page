@@ -1,6 +1,7 @@
 import { advancedSkillsFor } from "./standalone-advanced-skills.js";
 import { extensions } from "./extensions/index.js";
 import { ALICE_PET, KNIGHTS_ID, KNIGHTS_STAGE, PRISON_ID } from "./standalone-glast-heim.js";
+import { SPHINX_ID } from "./standalone-sphinx.js";
 import { ABYSS_ID } from "./standalone-abyss-lake.js";
 import { glastAdvancement } from "./standalone-glast-heim-story.js";
 import { AWAKENING, AWAKENING_JOBS } from "./standalone-awakening.js";
@@ -197,6 +198,8 @@ export function createWikiLibrary(data) {
       aliceNote + " " + wikiLink("pets",t("愛麗絲進化","Evolving Alice", "Evolução de Alice"),"alice-guide"),
     [PRISON_ID]:t("須在古城騎士團 1 樓擊敗迷幻之王。艾斯恩魔女揮鞭前先離開扇形警示區；施放鎖鏈之舞時，站到鎖鏈之間的空隙。","Defeat Dark Illusion in Glast Heim Chivalry 1F. Leave the wedge before Zealotus's whip crosses it, and stand between the chains of the Chain Dance.",
       "Derrote a Ilusão das Trevas na Cavalaria de Glast Heim 1F. Saia do cone antes da chicotada de Zealotus e fique entre as correntes da Dança das Correntes."),
+    [SPHINX_ID]:t("須在古城監獄 2 樓擊敗艾斯恩魔女。法老王會射出兩波太陽神光，第二波照向第一波的空隙；光線會被牆擋住。魔物與頭目的卡片以物理攻擊與防禦為主。","Defeat Zealotus in the Glast Heim Underprison. The Pharaoh fires two volleys of sun rays, and the second one fills the gaps of the first. Walls stop them. The cards here raise physical attack and defense.",
+      "Derrote Zealotus na Prisão Subterrânea de Glast Heim. O Faraó dispara duas rajadas de raios de sol, e a segunda cobre os vãos da primeira. As paredes bloqueiam os raios. As cartas daqui aumentam o ataque físico e a defesa."),
     [ABYSS_ID]:t("從特殊副本出發，沒有入場門檻。每層先清 3 分鐘小怪再打頭目，10 秒內擊破護盾可讓牠暈眩。會掉寶，陣亡也能保留。龍蛋約 8 秒後孵化成諾博斯，先打破。迪塔勒泰晤勒斯噴火時離開扇形，暗黑吐息時往側邊走，龍之恐懼會把靠近的人震退。","Depart from the Special Dungeon. There is no entry requirement. Each floor is 3 minutes of monsters, then a boss. Break its shield within 10 seconds to stun it. Loot is kept even after a defeat. Dragon Eggs hatch into Novus after about 8 seconds, so break them first. Leave the fire wedge, sidestep the dark lane, and keep away from Dragon Fear, which throws you back.",
       "Parta da Masmorra Especial. Não há requisito de entrada. Cada andar tem 3 minutos de monstros e depois um chefe. Quebre o escudo em até 10 segundos para atordoá-lo. O saque é mantido mesmo após uma derrota. Ovos de Dragão viram Novus após cerca de 8 segundos, então quebre-os primeiro. Saia do cone de fogo, desvie de lado do sopro sombrio e afaste-se do Medo do Dragão, que empurra você para trás."),
     louyang:t("向節慶主持人出發。擊敗白素貞後有機會遇到稀有頭目。","Depart with the Festival Host. A rare boss can appear after White Lady.", "Parta com a Anfitriã do Festival. Um chefe raro pode aparecer após a Dama Branca."),
