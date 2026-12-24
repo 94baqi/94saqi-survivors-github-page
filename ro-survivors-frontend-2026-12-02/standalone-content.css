@@ -62,6 +62,10 @@
   margin: 0;
 }
 
+/* Set effects stand apart from a card's own effects. */
+.card-set, .cand-info small.card-set, #guild-war .war-choice small.card-set { display:block; color:#c2410c; font-weight:700 }
+.cand-info small.card-set { white-space:normal }
+
 /* Keep the merchant beside Play, even with the south gate shortcut. */
 @media (min-width: 721px) {
   .select-window .btn-row:has(#btn-vendor:not(.hidden)) .ro-btn {
