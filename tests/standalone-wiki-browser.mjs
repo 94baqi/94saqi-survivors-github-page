@@ -100,7 +100,7 @@ try {
     }
     if (id==="more") assert.ok(await detail.locator(".wk-ach").count() >= 158);
     if (id==="stages") {
-      assert.equal(await detail.locator(".wk-map").count(),22);
+      assert.equal(await detail.locator(".wk-map").count(),23);
       const hall = detail.locator('[data-wk-key="gl_knt01"]');
       assert.equal(await hall.count(),1);
       assert.match(await hall.innerText(),/闇●獵人.*GS 580/);
@@ -115,6 +115,10 @@ try {
       assert.deepEqual(await prison.locator(".wk-spawn time").allTextContents(),["3:00","6:00","9:00"]);
       assert.equal(await prison.getAttribute("data-party"),"true");
       assert.equal(await prison.getAttribute("data-quick"),"true");
+      const sphinx = detail.locator('[data-wk-key="in_sphinx5"]');
+      assert.match(await sphinx.innerText(),/艾斯恩魔女.*GS 650/);
+      assert.equal(await sphinx.getAttribute("data-party"),"true");
+      assert.equal(await sphinx.getAttribute("data-quick"),"true");
       assert.match(await detail.locator('[data-wk-key="clock_tower"]').innerText(),/GS 520/);
       assert.equal(await detail.locator('[data-wk-key="sewer"]').getAttribute("data-party"),"true");
       assert.equal(await detail.locator('[data-wk-key="sewer"]').getAttribute("data-quick"),"false");

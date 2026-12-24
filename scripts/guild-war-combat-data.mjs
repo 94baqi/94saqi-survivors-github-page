@@ -23,7 +23,7 @@ const selfAreas={heal:140,sanctuary:130,aqua_benedicta:110,signum_crucis:135,sig
 const range={charge_attack:420,bowling_bash:145,shield_charge:360,back_stab:300,new_moon_kick:180,
   blitz_beat:520,tracking:650,cart_rush:330,estun:420};
 const multipliers={new_moon_kick:1.3,full_moon_kick:1.3,kunai:1.3,shuriken:1.3,lightning_strike:2,
-  flaming_petals:2,tornado_kick:2.5,heel_drop:2.5,roundhouse:2.5,counter_kick:2.5};
+  flaming_petals:2,tornado_kick:6,heel_drop:6,roundhouse:6,counter_kick:6};
 const round=n=>Math.round(n*1e6)/1e6;
 // Siege play runs these shields on a timer, so their duration upgrade still works
 // there. The main game keeps them until spent and offers no duration.
