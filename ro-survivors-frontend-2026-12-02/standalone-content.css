@@ -943,3 +943,16 @@ body.in-shared-hunt #hud.has-battle-controls #speed-btn { display: none; }
   #dark-lord-raid > div { gap:2px 6px }
 }
 #dark-lord-raid progress[hidden] { display:none }
+/* Threat runs clockwise around each member. Red is whom the boss follows, yellow
+   is about to pull it. The outer half of each stroke is clipped. */
+.raid-threat {
+  --threat:#7cc4ff; position:absolute; z-index:1; inset:-4px; width:calc(100% + 8px); height:calc(100% + 8px);
+  border-radius:50%; overflow:hidden; pointer-events:none;
+}
+.raid-threat rect { width:100%; height:100%; rx:50%; ry:50%; fill:none; stroke:#101a30; stroke-width:8px }
+.raid-threat rect + rect { stroke:var(--threat); transition:stroke-dasharray .25s }
+.raid-threat[data-threat=target] { --threat:#ff4b3e }
+.raid-threat[data-threat=near] { --threat:#ffc83d }
+.raid-threat ~ .hud-lv { z-index:2 }
+#run-party.raid-compact .raid-threat { inset:0; width:100%; height:100%; border-radius:4px }
+#run-party.raid-compact .raid-threat rect { rx:4px; ry:4px; stroke-width:5px }
