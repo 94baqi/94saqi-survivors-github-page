@@ -440,3 +440,13 @@ test("an evaded attack cannot trigger a stun and only an equipped card can speed
   const normal=b.cast("atk_sword",a,{basicAttackSpeed:100,haste:100}).cooldowns.basic;
   assert.ok(fast>2500&&normal>fast);
 });
+
+test("Taekwon kicks, Star Gladiator and Soul Linker skills carry their 6x damage bonus (Warmth of the Sun and New Moon Kick 8x) into the siege",()=>{
+  // Unscaled damage of each skill, with the 1.3 second-job floor or the cooldown scale of the inherited kicks.
+  const base={tornado_kick:24*1.5,heel_drop:30*1.5,roundhouse:22*1.5,warmth_sun:16*1.3,solar_burst:50*1.3,
+    full_moon_kick:42*1.3*1.3,new_moon_kick:55*1.3*1.3,falling_star:24*1.3,esma:18*1.3,estin:26*1.3,estun:28*1.3};
+  for(const [id,damage] of Object.entries(base)){
+    const bonus=["warmth_sun","new_moon_kick"].includes(id)?8:6;
+    assert.ok(Math.abs(profiles[id].damage-damage*bonus)<1e-5,id);
+  }
+});
