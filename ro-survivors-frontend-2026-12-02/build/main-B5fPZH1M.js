@@ -56,8 +56,8 @@ import { canContinueCloudPlay } from "../cloud-save.js";
 import { installSaveTransfer } from "../save-transfer.js";
 import { createParadePool, paradeRoster, profilePortraits, loadParadeSheet } from "../standalone-parade.js";
 import { waitingStandalonePartyBattle } from "../standalone-party-ui.js";
-import { darkLordStage, raidBattle, raidHud, raidTankOption, raidJobHint, RAID_NAME, RAID_OPEN, RAID_CARDS } from "../standalone-dark-lord-raid.js";
-import { ABYSS_RAID, DARK_LORD_RAID, isRaidStage, raidTrip, RAID_LIMIT, PARTY_STAGES, PARTY_SHARED_BOSS_STAGE, validatePartyTrip, validStemWormPct, validPartyEggNeeds } from "../standalone-party-protocol.js";
+import { darkLordStage, raidTankOption, raidJobHint, RAID_NAME, RAID_OPEN, RAID_CARDS } from "../standalone-raid-menu.js";
+import { ABYSS_RAID, DARK_LORD_RAID, isRaidStage, raidTrip, RAID_LIMIT, PARTY_LIMIT, PARTY_STAGES, PARTY_SHARED_BOSS_STAGE, validatePartyTrip, validStemWormPct, validPartyEggNeeds } from "../standalone-party-protocol.js";
 import { quickPartyTrip, QUICK_PARTY_STAGES } from "../standalone-town-quick-party.js";
 import { partySpawnExtras, partyBossTimers, restorePartyWaveStats, mayaReplicaHp, capturePendingPartyDamage, takePendingPartyDamage, createSharedPartyLoot, createPartyEggs, partyExtraGemChance, partyBossRewards, syncPartyBossRewards, recordPartyJewel, partyAwayHostText } from "../standalone-party-combat.js";
 import { showPartyLootDrop, clearPartyLootDrops } from "../standalone-party-loot-feed.js";
@@ -9971,6 +9971,7 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
         stageName: stage => stage === ANT_NEST_STAGE || stage === PARTY_SHARED_BOSS_STAGE ? worldBossTripName(stage) : Th(stage),
         jobName: look => La(_e(look.promotion ?? look.job), look.gender),
         chooseTrip: (done,cancel) => chooseStandalonePartyTrip(characterId,done,cancel),
+        chooseRaid: getParty => openSpecialDungeons(characterId,()=>qe(uiText("組隊"),uiText("這個目的地最多 3 人。請改選大型遠征，或先將隊伍減至 3 人。"),[{label:uiText("確定"),primary:true}]),getParty),
         chooseQuickTrip: (done,cancel) => chooseStandaloneQuickTrip(characterId,done,cancel),
         onStart: (client,room) => { void startStandaloneParty(characterId,client,room,onBack); },
         onHunt: (client,hunt) => { void startStandalonePartyHunt(characterId,client,hunt,onBack); },
@@ -10176,14 +10177,18 @@ const raidEffects = (game, name) => ({
     H.play(heavy?"ef_shieldpress":"ef_icearrow",.55);
   },
 });
-const DarkLordBattle = raidBattle(Is, ay, game=>raidEffects(game));
-let AbyssBattle;
-// Only this expedition needs its rules, so the title screen never downloads them.
-const loadAbyssBattle = async () => AbyssBattle ??= (await import("../standalone-abyss-raid.js")).abyssBattle(Is, game=>({
+let raidHud, DarkLordBattle, AbyssBattle;
+// Only a large expedition needs its rules, so the title screen never downloads them.
+const loadRaidBattle = async stage => {
+  const raid = await import("../standalone-dark-lord-raid.js");
+  raidHud = raid.raidHud;
+  if (stage === DARK_LORD_RAID) DarkLordBattle ??= raid.raidBattle(Is, ay, game=>raidEffects(game));
+  else AbyssBattle ??= (await import("../standalone-abyss-raid.js")).abyssBattle(Is, game=>({
   ...raidEffects(game, boss=>boss ? d(boss.def.name) : uiText("大型遠征")),
   cell: dt/2,
   arrive(player){ Kn(game,player,120,0x8ecbff,500); H.play("ef_teleportation",.5); },
 }));
+};
 const SkillTestBattle = practiceBattle(Is, ns.kill);
 const practiceCatalog = {
   skills: we, items: Rs, translate: d,
@@ -10722,6 +10727,8 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
   const online=!!getParty;
   // In a south gate party (not PvP) either boss becomes the party's trip.
   const partyRoom=()=>{const party=getParty?.(),room=party?.room;return room&&room.mode!=="pvp"?{party,room}:null};
+  // More than three only fit a large expedition.
+  const crowded=()=>partyRoom()?.room.members.length>PARTY_LIMIT;
   const g=document.getElementById.bind(document),arena=pt[Ou],bosses=arena.bosses,count=bosses.length,cost=(arena.arena==null?void 0:arena.arena.chestCost)??1,
     face=(bosses.find(b=>b.id==="baphomet")??bosses[bosses.length-1]).id,claimed=specialDungeonPrizeClaimed(),
     state=claimed?{cls:"cleared",text:`✓ ${d("Superado")}`}:{cls:"open",text:d("Disponible")},
@@ -10851,6 +10858,7 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
   }};
   const setNestState=(label,open)=>{
     if(!huntModes[chosen])return;
+    if(crowded()){open=false;label=uiText("最多 {0} 人",PARTY_LIMIT);}
     const nestCard=huntCard(chosen),badge=nestCard.querySelector(".stg-state"), banner=g("sd-detail").querySelector(".stg-banner-state");
     badge.textContent=label;
     nestCard.classList.toggle("open",open);
@@ -10888,7 +10896,7 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
     if(details && expanded)details.open=true;
     if(details && focused)details.querySelector("summary").focus({preventScroll:true});
     setNestState(label,open);
-    if(depart&&open){
+    if(depart&&open&&!crowded()){
       const team=partyRoom();
       if(team)return setHuntTrip(team,mode);
       if(getParty?.()?.room||ce?.inParty())return say(S("Sal del grupo para ir en solitario.","Leave the party before starting a solo hunt.","請先離開目前的隊伍再單人出發。","Saia do grupo para caçar a sós.","ソロで出発するにはパーティを抜けてください。"));
@@ -10965,7 +10973,7 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
   };
   for(const c of g("sd-list").querySelectorAll(".stg-card"))c.onclick=()=>select(c);
   // Open on the last dungeon this character left for. The offline plaza cannot start a hunt.
-  const lastDungeon=st(a)?.lastSpecialDungeon;
+  const lastDungeon=crowded()?ABYSS_RAID:st(a)?.lastSpecialDungeon;
   select((online||!huntModes[lastDungeon])&&[...g("sd-list").children].find(c=>c.dataset.stage===lastDungeon)||g("sd-list").firstElementChild);
   const close=()=>{cancelNest();hideTips();ve("special-dungeons")};
   g("sd-close").textContent=d("Cerrar");g("sd-close").onclick=close;
@@ -11127,10 +11135,10 @@ async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=
   }
   if (!raid && !pt[s]) s="prontera";
   const m=s === DARK_LORD_RAID ? darkLordStage(localParty?.room.members,localParty?.client.me) : pt[s];r5();const f=document.querySelector("#loading .loading-text");f.textContent=d("Entrando en {stage}…",{stage:Th(s)}),gt("loading");
-  if (s === ABYSS_RAID) try { await loadAbyssBattle(); } catch (error) {
+  if (isRaidStage(s)) try { await loadRaidBattle(s); } catch (error) {
     console.error(error);
     ve("loading");
-    qe(uiText(ABYSS_RAID_NAME), uiText("載入失敗，請確認連線後重新整理頁面。"), [{label:d("Recargar"),primary:true,run:()=>location.reload()}]);
+    qe(s === ABYSS_RAID ? uiText(ABYSS_RAID_NAME) : RAID_NAME, uiText("載入失敗，請確認連線後重新整理頁面。"), [{label:d("Recargar"),primary:true,run:()=>location.reload()}]);
     return void os(a.id);
   }
   const g=n?Xf:null;Xf=null;const y=!!m.story||!!m.arena,p=!standalone&&!a.dev&&a.id!=="dev"&&!c?await Z4(s,!!e,y?1:DT(Sn((e==null?void 0:e.difficulty)??t,!n)),(e==null?void 0:e.time)??0,a.id,zv(a)&&!y,g??"",!y&&((e==null?void 0:e.difficulty)??t).easy===1,n||y?1:Sn((e==null?void 0:e.difficulty)??t,!0).pace??1,y||xn(s)<Oi?0:kN(Sn((e==null?void 0:e.difficulty)??t,!n))):{ok:!0,sl:!1};if(!p.ok)return ve("loading"),p.old?(FC(),qe(d("Versión nueva"),"<p>"+d("Hay una versión nueva del juego. Recarga la página para ponerla: se descarga en la portada y vuelves a entrar.")+"</p>",[{label:d("Recargar"),primary:!0,run:()=>location.reload()}]),void os(a.id)):(qe(d("Sin conexión"),"<p>"+d("Sin conexión con el servidor no se puede empezar una partida. Comprueba tu conexión e inténtalo de nuevo.")+"</p>",[{label:d("Vale"),primary:!0}]),void os(a.id));const b=p.sl;!a.dev&&a.id!=="dev"&&PD(),W||(re.releaseScene([m.map,Hf]),re.parkMap(Hf));const v=Zn(a);
