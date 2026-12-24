@@ -21,7 +21,8 @@ test("Eternal Wall adds two hits to Safety Wall",()=>{
   assert.equal(node.mod,undefined);
 });
 
-test("siege shields are timed, so only their duration cards remain",()=>{
+test("siege play keeps the duration effects its battle service still runs",()=>{
   for(const id of ["safety_wall","kaupe"])assert.deepEqual(upgrades[id],["cd","duration"],id);
-  assert.deepEqual(modifiers["priest.0.s2af"],{stats:[{wallHits:2}]});
+  assert.deepEqual(modifiers["priest.0.s2af"],{skill:"safety_wall",per:{duration:1}});
+  assert.match(talents["priest.0.s2af"].siegeDesc(),/100%/);
 });
