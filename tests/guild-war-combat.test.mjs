@@ -209,6 +209,34 @@ test("two High Orc shields reflect exactly once, including when the attacker cla
   assert.ok(a.hp()<a.spawn[3]&&b.hp()<b.spawn[3]);
 });
 
+test("the Sphinx cards raise physical hits and soften them, but leave magic alone",t=>{
+  // The low PvP rate keeps the target alive, and the high cap leaves every hit whole.
+  function hurt({job="swordsman",skill="sword_dance",own=[],cards=[]}={}){
+    const g=battle(t,{initial:{...defaults,pvp:20,pvpBurst:3000}});
+    const a=g.enter("a",job,{...freshBuild(job),skills:[skill],cards:own});
+    const b=g.enter("b","swordsman",{...soldier(),cards});
+    g.roll(()=>.5);
+    g.time(2500);
+    a.cast(skill,b);
+    return g.tick().events.filter(e=>e.kind==="hurt"&&e.from===a.id).reduce((n,e)=>n+e.amount,0);
+  }
+  const magic={job:"mage",skill:"firebolt"}, plain=hurt(), spell=hurt(magic);
+  assert.ok(plain>0&&spell>0);
+  const near=(value,factor)=>assert.ok(Math.abs(value-factor)<.03,JSON.stringify([value,factor]));
+  near(hurt({own:[4104]})/plain,1.06);
+  near(hurt({cards:[4138]})/plain,.9);
+  assert.equal(hurt({...magic,cards:[4138]}),spell);
+  assert.equal(hurt({...magic,own:[4104]}),spell);
+  // Pasana: 1 armor against everything, and 20% less from fire skills of either kind.
+  const ice={job:"mage",skill:"coldbolt"}, cold=hurt(ice), blast=hurt({skill:"magnum"});
+  const guarded=hurt({...ice,cards:[4099]})/cold;
+  assert.ok(guarded>.95&&guarded<=1,guarded);
+  near(hurt({...magic,cards:[4099]})/spell,guarded*.8);
+  near(hurt({skill:"magnum",cards:[4099]})/blast,guarded*.8);
+  // Marduk reduces both kinds. The VIT on the same card changes HP only.
+  for(const rate of [hurt({cards:[4112]})/plain,hurt({...magic,cards:[4112]})/spell])assert.ok(Math.abs(rate-.97)<.01,rate);
+});
+
 test("the dragon cards ward and resist magic from players, and raise the two wizard fire spells",t=>{
   const wizard={spec:0,talents:{"wizard.0.s1":1}};
   const caster=(job,skill,cards=[])=>({...freshBuild(job),...job==="wizard"?wizard:{},skills:[skill],cards});
