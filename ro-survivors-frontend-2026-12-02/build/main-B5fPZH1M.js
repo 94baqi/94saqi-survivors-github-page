@@ -10728,8 +10728,9 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
   const huntModes={shared_boss:"world",[ANT_NEST_STAGE]:"dungeon"},nestEndpoints={};
   const defenseFace=Tt("goblin_leader");
   const defenseCard=`<button class="stg-card open" data-i="3" data-stage="${TOWER_DEFENSE_STAGE}"><span class="stg-face">${defenseFace?`<img src="${defenseFace}" alt="">`:"?"}</span><span class="stg-card-info"><b>${towerDefenseName()}</b><small>${glastText("Tower defense","塔防小遊戲", "Defesa de torres")}</small></span><span class="stg-state">${d("Disponible")}</span></button>`;
+  const closingSoon=mode=>mode==="dungeon"?`<em class="sd-closing">${S("Cierra pronto","Closing soon","即將關閉","Fecha em breve","まもなく終了")}</em>`:"";
   let chosen=Ou;const nestPid=online?worldBossPlayerId(ds):null;
-  g("sd-list").innerHTML=`<button class="stg-card ${state.cls} sel" data-i="0" data-stage="${Ou}"><span class="stg-face">${faceImg?`<img src="${faceImg}" alt="">`:"?"}</span><span class="stg-card-info"><b>${d("Desafío de Ms008")}</b><small>${d("Jefes")} ${count}</small></span><span class="stg-state">${state.text}</span></button>${Object.entries(huntModes).map(([stage,mode],i)=>`<button class="stg-card" data-i="${i+1}" data-stage="${stage}"><span class="stg-face">${nestFace?`<img src="${nestFace}" alt="">`:"?"}</span><span class="stg-card-info"><b>${bossTitle(mode,S)}</b><small>${mode==="world"?S("Todos en el mismo mapa","Everyone on one map","多人同圖","Todos no mesmo mapa","全員が同じマップ"):S("A solas o en grupo","Solo or party","單人或組隊","A sós ou em grupo","ソロ・パーティ")}</small></span><span class="stg-state"></span></button>`).join("")}${defenseCard}`;
+  g("sd-list").innerHTML=`<button class="stg-card ${state.cls} sel" data-i="0" data-stage="${Ou}"><span class="stg-face">${faceImg?`<img src="${faceImg}" alt="">`:"?"}</span><span class="stg-card-info"><b>${d("Desafío de Ms008")}</b><small>${d("Jefes")} ${count}</small></span><span class="stg-state">${state.text}</span></button>${Object.entries(huntModes).map(([stage,mode],i)=>`<button class="stg-card" data-i="${i+1}" data-stage="${stage}"><span class="stg-face">${nestFace?`<img src="${nestFace}" alt="">`:"?"}</span><span class="stg-card-info"><b>${bossTitle(mode,S)}</b><small>${mode==="world"?S("Todos en el mismo mapa","Everyone on one map","多人同圖","Todos no mesmo mapa","全員が同じマップ"):S("A solas o en grupo","Solo or party","單人或組隊","A sós ou em grupo","ソロ・パーティ")}</small></span><span class="stg-state"></span>${closingSoon(mode)}</button>`).join("")}${defenseCard}`;
   const raidFace=Tt("dark_lord");
   if(RAID_OPEN)g("sd-list").insertAdjacentHTML("beforeend",`<button class="stg-card open" data-i="4" data-stage="${DARK_LORD_RAID}"><span class="stg-face">${raidFace?`<img src="${raidFace}" alt="">`:""}</span><span class="stg-card-info"><b>大型遠征</b><small>黑暗之王 · 1～${RAID_LIMIT} 人</small></span><span class="stg-state">測試</span></button>`);
   const abyss=We.find(stage=>stage.id===ABYSS_RAID),abyssFace=Tt(abyss.mvp.id);
@@ -10926,6 +10927,7 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
       <span class="stg-banner-state"></span>
       <span class="stg-banner-mvp" data-mvp="maya">${bigNest?`<img src="${bigNest}" alt="">`:""}</span>
       <div class="stg-banner-text"><b>${bossTitle(mode,S)}</b><small>${antTitle}</small></div>
+      ${closingSoon(mode)}
     </div>
     ${sec(bossModeName(mode,S),online?`<div class="sd-world" data-world>${checking}</div><small class="diff-note" data-out="nest">${note}</small>`:`<p class="diff-note">${offline}</p>`)}
     ${sec(S("Premios","Rewards","獎品","Prêmios","報酬"),mayaPrizesHtml(S,menuImage,mode))}
