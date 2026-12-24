@@ -926,7 +926,7 @@ export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, so
       };
       const imitate = () => {
         if (visualOnly) return false;
-        const copied = game.weapons.find(weapon => weapon.id !== game.basicAttack &&
+        const copied = game.weapons.find(weapon => weapon.id !== game.basicAttack && !game.disabledSkills?.has(weapon.id) &&
           !isAdvancedSkill(weapon.id) && weapon.type !== "buff" && weapon.cfg?.dmg);
         if (!copied) return false;
         const copiedAim = copied.aim(game);

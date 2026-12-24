@@ -943,3 +943,13 @@ body.in-shared-hunt #hud.has-battle-controls #speed-btn { display: none; }
   #dark-lord-raid > div { gap:2px 6px }
 }
 #dark-lord-raid progress[hidden] { display:none }
+
+/* Movement skills whose auto-cast the player can switch off (standalone-skill-toggle.js). */
+#skillbar .skill-slot.can-toggle { pointer-events: auto; cursor: pointer; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+#skillbar .skill-slot.toggle-off { box-shadow: inset 0 0 0 2px #c62828; }
+#skillbar .skill-slot.toggle-off img { filter: grayscale(1) brightness(.6); }
+#skillbar .skill-slot.toggle-off :is(.cd, .cdt) { display: none; }
+#skillbar .skill-slot.toggle-off::after { content: "OFF"; position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%) rotate(-12deg); padding: 2px 0; font: 900 11px/1 system-ui, sans-serif; text-align: center; color: #fff; background: #c62828e6; pointer-events: none; }
+.st-toggle { display: flex; flex-direction: column; padding: 6px 10px; color: #1f7a3a; font-size: var(--fs-sm); border-top: 1px solid var(--ro-border); }
+.st-toggle.off { color: #b3261e; }
+.st-toggle span { color: var(--ro-text); }
