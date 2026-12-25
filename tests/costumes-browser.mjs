@@ -188,6 +188,7 @@ try {
     await shot("phone-costume-tab");
     await page.locator("#st-ok").click();
     assert.deepEqual(errors, []);
+    await page.waitForTimeout(1500); // Saves are written in the background.
     await page.route("**/extensions/costumes/art/**", route => route.abort());
     await title();
     await page.locator("#btn-play").click();
@@ -220,7 +221,13 @@ try {
         if (shot.parts.every(part => !part.visible) && fx.view.children.length === shot.arrows.length) row.drawn++;
       };
     });
-    await page.waitForFunction(() => arrowSeen.projectile > 1 && arrowSeen.hit > 1, null, { timeout: 40000 });
+    // Nobody dies, or a level up would open the cards and pause the fight. Retreat needs an enemy within 260.
+    await page.evaluate(() => { window.arrowTarget = () => {
+      const world = costumeTest.world(), { x, y } = world.player, enemies = world.nearestEnemies(99, 5000);
+      for (const enemy of enemies) enemy.hp = 1e9;
+      if (enemies[0] && Math.hypot(enemies[0].x - x, enemies[0].y - y) > 200) Object.assign(enemies[0], { x: x + 150, y });
+    }; });
+    await page.waitForFunction(() => { arrowTarget(); return arrowSeen.projectile > 1 && arrowSeen.hit > 1; }, null, { timeout: 40000 });
     await shot("gothic-bow");
     // One skill at a time, so its shots cannot be mistaken for another's.
     const skills = { double_strafe: "R1", fire_arrow: "R1", arcane_shot: "R1", arrow_shower: "F7", retreat: "pT", arrow_rain: "L1" };
@@ -231,7 +238,7 @@ try {
         world.addWeapon(id);
         arrowSeen.shot = {};
       }, skill);
-      await page.waitForFunction(name => arrowSeen.shot[name]?.drawn, kind).catch(() => { throw Error(`${skill} was never drawn`); });
+      await page.waitForFunction(name => { arrowTarget(); return arrowSeen.shot[name]?.drawn; }, kind).catch(() => { throw Error(`${skill} was never drawn`); });
       const { count, drawn } = await page.evaluate(name => arrowSeen.shot[name], kind);
       assert.equal(drawn, count, skill);
       await page.waitForTimeout(90);
