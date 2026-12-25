@@ -74,9 +74,10 @@ try {
     // 133: the per-skill auto-cast switch (standalone-skill-toggle.js) is part of the engine.
     // 134: the costume MOD (extensions/costumes/index.js) registers its hooks at startup.
     // 135: the Turtle Island stage and its cards (standalone-turtle-island.js).
-    // 136: the search which leads monsters to the player (standalone-flow-field.js) is part of the engine.
-    // 137: the sprite batches' GPU buffer (standalone-instance-buffer.js) is part of the renderer.
-    assert.ok(metrics.requests <= 137, "title request budget exceeded");
+    // 136: translated release notes (release-translations.json) are kept out of release.json.
+    // 137: the search which leads monsters to the player (standalone-flow-field.js) is part of the engine.
+    // 138: the sprite batches' GPU buffer (standalone-instance-buffer.js) is part of the renderer.
+    assert.ok(metrics.requests <= 138, "title request budget exceeded");
     // Worker responses can appear as already decompressed in Resource Timing.
     if (serviceWorkers === "block") assert.ok(metrics.bytes <= 4_000_000, "compressed title byte budget exceeded");
     console.log(metrics);
