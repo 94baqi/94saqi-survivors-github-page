@@ -180,6 +180,32 @@ try {
     assert.equal(await page.locator("#news-body li").count(), release.changes.length);
     await page.keyboard.press("Escape");
   }
+  for (const [name, language, title, heading] of [["English", "en", "Today's updates", "What's new"],
+    ["Español", "es", "Novedades de hoy", "Novedades"], ["日本語", "ja", "本日の更新", "更新内容"]]) {
+    await chooseLanguage(name);
+    assert.equal(await page.locator("#sp-today").getAttribute("lang"), language);
+    assert.equal(await page.locator("#sp-today-title").innerText(), title);
+    assert.equal(await page.locator("#sp-town").getAttribute("lang"), "zh-Hant", "untranslated controls keep their own language");
+    const lines = release.translations?.[language];
+    if (lines) {
+      const shown = await page.locator(".sp-today-list li").allInnerTexts();
+      assert.deepEqual(shown.slice(0, lines.length), lines.map(line => line.replace(/^\[[^\]]+\]\s*/, "")));
+      await page.locator("#sp-today-more").click();
+      assert.equal(await page.locator("#news-body h3").innerText(), heading);
+      assert.equal(await page.locator("#news-body li").count(), lines.length);
+      assert.equal(await page.locator("#news-body .news-tag.tag-other").count(), 0, `${language}: every badge has its color`);
+      await page.keyboard.press("Escape");
+    }
+    for (const [width, height] of [[1440, 1000], [390, 844], [320, 640]]) {
+      await page.setViewportSize({ width, height });
+      const fit = await page.locator("#sp-today").evaluate(node => [...node.querySelectorAll(".sp-today-heading, .sp-today-body, .sp-today-actions")]
+        .every(part => part.scrollWidth <= part.clientWidth + 1));
+      assert.ok(fit, `${language} ${width}: the update window overflows`);
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.waitForTimeout(180);
+    await page.screenshot({ path: path.join(output, `after-${language}.png`) });
+  }
   await chooseLanguage("繁體中文");
   assert.equal(await page.locator("#sp-today-title").innerText(), "今日更新");
   assert.equal(requests, 1, "changing language reuses cached release data");

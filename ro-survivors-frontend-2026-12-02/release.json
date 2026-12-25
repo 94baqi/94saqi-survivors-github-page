@@ -10,6 +10,22 @@
     "[修正] 雲端存檔：修正建立第 16 個角色後，整個帳號停止雲端同步的問題。"
   ],
   "translations": {
+    "en": [
+      "[New] Turtle Island (T4, Lv. 84–90): defeat the Pharaoh in Sphinx Dungeon B5 and reach GS 690 to face the Turtle General solo or with a party.",
+      "[Change] Acid Demonstration: now targets bosses in range first, then elites, instead of always going for the nearest monster. Its total damage is about 68% higher against bosses and 20% higher against other enemies. Guild siege damage is unchanged.",
+      "[Change] Spear Boomerang and Pierce: now require a one-handed or two-handed spear. They are no longer offered while you use a sword.",
+      "[Fix] Spear Boomerang: the spear no longer flies sideways. Its tip now points in the direction of flight.",
+      "[Improvement] Switching devices: when you return after leaving the game in the background or locking your phone, it continues automatically. Another device also takes over automatically, without the constant prompts.",
+      "[Fix] Cloud saves: creating a 16th character no longer stops cloud sync for the whole account."
+    ],
+    "es": [
+      "[Nuevo] Isla Tortuga (T4, nv. 84–90): derrota al Faraón en la Mazmorra de la Esfinge B5 y alcanza 690 GS para enfrentarte al General Tortuga a solas o en grupo.",
+      "[Cambio] Acid Demonstration: ahora apunta primero a los jefes a su alcance y después a los élites, en lugar de ir siempre a por el monstruo más cercano. Su daño total aumenta cerca de un 68% contra jefes y un 20% contra los demás enemigos. El daño en la guerra de gremios no cambia.",
+      "[Cambio] Lanza bumerán y Perforar: ahora requieren una lanza de una o dos manos. Ya no aparecen si usas una espada.",
+      "[Arreglo] Lanza bumerán: la lanza ya no vuela de lado. Ahora la punta sigue la dirección del vuelo.",
+      "[Mejora] Cambio de dispositivo: si vuelves después de dejar el juego en segundo plano o bloquear el móvil, la partida continúa automáticamente. Al cambiar de dispositivo, el nuevo también toma el control automáticamente, sin avisos constantes.",
+      "[Arreglo] Guardado en la nube: crear el personaje número 16 ya no detiene la sincronización de toda la cuenta."
+    ],
     "pt-BR": [
       "[Novo] Ilha das Tartarugas (T4, Nv. 84–90): derrote o Faraó na Masmorra da Esfinge B5 e alcance 690 de GS para enfrentar o General Tartaruga a sós ou em grupo.",
       "[Ajuste] Bomba Ácida: agora mira primeiro nos chefes ao alcance e depois nos elites, em vez de sempre ir para o monstro mais próximo. O dano total aumentou cerca de 68% contra chefes e 20% contra os demais inimigos. O dano na Guerra de Clãs não mudou.",
@@ -17,6 +33,14 @@
       "[Correção] Lança Bumerangue: a lança não voa mais de lado. Agora a ponta acompanha a direção do voo.",
       "[Melhoria] Troca de dispositivo: ao voltar ao jogo depois de deixá-lo em segundo plano ou bloquear a tela do celular, a partida continua automaticamente. Ao trocar de dispositivo, o novo também assume a sessão automaticamente, sem abrir avisos o tempo todo.",
       "[Correção] Save na nuvem: criar o 16º personagem não interrompe mais a sincronização de toda a conta."
+    ],
+    "ja": [
+      "[新規] タートルアイランド（T4、Lv 84–90）：スフィンクスダンジョン B5 でファラオを倒し、GS 690 に到達すると、ソロでもパーティーでもタートルジェネラルに挑戦できます。",
+      "[調整] Acid Demonstration：いちばん近いモンスターではなく、射程内のボス、次にエリートを優先して狙うようになりました。合計ダメージはボスに対して約 68%、その他の敵に対して 20% 上がります。ギルド戦でのダメージは変わりません。",
+      "[調整] スピアブーメランとピアース：片手槍か両手槍の装備が必要になりました。剣を使っているときは候補に出なくなります。",
+      "[修正] スピアブーメラン：槍が横向きのまま飛ぶ表示を直しました。穂先が飛ぶ方向を向くようになります。",
+      "[改善] 端末の切り替え：スマホでゲームをバックグラウンドにしたり画面をロックしたりしても、戻ると自動で再開します。別の端末に移ったときも自動で引き継がれ、確認画面が何度も出ることはなくなりました。",
+      "[修正] クラウドセーブ：16 人目のキャラクターを作ると、アカウント全体のクラウド同期が止まる問題を直しました。"
     ]
   },
   "history": [
