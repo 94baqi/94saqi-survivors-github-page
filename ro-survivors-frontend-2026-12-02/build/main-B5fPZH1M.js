@@ -53,7 +53,7 @@ import { createItemPages } from "../standalone-item-pages.js";
 import { createInventorySkills, skillCatalogue, itemBonuses } from "../standalone-inventory-skills.js";
 import { saveKey, sessionSave } from "../save-slots.js";
 import { progressSaved } from "../save-storage.js";
-import { canContinueCloudPlay } from "../cloud-save.js";
+import { canContinueCloudPlay, playerSession } from "../cloud-save.js";
 import { installSaveTransfer } from "../save-transfer.js";
 import { createParadePool, paradeRoster, profilePortraits, loadParadeSheet } from "../standalone-parade.js";
 import { waitingStandalonePartyBattle } from "../standalone-party-ui.js";
@@ -5929,7 +5929,7 @@ function wikiLibrary(createWikiLibrary) {
     },
   });
 }
-let Ei=null,nm="home";
+let Ei=null,nm="home",townCharacterId=null;
 function o3(){Ei?.()}
 async function i3(){
   o3();
@@ -5954,10 +5954,12 @@ async function i3(){
     ]);
     if(signal.aborted)return;
     const library=wikiLibrary(createWikiLibrary);
-    const dispose=openWiki({...library,initial:nm,close:o3});
+    const added=[];
+    const leaveExtensions=extensions.mount("wiki",{language:Be.lang,addPage:page=>added.push(page),character:()=>characterSummary(st(townCharacterId)),account:()=>playerSession()});
+    const dispose=openWiki({...library,added,initial:nm,close:o3});
     pending.abort();
     Te("wk-search").disabled=Te("wk-select").disabled=false;
-    Ei=()=>{Ei=null;nm=dispose();ve("wiki")};
+    Ei=()=>{Ei=null;nm=dispose();leaveExtensions();ve("wiki")};
   } catch(error) {
     if(signal.aborted)return;
     console.error("Wiki",error);
@@ -10375,7 +10377,34 @@ function mountTownExtensions(map, characterId) {
     if (npc) enableNpcLabel(plaza, npc);
   };
   const openStylist = (opener, title) => { if (ce === plaza && !W) b9(characterId, () => void tc(characterId), opener, title); };
-  leaveTownExtensions = extensions.mount("town", { map, language: Be.lang, say: S, usePlaza, addNpc, openStylist });
+  const leaveExtensions = extensions.mount("town", { map, language: Be.lang, say: S, usePlaza, addNpc, openStylist });
+  townCharacterId = characterId;
+  leaveTownExtensions = () => { townCharacterId = null; leaveExtensions(); };
+}
+// What a MOD may read about the character in play: progress with localized names.
+// The character's name, ids, chat and account stay out of it.
+function characterSummary(saved) {
+  if (!saved) return null;
+  const account = Pt(), gearScore = hl(saved);
+  const owned = (kind, counts) => Object.entries(counts ?? {}).filter(([, count]) => count > 0)
+    .map(([id, count]) => ({ kind, name: kt(Number(id)), count }));
+  return {
+    job: Ju(saved), level: saved.level, jobLevel: saved.jobLevel, gearScore: Math.round(gearScore),
+    stats: { ...saved.stats }, record: { ...saved.record },
+    kafra: account.kafra, dust: account.dust ?? 0, inventoryCount: account.inventory.length,
+    equipment: zo(saved).map(({ slot, inst }) => ({ slot, name: kt(inst.itemId), refine: inst.refine ?? 0,
+      cards: (inst.cards ?? []).filter(Boolean).map(id => kt(id)) })),
+    resources: [...owned("card", account.cards), ...owned("material", account.materials)],
+    talents: Object.entries(saved.talents ?? {}).filter(([id, rank]) => rank > 0 && It[id])
+      .map(([id, rank]) => ({ name: d(It[id].name), rank })),
+    pets: Object.entries(Ln().pets).map(([id, pet]) => ({ name: Aa(id), intimacy: pet.intimacy, accessory: !!pet.acc, active: saved.pet === id })),
+    stages: [...stageMenu, ...We.filter(stage => isRaidStage(stage.id))].map(stage => {
+      const need = expeditionStageRequirements(saved, We.indexOf(stage), gearScore);
+      return { id: stage.id, name: stage.name, gsMin: need.gsMin, jobLvMin: need.jobLvMin ?? 0,
+        unlocked: need.unlocked && !need.closed, cleared: need.cleared, mvpOk: need.mvpOk, storyOk: need.storyOk,
+        needMvp: need.needMvp ? uu(need.needMvp.mvp.id) : "" };
+    }),
+  };
 }
 
 function isStandaloneGame() {

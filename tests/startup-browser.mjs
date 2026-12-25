@@ -77,7 +77,9 @@ try {
     // 135: the Turtle Island stage and its cards (standalone-turtle-island.js).
     // 136: translated release notes (release-translations.json) are kept out of release.json.
     // 137: the PK arena MOD (extensions/pk-arena/index.js) registers its NPC.
-    assert.ok(metrics.requests <= 137, "title request budget exceeded");
+    // 138: the librarian MOD (extensions/guide/index.js) registers its Wiki page at startup.
+    assert.ok(!paths.some(path => /^\/extensions\/guide\/(?!index\.js)/.test(path)), "the librarian's page loads when it is opened");
+    assert.ok(metrics.requests <= 138, "title request budget exceeded");
     // Worker responses can appear as already decompressed in Resource Timing.
     if (serviceWorkers === "block") assert.ok(metrics.bytes <= 4_000_000, "compressed title byte budget exceeded");
     console.log(metrics);
