@@ -50,6 +50,8 @@
     "test:talents": "node tests/talent-reachability.mjs",
     "test:awakening": "node tests/standalone-awakening-browser.mjs",
     "party:server": "node server/party-server.mjs",
+    "build:pk-arena": "node scripts/build-pk-arena-data.mjs",
+    "test:pk-arena": "node --test tests/pk-arena.test.mjs && node tests/pk-arena-kit-browser.mjs && node tests/pk-arena-browser.mjs",
     "test:p2p": "node --test tests/p2p.test.mjs && node tests/p2p-browser.mjs",
     "test:party": "node --test tests/standalone-party-*.test.mjs && node tests/standalone-party-browser.mjs",
     "test:tower": "node tests/standalone-tower-browser.mjs",
