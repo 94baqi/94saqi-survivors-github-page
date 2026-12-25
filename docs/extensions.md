@@ -104,17 +104,27 @@ const mods = [p2p, fullarea, costumes, guide, pkArena, fieldStudy];
 
 ### 自訂角色外觀
 
-載入任何玩家角色時，引擎會依序呼叫 `composeLook({ look, Sheet, assets })`，採用第一個有結果的 MOD。回傳 `null`、發生錯誤或下載失敗時，顯示原本的角色。其他玩家的 `look.costume` 只檢查格式，MOD 必須自行確認是否認得該代號。
+載入任何玩家角色時，引擎會依序呼叫 `composeLook({ look, Sheet, assets, Container, Sprite, Texture })`，採用第一個有結果的 MOD。回傳 `null`、發生錯誤或下載失敗時，顯示原本的角色。其他玩家的 `look.costume` 只檢查格式，MOD 必須自行確認是否認得該代號。
 
 結果為 `{ body, custom }`。`body` 是 `new Sheet(canvas, { frames, scale, actions })`，`custom` 提供：
 
 | 欄位 | 約定 |
 | --- | --- |
-| `pose(action, dir, index, now)` | 必填。回傳 `{ layers, count, delay }`。每層為 `{ role, sheet, frame, x, y, alpha }`，`role` 可用 `customBack`、`body`、`customFront`。 |
+| `pose(action, dir, index, now)` | 必填。回傳 `{ layers, count, delay }`。每層為 `{ role, sheet, frame, x, y, alpha }`，`role` 可用 `customBack`、`body`、`customFront`。加上 `effect: true` 的圖層不計入角色大小。 |
 | `overlay(sprite, now)` | 選用。回傳 `role` 為 `customTop` 的一層，或 `null`。這層不影響角色的點選範圍。 |
 | `cue(sprite, kind, now)` | 選用。角色攻擊時 `kind` 為 `attack`，施法時為 `cast`。圖片由所有角色共用，個別狀態請以 `sprite` 區分。 |
+| `battle` | 選用。替換自己在戰鬥中的箭矢與命中畫面，見下表。其他玩家的畫面不會呼叫。 |
 | `portrait` | 選用。戰鬥頭像的 canvas。 |
 | `ownWalkSpeed` | 選用。設為 `true` 時走路動畫使用圖片自己的速度。 |
+
+`battle` 的函式都是選用。`game` 是進行中的戰鬥，只能用來加入特效，不可更改戰鬥數值。
+
+| 函式 | 時機 |
+| --- | --- |
+| `shot(game, fx, { parts, arrows })` | 箭矢技能建立特效時。`parts` 是原本的模型。每支箭有 `at(t)`（0 至 1 的位置）、`delay` 與 `ms`。 |
+| `projectile(game, shot)` | 投射物加入戰鬥前，例如弓的普通攻擊。可以替換 `view`。 |
+| `release(game, skill)` | 普通攻擊或技能成功施放後。 |
+| `hit(game, enemy, damage, hit)` | 傷害成立後。 |
 
 圖片放在 `extensions/<id>/art/`，網址加上版本參數。這個目錄的圖片在首次顯示時下載並保留供離線使用，不會列入首次安裝清單。
 
