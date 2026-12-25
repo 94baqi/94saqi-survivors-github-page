@@ -496,5 +496,23 @@ end;
 $$;
 revoke all on function public.ro_cloud_replace(uuid,uuid,jsonb) from public, anon, authenticated;
 grant execute on function public.ro_cloud_replace(uuid,uuid,jsonb) to authenticated;
+
+-- The release workflow reads these versions before publishing the site.
+-- After changing this file, run: node scripts/database-schema.mjs update
+create table if not exists ro_guard.schema_versions (
+  file text primary key,
+  version integer not null
+);
+revoke all on ro_guard.schema_versions from public, anon, authenticated;
+-- save-rejections.sql replaces a function defined above, so it must run again.
+delete from ro_guard.schema_versions;
+insert into ro_guard.schema_versions(file,version)
+  values ('game-security.sql',1); -- fingerprint f5fa1e0e21b2
+create or replace function public.ro_schema_versions() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_object_agg(file,version),'{}') from ro_guard.schema_versions
+$$;
+revoke all on function public.ro_schema_versions() from public, anon, authenticated;
+grant execute on function public.ro_schema_versions() to anon, authenticated;
 notify pgrst, 'reload schema';
 commit;
