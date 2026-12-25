@@ -360,7 +360,8 @@
     "heater": "sprites/tur_dun01/heater.json",
     "freezer": "sprites/tur_dun01/freezer.json",
     "assulter": "sprites/tur_dun01/assulter.json",
-    "turtle_general": "sprites/tur_dun01/turtle_general.json"
+    "turtle_general": "sprites/tur_dun01/turtle_general.json",
+    "fx_waterball": "sprites/fx_waterball.json"
   },
   "icons": {
     "job_knight": "icons/job_knight.png",
@@ -2555,7 +2556,8 @@
     "tur_dun01_turtle_general_attack": "sounds/tur_dun01/tur_dun01_turtle_general_attack.wav",
     "tur_dun01_turtle_general_damage": "sounds/tur_dun01/tur_dun01_turtle_general_damage.wav",
     "tur_dun01_minorous_die": "sounds/in_sphinx5/in_sphinx5_minorous_die.wav",
-    "tur_dun01_turtle_general_die": "sounds/tur_dun01/tur_dun01_turtle_general_die.wav"
+    "tur_dun01_turtle_general_die": "sounds/tur_dun01/tur_dun01_turtle_general_die.wav",
+    "wizard_waterball": "sounds/wizard_waterball.wav"
   },
   "bgm": {
     "field": "bgm/field.mp3",

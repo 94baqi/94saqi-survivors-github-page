@@ -192,3 +192,16 @@ test("the seven cards use their client IDs and match the agreed effects", () => 
     assert.equal(WAR_CARDS[id].slot, slot, "the guild war knows card " + id);
   }
 });
+
+test("Water Ball uses the client's own spheres, trail and sound", () => {
+  const report = JSON.parse(read("sprites/fx_waterball-sources.json"));
+  assert.deepEqual(report.sources.map(entry => entry.file.split("/").pop()),
+    ["water_out_a.bmp", "water_out_b.bmp", "water_out_c.bmp", "waterball.spr", "waterball.act", "wizard_waterball_chulung.wav"]);
+  const sheet = JSON.parse(read(manifest.sprites.fx_waterball));
+  assert.deepEqual(report.outputs.map(entry => entry.file),
+    ["sprites/" + sheet.image, manifest.sprites.fx_waterball, manifest.sounds.wizard_waterball]);
+  for (const { file, sha256 } of report.outputs) assert.equal(createHash("sha256").update(read(file)).digest("hex"), sha256);
+  assert.deepEqual([sheet.actions.a0.dirs, sheet.actions.a1.dirs], [[[0, 1, 2]], [[3, 3, 4, 4, 5, 5]]]);
+  // Every stage that can meet the General loads the art with it.
+  assert.deepEqual(monsters.find(m => m.id === "turtle_general").preload, ["fx_waterball"]);
+});
