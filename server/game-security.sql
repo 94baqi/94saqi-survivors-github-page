@@ -1,6 +1,10 @@
 -- Apply after cloud-save-protection.sql and friends.sql. No Auth configuration changes.
 begin;
 set local lock_timeout = '3s';
+-- A save locks its table before the tables below. Take the same order, or
+-- applying this file while players are saving ends in a deadlock.
+lock table public.ro_cloud_saves in share row exclusive mode;
+lock table public.ro_game_friendships in share row exclusive mode;
 create schema if not exists ro_guard;
 revoke all on schema ro_guard from public, anon, authenticated;
 
