@@ -1704,7 +1704,7 @@ export const WAR_ACTIONS = {
   "brandish_spear": {"type":"aoe","cd":8,"talent":"knight.0.s1","element":"neutral","melee":true},
   "charge_attack": {"type":"single","cd":9,"talent":"knight.0.s2","element":"neutral","melee":true},
   "pierce": {"type":"single","cd":4.5,"talent":"knight.1.s1","element":"neutral","melee":true},
-  "spear_boomerang": {"type":"projectile","cd":7,"talent":"knight.1.s2","element":"neutral","melee":true},
+  "spear_boomerang": {"type":"projectile","cd":7,"talent":"knight.1.s2","element":"neutral","melee":true,"weapons":[1402,1452]},
   "auto_counter": {"type":"aoe","cd":5,"talent":"knight.2.s1","element":"neutral","melee":true},
   "bowling_bash": {"type":"single","cd":6,"talent":"knight.2.s2","element":"neutral","melee":true},
   "advanced_concentration": {"type":"buff","cd":16,"element":"neutral","talent":"advanced_concentration.mastery"},
