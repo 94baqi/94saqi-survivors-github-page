@@ -69,7 +69,8 @@ try {
     assert.ok(!paths.includes("/standalone-raid-threat.js"), "threat rings load with the raid HUD");
     // 130: battle pacing (standalone-battle-pace.js) is shared by the engine and the renderer.
     // 131: the Sphinx Dungeon B5 stage and its cards (standalone-sphinx.js).
-    assert.ok(metrics.requests <= 131, "title request budget exceeded");
+    // 132: the Turtle Palace stage and its cards (standalone-turtle-island.js).
+    assert.ok(metrics.requests <= 132, "title request budget exceeded");
     // Worker responses can appear as already decompressed in Resource Timing.
     if (serviceWorkers === "block") assert.ok(metrics.bytes <= 4_000_000, "compressed title byte budget exceeded");
     console.log(metrics);
