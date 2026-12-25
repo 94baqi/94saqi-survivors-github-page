@@ -9,6 +9,9 @@ const siegeLabels={
   opening:"原城主開場加分",hold:"最後守城加分",
   rightMinute:"右旗開戰時間",rightDuration:"右旗時長（分）",
 };
+// Who each event has now (BOSS_MODES and BOSSES in the game's protocol).
+const maya={name:"蟻后",summons:"兵蟻"};
+const bosses={world:maya,dungeon:maya};
 const bossLabels={
   enabled:"開放活動",schedule:"排程",days:"開放日",times:"開放時刻",startMinute:"開戰時間",
   interval:"間隔（分）",duration:"每場（分）",auto:"血量模式",hp:"固定血量",crowd:"總血量",
@@ -288,7 +291,7 @@ export function warDashboard({rpc,denied}){
     el("round").textContent=data.open?display(live.start)+" – "+(local(live.end).slice(0,10)===local(live.start).slice(0,10)?display(live.end).slice(11):display(live.end))+"　"+live.players+" 人":
       data.nextStart?"下場 "+display(data.nextStart):"尚未安排下一場";
     if(boss){
-      el("owner").textContent="蟻后　"+(data.rules.auto?"自動血量":"固定血量");
+      el("owner").textContent=bosses[boss].name+"　"+(data.rules.auto?"自動血量":"固定血量");
       el("hp").textContent=data.open?"全服血量　"+live.left.toLocaleString("zh-TW")+" / "+live.max.toLocaleString("zh-TW"):
         (data.rules.crowd?"預計每人血量　":"預計血量　")+data.pool.toLocaleString("zh-TW");
     }else{
@@ -395,6 +398,7 @@ export function warDashboard({rpc,denied}){
       section.hidden=isBoss;
       for(const input of section.querySelectorAll("input"))input.disabled=isBoss;
     }
+    if(boss){document.getElementById("boss-name").textContent=bosses[boss].name;document.getElementById("boss-summons").textContent=bosses[boss].summons;}
     document.getElementById("boss-health").hidden=!boss;
     for(const id of ["boss-tuning","boss-rate","boss-strength","boss-map"]){
       const part=document.getElementById(id);

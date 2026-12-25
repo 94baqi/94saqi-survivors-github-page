@@ -6,12 +6,12 @@ import { join } from "node:path";
 import { createWorldBoss } from "../server/world-boss.mjs";
 import { createPartyServer } from "../server/party-server.mjs";
 import {
-  WORLD_BOSS_MIN_POOL, WORLD_BOSS_POOL_SCALE, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE, WORLD_BOSS_FEED_KEEP, WORLD_BOSS_FEED_SHOWN, worldBossWindow, worldBossLastHitItem,
+  WORLD_BOSS_MIN_POOL, WORLD_BOSS_POOL_SCALE, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE, WORLD_BOSS_FEED_KEEP, WORLD_BOSS_FEED_SHOWN, worldBossWindow, BOSSES, worldBossLastHitItem,
   worldBossPhase, worldBossPoints, worldBossPointsPerSecond, worldBossPointLimit, nextWorldBossPool, validWorldBossRequest,
 } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
 import {
   askWorldBoss, createWorldBossRun, worldBossPlayerId, worldBossPanelHtml, armWorldBossRun, disarmWorldBossRun, claimWorldBossRun,
-  worldBossFeedReader, worldBossFeedText, worldBossResultHtml, saveMayaRewards, mayaPrizesHtml,
+  worldBossFeedReader, worldBossFeedText, worldBossResultHtml, saveWorldBossRewards, worldBossPrizesHtml,
 } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss.js";
 
 // 2026-12-11 12:00 Taiwan time is 04:00 UTC.
@@ -1065,16 +1065,16 @@ test("a returning hunter binds a zero-damage run and recovers a lost private ran
   await run.flush();
   run.ended="defeated";
   const saved=[];
-  await saveMayaRewards(run, prize=>{saved.push(prize);return true;});
+  await saveWorldBossRewards(run, prize=>{saved.push(prize);return true;});
   assert.equal(claims.length,2);
   assert.equal(claims[0],claims[1]);
   assert.deepEqual(saved,[{rank:1,id:2235,quality:5}]);
-  await saveMayaRewards(run, prize=>saved.push(prize));
+  await saveWorldBossRewards(run, prize=>saved.push(prize));
   assert.equal(saved.length,2);
   assert.equal(saved[1],null);
   assert.notEqual(claims[2],claims[0]);
   const zh = (es,en,zh)=>zh;
-  assert.match(mayaPrizesHtml(zh), /貢獻獎.*前 5 名.*一件 T4 聖物裝備/);
+  assert.match(worldBossPrizesHtml(zh), /貢獻獎.*前 5 名.*一件 T4 聖物裝備/);
   const html = worldBossResultHtml({...run,rankReward:saved[0]},zh);
   assert.match(html,/<small>貢獻獎<\/small><strong>王冠<\/strong>/);
   assert.match(html,/目前名次<\/span><b>#1 \/ 2/);
@@ -1091,7 +1091,7 @@ test("unfinished, replaced, ineligible or stale settlements skip only the contri
     ...[null,0,-1,1.5,"2",6].map(rank=>({state:{event,me:{rank}}})),
   ]) {
     const saved=[];
-    await saveMayaRewards({...run,...change},item=>saved.push(item));
+    await saveWorldBossRewards({...run,...change},item=>saved.push(item));
     assert.deepEqual(saved,[null]);
   }
   assert.equal(calls,0);
@@ -1110,7 +1110,7 @@ test("no client roll on network, legacy server or invalid claim replies, and reg
       fetchImpl:async (_, {body})=>response({...JSON.parse(body),rank:2,id:2234})});
     run.joined=true; run.ended="defeated";
     const saved=[];
-    await saveMayaRewards(run,item=>saved.push(item));
+    await saveWorldBossRewards(run,item=>saved.push(item));
     assert.deepEqual(saved,[null]);
     assert.equal(run.rankClaimFailed,true);
     assert.match(worldBossResultHtml(run,(es,en,zh)=>zh),/貢獻獎未取得伺服器確認/);
@@ -1118,7 +1118,7 @@ test("no client roll on network, legacy server or invalid claim replies, and reg
 });
 
 test("the last hit has one card slot and three equal gear slots in ten", () => {
-  const samples = Array.from({ length: 100 }, (_, i) => worldBossLastHitItem(() => i / 100));
+  const samples = Array.from({ length: 100 }, (_, i) => worldBossLastHitItem(BOSSES.maya, () => i / 100));
   assert.deepEqual([4146,2234,2235,2615].map(id => samples.filter(v => v === id).length), [10,30,30,30]);
 });
 

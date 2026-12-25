@@ -6,8 +6,9 @@ import { createHash } from "node:crypto";
 import vm from "node:vm";
 import {
   ANT_NEST_STAGE, ANT_NEST_SCRIPT, ANT_HELL_MONSTERS, ANT_HELL_WAVES, ANT_HELL_TRAITS, ANT_HELL_TEXT,
-  MAYA_PHASES, MAYA_EGGS, mayaPhase, mayaEggSpots, ANT_NEST_WORLD_LAYOUT, antHellText, mayaWorldGear, MAYA_WORLD_LOOT, WORLD_BOSS_BURROW_LOOT_CHANCE, mayaBurrowItem,
+  MAYA_PHASES, MAYA_EGGS, mayaPhase, mayaEggSpots, ANT_NEST_WORLD_LAYOUT, antHellText, WORLD_BOSS_BURROW_LOOT_CHANCE,
 } from "../ro-survivors-frontend-2026-12-02/standalone-ant-hell.js";
+import { BOSSES, worldBossGear, worldBossBurrowItem } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
 
 const assets = new URL("../ro-survivors-frontend-2026-12-02/assets/", import.meta.url);
 const json = path => JSON.parse(readFileSync(new URL(path, assets)));
@@ -114,7 +115,7 @@ test("Maya's companion keeps the queen's native idle and walk cycles in its own 
 });
 
 test("Maya owners roll one available item with the world hunt's 4:3:3 weights", () => {
-  const rolls = [0, .39999, .4, .69999, .7, .99999].map(value => mayaWorldGear(() => value));
+  const rolls = [0, .39999, .4, .69999, .7, .99999].map(value => worldBossGear(BOSSES.maya, () => value));
   assert.deepEqual(rolls, [2234, 2234, 2235, 2235, 2615, 2615]);
   for (const id of new Set(rolls)) {
     assert.ok(read(manifest.items[id].icon).length);
@@ -181,15 +182,15 @@ test("Ant Hell text exists in every game language", () => {
 test("a burrow drops her world loot by chance, picked by weight", () => {
   const seq = values => { let i = 0; return () => values[i++ % values.length]; };
   // With the first roll passing, the second picks by weight (Tiara 4, Crown 3, Safety Ring 3).
-  assert.equal(mayaBurrowItem(1, seq([.99, 0])), 2234);
-  assert.equal(mayaBurrowItem(1, seq([.99, .5])), 2235);
-  assert.equal(mayaBurrowItem(1, seq([.99, .9])), 2615);
+  assert.equal(worldBossBurrowItem(BOSSES.maya, 1, seq([.99, 0])), 2234);
+  assert.equal(worldBossBurrowItem(BOSSES.maya, 1, seq([.99, .5])), 2235);
+  assert.equal(worldBossBurrowItem(BOSSES.maya, 1, seq([.99, .9])), 2615);
   // Every burrow: a 10% chance, no sure drop.
   assert.equal(WORLD_BOSS_BURROW_LOOT_CHANCE, .1);
-  assert.equal(mayaBurrowItem(WORLD_BOSS_BURROW_LOOT_CHANCE, seq([.1, 0])), null);
-  assert.equal(mayaBurrowItem(WORLD_BOSS_BURROW_LOOT_CHANCE, seq([.09, 0])), 2234);
-  assert.deepEqual(MAYA_WORLD_LOOT.map(item => item.id), [2234, 2235, 2615]);
+  assert.equal(worldBossBurrowItem(BOSSES.maya, WORLD_BOSS_BURROW_LOOT_CHANCE, seq([.1, 0])), null);
+  assert.equal(worldBossBurrowItem(BOSSES.maya, WORLD_BOSS_BURROW_LOOT_CHANCE, seq([.09, 0])), 2234);
+  assert.deepEqual(BOSSES.maya.gear.map(item => item.id), [2234, 2235, 2615]);
   let drops = 0;
-  for (let i = 0; i < 2000; i++) drops += mayaBurrowItem(WORLD_BOSS_BURROW_LOOT_CHANCE) !== null;
+  for (let i = 0; i < 2000; i++) drops += worldBossBurrowItem(BOSSES.maya, WORLD_BOSS_BURROW_LOOT_CHANCE) !== null;
   assert.ok(drops > 120 && drops < 290, String(drops));
 });
