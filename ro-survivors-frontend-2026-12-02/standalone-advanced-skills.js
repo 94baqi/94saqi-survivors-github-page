@@ -22,8 +22,11 @@ const ADVANCED_DAMAGE_EXCLUSIONS = new Set([
   "advanced_preserve",
 ]);
 
+// Excluded attacks may still get a small raise of their own, without the 1.5 scale.
+const ADVANCED_EXCLUDED_SCALE = { advanced_acid_bomb: 1.2 };
+
 export function advancedDamageScale(id) {
-  return ADVANCED_DAMAGE_EXCLUSIONS.has(id) ? 1 : ADVANCED_DAMAGE_SCALE * (ADVANCED_DAMAGE_TUNING[id] ?? 1);
+  return ADVANCED_DAMAGE_EXCLUSIONS.has(id) ? ADVANCED_EXCLUDED_SCALE[id] ?? 1 : ADVANCED_DAMAGE_SCALE * (ADVANCED_DAMAGE_TUNING[id] ?? 1);
 }
 
 // The original skill IDs link each adaptation to its RO counterpart.

@@ -53,7 +53,7 @@ test("advanced attacks use the 1.5 damage scale and their own raise, apart from 
   assert.equal(attacks.size, 41);
   for (const [id, { weapon }] of attacks) {
     assert.equal(weapon.dmgScale, advancedDamageScale(id), id);
-    if (excluded.has(id)) assert.equal(weapon.dmgScale, 1, id);
+    if (excluded.has(id)) assert.equal(weapon.dmgScale, id === "advanced_acid_bomb" ? 1.2 : 1, id);
     else assert.ok(weapon.dmgScale >= 1.5 && weapon.dmgScale <= 3, id);
   }
   for (const [id, scale] of [["spiral", 2.55], ["shield_chain", 2.85], ["pressure", 1.5], ["basilica", 1.95]]) {
@@ -223,6 +223,7 @@ test("all thirteen skills cast their advertised damage, control or protection", 
 test("Acid Demonstration aims at bosses, then elites, then the nearest enemy", () => {
   const damage = (f, enemy) => f.hits.filter(hit => hit.enemy === enemy).map(hit => Math.round(hit.damage * 100) / 100);
   const creator = routes.at(-1);
+  // The fixture's mod() leaves out dmgScale, so these are the values before the 1.2 scale.
 
   const boss = fixture(creator);
   boss.nearby.elite = true;

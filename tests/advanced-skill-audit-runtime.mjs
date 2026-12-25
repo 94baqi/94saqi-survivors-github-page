@@ -474,14 +474,14 @@ export async function auditAdvancedSkills(api, expected) {
       if(spec.acid)check('菁英的首爆增傷不會錯誤套用到後續酸池',()=>{
         reset(id);mobs.primary.elite=true;require(weapon.fire(game),'Elite acid cast failed');advance(1.9);
         const events=direct(id,mobs.primary);require(events.length===4,'Elite acid hit count');
-        close(events[0].raw,78,'Elite initial blast did not gain 50% damage');
-        for(const event of events.slice(1))close(event.raw,16.64,'Elite acid pool used the wrong multiplier');
+        close(events[0].raw,93.6,'Elite initial blast did not gain 50% damage');
+        for(const event of events.slice(1))close(event.raw,19.968,'Elite acid pool used the wrong multiplier');
       });
       if(spec.acid)check('首領的首爆與酸池均有增傷',()=>{
         reset(id,0,true);require(weapon.fire(game),'Boss acid cast failed');advance(1.9);
         const events=direct(id,mobs.primary);require(events.length===4,'Boss acid hit count');
-        close(events[0].raw,104,'Boss initial blast did not double');
-        for(const event of events.slice(1))close(event.raw,24.96,'Boss acid pool used the wrong multiplier');
+        close(events[0].raw,124.8,'Boss initial blast did not double');
+        for(const event of events.slice(1))close(event.raw,29.952,'Boss acid pool used the wrong multiplier');
       });
       if(spec.bossFirst)check('優先瞄準首領，其次菁英，最後才是最近的敵人',()=>{
         const aimed=enemy=>{game.rebuildGrid();const aim=weapon.aim(game);
