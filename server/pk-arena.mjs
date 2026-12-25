@@ -333,7 +333,7 @@ export function createPkArena({ now = Date.now, random = Math.random, cap = PK_C
     // levels: players in the public rooms of each power level.
     status() {
       const online = list => list.reduce((sum, room) => sum + [...room.players.values()].filter(p => p.online).length, 0), all = [...rooms.values()];
-      return { cap, rooms: rooms.size, players: online(all), levels: [0, ...PK_LEVELS].map((_, level) => online(all.filter(room => room.level === level))),
+      return { v: PK_PROTOCOL, cap, rooms: rooms.size, players: online(all), levels: [0, ...PK_LEVELS].map((_, level) => online(all.filter(room => room.level === level))),
         respawn: [settings.rules.respawn, settings.rules.respawnStep, settings.rules.respawnMax] };
     },
     // Places for a whole party in one room, or none at all: {tickets} or {error}.

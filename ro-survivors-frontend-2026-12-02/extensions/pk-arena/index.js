@@ -13,6 +13,8 @@ export const pkArena = {
   townNpcs: [{
     id: "pk-arena", sheet: "npc_royalguard", name: "PK 場管理員", action: "與 PK 場管理員交談",
     southGate: { x: -10, y: 1.5, dir: 5 },
+    // Away while the battle service is closed or still has another version.
+    available: async () => (await import("./service.js")).arenaOpen(),
     async open(context) {
       try { (await import("./panel.js")).openPanel(context); }
       catch (error) {

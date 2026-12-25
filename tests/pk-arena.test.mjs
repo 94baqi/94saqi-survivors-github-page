@@ -13,6 +13,7 @@ import { aimAtLocked, playerAt } from "../ro-survivors-frontend-2026-12-02/exten
 import { bestUpgrade, ordered, savedChoice, saveChoice, savedRoom, saveRoom, skillPlan, stillFits, upgradeHands } from "../ro-survivors-frontend-2026-12-02/extensions/pk-arena/picks.js";
 import { PARTY_LIMIT, PARTY_PK_ARENA_TRIP, partyHuntTrip, partyTripLimit, validatePartyTrip } from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 import { openParty } from "../ro-survivors-frontend-2026-12-02/standalone-party-client.js";
+import { arenaOpen, arenaStatus } from "../ro-survivors-frontend-2026-12-02/extensions/pk-arena/service.js";
 import { pkArena as mod } from "../ro-survivors-frontend-2026-12-02/extensions/pk-arena/index.js";
 import { HALL, WAR_JOBS, WAR_MAP, WAR_TALENTS, targetNid } from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 import { createPkArena, pkNetwork, pkWalkable } from "../server/pk-arena.mjs";
@@ -173,7 +174,7 @@ test("many players share one room, and a full room opens another", () => {
   const { arena, enter } = setup({ cap: 4 });
   const crowd = Array.from({ length: 5 }, (_, i) => enter("P" + i, { power: 0 }));
   assert.deepEqual(crowd.map(c => c.p.room.id), [1, 1, 1, 1, 2]);
-  assert.deepEqual(arena.status(), { cap: 4, rooms: 2, players: 5, levels: [5, 0, 0], respawn: [7, 3, 30] });
+  assert.deepEqual(arena.status(), { v: P.PK_PROTOCOL, cap: 4, rooms: 2, players: 5, levels: [5, 0, 0], respawn: [7, 3, 30] });
   assert.equal(crowd[3].of("welcome")[0].players.length, 4);
   assert.equal(crowd[0].of("join").length, 3);
   assert.deepEqual(crowd[0].of("welcome")[0].players[0][2], look, "gear and pet are part of the look");
@@ -197,7 +198,7 @@ test("public rooms are split by power, room codes are not", () => {
   assert.deepEqual(crowd.map(c => c.p.room.level), [0, 1, 2, 0, 1, 2]);
   assert.equal(new Set(crowd.map(c => c.p.room)).size, 3); assert.equal(crowd[0].p.room, crowd[3].p.room);
   assert.deepEqual(crowd[4].of("welcome")[0].room, { id: 2, code: null, level: 1 });
-  assert.deepEqual(arena.status(), { cap: 4, rooms: 3, players: 6, levels: [2, 2, 2], respawn: [7, 3, 30] });
+  assert.deepEqual(arena.status(), { v: P.PK_PROTOCOL, cap: 4, rooms: 3, players: 6, levels: [2, 2, 2], respawn: [7, 3, 30] });
   // A full level opens another room of the same level, however empty the others are.
   const more = [2100, 2200, 2300].map((power, i) => enter("M" + i, { power }));
   assert.deepEqual(more.map(c => [c.p.room.id, c.p.room.level]), [[2, 1], [2, 1], [4, 1]]);
@@ -584,8 +585,8 @@ const until = async (check, ms = 4000) => { const end = Date.now() + ms; while (
 test("the battle service runs the arena on its own address", async t => {
   const pkArena = createPkArena({}), app = createPartyServer({ pkArena }), url = await app.listen();
   t.after(() => app.close());
-  assert.deepEqual(await (await fetch(url + "/pk-arena")).json(), { cap: 16, rooms: 0, players: 0, levels: [0, 0, 0], respawn: [7, 3, 30] });
-  assert.deepEqual((await (await fetch(url + "/health")).json()).pkArena, { cap: 16, rooms: 0, players: 0, levels: [0, 0, 0], respawn: [7, 3, 30] });
+  assert.deepEqual(await (await fetch(url + "/pk-arena")).json(), { v: P.PK_PROTOCOL, cap: 16, rooms: 0, players: 0, levels: [0, 0, 0], respawn: [7, 3, 30] });
+  assert.deepEqual((await (await fetch(url + "/health")).json()).pkArena, { v: P.PK_PROTOCOL, cap: 16, rooms: 0, players: 0, levels: [0, 0, 0], respawn: [7, 3, 30] });
   const open = (hello, name) => {
     const ws = new WebSocket(url.replace("http", "ws") + "/pk-arena/socket", { headers: { origin: "http://127.0.0.1:8080" } }), c = { ws, out: [], reason: null };
     ws.on("open", () => ws.send(JSON.stringify({ t: "hello", v: P.PK_PROTOCOL, token: TOKEN(name ?? "x"), kit: plain(), profile: { name: name ?? "xx", look }, ...hello })));
@@ -787,4 +788,22 @@ test("the upgrade hands are the service's, card for card", () => {
   const b = enter("B", { skills, picks: hands.taken }); assert.ok(b.p.ready); assert.deepEqual(b.p.training, hands.taken);
   assert.equal(bestUpgrade([{ id: "atk", rarity: 1 }, { id: "bash", rarity: 1 }, { id: "bash", rarity: 0 }], "atk"), 1);
   assert.equal(bestUpgrade([{ id: "atk", rarity: 3 }, { id: "bash", rarity: 2 }], "atk"), 0);
+});
+
+test("the NPC is away while the service is closed or has another version", async context => {
+  let answer; const config = { enabled: true, serverUrl: "https://party.example/v2" };
+  context.mock.method(globalThis, "fetch", async url => String(url).endsWith("standalone-party-config.json") ? Response.json(config) : answer(String(url)));
+  const npc = mod.townNpcs[0], { arena } = setup();
+  let asked; answer = url => { asked = url; return Response.json(arena.status()); };
+  assert.equal(await npc.available(), true); assert.equal(asked, "https://party.example/v2/pk-arena");
+  // The service before this one did not name its version.
+  for (const other of [undefined, P.PK_PROTOCOL - 1, P.PK_PROTOCOL + 1]) {
+    answer = () => Response.json({ ...arena.status(), v: other }); assert.equal(await npc.available(), false);
+    await assert.rejects(arenaStatus("https://party.example/v2/pk-arena"), /version/);
+  }
+  answer = () => Response.json({ error: "disabled" }, { status: 404 }); assert.equal(await arenaOpen(), false);
+  // A bad connection is not a closed arena: the window says what is wrong.
+  answer = () => Response.json({ error: "rate" }, { status: 429 }); assert.equal(await arenaOpen(), true);
+  answer = () => { throw TypeError("Failed to fetch"); }; assert.equal(await arenaOpen(), true);
+  config.enabled = false; assert.equal(await arenaOpen(), false);
 });

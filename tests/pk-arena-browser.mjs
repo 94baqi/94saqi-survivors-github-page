@@ -22,7 +22,7 @@ const town = JSON.parse(await readFile(new URL("standalone-town-config.json", fr
 const bus = await townRealtimeFixture();
 const server = spawn("python3", ["serve_local.py", "--no-browser", "--port", "0", "--party-server", base], { cwd: fileURLToPath(repo) });
 const HEROES = [
-  { name: "騎士甲", job: "swordsman", promotion: "knight", weapon: 1105, pet: "poring" },
+  { name: "騎士甲", job: "swordsman", promotion: "knight", weapon: 1105, pet: "poring", early: true },
   { name: "巫師乙", job: "mage", promotion: "wizard", weapon: 1601, pet: "" },
   { name: "獵人丙", job: "archer", promotion: "hunter", weapon: 1708, pet: "" },
   { name: "祭司丁", job: "acolyte", promotion: "priest", weapon: 1504, pet: "" },
@@ -79,11 +79,22 @@ async function open(url, hero, viewport = { width: 1280, height: 850 }, extra = 
   // The test can cut this player's connection to the arena.
   const link = { down: false, open: new Set() };
   await page.routeWebSocket(/\/pk-arena\/socket$/, ws => { if (link.down) return void ws.close({ code: 1011 }); ws.connectToServer(); link.open.add(ws); });
-  await page.goto(url, { waitUntil: "domcontentloaded" });
-  await page.waitForFunction(() => window.pkTest && !document.querySelector("#sp-play").disabled, null, { timeout: 120000 });
-  await page.locator("#sp-play").click();
-  await page.locator("#charselect:not(.hidden)").waitFor();
-  await page.evaluate(value => window.pkTest.make(value), hero);
+  const choose = async () => {
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => window.pkTest && !document.querySelector("#sp-play").disabled, null, { timeout: 120000 });
+    await page.locator("#sp-play").click();
+    await page.locator("#charselect:not(.hidden)").waitFor();
+    await page.evaluate(value => window.pkTest.make(value), hero);
+  };
+  if (hero.early) { // The service has another version still: everybody is at the gate but the arena's NPC.
+    const older = route => { const { v, ...status } = pkArena.status(); return route.fulfill({ json: status, headers: { "access-control-allow-origin": "*" } }); };
+    await page.route(base + "/pk-arena", older); await choose(); await page.locator("#btn-town").click();
+    await page.waitForFunction(() => window.pkTest.plaza()?.npcs.some(npc => npc.id === "captain") && document.querySelector("#loading").classList.contains("hidden"), null, { timeout: 60000 });
+    await page.waitForTimeout(1000); await page.screenshot({ path: results + "npc-away.png", animations: "disabled" });
+    assert.equal(await page.evaluate(() => window.pkTest.plaza().npcs.some(npc => npc.id === "pk-arena")), false);
+    check("the NPC is away until the service has the same version"); await page.unroute(base + "/pk-arena", older);
+  }
+  await choose();
   if (hero.byPlaza) { // The fountain plaza has no way in: its last NPC to load is there, the arena's is not.
     await page.locator("#btn-play").click();
     await page.waitForFunction(() => window.pkTest.plaza()?.npcs.some(npc => npc.id === "event") && document.querySelector("#loading").classList.contains("hidden"), null, { timeout: 60000 });
