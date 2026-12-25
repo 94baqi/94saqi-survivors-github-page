@@ -41,7 +41,7 @@ try {
           record:II(), createdAt:Date.now(), level:1, jobLevel:1});
         window.dispatchEvent(new Event("ro-local-save-imported"));
       },
-      plaza:()=>ce, world:()=>W,
+      plaza:()=>ce, world:()=>W, designer:()=>ce?.npcs.find(npc=>npc.id==="costume-designer"),
       other:()=>[...(ce?.others.values()??[])][0]?.player, mate:()=>[...(W?.coop?.mates.values()??[])][0]?.avatar?.player,
       wears:player=>player ? player.sprite.sheets.custom?.id ?? "normal" : null,
       roles:player=>[...player.sprite.sprites].filter(([,s])=>s.visible).map(([role])=>role),
@@ -74,12 +74,31 @@ try {
     return page;
   }
   // The second player wears a costume that this copy of the game does not have.
-  const [a, b] = await Promise.all([join("時裝甲", { gender: "f", costume: "mint" }), join("時裝乙", { gender: "m", costume: "not-here" })]);
+  const [a, b] = await Promise.all([join("時裝甲", { gender: "f" }), join("時裝乙", { gender: "m", costume: "not-here" })]);
+  await b.waitForFunction(() => costumeTest.wears(costumeTest.other()) === "normal");
+
+  // She stands in the bottom left corner, out of sight from the arrival point.
+  await a.waitForFunction(() => costumeTest.designer());
+  const place = await a.evaluate(() => { const { x, y } = costumeTest.designer(), p = costumeTest.plaza().player; return { x: x / 32, y: y / 32, away: Math.hypot(x - p.x, y - p.y) / 32 }; });
+  assert.ok(place.x < 140 && place.y > 105 && place.away > 50, JSON.stringify(place));
+  assert.ok(!await a.evaluate(() => { const r = costumeTest.designer().label.getBoundingClientRect(); return r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight && r.width > 0; }), "not visible on arrival");
+  // Walk the whole way, as a player would.
+  await a.evaluate(() => { const { x, y } = costumeTest.designer(); costumeTest.plaza().moveTo(x, y); });
+  await a.locator(".costume-list").waitFor({ timeout: 60000 });
+  await a.locator('.costume-option[data-costume="mint"]').click();
+  await a.waitForTimeout(700);
+  await a.screenshot({ path: `${results}online-designer-window.png` });
+  await a.locator("#st-ok").click();
+  await a.locator("#st-close").click();
   await b.waitForFunction(() => costumeTest.wears(costumeTest.other()) === "mint");
+  await a.waitForTimeout(400);
+  await a.screenshot({ path: `${results}online-designer.png` });
+  // The rest happens side by side again.
+  await b.evaluate(() => { const p = costumeTest.plaza(), o = [...p.others.values()][0]; p.player.x = o.x + 60; p.player.y = o.y; });
   await a.waitForFunction(() => costumeTest.wears(costumeTest.other()) === "normal");
   await b.waitForTimeout(400);
   await b.screenshot({ path: `${results}online-town.png` });
-  console.log("Town: the costume is seen, an unknown one shows the normal look.");
+  console.log("Town: the designer is found, the costume is seen, an unknown one shows the normal look.");
 
   const open = async page => { if (!await page.locator(".standalone-party").isVisible()) await page.locator("#town-party").click(); };
   await open(a);

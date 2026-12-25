@@ -24,7 +24,7 @@ const mods = [p2p, fullarea, costumes, fieldStudy];
 
 ### 時裝
 
-`costumes` 在造型師加入「時裝」分頁，其他玩家也看得到。新增自己的時裝只需要圖片，做法見[新增自己的時裝](costumes.md)。網址加上 `?nomod=costumes` 即可停用。
+`costumes` 在南門左下角加入一位時裝設計師，角色可以換上全身時裝，其他玩家也看得到。新增自己的時裝只需要圖片，做法見[新增自己的時裝](costumes.md)。網址加上 `?nomod=costumes` 即可停用。
 
 ### 單人倍速戰鬥的省效能更新
 
@@ -49,9 +49,11 @@ const mods = [p2p, fullarea, costumes, fieldStudy];
 | 掛鉤 | 可讀資料與時機 |
 | --- | --- |
 | `ready` | 首頁就緒後收到 `language`，頁面結束時清理。 |
-| `town` | 地圖就緒後收到 `map`、`language`。噴泉廣場為 `prontera_plaza`，南門為 `prt_fild08`。一般角色在噴泉廣場另有選用的 `usePlaza`。 |
+| `town` | 地圖就緒後收到 `map`、`language`、`say(es, en, zh, pt, ja)`、`addNpc(npc)` 與 `openStylist(opener, title)`。噴泉廣場為 `prontera_plaza`，南門為 `prt_fild08`。一般角色在噴泉廣場另有選用的 `usePlaza`。 |
 | `battle` | 戰鬥建立後收到 `stage`、`job`、`party`、`resumed`、`language` 與 `stats()`。一般戰鬥讀檔與無盡之塔續玩都會將 `resumed` 設為真。呼叫 `stats()` 取得當下的 `time`、`kills`、`level` 快照。 |
-| `stylist` | 開啟造型師時收到 `panel`（視窗元素）、`draft`（尚未套用的外觀，可以修改）、`say(es, en, zh, pt, ja)`、`changed()` 與 `useTab(tab)`。修改 `draft` 後呼叫 `changed()`。`tab` 提供 `refresh()`、`note()` 與 `showsCustomLook()`。目前存檔只保留 `costume` 與 `costumeFx` 兩個擴充欄位。關閉視窗時清理。 |
+| `stylist` | 開啟造型師視窗時收到 `opener`（造型師本人為 `stylist`，其他為 `openStylist` 傳入的代號）、`panel`（視窗元素）、`draft`（尚未套用的外觀，可以修改）、`say(es, en, zh, pt, ja)`、`changed()` 與 `useTab(tab)`。修改 `draft` 後呼叫 `changed()`。`tab` 提供 `refresh()`、`note()` 與 `showsCustomLook()`。目前存檔只保留 `costume` 與 `costumeFx` 兩個擴充欄位。關閉視窗時清理。 |
+
+`addNpc({ id, sheet, name, action, x, y, dir, open })` 在目前的廣場加入一位 NPC。`sheet` 為圖集清單中的 ID，`x`、`y` 為碰撞地圖的格數，從左上角算起。位置不能站立時，會改用最近的可站立格。玩家靠近並對話時執行 `open()`，離開廣場時自動移除。`openStylist(opener, title)` 以指定的標題開啟造型師視窗，讓 MOD 沿用預覽、復原與套用按鈕。
 
 除 `stylist` 的 `draft` 外，掛鉤參數與戰鬥快照皆為唯讀。離開場景時依註冊的反向順序執行清理函式，適合移除 DOM、監聽器及計時器。若掛鉤要啟動非同步工作，請同步回傳可取消該工作的清理函式。掛鉤拋出的例外與被拒絕的 Promise 會寫到主控台，其他掛鉤繼續運作。模組載入與註冊階段則會直接回報缺少依賴、循環、版本與名稱衝突等錯誤，發布前需排除。
 

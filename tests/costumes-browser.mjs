@@ -1,4 +1,4 @@
-// Wear, save and remove a costume in the stylist, fight with it on, and play without the MOD.
+// Wear, save and remove a costume at the costume designer, fight with it on, and play without the MOD.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -33,6 +33,8 @@ try {
       },
       look:id=>st(id).look, character:id=>st(id), save:c=>io(c), plaza:()=>ce, world:()=>W, sent:id=>Yf(st(id)),
       stylist:()=>ce.npcs.find(n=>n.id==="stylist").onTalk(),
+      // Her window without the walk; costumes-online-browser.mjs finds her at the south gate.
+      designer:id=>b9(id,()=>void tc(id),"costume-designer","時裝設計師"),
       town:id=>os(id),
       async fight(id) { Gt.hide(); Ws(); await Zi(st(id),undefined,{...An},"prontera"); await W.world3d.whenReady(); W.god=true; },
       roles(sprite) { return [...sprite.sprites].filter(([,s])=>s.visible).map(([role])=>role); },
@@ -69,12 +71,18 @@ try {
     await town();
     assert.deepEqual(costumeFiles, [], "nothing is downloaded before a costume is shown");
 
+    // The stylist gives no hint of the costumes.
     await page.evaluate(() => costumeTest.stylist());
-    await page.locator(".costume-list").waitFor({ state: "hidden" });
-    await page.locator('[data-st-tab="costume"]').waitFor();
+    await page.waitForTimeout(400);
     assert.ok(await page.locator("#st-hair").isVisible());
-    await shot("style-tab");
-    await page.locator('[data-st-tab="costume"]').click();
+    assert.ok(!/時裝/.test(await page.locator("#stylist").innerText()));
+    assert.equal(await page.locator("#stylist .ro-title").innerText(), "造型師");
+    await shot("stylist");
+    await page.locator("#st-close").click();
+    assert.ok(!await page.evaluate(() => costumeTest.plaza().npcs.some(npc => npc.id === "costume-designer")), "she is only at the south gate");
+    await page.evaluate(() => costumeTest.designer("mint-f"));
+    await page.locator(".costume-list").waitFor();
+    assert.equal(await page.locator("#stylist .ro-title").innerText(), "時裝設計師");
     assert.ok(!await page.locator("#st-hair").isVisible());
     assert.ok(await page.locator("#st-ok").isDisabled());
     await page.locator('.costume-option[data-costume="mint"]').click();
@@ -89,8 +97,11 @@ try {
     await page.locator("#st-ok").click();
     assert.ok(await page.locator("#st-ok").isDisabled());
     assert.deepEqual(await page.evaluate(() => costumeTest.look("mint-f")), { gender: "f", hair: 1, hairColor: 0, cloth: 0, costume: "mint" });
-    await page.locator('[data-st-tab="style"]').click();
-    assert.match(await page.locator("#st-note").innerText(), /目前穿著時裝/);
+    await page.locator("#st-close").click();
+    await page.evaluate(() => costumeTest.stylist());
+    await page.waitForFunction(() => /目前穿著時裝/.test(document.querySelector("#st-note").innerText));
+    assert.ok(await page.locator("#st-hair").isVisible());
+    assert.equal(await page.locator("#stylist .ro-title").innerText(), "造型師");
     await page.locator("#st-close").click();
     await page.waitForFunction(() => costumeTest.plaza().player.sprite.sheets.custom?.id === "mint");
     assert.equal((await page.evaluate(() => costumeTest.sent("mint-f"))).costume, "mint", "other players are told about the costume");
@@ -126,21 +137,19 @@ try {
     await title();
     await page.locator("#btn-play").click();
     await town();
-    await page.evaluate(() => costumeTest.stylist());
-    await page.locator('[data-st-tab="costume"]').click();
+    await page.evaluate(() => costumeTest.designer("mint-f"));
     await page.locator(".costume-effects input").uncheck();
     await page.locator("#st-ok").click();
     await page.locator("#st-close").click();
     await page.waitForFunction(() => costumeTest.plaza().player.sprite.sheets.custom?.pose("idle", 0, 0, 0).layers.length === 2);
-    await page.evaluate(() => costumeTest.stylist());
-    await page.locator('[data-st-tab="costume"]').click();
+    await page.evaluate(() => costumeTest.designer("mint-f"));
     await page.locator('.costume-option[data-costume=""]').click();
     await page.locator("#st-ok").click();
     await page.locator("#st-close").click();
     await page.waitForFunction(() => !costumeTest.plaza().player.sprite.sheets.custom);
     assert.deepEqual(await page.evaluate(() => costumeTest.look("mint-f")), { gender: "f", hair: 1, hairColor: 0, cloth: 0 });
 
-    // Without the MOD the choice stays in the save, the tab is gone and the normal look is drawn.
+    // Without the MOD the choice stays in the save, the designer is gone and the normal look is drawn.
     await page.evaluate(() => { const c = costumeTest.character("mint-f"); c.look.costume = "mint"; costumeTest.save(c); });
     await page.waitForTimeout(1500); // Saves are written in the background.
     await title("?nomod=costumes");
@@ -150,7 +159,7 @@ try {
     await page.evaluate(() => costumeTest.stylist());
     await page.locator("#st-hair").waitFor();
     await page.waitForTimeout(300);
-    assert.equal(await page.locator('[data-st-tab="costume"]').count(), 0);
+    assert.equal(await page.locator(".costume-list").count(), 0);
     await page.locator("#st-hair-next").click();
     await page.locator("#st-ok").click();
     assert.equal(await page.evaluate(() => costumeTest.look("mint-f").costume), "mint", "a new haircut keeps the costume");
@@ -164,16 +173,14 @@ try {
     await page.evaluate(() => costumeTest.make("phone", 0, "swordsman", "m"));
     await page.locator("#btn-play").click();
     await town();
-    await page.evaluate(() => costumeTest.stylist());
-    await page.locator('[data-st-tab="costume"]').click();
+    await page.evaluate(() => costumeTest.designer("phone"));
     assert.ok(await page.locator('.costume-option[data-costume="mint"]').isDisabled());
     await page.locator("#st-close").click();
     await title();
     await page.evaluate(() => costumeTest.make("phone", 0, "acolyte", "f"));
     await page.locator("#btn-play").click();
     await town();
-    await page.evaluate(() => costumeTest.stylist());
-    await page.locator('[data-st-tab="costume"]').click();
+    await page.evaluate(() => costumeTest.designer("phone"));
     await page.locator('.costume-option[data-costume="mint"]').click();
     await page.waitForTimeout(700);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -192,7 +199,7 @@ try {
   const outcomes = await Promise.allSettled([desktop(), phone()]);
   for (const { reason } of outcomes) if (reason) console.error(reason);
   assert.ok(outcomes.every(({ status }) => status === "fulfilled"));
-  console.log("Costumes: stylist, save, plaza, battle, phone and fallback passed.");
+  console.log("Costumes: designer, stylist, save, plaza, battle, phone and fallback passed.");
 } finally {
   await browser?.close();
   server.kill();

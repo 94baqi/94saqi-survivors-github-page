@@ -1,4 +1,4 @@
-// Make costumes for the stylist MOD (ro-survivors-frontend-2026-12-02/extensions/costumes).
+// Make costumes for the costume MOD (ro-survivors-frontend-2026-12-02/extensions/costumes).
 //
 //   npm run costumes -- new <id>                 write an editable design in costume-designs/<id>/
 //   npm run costumes -- build [<id>]             pack one design, or all of them, and update the MOD
@@ -104,7 +104,7 @@ export function pack(list, scale) {
   return { png, frames: frames.map(({ art, ox, oy }) => [art.x, art.y, art.w, art.h, ox, oy].map(n => n / scale)) };
 }
 
-// The head and shoulders of the front view, for the battle HUD and the stylist's list.
+// The head and shoulders of the front view, for the battle HUD and the costume list.
 function face(cell, scale) {
   const box = bounds(cell), side = 48 * scale, left = Math.round((box.x0 + box.x1 - side) / 2), png = new PNG({ width: FACE, height: FACE });
   for (let y = 0; y < FACE; y++) for (let x = 0; x < FACE; x++) {

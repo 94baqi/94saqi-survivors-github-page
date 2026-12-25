@@ -1,6 +1,6 @@
 # 新增自己的時裝
 
-時裝是一個 MOD，放在 [`extensions/costumes/`](../ro-survivors-frontend-2026-12-02/extensions/costumes/index.js)。玩家在造型師的「時裝」分頁選擇，其他玩家也看得到。時裝只換外觀，不改能力值、性別、髮型、染色與裝備。
+時裝是一個 MOD，放在 [`extensions/costumes/`](../ro-survivors-frontend-2026-12-02/extensions/costumes/index.js)。玩家找南門的時裝設計師更換，其他玩家也看得到。她站在南門活動範圍的左下角，目前沒有任何指引。時裝只換外觀，不改能力值、性別、髮型、染色與裝備。
 
 新增一套時裝不需要寫程式，只要畫圖，再執行一個指令。
 
@@ -32,7 +32,7 @@ brew install webp
    npm run costumes -- build red-hood
    ```
 
-   執行 `python3 serve_local.py` 開啟遊戲，新時裝就會出現在造型師的「時裝」分頁。改圖後重跑步驟 3 即可。
+   執行 `python3 serve_local.py` 開啟遊戲，找時裝設計師就能看到新時裝。改圖後重跑步驟 3 即可。
 
 要移除時執行 `npm run costumes -- remove red-hood`。`costume-designs/` 裡的原圖會保留。已經穿著的角色會恢復原本外觀。
 
@@ -101,7 +101,8 @@ brew install webp
 
 ## 其他
 
-- 網址加上 `?nomod=costumes` 可暫時停用這個 MOD，存檔裡的選擇會保留。若要完全移除，從 `extensions/local.js` 刪除匯入和清單項目，再刪除 `extensions/costumes/`。
+- 時裝設計師的位置與外觀在 [`index.js`](../ro-survivors-frontend-2026-12-02/extensions/costumes/index.js) 的 `DESIGNER`，改 `x`、`y` 就能換地方。
+- 網址加上 `?nomod=costumes` 可暫時停用這個 MOD，設計師也會消失，存檔裡的選擇會保留。若要完全移除，從 `extensions/local.js` 刪除匯入和清單項目，再刪除 `extensions/costumes/`。
 - 圖片在第一次看到該時裝時才下載，之後離線也能使用。下載失敗時顯示原本的外觀。
 - `npm run costumes -- import <cosmetics-mod.js> <代號>` 可轉換和薄荷貓相同格式的圖包。工具只讀取圖片資料，不會執行檔案內的程式碼。
 - 薄荷貓的圖片經作者同意使用。
