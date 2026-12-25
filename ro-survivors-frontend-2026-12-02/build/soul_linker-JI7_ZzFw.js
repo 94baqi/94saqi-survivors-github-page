@@ -5497,7 +5497,7 @@ registerAbyssCards((id, monster, slot, bonuses) => de(id, monster, slot, 4, bonu
   { hp: He, hpPct: Cs, regen: it, vit: g1, haste: Ze, extra: lm, text: eX });
 const { physicalDamage } = registerSphinxCards((id, monster, slot, bonuses) => de(id, monster, slot, 4, bonuses), { str: lc, dex: v1, vit: g1, haste: Ze, armor: ra, damageReduction: na, extra: lm, text: eX });
 registerTurtleCards((id, monster, slot, bonuses) => de(id, monster, slot, 4, bonuses),
-  { str: lc, int: im, vit: g1, physicalDamage, crit: Me, hp: He, armor: ra, neutral: neutralMonsterResist });
+  { str: lc, int: im, vit: g1, physicalDamage, crit: Me, hp: He, armor: ra });
 de(4322, "high_orc", "shield", 3, [
   ra(1), lm("meleeReflect", amount => eX(
     `Reflejas el ${uo(amount)} del daño cuerpo a cuerpo recibido`, `Reflect ${uo(amount)} of melee damage taken`,

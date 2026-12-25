@@ -14,7 +14,7 @@ CARDS = {
     4220: ("Solider", "Armor", ["Armor +3.", "VIT +1."]),
     4246: ("Assulter", "Weapon", ["STR +2.", "Critical chance +6%."]),
     4305: ("Turtle General", "Weapon", ["Physical damage +12%."]),
-    4311: ("Permeter", "Headgear", ["Damage taken from Neutral monsters -10%."]),
+    4311: ("Permeter", "Headgear", ["Armor +2."]),
     4315: ("Pest", "Armor", ["INT +2.", "Max HP +40."]),
     4319: ("Freezer", "Shoes", ["Max HP +100."]),
     4331: ("Heater", "Accessory", ["Critical chance +4%."]),

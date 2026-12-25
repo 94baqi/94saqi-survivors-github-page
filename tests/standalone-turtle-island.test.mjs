@@ -172,12 +172,12 @@ test("the Assulter is a Demi-Human, and Weapon Break names its real numbers", ()
 test("the seven cards use their client IDs and match the agreed effects", () => {
   const cards = {}, plain = key => amount => key + ":" + amount;
   registerTurtleCards((id, monster, slot, bonuses) => { cards[id] = [monster, slot, ...bonuses]; }, Object.fromEntries(
-    ["str", "int", "vit", "physicalDamage", "crit", "hp", "armor", "neutral"].map(key => [key, plain(key)])));
+    ["str", "int", "vit", "physicalDamage", "crit", "hp", "armor"].map(key => [key, plain(key)])));
   assert.deepEqual(cards, {
     4220: ["solider", "armor", "armor:3", "vit:1"],
     4246: ["assulter", "weapon", "str:2", "crit:0.06"],
     4305: ["turtle_general", "weapon", "physicalDamage:0.12"],
-    4311: ["permeter", "headgear", "neutral:0.1"],
+    4311: ["permeter", "headgear", "armor:2"],
     4315: ["pest", "armor", "int:2", "hp:40"],
     4319: ["freezer", "shoes", "hp:100"],
     4331: ["heater", "accessory", "crit:0.04"],

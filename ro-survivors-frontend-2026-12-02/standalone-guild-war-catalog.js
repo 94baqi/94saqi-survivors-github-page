@@ -2015,7 +2015,7 @@ export const WAR_CARDS = {
   "4303": {"slot":"garment","stats":{"flee":0.02,"giantWhisper":1}},
   "4305": {"slot":"weapon","mvp":true,"stats":{"physicalDamage":0.12}},
   "4306": {"slot":"garment","stats":{"flee":0.05}},
-  "4311": {"slot":"headgear","stats":{"neutralResist":0.1}},
+  "4311": {"slot":"headgear","stats":{"armor":2}},
   "4313": {"slot":"garment","stats":{"flee":0.03,"punkSpeed":0.2}},
   "4314": {"slot":"shield","stats":{"damageReduction":0.06}},
   "4315": {"slot":"armor","stats":{"int":2,"maxHp":40}},

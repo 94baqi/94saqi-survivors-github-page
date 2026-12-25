@@ -363,6 +363,8 @@ try {
     }
     const hero = t.st("tomb"), changes = {};
     game.state = "paused";
+    // The kills above may have levelled the hero, and each run level scales max HP.
+    game.level = 1;
     for (const [id, slot, base] of [[4305, "weapon", 1105], [4246, "weapon", 1105], [4220, "armor", 2303], [4315, "armor", 2303],
       [4319, "shoes", 2405], [4331, "accessory", 2605], [4311, "headgear", 2226], [4178, "garment", 2503]]) {
       if (!t.Ae[base]) throw Error("Missing base item " + base);
@@ -390,7 +392,7 @@ try {
   assert.deepEqual(cards.names, { 4227: "彈簧兔卡片", 4178: "刺尾蜻蜓卡片", 4315: "單眼蟲卡片", 4311: "果樹龜卡片", 4220: "岩石龜卡片", 4331: "火焰龜卡片",
     4319: "水靈龜卡片", 4246: "風靈龜卡片", 4305: "烏龜將軍卡片" });
   for (const [id, keys] of Object.entries({ 4305: ["physicalDamage"], 4246: ["critChance", "str"], 4220: ["armor", "vit"],
-    4315: ["maxHp", "int"], 4319: ["maxHp"], 4331: ["critChance"], 4311: ["neutralResist"], 4178: ["agi", "speedMult"] })) {
+    4315: ["maxHp", "int"], 4319: ["maxHp"], 4331: ["critChance"], 4311: ["armor"], 4178: ["agi", "speedMult"] })) {
     for (const key of keys) assert.ok(cards.changes[id][key] > 0, id + " " + key);
   }
   assert.equal(cards.changes[4178].agi, 2);
@@ -398,6 +400,7 @@ try {
   assert.deepEqual(cards.changes[4319], { maxHp: 100 });
   assert.deepEqual(cards.changes[4331], { critChance: .04 });
   assert.deepEqual(cards.changes[4246], { critChance: .06, str: 2 });
+  assert.deepEqual(cards.changes[4311], { armor: 2 });
   assert.deepEqual([cards.changes[4220].armor, cards.changes[4220].vit], [3, 1]);
   assert.deepEqual(errors, []);
   console.log("Turtle Island browser checks passed");

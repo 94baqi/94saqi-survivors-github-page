@@ -104,13 +104,13 @@ export function backSlide(away, lengthOf, minimum) {
 export const WEAPON_BREAK = Object.freeze({ damage: .3, seconds: 6 });
 
 // Critical hits, health and physical damage. Every effect already exists on other cards.
-export function registerTurtleCards(define, { str, int, vit, physicalDamage, crit, hp, armor, neutral }) {
+export function registerTurtleCards(define, { str, int, vit, physicalDamage, crit, hp, armor }) {
   define(4305, "turtle_general", "weapon", [physicalDamage(.12)]);
   define(4246, "assulter", "weapon", [str(2), crit(.06)]);
   define(4319, "freezer", "shoes", [hp(100)]);
   define(4331, "heater", "accessory", [crit(.04)]);
   define(4220, "solider", "armor", [armor(3), vit(1)]);
-  define(4311, "permeter", "headgear", [neutral(.10)]);
+  define(4311, "permeter", "headgear", [armor(2)]);
   define(4315, "pest", "armor", [int(2), hp(40)]);
 }
 
