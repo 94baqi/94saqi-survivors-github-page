@@ -5,7 +5,7 @@
 | 部分 | 位置 |
 | --- | --- |
 | Wiki 裡的頁面 | MOD：`ro-survivors-frontend-2026-12-02/extensions/guide/` |
-| 問答服務 | `server/guide-server.mjs`、`guide-rag.mjs`（檢索與拒答）、`guide-model.mjs`（呼叫模型與審核）、`guide-account.mjs`（確認登入） |
+| 問答服務 | `server/guide-server.mjs`、`guide-rag.mjs`（檢索與拒答）、`guide-lists.mjs`（掉落清單，不經模型）、`guide-model.mjs`（呼叫模型與審核）、`guide-account.mjs`（確認登入） |
 | 知識庫 | `server/guide-corpus.json`，由 `scripts/build-guide-corpus.mjs` 從 Wiki 產生 |
 
 ## Wiki 改版後更新知識庫
@@ -20,6 +20,14 @@ npm run guide:corpus -- --check
 2. 依下方步驟部署新的問答服務。只更新遊戲網站不會改變 AI 的知識。
 
 知識庫保留每個條目的章節、代號與名稱，回答才能連回原處。條目改名或移除而服務尚未更新時，按鈕會停在該章節開頭。英文名稱只用來搜尋。Wiki 的試算器帶有範例數字，不列入知識庫。
+
+除了 Wiki 的文字，`scripts/guide-data.mjs` 也從遊戲本身讀出 Wiki 沒印出來的資料，隨同一個指令更新：
+
+- 每個條目補上數值：魔物的基礎能力、經驗與掉落率，裝備的固有加成、可用職業、卡片孔、基礎能力與掉落率，技能的冷卻與每擊基礎傷害，天賦每一級的效果。
+- 對照表：弱點、屬性、種族、體型、相剋、加某種效果的裝備／卡片／寵物、各職業可用武器、排行、出怪時程、關卡掉落率、品質機率。這些條目帶有 `words`，由 `guide-lists.mjs` 的 `tables()` 依問題挑選。
+- 模式與更新日誌：PK 場、公會戰制式裝備、哥布靈營地防衛戰，以及每一版更新內容。更新日誌帶有 `history`，只有問到更新或版本時才會使用，以免舊規則混進答案。
+
+掉落率以難度滑桿最低計算。管理員可調整的 PvP 數值標為預設值。遊戲打包後的內部名稱改變時，這個腳本會直接失敗，需要一併更新。
 
 ## 本機試跑
 
@@ -37,12 +45,16 @@ python3 serve_local.py --guide-server http://127.0.0.1:8789/
 
 要使用真正的模型，設定 `GUIDE_MODEL_ENDPOINT`、`GUIDE_MODEL` 與 `GUIDE_MODEL_API_KEY_FILE`，並拿掉 `GUIDE_REQUIRE_MODEL=0`。
 
+「哪裡可以打拳刃」「烏龜島掉什麼」這類問題由 `guide-lists.mjs` 直接依 Wiki 列出全部物品與地點，不呼叫模型，但仍計入每日題數。玩家的其他叫法（披風、掉寶率）加在 `guide-lists.mjs` 的 `names` 與 `guide-rag.mjs` 的 `said`。請求建議的問題會附上該職業全部技能與天賦，模型可依 Wiki 的事實提出建議。
+
+Wiki 新增要點擊才顯示的內容時，要讓 `scripts/build-guide-corpus.mjs` 也逐一打開，否則知識庫會漏收。
+
 `npm run test:guide` 執行檢索、API、模型流程與瀏覽器測試。模型回覆由測試提供，因此不能證明正式模型的回答品質。
 
 ## 回答流程
 
 1. 拒絕程式碼、作弊、無關主題與提示詞注入。
-2. 從知識庫找出最多 8 個條目。問到自己的角色時，加上進度摘要。
+2. 從知識庫找出相關條目（一般最多 12 段，另加對照表或整個職業的技能與天賦，送給模型的總量不超過 24,000 字元）。問到自己的角色時，加上進度摘要。
 3. 模型依這些條目寫成最多 4 個區塊（小標、說明、重點列表），每個區塊都要引用條目原文。引用以編號指定，伺服器核對編號後才接受。
 4. 第二次模型請求檢查每項事實。未通過時修正一次，仍未通過就回覆資料不足，並列出可能相關的條目。
 
@@ -71,7 +83,7 @@ python3 serve_local.py --guide-server http://127.0.0.1:8789/
 主機上的設定在 `/opt/ro-game-guide/guide.env`，欄位見 [.env.example](.env.example)。模型金鑰放在 `/opt/ro-game-guide/secrets/model-api-key`，擁有者 UID 1000、權限 0400。每版的來源放在 `/opt/ro-game-guide/releases/<版本>/`。
 
 1. 將要部署的提交放到新的版本目錄，並把 `guide.env` 的 `GUIDE_VERSION` 改成該版本。
-2. 先以同一個映像檔啟動獨立的候選容器，設定 `GUIDE_REQUIRE_ACCOUNT=0` 並只綁定 127.0.0.1，用 `npm run test:guide:live -- <候選網址>` 問 21 題真實問題，並讀過每一則回答。
+2. 先以同一個映像檔啟動獨立的候選容器，設定 `GUIDE_REQUIRE_ACCOUNT=0` 並只綁定 127.0.0.1，用 `npm run test:guide:live -- <候選網址>` 問 29 題真實問題，並讀過每一則回答。
 3. 切換正式容器：
 
    ```sh

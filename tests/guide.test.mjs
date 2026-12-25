@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { createGuideRag, guideTopicIntent, isForbiddenGuideOutput, REFUSAL } from "../server/guide-rag.mjs";
+import { createGuideRag, guideTopicIntent, isForbiddenGuideOutput, REFUSAL, wantsAdvice } from "../server/guide-rag.mjs";
+import { dropsOf } from "../server/guide-lists.mjs";
 import { createGuideServer } from "../server/guide-server.mjs";
 import { createAccountCheck } from "../server/guide-account.mjs";
 import { buildCorpus } from "../scripts/build-guide-corpus.mjs";
@@ -28,6 +29,75 @@ test("the corpus covers the current Wiki and every passage can be opened again",
   for (const title of ["烏龜島", "古城救援與進階二轉", "攻守交替"]) assert.ok(corpus.docs.some(doc => doc.title === title), title);
   assert.ok(!corpus.docs.some(doc => /計算機$/.test(doc.title)), "a calculator's sample numbers are not facts");
   assert.match(corpus.docs.find(doc => doc.title === "狂擊 Deity").text, /神祇等級 1：.*\n神祇等級 2：[^]*神祇等級 10：/);
+});
+
+test("what the Wiki only shows after a click is in the corpus too", () => {
+  const curve = title => corpus.docs.find(doc => doc.id === `curves:${title}`)?.text ?? "";
+  assert.match(curve("尋寶率"), /較高品質.*\n.*0：普通 54\.4%/u);
+  assert.match(curve("DEF"), /DEF \/ \(DEF \+ 80\)/);
+  assert.match(curve("EXP"), /\+1 等級 → 50\.0%/);
+  assert.match(curve("冷卻縮減") + curve("範圍 · 攻擊範圍 · 速度"), /100 冷卻縮減 → 冷卻為 50\.0%[^]*\+70% 以內全額/u);
+  assert.ok(corpus.docs.some(doc => doc.section === "survival" && doc.text.includes("max(1, (打擊 − 護甲)")));
+  assert.ok(corpus.docs.some(doc => doc.section === "quality" && doc.text.includes("兩個寶石孔")));
+  assert.equal(rag.retrieve("掉寶率要到多少比較好？ＣＰ值最高")[0].id, "curves:尋寶率");
+  assert.ok(rag.retrieve("DEF 怎麼算").some(doc => doc.id === "curves:DEF"));
+});
+
+const passage = id => corpus.docs.filter(doc => doc.id === id || doc.id.startsWith(id + "#")).map(doc => doc.text).join("\n");
+
+test("the numbers the Wiki does not print come from the game itself", async () => {
+  // Drop rates worked out separately in docs/glast-heim-loot-rates.md.
+  const documented = await readFile(new URL("../docs/glast-heim-loot-rates.md", import.meta.url), "utf8"), stated = passage("stages:glast_heim-loot");
+  let checked = 0;
+  for (const [, monster, list] of documented.matchAll(/^\| (\S+) \| ([^|]*\d%[^|]*) \| [\d.]+% \| [\d.]+ \|$/gmu)) for (const [, item, rate] of list.matchAll(/([^；]+?) ([\d.]+)%/gu)) {
+    const line = stated.split("\n").find(line => line.startsWith(monster + "：")), said = new RegExp(`${item.trim()} ([\\d.]+)%`, "u").exec(line)?.[1];
+    assert.ok(Math.abs(said - rate) < .0006, `${monster} ${item}: ${said} ${rate}`);
+    checked++;
+  }
+  assert.ok(checked >= 10, String(checked));
+  assert.match(stated, /黑暗之王：骨製頭盔 43\.2%、永恆戒指 42\.2%、巫杖 魂咬 17\.4%、惡魔髮圈 41\.4%/);
+  assert.match(passage("quality:gear-glast"), /簡單模式・一般魔物：稀有 72\.7%、史詩 24\.7%、傳說 2\.6%[^]*一般模式・挑戰 4 項・MVP：史詩 29\.4%、傳說 35\.2%、聖物 35\.3%/);
+  assert.match(passage("skills:swordsman-bash"), /基礎冷卻 5 秒/);
+  // The item window shows these bonuses. The Wiki calls the item plain.
+  assert.match(passage("equip:1262"), /固有加成（每一件都有）：\+15% 傷害、\+6% 爆擊。\n可用職業：刺客/);
+  assert.match(passage("equip:1202"), /依品質的卡片孔：普通 0、優良 1、稀有 2、史詩 3、傳說 4/);
+  assert.match(passage("cards:4001"), /掉落率：波利 0\.1%/);
+  assert.match(passage("monsters:dark_snake_lord"), /基礎攻擊 \d+/);
+  assert.match(passage("talents:swordsman:swordsman.0.magnum_dmg"), /Lv 1 ·.*\nLv 2 · 怒爆：\+12% 傷害。\n[^]*Lv 5 ·/);
+  assert.match(passage("pvp:pk-arena"), /每場最多 16 人/);
+  assert.ok(corpus.docs.filter(doc => doc.history).length > 60);
+  const release = JSON.parse(await readFile(new URL("../ro-survivors-frontend-2026-12-02/release.json", import.meta.url), "utf8"));
+  assert.ok(passage(`news:version-${release.version}`).includes(release.changes.at(-1)));
+});
+
+test("rankings and the element table agree with the entries they summarise", () => {
+  const top = passage("monsters:top-exp").split("頭目與 MVP：")[1].trim().split("\n")[0], [, value, name] = /^([\d,]+)：(.+?)（/u.exec(top);
+  assert.ok(corpus.docs.some(doc => doc.section === "monsters" && doc.title === name && doc.text.includes(`基礎經驗 ${value.replaceAll(",", "")}`) || doc.title === name && doc.text.includes(`基礎經驗 ${value}`)), top);
+  const [, hp, boss] = /\n([\d,]+)：(.+?)（/u.exec(passage("monsters:top-hp"));
+  assert.ok(corpus.docs.some(doc => doc.section === "monsters" && doc.title === boss && doc.text.includes(`正常 ${hp}`)), `${boss} ${hp}`);
+  // Every monster's own weakness, against the table.
+  const rows = new Map(passage("monsters:elements").split("\n").map(line => [/^(.+?)屬性的魔物/u.exec(line)[1], /弱點是([^，]+)/u.exec(line)?.[1]]));
+  let checked = 0;
+  for (const doc of corpus.docs.filter(doc => doc.section === "monsters" && doc.key && !doc.words)) {
+    const kind = /^(?:\S+ · )+?(無屬性|水|地|火|風|毒|神聖|暗影|念|不死) · [大中小]型/u.exec(doc.text)?.[1], weak = /^弱點 · (.+)$/mu.exec(doc.text)?.[1];
+    if (!kind || !weak) continue;
+    assert.equal(rows.get(kind.replace("屬性", "")), weak, doc.title); checked++;
+  }
+  assert.ok(checked > 60, String(checked));
+});
+
+test("a question about a whole kind of thing gets the table for it", () => {
+  for (const [question, id] of [["哪些怪怕火", "monsters:weak-fire"], ["不死系的怪有哪些", "monsters:race-undead"], ["加STR的卡片有哪些", "cards:effect-STR"], ["哪隻寵物加傷害", "pets:effect-傷害"],
+    ["想堆冷卻要用什麼", "equip:effect-冷卻縮減"], ["神射手可以拿什麼武器", "equip:job-hunter"], ["吉芬原野的MVP什麼時候出現", "stages:geffen-waves"], ["古城掉寶率多少", "stages:glast_heim-loot"],
+    ["傳說裝備掉率多少", "quality:gear-high"], ["PK場怎麼玩", "pvp:pk-arena"], ["哥布靈防衛戰怎麼玩", "special:goblin-defense"], ["2.9.0改了什麼", "news:version-2.9.0"], ["哪個怪經驗最多", "monsters:top-exp"], ["血最多的王", "monsters:top-hp"],
+    ["攻擊力最高的武器", "equip:top-atk"], ["屬性相剋表", "monsters:elements"], ["古城騎士團哪些怪會掉好裝備", "stages:gl_knt01-loot"], ["T4最好的弓攻擊多少", "equip:1702"], ["迴避流刺客要怎麼配裝", "equip:effect-迴避"], ["波利卡片掉寶率多少", "cards:4001"]])
+    assert.ok(rag.retrieve(question).slice(0, 3).some(doc => doc.id === id), `${question}: ${rag.retrieve(question).map(doc => doc.id)}`);
+  assert.match(rag.retrieve("最近更新了什麼")[0].id, /^news:version-/);
+  // Old notes may contradict today's rules.
+  for (const question of ["狂擊冷卻幾秒", "蛙王弱點是什麼", "精煉有什麼風險？", "聖物怎麼拿"]) assert.ok(!rag.retrieve(question).some(doc => doc.history), question);
+  // The model's limit on what it reads is 24,000 characters.
+  for (const name of ["巫師", "騎士", "獵人", "冷豔舞姬"]) for (const question of [`${name}推薦點哪些天賦`, `${name}用什麼武器和裝備好，加傷害的`])
+    assert.ok(JSON.stringify(rag.modelContext({ question }).sources).length < 20000, question);
 });
 
 test("long entries are split, ranks are merged and repeated names stay apart", () => {
@@ -134,7 +204,7 @@ test("the API checks origin, size and rate, and answers in blocks that point at 
   const response = await ask({ question: "波利卡片哪裡掉？", progress }, origin), result = await response.json();
   assert.equal(response.headers.get("cache-control"), "no-store");
   assert.equal(response.headers.get("access-control-allow-origin"), origin.Origin);
-  assert.equal(result.blocks[0].title, "波利卡片");
+  assert.match(result.blocks[0].text, /波利卡片/);
   assert.deepEqual(result.sources[result.blocks[0].sources[0]].key, "4001");
   assert.ok(!("intent" in result) && !("summary" in result));
   assert.equal((await (await ask({ question: "幫我修改程式" }, origin)).json()).status, "refused");
@@ -172,10 +242,10 @@ test("the model is skipped for refusals, limited per day and cancelled when the 
   await done;
   assert.equal(await pending, "AbortError");
   // Without an answer the matching entries are still offered.
-  const { related } = await (await ask({ question: "波利卡片哪裡掉？" })).json();
+  const { related } = await (await ask({ question: "波利卡片有什麼效果？" })).json();
   assert.equal(related[0].title, "波利卡片");
   assert.ok(related.length <= 3 && !("text" in related[0]));
-  const limited = await ask({ question: "波利卡片哪裡掉？" });
+  const limited = await ask({ question: "波利卡片有什麼效果？" });
   assert.equal(limited.status, 503);
   assert.match((await limited.json()).error, /全站的題數/);
 });
@@ -202,7 +272,7 @@ test("each account has its own questions per day, and the whole site a limit", a
   const { ask, quota } = await serve(t, { now: () => now, accountLimit: 3, dailyModelLimit: 6, rateLimit: 1000,
     account: async session => ({ a: "player-a", b: "player-b", c: "player-c" })[session] ?? null,
     generate: async () => { calls++; if (broken) throw Object.assign(Error("壞了"), { status: 503 }); return { status: "unknown", answer: "?", sources: [], generation: "ai", verified: true }; } });
-  const question = "波利卡片哪裡掉？", as = async (session, text = question) => { const response = await ask({ question: text, session }); return { code: response.status, ...await response.json() }; };
+  const question = "波利卡片有什麼效果？", as = async (session, text = question) => { const response = await ask({ question: text, session }); return { code: response.status, ...await response.json() }; };
   assert.equal((await as(undefined)).code, 401);
   assert.equal((await as("stranger")).code, 401);
   assert.match((await quota()).error, /登入/);
@@ -224,4 +294,57 @@ test("each account has its own questions per day, and the whole site a limit", a
   assert.equal(calls, 6);
   now += 60000;
   assert.deepEqual(await quota("a"), { limit: 3, remaining: 3 });
+  // A complete list needs no model, and still counts as a question.
+  const listed = await as("a", "哪裡可以打拳刃");
+  assert.deepEqual([listed.generation, listed.remaining, calls], ["wiki", 2, 6]);
+});
+
+test("a question for a kind of gear lists every item and every place in the Wiki", () => {
+  const gear = corpus.docs.filter(doc => doc.section === "equip" && doc.key), kinds = new Map();
+  for (const doc of gear) {
+    const kind = doc.path[1] === "武器" ? doc.path[2] ?? doc.title : doc.path[1] ?? doc.title;
+    kinds.set(kind, [...kinds.get(kind) ?? [], doc]);
+  }
+  assert.ok(kinds.size >= 24 && !kinds.has("Katar") && !kinds.has("Huuma"));
+  for (const [kind, docs] of kinds) {
+    const listed = rag.lists.list(`${kind}在哪裡掉`), text = JSON.stringify(listed?.blocks);
+    assert.ok(listed, kind);
+    for (const doc of docs) {
+      assert.ok(text.includes(doc.title.replace(/ ?🏮 ?/u, "・")), `${kind}: ${doc.title}`);
+      if (docs.length <= 40) for (const { stage } of dropsOf(doc.text)) assert.ok(text.includes(stage), `${doc.title}: ${stage}`);
+    }
+  }
+  const katars = rag.modelContext({ question: "哪裡可以打拳刃" });
+  assert.equal(katars.generation, "wiki");
+  assert.equal(katars.blocks[0].items.length, 6);
+  assert.match(katars.answer, /冰靈拳刃：.*烏賊.*闇●刺客.*水靈龜/u);
+  for (const [said, kind] of [["披風", "披肩"], ["帽子", "頭部"], ["槍", "手槍"], ["劍", "雙手劍"], ["杖", "法杖"]])
+    assert.ok(JSON.stringify(rag.lists.list(`${said}哪裡打`)?.blocks).includes(kind), said);
+});
+
+test("one item or one stage narrows the list, and other questions are left to the model", () => {
+  assert.match(rag.answer({ question: "烏龜島掉什麼裝備" }).answer, /火靈拳刃：火焰龜/u);
+  for (const doc of corpus.docs.filter(doc => ["equip", "cards"].includes(doc.section) && doc.key)) for (const { stage } of dropsOf(doc.text))
+    assert.ok(rag.answer({ question: `${stage}掉什麼` }).answer.includes(doc.title.replace(/ ?🏮 ?/u, "・")), `${stage}: ${doc.title}`);
+  assert.match(rag.answer({ question: "血拳刃哪裡拿" }).answer, /收藏商店/u);
+  for (const question of ["弓箭手在哪轉職", "精煉有什麼風險？", "拳刃修練要怎麼點", "刺客初期適合打哪裡的拳刃", "哪把弓最好", "我現在能去哪打拳刃", "裝備哪裡掉", "弓箭手的技能有哪些"])
+    assert.equal(rag.lists.list(question), null, question);
+  assert.ok(!rag.retrieve("弓箭手的技能有哪些").some(doc => doc.section === "equip"));
+  const [cited] = rag.retrieve("冰靈拳刃");
+  assert.match(rag.lists.missing("冰靈拳刃哪裡刷比較好", "冰靈拳刃在柏伊亞嵐島", [cited]).block.items[0], /烏龜島/u);
+  assert.equal(rag.lists.missing("冰靈拳刃好用嗎", "冰靈拳刃在柏伊亞嵐島", [cited]), null, "nobody asked where");
+  const rest = rag.lists.missing("刺客初期適合打哪裡的拳刃", "建議冰靈拳刃", [cited]);
+  assert.equal(rest.block.items.length, 6);
+  assert.ok(rest.block.sources.every((index, i) => rest.block.items[i].startsWith(rest.sources[index].title.split(" 🏮")[0])));
+});
+
+test("advice gets every skill and talent tree of the job, and a list question is not advice", () => {
+  const jobs = corpus.docs.filter(doc => doc.section === "jobs" && doc.title.includes("→")).map(doc => doc.title.split(" → ")[1]);
+  for (const job of jobs) {
+    const question = `${job}該點什麼技能打怪最好`, found = rag.retrieve(question), text = found.map(doc => doc.title + doc.text).join("\n");
+    assert.ok(wantsAdvice(question));
+    for (const doc of corpus.docs.filter(doc => ["skills", "talents"].includes(doc.section) && doc.key && doc.path[1] === job)) assert.ok(text.includes(doc.title), `${job}: ${doc.title}`);
+    assert.ok(found.length <= 48 && JSON.stringify(found.map(({ id, section, title, text }) => ({ id, section, title, text }))).length < 24000, `${job} fits`);
+  }
+  assert.ok(!wantsAdvice("哪裡可以打拳刃"));
 });

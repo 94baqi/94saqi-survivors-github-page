@@ -1,6 +1,6 @@
 // Real questions for a running guide server, with facts taken from the Wiki.
 // The server must run with GUIDE_REQUIRE_ACCOUNT=0, on loopback only.
-//   node tests/guide-live.mjs http://127.0.0.1:8790/
+//   node tests/guide-live.mjs http://127.0.0.1:8790/ [text in the question]
 // Every question is a paid model call. Failures are reported, never retried.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 
@@ -30,6 +30,31 @@ const cases = [
   ["Storm Gust 的效果是什麼？", "answered", [], "skills"],
   ["寶石", "answered", [], "jewels"],
   ["數值", "answered", [/？|\?/], ""],
+  ["哪裡可以打拳刃", "answered", [/卡塔勒拳刃/, /秘刃 闇嘯/, /冰靈拳刃[^\n]*烏龜島/, /火靈拳刃[^\n]*活體實驗/, /洛奇的指甲/, /鐵蠍/, /收藏商店/], "equip", true],
+  ["披風在哪裡掉", "answered", [/披肩/, /斗篷/], "equip", true],
+  ["掉寶率要到多少比較好？ＣＰ值最高", "answered", [/尋寶率/, /%/, /建議/], "curves"],
+  ["獵人該點什麼技能打怪最好", "answered", [/建議|適合|推薦/], "skills|talents"],
+  ["騎士推薦點哪些天賦", "answered", [/建議|適合|推薦/], "talents|skills"],
+  ["刺客初期適合打哪裡的拳刃", "answered", [/卡塔勒拳刃/, /普隆德拉地下水道/], "equip"],
+  ["哪把弓最好", "answered", [], "equip"],
+  ["DEF 怎麼算", "answered", [/80/], "curves|survival"],
+  ["洛奇的指甲掉率多少", "answered", [/32\.7%/, /俄塞里斯/], "equip|monsters"],
+  ["波利卡片掉寶率多少", "answered", [/0\.1%/], "cards|monsters"],
+  ["哪些怪怕火", "answered", [/獸人英雄/, /綠棉蟲/], "monsters"],
+  ["加STR的卡片有哪些", "answered", [/螳螂卡片/, /米洛斯卡片/], "cards"],
+  ["神射手可以拿什麼武器", "answered", [/弓/], "equip"],
+  ["吉芬原野的MVP什麼時候出現", "answered", [/9:00|9 ?分/], "stages"],
+  ["T3 一般模式 MVP 掉傳說裝備的機率", "answered", [/35/], "quality"],
+  ["狂擊冷卻幾秒", "answered", [/5 ?秒/], "skills"],
+  ["短劍可以插幾張卡", "answered", [/4|四/], "equip"],
+  ["PK場死掉多久復活", "answered", [/7 ?秒/, /30 ?秒/], "pvp"],
+  ["哥布靈防衛戰怎麼拿三星", "answered", [/耐久|不放過|漏/], "special"],
+  ["最近更新了什麼", "answered", [/烏龜島/], "news"],
+  ["烏龜島什麼時候開放的", "answered", [/2\.10\.0|12-25|12 ?月 ?25/], "news"],
+  ["想堆冷卻要用什麼裝備", "answered", [/水靈之刀|預言錄|豎琴/], "equip"],
+  ["俄塞里斯跟獸人英雄哪個比較好刷卡片", "answered", [/1%/], "monsters|cards"],
+  ["哪個怪經驗最多", "answered", [/火焰龜/], "monsters"],
+  ["迴避流刺客要怎麼配裝", "answered", [/迴避/], "equip|cards"],
   ["我現在能打哪些關卡？", "answered", [/普隆德拉地下水道/, /柏伊亞嵐島|110|15/], "save"],
   ["我有幾張小野豬卡片？", "answered", [/2/], "save"],
   ["我有多少卡普拉點數？", "answered", [/0|沒有/], "save"],
@@ -52,12 +77,12 @@ async function run([question, status, facts, chapters, list]) {
   if (result.status === "answered") {
     const { blocks = [], sources = [], answer = "" } = result;
     for (const fact of facts) if (!fact.test(answer)) problems.push(`missing ${fact}`);
-    if (!blocks.length || !result.verified || result.generation !== "ai") problems.push("not a verified AI answer in blocks");
+    if (!blocks.length || !result.verified || !["ai", "wiki"].includes(result.generation)) problems.push("not a verified AI answer in blocks");
     if (/\*\*|^#|`|https?:|sourceId|quoteId|\[\d\]/m.test(answer)) problems.push("markup or field names in the text");
     if (list && !blocks.some(block => block.items.length >= 2)) problems.push("steps or values are not a list");
-    if (answer.length > 700) problems.push(`too long: ${answer.length}`);
+    if (result.generation === "ai" && answer.length > 1100) problems.push(`too long: ${answer.length}`);
     if (blocks.some(block => !block.sources.every(index => sources[index]))) problems.push("a block without its source");
-    if (sources.some(source => source.id !== "save:current" && !known.has(source.id))) problems.push("a source that is not in this Wiki");
+    if (sources.some(source => source.id !== "save:current" && !/^\w+:(?:list-|.+天賦|.+-)/u.test(source.id) && !known.has(source.id))) problems.push("a source that is not in this Wiki");
     if (chapters && !sources.some(source => chapters.split("|").includes(source.section))) problems.push(`links ${sources.map(source => source.id)}, expected ${chapters}`);
   }
   return { question, problems, ms: Date.now() - started, result };
@@ -66,9 +91,10 @@ async function run([question, status, facts, chapters, list]) {
 const health = await (await fetch(new URL("health", base))).json();
 console.log(JSON.stringify(health));
 if (health.version !== local.fingerprint) console.log("Note: this server uses another version of the Wiki.");
-const queue = [...cases.entries()], reports = [];
+const from = Number(process.env.GUIDE_LIVE_FROM ?? 0), chosen = cases.filter(([question]) => question.includes(process.argv[3] ?? "")).slice(from, from + Number(process.env.GUIDE_LIVE_COUNT ?? 100));
+const queue = [...chosen.entries()], reports = [];
 // The server handles four questions at a time.
-await Promise.all(Array.from({ length: 3 }, async () => { for (let next; (next = queue.shift());) reports[next[0]] = await run(next[1]); }));
+await Promise.all(Array.from({ length: 4 }, async () => { for (let next; (next = queue.shift());) reports[next[0]] = await run(next[1]); }));
 for (const { question, problems, ms, result } of reports) {
   console.log(`\n${problems.length ? "✖" : "✔"} ${question} (${ms} ms, ${result.status})${problems.map(text => "\n   ! " + text).join("")}`);
   if (result.answer) console.log(result.answer.replace(/^/gm, "   "));
