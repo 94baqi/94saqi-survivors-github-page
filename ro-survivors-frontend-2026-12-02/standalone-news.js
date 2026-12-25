@@ -1,8 +1,9 @@
 // Keep the standalone announcement in release.json; the native news parser
 // renders it alongside the bundled original release history.
-// release.json is written in Traditional Chinese. `translations` holds the same
-// lines, in the same order, for any of the languages below. A missing line
-// falls back to the original.
+// release.json holds only the Traditional Chinese notes: the Discord bot downloads
+// the whole file to announce a release, so it has to stay small.
+// release-translations.json holds the same lines, in the same order, by version
+// and then by any of the languages below. A missing line falls back to the original.
 let notes = "";
 const localizedNotes = new Map();
 const LANGUAGES = {
@@ -91,11 +92,14 @@ export function renderSplashRelease(release, root = globalThis.document?.getElem
   }
 }
 
-function releaseEntry(release) {
+// Forks may still keep `translations` inside release.json; those lines win.
+function releaseEntry(release, archive) {
+  const version = release.version.trim();
+  const translations = { ...(Object.hasOwn(archive, version) && archive[version]), ...release.translations };
   return {
-    version: release.version.trim(),
+    version,
     date: typeof release.date === "string" ? release.date.trim() : "",
-    ...(release.translations && { translations: release.translations }),
+    ...(Object.keys(translations).length && { translations }),
     changes: release.changes.filter(change => typeof change === "string" && change.trim()),
   };
 }
@@ -110,14 +114,26 @@ function releaseBlock(release, heading = "更新內容") {
   return `## ${title}\n\n### ${heading}\n\n${changes.map(change => `- ${change}`).join("\n")}\n\n`;
 }
 
+// Without translations every language shows the original notes.
+async function loadTranslations() {
+  try {
+    const response = await fetch(new URL("./release-translations.json", import.meta.url), { signal: AbortSignal.timeout(8000) });
+    return (response.ok && await response.json()) || {};
+  } catch {
+    return {};
+  }
+}
+
 export async function loadStandaloneReleaseNotes() {
   try {
+    const translations = loadTranslations();
     const response = await fetch(new URL("./release.json", import.meta.url));
     if (!response.ok) return "";
     const release = await response.json();
     const current = releaseBlock(release);
     if (!current) return "";
-    latestRelease = releaseEntry(release);
+    const archive = await translations;
+    latestRelease = releaseEntry(release, archive);
     todayReleases = [latestRelease];
     const entries = [latestRelease];
     // Keep prior custom releases as separate native tabs. Older release.json
@@ -129,7 +145,7 @@ export async function loadStandaloneReleaseNotes() {
       const block = releaseBlock(entry);
       if (!block || seen.has(entry.version)) return [];
       seen.add(entry.version);
-      const archived = releaseEntry(entry);
+      const archived = releaseEntry(entry, archive);
       entries.push(archived);
       // History runs newest first: stop at the first release from another day.
       sameDay &&= archived.date === latestRelease.date;

@@ -12,6 +12,7 @@ const gameRoot = path.join(repo, "ro-survivors-frontend-2026-12-02");
 const output = path.join(repo, "test-results/splash");
 await mkdir(output, { recursive: true });
 const release = JSON.parse(await readFile(path.join(gameRoot, "release.json"), "utf8"));
+const translations = JSON.parse(await readFile(path.join(gameRoot, "release-translations.json"), "utf8"))[release.version];
 // 今日更新 lists the current release plus the archived ones from the same day.
 const today = [release];
 for (const entry of release.history ?? []) {
@@ -172,7 +173,7 @@ try {
   assert.equal(await page.locator("#sp-today").getAttribute("lang"), "pt-BR");
   assert.equal(await page.locator("#sp-today-title").innerText(), "Novidades de hoje");
   assert.equal(await page.locator("#sp-town").textContent(), "Portão Sul");
-  if (release.translations?.["pt-BR"]) {
+  if (translations?.["pt-BR"]) {
     assert.doesNotMatch(await page.locator("#sp-today").innerText(), /\p{Script=Han}/u);
     await page.locator("#sp-today-more").click();
     assert.equal(await page.locator("#news-body h3").innerText(), "Novidades");
@@ -186,7 +187,7 @@ try {
     assert.equal(await page.locator("#sp-today").getAttribute("lang"), language);
     assert.equal(await page.locator("#sp-today-title").innerText(), title);
     assert.equal(await page.locator("#sp-town").getAttribute("lang"), "zh-Hant", "untranslated controls keep their own language");
-    const lines = release.translations?.[language];
+    const lines = translations?.[language];
     if (lines) {
       const shown = await page.locator(".sp-today-list li").allInnerTexts();
       assert.deepEqual(shown.slice(0, lines.length), lines.map(line => line.replace(/^\[[^\]]+\]\s*/, "")));

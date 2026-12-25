@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { localizedAdminGift } from "../ro-survivors-frontend-2026-12-02/standalone-support-mail.js";
 import { uiText } from "../ro-survivors-frontend-2026-12-02/standalone-pt-br.js";
 import { partyErrorText } from "../ro-survivors-frontend-2026-12-02/standalone-party-client.js";
 import { extensions } from "../ro-survivors-frontend-2026-12-02/extensions/index.js";
+import { translatedRelease } from "./fixtures/release-notes.mjs";
 
 const root = new URL("../ro-survivors-frontend-2026-12-02/", import.meta.url);
-const release = JSON.parse(readFileSync(new URL("release.json", root)));
+const release = translatedRelease();
 
 test("Brazilian release notes retain the original order, badges and item counts", async t => {
   const news = await import(new URL("standalone-news.js?localized", root));
