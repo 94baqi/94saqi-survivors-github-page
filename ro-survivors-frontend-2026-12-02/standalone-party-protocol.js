@@ -25,6 +25,17 @@ export function validateSharedPartyLoot(value) {
     ...(value.src ? {src:partyText(value.src,40)} : {})};
 }
 
+// A costume is a name for the viewer's MODs to draw. Servers and players without
+// that MOD pass it on or show the normal look, so new ones need no update here.
+export function costumeFields(look) {
+  if (typeof look?.costume !== "string" || !/^[a-z][a-z0-9_-]{0,31}$/.test(look.costume)) return {};
+  return {costume:look.costume,...look.costumeFx === false ? {costumeFx:false} : {}};
+}
+export function withoutCostume(look) {
+  const {costume, costumeFx, ...plain} = look;
+  return plain;
+}
+
 export function validatePartyProfile(value) {
   const name = partyText(value?.name,16), look = value?.look;
   if (!/^[\p{L}\p{N} _-]{2,16}$/u.test(name) || !record(look) || !jobs.has(look.job) || !["m", "f"].includes(look.gender)) return null;
@@ -41,6 +52,7 @@ export function validatePartyProfile(value) {
   if (look.peco === true) result.look.peco = true;
   if (look.advancedOutfit === true) result.look.advancedOutfit = true;
   if (look.hideShield === true) result.look.hideShield = true;
+  Object.assign(result.look,costumeFields(look));
   if (look.pet !== undefined) {
     if (typeof look.pet !== "string" || !/^[a-z0-9_]{1,64}$/.test(look.pet)) return null;
     result.look.pet = look.pet;
@@ -94,11 +106,17 @@ export const ABYSS_RAID = "abyss_03";
 export const RAID_STAGES = Object.freeze([DARK_LORD_RAID, ABYSS_RAID]);
 export const isRaidStage = stage => RAID_STAGES.includes(stage);
 export const RAID_LIMIT = 5;
-// Only the approved raid trip unlocks the extra seats.
+// How many may leave for this destination.
+export const partyTripLimit = trip => isRaidStage(trip?.stage) ? RAID_LIMIT : PARTY_LIMIT;
+// How many may wait in the lobby. A room with `seats` holds a full raid party
+// whatever its destination; without it (quick party, or an older battle service)
+// only a raid trip unlocks the extra seats.
 export function partyRoomLimit(room) {
   if (room.mode === "pvp") return pvpRoomLimit(room);
-  return isRaidStage(room.trip?.stage) ? RAID_LIMIT : PARTY_LIMIT;
+  return room.seats === RAID_LIMIT ? RAID_LIMIT : partyTripLimit(room.trip);
 }
+// More members than the destination takes: it has to change before they leave.
+export const partyOverTrip = (room, trip = room.trip) => room.mode !== "pvp" && room.members.length > partyTripLimit(trip);
 export function partyRoomMinimum(room) {
   if (room.mode === "pvp") return pvpRoomLimit(room);
   return isRaidStage(room.trip?.stage) ? 1 : 2;

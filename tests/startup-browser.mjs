@@ -62,15 +62,18 @@ try {
     assert.ok(metrics.decodedBytes <= 9_000_000, "decoded title byte budget exceeded");
     // 126: the Snow Festival module (standalone-xmas.js) registers its stage at startup.
     // 127: its cards (standalone-xmas-cards.js) register with the other monster cards.
-    // 128: the Dark Lord raid (standalone-dark-lord-raid.js) and Brazilian labels
+    // 128: the raid menus (standalone-raid-menu.js) and Brazilian labels
     // (standalone-pt-br.js) are both imported by the party UI.
     // 129: the Abyss Lake stage and its cards (standalone-abyss-lake.js). The rules of its raid load with the run.
     assert.ok(!paths.includes("/standalone-abyss-raid.js"), "raid rules load when the run starts");
+    assert.ok(!paths.includes("/standalone-dark-lord-raid.js"), "raid battles load when the run starts");
     assert.ok(!paths.includes("/standalone-raid-threat.js"), "threat rings load with the raid HUD");
     // 130: battle pacing (standalone-battle-pace.js) is shared by the engine and the renderer.
     // 131: the Sphinx Dungeon B5 stage and its cards (standalone-sphinx.js).
-    // 132: the Turtle Palace stage and its cards (standalone-turtle-island.js).
-    assert.ok(metrics.requests <= 132, "title request budget exceeded");
+    // 132: the title and character screens pace their own drawing (standalone-idle-ticker.js).
+    // 133: the per-skill auto-cast switch (standalone-skill-toggle.js) is part of the engine.
+    // 134: the Turtle Island stage and its cards (standalone-turtle-island.js).
+    assert.ok(metrics.requests <= 134, "title request budget exceeded");
     // Worker responses can appear as already decompressed in Resource Timing.
     if (serviceWorkers === "block") assert.ok(metrics.bytes <= 4_000_000, "compressed title byte budget exceeded");
     console.log(metrics);

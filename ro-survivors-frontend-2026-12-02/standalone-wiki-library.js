@@ -6,7 +6,7 @@ import { TURTLE_ID } from "./standalone-turtle-island.js";
 import { ABYSS_ID } from "./standalone-abyss-lake.js";
 import { glastAdvancement } from "./standalone-glast-heim-story.js";
 import { AWAKENING, AWAKENING_JOBS } from "./standalone-awakening.js";
-import { isRaidStage, PARTY_LIMIT, PARTY_STAGES } from "./standalone-party-protocol.js";
+import { isRaidStage, PARTY_LIMIT, RAID_LIMIT, PARTY_STAGES } from "./standalone-party-protocol.js";
 import { QUICK_PARTY_STAGES, QUICK_PARTY_PACE, QUICK_PARTY_WAIT } from "./standalone-town-quick-party.js";
 import { TIME_STOP } from "./standalone-time-stop.js";
 import { MAYA_CARD, MAYA_WORLD_LOOT, WORLD_BOSS_RANK_LIMIT, WORLD_BOSS_BURROW_BONUS,
@@ -41,7 +41,7 @@ export function createWikiLibrary(data) {
     [group.basics,["news","start","plaza","saves","more"]],
     [group.world,["stages","monsters","festival","special","tower"]],
     [group.character,["jobs","skills","talents","progress","stats","deity","pets"]],
-    [group.loot,["equip","cards","gear","jewels","collection","quality"]],
+    [group.loot,["equip","affixes","cards","gear","jewels","collection","quality"]],
     [group.combat,["run","damage","survival","curves"]],
     [group.online,["online","friends","pvp","guild","war"]],
   ];
@@ -534,6 +534,57 @@ export function createWikiLibrary(data) {
   const renderSkills = pages.get("skills").render;
   pages.get("skills").render = indexing=>renderSkills(indexing) + data.skillRules();
 
+  // Read the same pool a drop rolls from, so this page cannot drift from it.
+  const secondJobTier = 4;
+  const plainArmor = data.gear.find(g=>g.slot==="armor" && !g.jobs);
+  const secondJobStage = stages.find(s=>s.tier>=secondJobTier);
+  add("affixes",t("技能詞綴","Skill affixes", "Afixos de habilidade"),t("各職業的防具、武器洗得到哪些技能","What each job can roll on armor and weapons", "O que cada classe obtém em armaduras e armas"),"npc_librarian","geffen_dungeon",()=>
+    article(t("防具沒有部位限定","Armor has no slot-only skills", "Armaduras não têm habilidades exclusivas"),
+      t("頭飾、護甲、披肩、鞋子和飾品的技能池完全相同。職業限定防具也沒有專屬技能。技能詞綴只出現在傳說與聖物品質，每件一條。",
+        "Headgear, armor, garments, shoes and accessories share one skill pool. Job-restricted armor has no exclusive skills. Only Legendary and Relic pieces roll the line, one per piece.",
+          "Chapéus, armaduras, capas, sapatos e acessórios usam o mesmo conjunto de habilidades. Armaduras restritas a uma classe não têm habilidades exclusivas. Só peças lendárias e relíquias têm essa linha, uma por peça."),
+      t("看的是撿到裝備的角色職業，之後換誰穿都不會改變。如果掉到該職業不能穿的裝備，改從能穿它的職業技能裡抽。",
+        "The job of the character who got the drop decides the pool. It does not change when someone else wears the piece. If that job cannot wear it, the skill comes from the jobs that can.",
+          "A classe do personagem que recebeu o saque define o conjunto. Ele não muda se outra classe usar a peça. Se essa classe não puder usá-la, a habilidade vem das classes que podem."),
+      t(`第 1～3 階只抽一轉技能。第 ${secondJobTier} 階起（從${wikiLink("stages",secondJobStage.name,secondJobStage.id)}開始）加入二轉技能。進階二轉技能不會出現。`,
+        `Tiers 1–3 roll first-job skills only. Tier ${secondJobTier} and up (from ${wikiLink("stages",secondJobStage.name,secondJobStage.id)}) add second-job skills. Advanced skills never roll.`,
+          `As categorias 1 a 3 só dão habilidades da primeira classe. A partir da categoria ${secondJobTier} (desde ${wikiLink("stages",secondJobStage.name,secondJobStage.id)}) entram as da segunda. Habilidades avançadas nunca aparecem.`),
+      t("普通攻擊傷害和每一招的機率相同。池子裡有 N 招時，指定某一招的機率是 1/(N+1)。",
+        "Basic attack damage is as likely as each skill. With N skills in the pool, any one of them is a 1 in N+1 roll.",
+          "O dano do ataque básico tem a mesma chance que cada habilidade. Com N habilidades no conjunto, a chance de uma específica é de 1 em N+1.")) +
+    p(t("下方依職業列出。武器和盾牌欄表示該技能能出現在哪些裝備上。",
+      "Pick a job below. The weapon and shield columns show which pieces can roll each skill.",
+        "Escolha uma classe abaixo. As colunas de arma e escudo mostram quais peças podem ter cada habilidade.")) +
+    links("equip","gear","quality"));
+  jobPanes("affixes",job=>{
+    const lineage = [job.baseId,job.id].filter(Boolean);
+    const usable = data.gear.filter(g=>!g.jobs || g.jobs.some(id=>lineage.includes(id)));
+    const early = data.affixPool(plainArmor.id,job.id,1), all = data.affixPool(plainArmor.id,job.id,secondJobTier);
+    const weapons = usable.filter(g=>g.slot==="weapon");
+    const byType = new Map();
+    for (const g of weapons) {
+      if (!byType.has(g.wtype)) byType.set(g.wtype,new Set());
+      for (const id of data.affixPool(g.id,job.id,secondJobTier)) byType.get(g.wtype).add(id);
+    }
+    const shield = weapons.some(g=>!g.twoHanded) && data.gear.find(g=>g.slot==="shield");
+    const shieldPool = shield ? new Set(data.affixPool(shield.id,job.id,secondJobTier)) : null;
+    const rows = all.map(id=>{
+      const name = data.skill(id).name;
+      const types = [...byType].filter(([,pool])=>pool.has(id)).map(([type])=>data.weaponName(type));
+      const where = types.length===byType.size ? t("全部武器","All weapons", "Todas as armas") : types.join(" / ") || "—";
+      const owner = job.skills.includes(id) || !job.baseId ? job.key : job.baseId;
+      return `<tr data-wk-entry="${name}" data-wk-key="${job.key}-${id}"><td>${wikiLink("skills",name,owner+"-"+id)}</td>
+        <td>T${early.includes(id) ? 1 : secondJobTier}+</td><td>${where}</td>${shieldPool ? `<td>${shieldPool.has(id) ? "✓" : "✗"}</td>` : ""}</tr>`;
+    });
+    return box(job.name,
+      p(t(`第 1～3 階：${early.length} 招。第 ${secondJobTier} 階起：${all.length} 招。`,`Tiers 1–3: ${early.length} skills. Tier ${secondJobTier}+: ${all.length} skills.`,
+        `Categorias 1 a 3: ${early.length} habilidades. Categoria ${secondJobTier}+: ${all.length} habilidades.`)) +
+      `<div class="wk-table-wrap"><table class="wk-table"><thead><tr><th>${t("技能","Skill", "Habilidade")}</th><th>${t("階級","Tier", "Categoria")}</th><th>${t("武器","Weapons", "Armas")}</th>${shieldPool ? `<th>${t("盾牌","Shield", "Escudo")}</th>` : ""}</tr></thead>
+      <tbody>${rows.join("")}</tbody></table></div>`);
+  });
+  appendGuide("gear",()=>links("affixes"));
+  appendGuide("equip",()=>links("affixes"));
+
   // Keep plain text in the index. Only build a tree's icons and rows when
   // its tab opens. The two performer routes share a job ID, but not every node.
   const talentRows = job => job.nodes ??= data.talents(job.id,job.advanced).map(node=>{
@@ -571,9 +622,9 @@ export function createWikiLibrary(data) {
 
   add("online",t("組隊遠征","Party expeditions", "Expedições em grupo"),t("邀請、快速組隊與分配","Invites, matchmaking and loot", "Convites, busca de grupo e saque"),"npc_knight","byalan",()=>
     article(t("從南門出發","Depart from the South Gate", "Partida pelo Portão Sul"),
-      t(`點玩家名字選「邀請組隊」，對方需在 60 秒內接受。也能向遠征隊長開房，分享邀請連結或房號。最多 ${PARTY_LIMIT} 人。隊長選關卡、難度、選卡時間與 1／2／3 倍速。每位隊員都要符合門檻並按準備，更換設定後要重新準備。`,
-        `Select a player and invite them within the South Gate. Invitations last 60 seconds. Or create a room at the Captain and share its link or code. Up to ${PARTY_LIMIT} players. The leader sets map, difficulty, pick timer and speed. Everyone must qualify and ready up again after changes.`,
-          `Selecione um jogador no Portão Sul para convidá-lo. O convite vale por 60 segundos. Outra opção é criar uma sala com o capitão e compartilhar o link ou código. Até ${PARTY_LIMIT} jogadores. O líder escolhe mapa, dificuldade, tempo de escolha e velocidade. Após mudanças, todos precisam cumprir os requisitos e confirmar de novo.`),
+      t(`點玩家名字選「邀請組隊」，對方需在 60 秒內接受。也能向遠征隊長開房，分享邀請連結或房號。一般遠征最多 ${PARTY_LIMIT} 人，大型遠征最多 ${RAID_LIMIT} 人；隊伍超過 ${PARTY_LIMIT} 人時只能選大型遠征。隊長選關卡、難度、選卡時間與 1／2／3 倍速。每位隊員都要符合門檻並按準備，更換設定後要重新準備。`,
+        `Select a player and invite them within the South Gate. Invitations last 60 seconds. Or create a room at the Captain and share its link or code. Ordinary expeditions take up to ${PARTY_LIMIT} players and large ones up to ${RAID_LIMIT}. A party of more than ${PARTY_LIMIT} can only pick a large expedition. The leader sets map, difficulty, pick timer and speed. Everyone must qualify and ready up again after changes.`,
+          `Selecione um jogador no Portão Sul para convidá-lo. O convite vale por 60 segundos. Outra opção é criar uma sala com o capitão e compartilhar o link ou código. Expedições comuns aceitam até ${PARTY_LIMIT} jogadores e as grandes, até ${RAID_LIMIT}. Grupos com mais de ${PARTY_LIMIT} só podem escolher uma grande expedição. O líder escolhe mapa, dificuldade, tempo de escolha e velocidade. Após mudanças, todos precisam cumprir os requisitos e confirmar de novo.`),
       t(`「快速組隊」選地圖即可，一般難度、固定 ${QUICK_PARTY_PACE} 倍速。滿員立即出發，兩人一起等待 ${QUICK_PARTY_WAIT/1000} 秒也會出發。可在關卡圖鑑篩選支援的地圖。`,
         `Quick party matches a map at Normal difficulty and ${QUICK_PARTY_PACE}×. Depart when full or after two players wait ${QUICK_PARTY_WAIT/1000} seconds together. Filter the atlas for eligible maps.`,
           `O grupo rápido reúne jogadores no mesmo mapa, em dificuldade normal e velocidade ${QUICK_PARTY_PACE}×. A partida começa com o grupo completo ou após 2 pessoas esperarem ${QUICK_PARTY_WAIT/1000} segundos juntas. Filtre o atlas para ver os mapas disponíveis.`)) +
