@@ -28,7 +28,7 @@ const mods = [p2p, fullarea, costumes, guide, fieldStudy];
 
 ### 問圖書館員
 
-`guide` 在南門右下角加入「問圖書館員」按鈕，只在繁體中文介面顯示。AI 依 Wiki 與目前角色進度回答，每段附上按鈕，直接翻到 Wiki 的對應條目。回答來自獨立的問答服務，架設與更新方式見 [server/GAME-GUIDE.md](../server/GAME-GUIDE.md)。網址加上 `?nomod=guide` 即可停用。
+`guide` 在 Wiki 加入「問圖書館員」一頁，只在繁體中文介面顯示。Wiki 首頁與搜尋結果也有入口。AI 依 Wiki 與目前角色進度回答，每段附上按鈕，直接翻到對應條目，按「返回」回到對話。只有登入的註冊玩家可以發問，頁面會顯示當天剩餘題數。回答來自獨立的問答服務，架設與更新方式見 [server/GAME-GUIDE.md](../server/GAME-GUIDE.md)。網址加上 `?nomod=guide` 即可停用。
 
 ### 單人倍速戰鬥的省效能更新
 
@@ -53,17 +53,18 @@ const mods = [p2p, fullarea, costumes, guide, fieldStudy];
 | 掛鉤 | 可讀資料與時機 |
 | --- | --- |
 | `ready` | 首頁就緒後收到 `language`，頁面結束時清理。 |
-| `town` | 地圖就緒後收到 `map`、`language`、`say(es, en, zh, pt, ja)`、`addNpc(npc)`、`openStylist(opener, title)`、`openWiki(section, { target, entry })` 與 `character()`。噴泉廣場為 `prontera_plaza`，南門為 `prt_fild08`。一般角色在噴泉廣場另有選用的 `usePlaza`。 |
+| `town` | 地圖就緒後收到 `map`、`language`、`say(es, en, zh, pt, ja)`、`addNpc(npc)` 與 `openStylist(opener, title)`。噴泉廣場為 `prontera_plaza`，南門為 `prt_fild08`。一般角色在噴泉廣場另有選用的 `usePlaza`。 |
 | `battle` | 戰鬥建立後收到 `stage`、`job`、`party`、`resumed`、`language` 與 `stats()`。一般戰鬥讀檔與無盡之塔續玩都會將 `resumed` 設為真。呼叫 `stats()` 取得當下的 `time`、`kills`、`level` 快照。 |
 | `stylist` | 開啟造型師視窗時收到 `opener`（造型師本人為 `stylist`，其他為 `openStylist` 傳入的代號）、`panel`（視窗元素）、`draft`（尚未套用的外觀，可以修改）、`say(es, en, zh, pt, ja)`、`changed()` 與 `useTab(tab)`。修改 `draft` 後呼叫 `changed()`。`tab` 提供 `refresh()`、`note()` 與 `showsCustomLook()`。目前存檔只保留 `costume` 與 `costumeFx` 兩個擴充欄位。關閉視窗時清理。 |
+| `wiki` | 開啟 Wiki 時收到 `language`、`addPage(page)`、`character()` 與 `account()`。關閉 Wiki 時清理。 |
 
 `addNpc({ id, sheet, name, action, x, y, dir, open })` 在目前的廣場加入一位 NPC。`sheet` 為圖集清單中的 ID，`x`、`y` 為碰撞地圖的格數，從左上角算起。位置不能站立時，會改用最近的可站立格。玩家靠近並對話時執行 `open()`，離開廣場時自動移除。`openStylist(opener, title)` 以指定的標題開啟造型師視窗，讓 MOD 沿用預覽、復原與套用按鈕。
 
-`openWiki(section, { target, entry })` 開啟 Wiki 的指定章節。`target` 是條目的 `data-wk-key`，`entry` 是條目名稱，兩者皆為選用。找到條目時會切到所在分頁、捲動並標示，找不到則停在章節開頭。
-
 `character()` 回傳目前角色的進度快照，每次呼叫都重新讀取存檔。內容包含職業、等級、GS、素質、戰績、裝備、卡片與材料庫存、天賦、寵物及各關卡的解鎖條件，名稱使用目前語言。不含角色名稱、ID、聊天與帳號。沒有角色時為 `null`。
 
-MOD 的視窗請加上 `data-mod-window` 屬性，焦點在視窗內時，南門就不會攔截 Esc。視窗也應停止 `keydown` 事件往外傳，避免打字時移動角色。
+`addPage({ id, icon, name, sub, searchLabel, mount })` 在 Wiki 目錄與首頁加入一頁。`icon` 是一個表情符號，`searchLabel(query)` 為選用，回傳搜尋結果上方的入口文字。翻到該頁時執行 `mount(root, { open, question })`，由 MOD 自行填入 `root`，離開時執行它回傳的清理函式。`open(section, { target, entry })` 翻到指定章節，`target` 是條目的 `data-wk-key`，`entry` 是條目名稱，兩者皆為選用，找不到時停在章節開頭。`question` 是玩家從搜尋帶來的文字。這一頁不列入搜尋索引。
+
+`account()` 回傳登入狀態。訪客為 `null`，其他人架設的分站為 `{ officialSite }`，其餘為 `{ token() }`。`token()` 非同步取得登入憑證，等同帳號本身，只能傳給遊戲自己的伺服器，不可記錄或保存。
 
 除 `stylist` 的 `draft` 外，掛鉤參數與戰鬥快照皆為唯讀。離開場景時依註冊的反向順序執行清理函式，適合移除 DOM、監聽器及計時器。若掛鉤要啟動非同步工作，請同步回傳可取消該工作的清理函式。掛鉤拋出的例外與被拒絕的 Promise 會寫到主控台，其他掛鉤繼續運作。模組載入與註冊階段則會直接回報缺少依賴、循環、版本與名稱衝突等錯誤，發布前需排除。
 

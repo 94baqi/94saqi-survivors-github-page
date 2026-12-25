@@ -53,7 +53,7 @@ import { createItemPages } from "../standalone-item-pages.js";
 import { createInventorySkills, skillCatalogue, itemBonuses } from "../standalone-inventory-skills.js";
 import { saveKey, sessionSave } from "../save-slots.js";
 import { progressSaved } from "../save-storage.js";
-import { canContinueCloudPlay } from "../cloud-save.js";
+import { canContinueCloudPlay, playerSession } from "../cloud-save.js";
 import { installSaveTransfer } from "../save-transfer.js";
 import { createParadePool, paradeRoster, profilePortraits, loadParadeSheet } from "../standalone-parade.js";
 import { waitingStandalonePartyBattle } from "../standalone-party-ui.js";
@@ -5928,9 +5928,9 @@ function wikiLibrary(createWikiLibrary) {
     },
   });
 }
-let Ei=null,nm="home";
+let Ei=null,nm="home",townCharacterId=null;
 function o3(){Ei?.()}
-async function i3(at){
+async function i3(){
   o3();
   // Keep the guide out of the title-screen download. The player may
   // close the overlay or leave town before the first imports finish.
@@ -5953,10 +5953,12 @@ async function i3(at){
     ]);
     if(signal.aborted)return;
     const library=wikiLibrary(createWikiLibrary);
-    const dispose=openWiki({...library,initial:at?.section??nm,target:at?.target,entry:at?.entry,close:o3});
+    const added=[];
+    const leaveExtensions=extensions.mount("wiki",{language:Be.lang,addPage:page=>added.push(page),character:()=>characterSummary(st(townCharacterId)),account:()=>playerSession()});
+    const dispose=openWiki({...library,added,initial:nm,close:o3});
     pending.abort();
     Te("wk-search").disabled=Te("wk-select").disabled=false;
-    Ei=()=>{Ei=null;nm=dispose();ve("wiki")};
+    Ei=()=>{Ei=null;nm=dispose();leaveExtensions();ve("wiki")};
   } catch(error) {
     if(signal.aborted)return;
     console.error("Wiki",error);
@@ -10345,9 +10347,9 @@ function mountTownExtensions(map, characterId) {
     if (npc) enableNpcLabel(plaza, npc);
   };
   const openStylist = (opener, title) => { if (ce === plaza && !W) b9(characterId, () => void tc(characterId), opener, title); };
-  const openWiki = (section, { target, entry } = {}) => { if (ce === plaza && !W) void i3({ section, target, entry }); };
-  const character = () => characterSummary(st(characterId));
-  leaveTownExtensions = extensions.mount("town", { map, language: Be.lang, say: S, usePlaza, addNpc, openStylist, openWiki, character });
+  const leaveExtensions = extensions.mount("town", { map, language: Be.lang, say: S, usePlaza, addNpc, openStylist });
+  townCharacterId = characterId;
+  leaveTownExtensions = () => { townCharacterId = null; leaveExtensions(); };
 }
 // What a MOD may read about the character in play: progress with localized names.
 // The character's name, ids, chat and account stay out of it.

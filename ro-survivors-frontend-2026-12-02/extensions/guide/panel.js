@@ -1,6 +1,6 @@
 import { sanitizeProgress } from "./progress.js";
 
-const examples = ["我現在能打哪些關卡？", "精煉有什麼風險？", "波利卡片在哪裡掉？"];
+const examples = ["精煉有什麼風險？", "波利卡片在哪裡掉？"], ownExample = "我現在能打哪些關卡？";
 const patience = 25000;
 
 export function serverURL(value, base = document.baseURI) {
@@ -19,7 +19,7 @@ function element(tag, className, text) {
 }
 
 // Everything the server sends is shown as text, never as HTML.
-export function renderAnswer(result, openWiki) {
+export function renderAnswer(result, open) {
   const body = document.createDocumentFragment(), shown = new Set();
   const sources = Array.isArray(result.sources) ? result.sources : [];
   const links = entries => {
@@ -34,7 +34,7 @@ export function renderAnswer(result, openWiki) {
       link.type = "button";
       link.append(element("b", "", source.title), element("small", "", chapter || "Wiki"));
       link.setAttribute("aria-label", `在 Wiki 開啟「${source.title}」`);
-      link.onclick = () => openWiki(source.section, { target: source.key, entry: source.entry });
+      link.onclick = () => open(source.section, { target: source.key, entry: source.entry });
       row.append(link);
     }
     return row.children.length ? row : "";
@@ -58,114 +58,154 @@ export function renderAnswer(result, openWiki) {
   return body;
 }
 
-export function mountPanel({ root, button, character, openWiki }) {
-  const panel = element("section", "ro-window guide-panel");
+// One conversation, shown again each time its Wiki page opens.
+export function createConversation() {
+  const panel = element("section", "guide-panel");
   panel.id = "guide-panel";
-  panel.hidden = true;
-  panel.dataset.modWindow = "";
   panel.setAttribute("aria-label", "問圖書館員");
   panel.innerHTML = `
-    <div class="ro-title"><span>問圖書館員</span><button type="button" class="ro-btn small guide-close">關閉</button></div>
     <div class="guide-log" role="log" aria-live="polite" tabindex="0" aria-label="問答紀錄"></div>
     <form class="guide-form">
       <textarea class="ro-input" rows="1" maxlength="500" enterkeyhint="send" aria-label="想問的遊戲問題" placeholder="職業、裝備、關卡、機制…"></textarea>
       <button class="ro-btn primary" type="submit">送出</button>
-      <small>AI 依 Wiki 與角色進度回答，可能出錯。不會送出角色名稱與帳號。</small>
+      <p class="guide-quota" role="status"></p>
+      <small>AI 依 Wiki 與角色進度回答，可能出錯。登入只用來計算題數，不會交給 AI。</small>
     </form>`;
-  root.append(panel);
-  button.setAttribute("aria-controls", panel.id);
   const log = panel.querySelector(".guide-log"), form = panel.querySelector("form");
   const input = form.querySelector("textarea"), send = form.querySelector("button");
-  let request = null, disposed = false, server;
+  const status = form.querySelector(".guide-quota");
+  let request = false, open = true, server, page, scroll = 0;
+
+  function update() {
+    input.disabled = !open;
+    send.disabled = request || !open;
+    for (const button of log.querySelectorAll(".guide-examples button, .guide-retry")) button.disabled = !open;
+  }
+  function showQuota({ limit, remaining, siteFull }) {
+    if (!Number.isInteger(limit) || !Number.isInteger(remaining)) return; // A trial server does not count.
+    open = remaining > 0;
+    status.textContent = open ? `今天還可以問 ${remaining} 題（每天 ${limit} 題）`
+      : `${siteFull ? "今天全站的題數已經用完" : `今天的 ${limit} 題已經問完`}，台灣時間午夜後可以再問。`;
+    update();
+  }
+  function askToSignIn(...content) {
+    open = false;
+    status.replaceChildren(...content);
+    update();
+  }
+
+  async function post(path, body, signal) {
+    server ??= await connect(signal);
+    const session = await page.account()?.token();
+    const response = await fetch(new URL(path, server), { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, session }), cache: "no-store", credentials: "omit", redirect: "error", signal });
+    const result = await response.json();
+    if (response.status === 401) askToSignIn("登入帳號後才能發問，請回到首頁登入。");
+    else showQuota(result);
+    if (!response.ok) throw Object.assign(Error(), { reason: typeof result.error === "string" ? result.error.slice(0, 100) : "" });
+    return result;
+  }
+  // The account may have changed since the page was last open.
+  async function readQuota() {
+    open = true;
+    status.textContent = "";
+    update();
+    const { officialSite } = page.account() ?? {};
+    if (officialSite) {
+      const link = element("a", "", "正式站");
+      Object.assign(link, { href: officialSite, target: "_blank", rel: "noopener noreferrer" });
+      return askToSignIn("這個網站不能發問，請到", link, "登入帳號使用。");
+    }
+    // Asking still works without the number, and shows it then.
+    await post("quota", {}, AbortSignal.timeout(10000)).catch(error => console.warn("[guide]", error));
+  }
 
   function message(who, ...content) {
     const article = element("article", `guide-message guide-${who}`);
     article.append(...content);
     log.append(article);
     while (log.children.length > 40) log.firstElementChild.remove();
-    log.scrollTop = log.scrollHeight;
+    log.scrollTop = scroll = log.scrollHeight;
     return article;
   }
   const welcome = message("librarian", element("p", "", "想知道什麼？我會查 Wiki 和你目前的角色進度，並附上可以直接翻開的條目。"));
   const starters = element("div", "guide-examples");
-  for (const text of examples) {
-    const example = element("button", "ro-btn small", text);
-    example.type = "button";
-    example.onclick = () => void ask(text);
-    starters.append(example);
-  }
   welcome.append(starters);
 
   async function connect(signal) {
     const response = await fetch(new URL("./guide-config.json", import.meta.url), { cache: "no-store", credentials: "omit", signal });
     const config = response.ok ? await response.json() : null;
-    if (!config?.enabled) throw Error("問答服務目前沒有開放。");
+    if (!config?.enabled) throw Object.assign(Error(), { reason: "問答服務目前沒有開放。" });
     return serverURL(config.serverUrl);
   }
 
+  // The answer still arrives when the player reads another chapter meanwhile.
   async function ask(question) {
     question = question.trim().slice(0, 500);
-    if (disposed || request || !question) return;
+    if (request || !open || !question) return;
+    request = true;
     starters.remove();
     message("player", element("p", "", question));
     const reply = message("librarian", element("p", "guide-wait", "正在翻閱 Wiki…"));
-    const controller = request = new AbortController();
-    const timer = setTimeout(() => controller.abort(), patience);
-    send.disabled = true;
+    const signal = AbortSignal.timeout(patience);
+    update();
     let content;
     try {
-      server ??= await connect(controller.signal);
       // Read the save for every question: gear and progress change between them.
-      const response = await fetch(new URL("ask", server), { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, progress: sanitizeProgress(character()) }),
-        cache: "no-store", credentials: "omit", redirect: "error", signal: controller.signal });
-      const result = await response.json();
-      if (!response.ok) throw Object.assign(Error(), { reason: typeof result.error === "string" ? result.error.slice(0, 100) : "" });
+      const result = await post("ask", { question, progress: sanitizeProgress(page.character()) }, signal);
       if (!["answered", "refused", "unknown"].includes(result.status) || typeof result.answer !== "string") throw Error("Invalid answer");
-      content = renderAnswer(result, openWiki);
+      content = renderAnswer(result, (section, at) => page.open(section, at));
       reply.dataset.status = result.status;
     } catch (error) {
-      if (disposed) return;
       console.warn("[guide]", error);
       content = document.createDocumentFragment();
-      const retry = element("button", "ro-btn small", "再問一次");
+      const retry = element("button", "ro-btn small guide-retry", "再問一次");
       retry.type = "button";
       retry.onclick = () => { if (!request) { retry.remove(); void ask(question); } };
-      content.append(element("p", "", controller.signal.aborted ? "查太久了，請再問一次。" : error.reason || "暫時連不上圖書館員，請確認網路後再試。"), retry);
+      content.append(element("p", "", signal.aborted ? "查太久了，請再問一次。" : error.reason || "暫時連不上圖書館員，請確認網路後再試。"), retry);
       reply.dataset.status = "error";
-    } finally {
-      clearTimeout(timer);
-      if (request === controller) request = null;
-      send.disabled = false;
     }
-    if (disposed) return;
+    request = false;
     reply.replaceChildren(content);
+    update();
     // Long answers start at their first line, below the question.
-    log.scrollTop = reply.previousElementSibling.offsetTop - log.offsetTop - 8;
+    log.scrollTop = scroll = reply.previousElementSibling.offsetTop - log.offsetTop - 8;
   }
 
   const grow = () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight + 2, 110) + "px"; };
   input.oninput = grow;
   form.onsubmit = event => {
     event.preventDefault();
-    if (request || !input.value.trim()) return;
+    if (request || !open || !input.value.trim()) return;
     void ask(input.value);
     input.value = "";
     grow();
   };
-  function toggle(open = panel.hidden) {
-    panel.hidden = !open;
-    button.setAttribute("aria-expanded", String(open));
-    (open ? input : button).focus({ preventScroll: true });
-  }
-  panel.querySelector(".guide-close").onclick = () => toggle(false);
-  // Typing must not walk the character. Key releases still reach the game, so
-  // a key held while opening this window does not get stuck.
-  panel.addEventListener("keydown", event => {
+  input.addEventListener("keydown", event => {
     event.stopPropagation();
-    if (event.isComposing) return;
-    if (event.key === "Escape") { event.preventDefault(); toggle(false); }
-    else if (event.key === "Enter" && !event.shiftKey && event.target === input) { event.preventDefault(); form.requestSubmit(); }
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) { event.preventDefault(); form.requestSubmit(); }
   });
-  return { toggle, close() { disposed = true; request?.abort(); panel.remove(); } };
+
+  return {
+    show(root, next) {
+      page = next;
+      starters.replaceChildren(...[...page.character() ? [ownExample] : [], ...examples].map(text => {
+        const example = element("button", "ro-btn small", text);
+        example.type = "button";
+        example.onclick = () => void ask(text);
+        return example;
+      }));
+      root.append(panel);
+      log.scrollTop = scroll;
+      // On a phone this would open the keyboard over the answer.
+      if (matchMedia("(pointer: fine)").matches) input.focus({ preventScroll: true });
+      let left = false;
+      void readQuota().then(() => {
+        if (left || !page.question) return;
+        if (request || !open) { input.value = page.question; grow(); }
+        else void ask(page.question);
+      });
+      return () => { left = true; scroll = log.scrollTop; panel.remove(); };
+    },
+  };
 }

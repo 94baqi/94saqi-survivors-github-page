@@ -1,7 +1,7 @@
 import { addGearDrops } from "./gear.js";
 
 export const API_VERSION = 1;
-const events = ["ready", "town", "battle", "stylist"];
+const events = ["ready", "town", "battle", "stylist", "wiki"];
 const validId = id => typeof id === "string" && /^[a-z][a-z0-9_-]*$/.test(id) && !(id in Object.prototype);
 
 function ordered(modules) {

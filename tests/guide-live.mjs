@@ -1,9 +1,10 @@
 // Real questions for a running guide server, with facts taken from the Wiki.
-//   node tests/guide-live.mjs [http://127.0.0.1:8790/]
+// The server must run with GUIDE_REQUIRE_ACCOUNT=0, on loopback only.
+//   node tests/guide-live.mjs http://127.0.0.1:8790/
 // Every question is a paid model call. Failures are reported, never retried.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 
-const base = new URL(process.argv[2] ?? "https://supabase.xaidating.com/game-guide/");
+const base = new URL(process.argv[2] ?? "http://127.0.0.1:8789/");
 const local = JSON.parse(await readFile(new URL("../server/guide-corpus.json", import.meta.url), "utf8"));
 const progress = { job: "騎士", level: 45, jobLevel: 38, gearScore: 95, stats: { str: 60, agi: 30, vit: 20, int: 1, dex: 15, luk: 5 },
   record: { runs: 40, wins: 22, totalKills: 9000 }, kafra: 0, dust: 12, inventoryCount: 18,
@@ -23,6 +24,7 @@ const cases = [
   ["各色寶石分別有什麼效果？", "answered", [/祖母綠/, /紅寶石/], "jewels", true],
   ["換手機玩要怎麼轉移進度？", "answered", [/接管|雲端/], "saves", true],
   ["寵物要怎麼獲得？", "answered", [/蛋/, /0\.1/], "pets"],
+  ["訪客進度怎麼轉到帳號？", "answered", [/轉移訪客進度/], "saves", true],
   ["暴風雪要怎麼學？", "answered", [], "talents|skills"],
   ["暴風雪詞綴會出現在哪些裝備？", "answered", [], "affixes"],
   ["Storm Gust 的效果是什麼？", "answered", [], "skills"],

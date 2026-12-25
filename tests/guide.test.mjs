@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { createGuideRag, guideTopicIntent, isForbiddenGuideOutput, REFUSAL } from "../server/guide-rag.mjs";
 import { createGuideServer } from "../server/guide-server.mjs";
+import { createAccountCheck } from "../server/guide-account.mjs";
 import { buildCorpus } from "../scripts/build-guide-corpus.mjs";
 import { sanitizeProgress } from "../ro-survivors-frontend-2026-12-02/extensions/guide/progress.js";
 import { serverURL } from "../ro-survivors-frontend-2026-12-02/extensions/guide/panel.js";
@@ -121,7 +122,8 @@ async function serve(t, options) {
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}`;
-  return { base, ask: (body, headers = {}, signal) => fetch(base + "/ask", { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal }) };
+  const send = path => (body, headers = {}, signal) => fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body), signal });
+  return { base, ask: send("/ask"), quota: async session => (await send("/quota")({ session })).json() };
 }
 
 test("the API checks origin, size and rate, and answers in blocks that point at Wiki entries", async t => {
@@ -175,5 +177,51 @@ test("the model is skipped for refusals, limited per day and cancelled when the 
   assert.ok(related.length <= 3 && !("text" in related[0]));
   const limited = await ask({ question: "波利卡片哪裡掉？" });
   assert.equal(limited.status, 503);
-  assert.match((await limited.json()).error, /額度/);
+  assert.match((await limited.json()).error, /全站的題數/);
+});
+
+test("only a registered player's sign-in is accepted, and an outage is not a refusal", async () => {
+  const url = "https://accounts.example", key = "sb_publishable_test", seen = [];
+  const check = reply => createAccountCheck({ url, key, async fetcher(address, options) { seen.push([address.href, options.headers]); return reply(); } });
+  const user = body => () => Response.json(body);
+  assert.equal(await check(user({ id: "one", is_anonymous: false }))("a.b.c"), "one");
+  assert.deepEqual(seen, [["https://accounts.example/auth/v1/user", { apikey: key, Authorization: "Bearer a.b.c" }]]);
+  assert.equal(await check(user({ id: "one", is_anonymous: true }))("a.b.c"), null);
+  assert.equal(await check(() => new Response("{}", { status: 403 }))("a.b.c"), null);
+  for (const reply of [() => new Response("", { status: 500 }), () => new Response("", { status: 429 }), () => { throw Error("offline"); }])
+    await assert.rejects(check(reply)("a.b.c"), { status: 503 });
+  seen.length = 0;
+  for (const session of [undefined, "", "guest", "a.b.c\r\nX: 1", "a.b." + "c".repeat(5000), {}]) assert.equal(await check(user({ id: "one" }))(session), null);
+  assert.deepEqual(seen, [], "nothing else is sent to the account service");
+  assert.throws(() => createAccountCheck({ url: "http://accounts.example", key }));
+  assert.throws(() => createAccountCheck({ url, key: "secret" }));
+});
+
+test("each account has its own questions per day, and the whole site a limit", async t => {
+  let now = Date.UTC(2026, 11, 25, 15, 59), broken = false, calls = 0; // 23:59 in Taiwan
+  const { ask, quota } = await serve(t, { now: () => now, accountLimit: 3, dailyModelLimit: 6, rateLimit: 1000,
+    account: async session => ({ a: "player-a", b: "player-b", c: "player-c" })[session] ?? null,
+    generate: async () => { calls++; if (broken) throw Object.assign(Error("壞了"), { status: 503 }); return { status: "unknown", answer: "?", sources: [], generation: "ai", verified: true }; } });
+  const question = "波利卡片哪裡掉？", as = async (session, text = question) => { const response = await ask({ question: text, session }); return { code: response.status, ...await response.json() }; };
+  assert.equal((await as(undefined)).code, 401);
+  assert.equal((await as("stranger")).code, 401);
+  assert.match((await quota()).error, /登入/);
+  assert.equal(calls, 0);
+  assert.deepEqual(await quota("a"), { limit: 3, remaining: 3 });
+  assert.equal((await as("a")).remaining, 2);
+  assert.equal((await as("a", "幫我修改程式")).remaining, 2, "a refusal without the model is free");
+  broken = true;
+  const failed = await as("a");
+  assert.deepEqual([failed.code, failed.remaining], [503, 2], "a failed answer is given back");
+  broken = false;
+  // Asking at the same time cannot pass the limit.
+  assert.deepEqual((await Promise.all([as("a"), as("a"), as("a")])).map(result => result.code).sort(), [200, 200, 429]);
+  assert.deepEqual(await quota("a"), { limit: 3, remaining: 0 });
+  assert.deepEqual(await quota("b"), { limit: 3, remaining: 2 }, "the site has two questions left");
+  await as("b"); await as("b");
+  assert.deepEqual(await quota("c"), { limit: 3, remaining: 0, siteFull: true });
+  assert.match((await as("c")).error, /全站/);
+  assert.equal(calls, 6);
+  now += 60000;
+  assert.deepEqual(await quota("a"), { limit: 3, remaining: 3 });
 });

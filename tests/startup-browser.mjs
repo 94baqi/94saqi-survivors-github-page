@@ -74,7 +74,9 @@ try {
     // 133: the per-skill auto-cast switch (standalone-skill-toggle.js) is part of the engine.
     // 134: the costume MOD (extensions/costumes/index.js) registers its hooks at startup.
     // 135: the Turtle Island stage and its cards (standalone-turtle-island.js).
-    assert.ok(metrics.requests <= 135, "title request budget exceeded");
+    // 136: the librarian MOD (extensions/guide/index.js) registers its Wiki page at startup.
+    assert.ok(!paths.some(path => /^\/extensions\/guide\/(?!index\.js)/.test(path)), "the librarian's page loads when it is opened");
+    assert.ok(metrics.requests <= 136, "title request budget exceeded");
     // Worker responses can appear as already decompressed in Resource Timing.
     if (serviceWorkers === "block") assert.ok(metrics.bytes <= 4_000_000, "compressed title byte budget exceeded");
     console.log(metrics);

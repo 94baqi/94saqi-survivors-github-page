@@ -86,13 +86,20 @@ function highlight(root, query) {
   }
 }
 
-export function openWiki({ sections, groups, translate: tr, initial, target, entry, close }) {
+// `added` holds pages from MODs: { id, name, sub, icon, searchLabel?(query), mount(root, { open, question }) }.
+// They fill the reading pane themselves and stay out of the search index.
+export function openWiki({ sections, groups, added = [], translate: tr, initial, close }) {
   const root = document.getElementById("wiki");
   const get = id => root.querySelector("#wk-" + id);
   const nav = get("nav"), detail = get("detail"), search = get("search"), select = get("select");
   const pages = new Map(sections.map(page => [page.id, page]));
+  for (const page of added) {
+    if (pages.has(page.id)) throw Error(`Wiki page already exists: ${page.id}`);
+    pages.set(page.id, { ...page, name:() => page.name, sub:() => page.sub, face:() => escape(page.icon) });
+  }
+  groups = [["", ["home", ...added.map(page => page.id)]], ...groups.slice(1)];
   const history = [], listeners = new AbortController();
-  let current, index, timer, results, shown, lastPage = initial;
+  let current, index, timer, results, shown, unmount, lastPage = initial;
   const listen = (element, type, fn) => element.addEventListener(type, fn, {signal:listeners.signal});
   const back = get("back"), home = get("home"), status = get("status");
   const searchLabel = tr("Buscar en la wiki", "Search the wiki", "搜尋關卡、魔物、技能、裝備…", "Pesquisar na wiki", "ウィキを検索");
@@ -152,6 +159,8 @@ export function openWiki({ sections, groups, translate: tr, initial, target, ent
         expanded:[...detail.querySelectorAll("details")].map(el=>el.open)});
       if (history.length > 30) history.shift();
     }
+    unmount?.();
+    unmount = null;
     current = state;
     back.disabled = !history.length;
     home.disabled = state.id === "home";
@@ -164,11 +173,13 @@ export function openWiki({ sections, groups, translate: tr, initial, target, ent
       if (selected) button.scrollIntoView({block:"nearest", inline:"nearest"});
     }
     detail.scrollTop = 0;
+    detail.classList.toggle("wk-app", !!pages.get(state.id)?.mount);
     if (!state.id) {
       index ??= indexPages(sections);
       results = findWikiMatches(index,state.query);
       status.textContent = label + " · " + results.length;
-      detail.innerHTML = `<div class="wk-heading">${label} <b>${results.length}</b></div>`;
+      detail.innerHTML = `<div class="wk-heading">${label} <b>${results.length}</b></div>` + added.filter(page => page.searchLabel).map(page =>
+        `<button type="button" class="wk-ask" data-ask="${page.id}"><i>${escape(page.icon)}</i><span><b>${escape(page.searchLabel(state.query.trim()))}</b></span></button>`).join("");
       if (!results.length) detail.innerHTML += `<div class="info-panel">${tr("Prueba otra palabra.","Try another word or a shorter name.","找不到符合的項目。試試簡稱，或用魔物名查詢掉落物。","Tente outra palavra.","別のキーワードをお試しください。")}</div>`;
       shown = 0;
       const limit = state.limit;
@@ -177,9 +188,19 @@ export function openWiki({ sections, groups, translate: tr, initial, target, ent
       const page = pages.get(state.id);
       lastPage = state.id;
       status.textContent = page.name();
+      if (page.mount) {
+        // The question is asked once, not again on the way back.
+        const { question } = state;
+        delete state.question;
+        detail.replaceChildren();
+        unmount = page.mount(detail, { question, open:(id, at) => show(pages.has(id) ? {id, ...at} : {id:"home"}) });
+        return;
+      }
       page.prepare?.(state.pane ?? state.target);
       detail.innerHTML = page.render();
       page.bind?.(detail);
+      if (state.id === "home") detail.querySelector(".wk-featured").insertAdjacentHTML("beforebegin", added.map(page =>
+        `<button type="button" class="wk-ask" data-ask="${page.id}"><i>${escape(page.icon)}</i><span><b>${escape(page.name)}</b><small>${escape(page.sub)}</small></span></button>`).join(""));
       const target = state.position >= 0 ? detail.querySelectorAll(entrySelector)[state.position]
         : findEntry(detail, page, state);
       const pane = state.pane ?? target?.closest("[data-pane]")?.dataset.pane;
@@ -205,9 +226,10 @@ export function openWiki({ sections, groups, translate: tr, initial, target, ent
   listen(home, "click", () => show({id:"home"}));
   listen(back, "click", () => { if (history.length) show(history.pop(),false); });
   listen(detail, "click", event => {
-    const link = event.target.closest("[data-wk-go],[data-res],#wk-next");
+    const link = event.target.closest("[data-wk-go],[data-res],[data-ask],#wk-next");
     if (!link) return;
     if (link.id === "wk-next") return addResults();
+    if (link.dataset.ask) return show({id:link.dataset.ask, question:current.query?.trim()});
     if (link.dataset.res) {
       const row = results[Number(link.dataset.index)];
       show({id:row.page.id, position:row.position, target:row.target, match:current.query});
@@ -229,7 +251,7 @@ export function openWiki({ sections, groups, translate: tr, initial, target, ent
     if (event.key === "Escape") {
       event.stopPropagation();
       close();
-    } else if (event.key === "Enter" || event.key === " ") {
+    } else if ((event.key === "Enter" || event.key === " ") && event.target.tagName !== "TEXTAREA") {
       event.stopImmediatePropagation();
       if (event.key === "Enter" && event.target === search && fold(search.value)) {
         if (current.query !== search.value) searchNow();
@@ -238,10 +260,12 @@ export function openWiki({ sections, groups, translate: tr, initial, target, ent
     }
   }, {capture:true, signal:listeners.signal});
   listen(get("close"), "click", close);
-  show(pages.has(initial) ? {id:initial, target, entry} : {id:"home"});
+  show({id:pages.has(initial) ? initial : "home"});
   return () => {
     listeners.abort();
     clearTimeout(timer);
+    unmount?.();
+    detail.classList.remove("wk-app");
     detail.replaceChildren();
     nav.replaceChildren();
     return lastPage;

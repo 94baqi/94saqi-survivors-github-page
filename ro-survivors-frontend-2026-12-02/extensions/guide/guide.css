@@ -1,12 +1,11 @@
-/* The librarian's window, in the south gate's blue RO style. */
-#south-gate-town .guide-open { position: absolute; z-index: 2; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); min-height: 40px; margin: 0; padding-inline: 16px; pointer-events: auto; }
-#south-gate-town .guide-panel { position: absolute; z-index: 5; right: max(16px, env(safe-area-inset-right)); bottom: calc(max(16px, env(safe-area-inset-bottom)) + 50px); width: min(420px, calc(100vw - 24px)); height: min(600px, calc(100dvh - 90px)); display: flex; flex-direction: column; overflow: hidden; pointer-events: auto; color: #263b56; }
-.guide-panel > .ro-title { display: flex; align-items: center; justify-content: space-between; flex: none; padding-right: 5px; }
+/* The librarian's page inside the Wiki, in the same blue RO style. */
+.guide-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; color: #263b56; }
 .guide-log { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px; background: #f4f7fc; }
-.guide-message { font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
+.guide-message { max-width: 720px; margin-inline: auto; font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; }
 .guide-message + .guide-message { margin-top: 14px; }
 .guide-message p { margin: 0; white-space: pre-line; }
-.guide-player { width: fit-content; max-width: 85%; margin-left: auto; padding: 7px 12px; border-radius: 12px 12px 3px 12px; background: #dbe6fa; }
+.guide-player { display: flex; justify-content: flex-end; }
+.guide-player p { max-width: 85%; padding: 7px 12px; border-radius: 12px 12px 3px 12px; background: #dbe6fa; }
 .guide-librarian { padding: 12px 14px; border: 1px solid #d3deef; border-radius: 3px 12px 12px 12px; background: #fff; }
 .guide-block + .guide-block { margin-top: 12px; padding-top: 12px; border-top: 1px solid #e3eaf6; }
 .guide-block h4 { margin: 0 0 4px; font-size: 14px; font-weight: 800; color: #2c4f8f; }
@@ -14,8 +13,8 @@
 .guide-block li { position: relative; padding: 3px 0 3px 16px; }
 .guide-block li::before { content: ""; position: absolute; left: 3px; top: .92em; width: 6px; height: 6px; border-radius: 2px; background: #7d9ad0; transform: rotate(45deg); }
 .guide-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
-#south-gate-town .guide-link { display: flex; flex-direction: column; align-items: flex-start; max-width: 100%; padding: 5px 24px 5px 10px; border: 1px solid #b9cbea; border-radius: 6px; line-height: 1.35; text-align: left; color: #234578; background: #eef3fc url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12' fill='none' stroke='%23567ab8' stroke-width='2'%3E%3Cpath d='m1 1 5 5-5 5'/%3E%3C/svg%3E") no-repeat right 9px center / 6px 10px; }
-#south-gate-town .guide-link:hover { border-color: #6f91cc; background-color: #e0e9fa; }
+.guide-panel .guide-link { display: flex; flex-direction: column; align-items: flex-start; max-width: 100%; padding: 5px 24px 5px 10px; border: 1px solid #b9cbea; border-radius: 6px; line-height: 1.35; text-align: left; color: #234578; background: #eef3fc url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 12' fill='none' stroke='%23567ab8' stroke-width='2'%3E%3Cpath d='m1 1 5 5-5 5'/%3E%3C/svg%3E") no-repeat right 9px center / 6px 10px; }
+.guide-panel .guide-link:hover { border-color: #6f91cc; background-color: #e0e9fa; }
 .guide-link b { font-size: 13px; }
 .guide-link small { font-size: 11px; color: #56698a; }
 .guide-save { padding: 3px 9px; border-radius: 6px; font-size: 12px; color: #4b5d3a; background: #edf4e2; }
@@ -30,10 +29,12 @@
 .guide-form .ro-btn { align-self: end; min-height: 40px; margin: 0; }
 .guide-form small { grid-column: 1 / -1; font-size: 11px; line-height: 1.4; color: #4a5f79; }
 @media (max-width: 600px) {
-  #south-gate-town .guide-panel { right: 8px; left: 8px; width: auto; }
   /* iOS zooms into any field with smaller text. */
   .guide-form textarea { font-size: 16px; }
-  #south-gate-town .guide-link, .guide-examples .ro-btn { min-height: 44px; }
+  .guide-panel .guide-link, .guide-examples .ro-btn { min-height: 44px; }
 }
 @media (max-height: 480px) { .guide-form small { display: none; } }
 @media (prefers-reduced-motion: reduce) { .guide-wait { animation: none; } }
+.guide-quota { grid-column: 1 / -1; margin: 0; font-size: 13px; font-weight: 700; color: #2c4f8f; }
+.guide-quota:empty { display: none; }
+.guide-quota a { color: #375fae; text-decoration: underline; }

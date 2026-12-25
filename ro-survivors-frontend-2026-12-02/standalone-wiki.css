@@ -102,6 +102,13 @@
 #wk-detail mark { background:#ffe9a4; color:inherit; border-radius:3px }
 #wk-detail .wk-found { outline:2px solid #dca344; outline-offset:-2px; border-radius:9px }
 #wk-next { align-self:center }
+#wk-detail.wk-app { padding:0; overflow:hidden }
+#wk-detail.wk-app > * { flex:1; min-height:0 }
+#wk-detail .wk-ask { display:flex; align-items:center; gap:12px; width:100%; min-height:52px; padding:8px 14px; text-align:left; color:var(--ro-blue-3); background:linear-gradient(110deg,#fffaf0,#f3f7ff); border:1px solid #dca344; border-radius:12px }
+#wk-detail .wk-ask:hover { border-color:#b97f22; background:#fff6e2 }
+#wk-detail .wk-ask span { min-width:0; overflow-wrap:anywhere }
+#wk-detail .wk-ask i { font-style:normal; font-size:24px; line-height:1 }
+#wk-detail .wk-ask small { display:block; margin-top:2px; color:#536489 }
 @container (max-width:640px) {
   .wk-directory { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .wk-featured { gap:5px }

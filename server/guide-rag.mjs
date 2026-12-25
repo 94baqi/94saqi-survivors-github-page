@@ -202,7 +202,7 @@ export function createGuideRag(corpus) {
     if (personal) {
       const needed = [[/\bGS\b|裝備分數|裝備評分/iu, "gearScore"], [/職業等級|\bjob\s*(?:lv|level)/iu, "jobLevel"], [/基本等級|\bbase\s*(?:lv|level)/iu, "level"]];
       if (!save || needed.some(([pattern, key]) => pattern.test(question) && !(key in save)))
-        return { status: "unknown", answer: "目前讀不到這項角色資料。請重新進入南門後再問一次。", sources: [] };
+        return { status: "unknown", answer: "目前讀不到這項角色資料。請先選角色進入廣場或南門，再找圖書館員打開 Wiki 發問。", sources: [] };
     }
     const sources = retrieve(question).map(({ id, section, title, path, key, entry, text }) => ({ id, section, title, path, ...(key ? { key } : {}), entry, text }));
     if (!personal && !sources.length) return { status: "unknown", answer: UNKNOWN, sources: [], scopeCheck: true };
