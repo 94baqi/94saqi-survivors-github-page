@@ -2084,7 +2084,80 @@ function assulterBackSlide(game, boss, cast) {
 }
 ph.add(assulterBackSlide);
 Dh.set(assulterBackSlide, "permeter");
-// Water Ball: five balls fly from the General, each at where the hero stands then.
+// The sphere is drawn twice, the second time fainter: one layer alone is too thin over bright ground.
+// An effect is drawn once before its first update, so `size` is also set here.
+function waterView(tail, size, alpha) {
+  const view = new be, sprites = tail ? [[1, "a1"], [.4, "a0"]] : [[1, "a0"], [.6, "a0"]];
+  const parts = sprites.map(([alpha, action]) => {
+    const sprite = new cs(re.sheet("fx_waterball"), action);
+    sprite.alpha = alpha;
+    view.addChild(sprite);
+    return [sprite, action === "a1" ? 2 : 1];
+  });
+  const update = (ms, size, alpha, turn = 0) => {
+    view.alpha = Math.max(0, alpha);
+    for (const [sprite, scale] of parts) {
+      sprite.update(ms);
+      sprite.rotation += turn;
+      sprite.scale.set(size * scale);
+    }
+  };
+  update(0, size, alpha);
+  return { view, update };
+}
+// Water Ball, as in RO: a sphere of water rises beside the General, then flies down the
+// lane with faint copies behind it. It passes the aimed spot just as the damage lands.
+function turtleWaterSphere(game, boss, lane, distance, delay, slot, ready) {
+  const speed = 1.7, size = lane.w / 110, launch = Math.max(0, delay - distance / speed), flight = lane.len / speed;
+  const side = slot * 2.4 - 1.2, fromX = ee(side) * 58, fromY = Q(side) * 34;
+  const { view, update } = waterView(false, size * .25, 0);
+  let age = 0, nextCopy = 0, lost = 0;
+  const sphere = { view, upright: true, lift: 0, anchor: { x: lane.x + fromX, y: lane.y + fromY }, update(ms) {
+    age += ms;
+    // A cast that is cut short drops its spheres.
+    if (lost || (age < delay && !ready())) {
+      lost += ms;
+      view.alpha = Math.max(0, 1 - lost / 200);
+      return lost >= 200;
+    }
+    const grown = Math.min(1, age / Math.min(420, launch || 1)), out = Math.min(1, Math.max(0, age - launch) / flight);
+    const gone = out * lane.len, turn = Math.min(1, gone / Math.max(1, Math.min(distance, lane.len)));
+    sphere.anchor.x = lane.x + ee(lane.ang) * gone + fromX * (1 - turn);
+    sphere.anchor.y = lane.y + Q(lane.ang) * gone + fromY * (1 - turn);
+    sphere.lift = (8 + 62 * grown + Q(age / 150 + slot) * 3) * (1 - turn) + 30 * turn;
+    update(ms, size * (.25 + .75 * grown), Math.min(1, age / 160), ms * .004);
+    if (out > 0 && age >= nextCopy && game.fxRoom(true)) {
+      nextCopy = age + 16;
+      waterCopy(game, sphere, size * .92);
+    }
+    if (out < 1) return false;
+    waterBurst(game, sphere.anchor.x, sphere.anchor.y, lane.w);
+    return true;
+  } };
+  game.addFx(sphere);
+  game.schedule(launch / 1000, () => { if (ready()) H.play("wizard_waterball", .35, 3); });
+}
+function waterCopy(game, { anchor, lift }, size) {
+  const { view, update } = waterView(true, size, 1);
+  let age = 0;
+  game.addFx({ view, upright: true, lift, anchor: { ...anchor }, update(ms) {
+    age += ms;
+    update(ms, size * (1 - age / 700), 1 - age / 340);
+    return age >= 340;
+  } });
+}
+// The sphere bursts: it swells and fades inside the client's own water splash.
+function waterBurst(game, x, y, width) {
+  const size = width / 110, { view, update } = waterView(false, size, .8);
+  let age = 0;
+  game.addFx({ view, upright: true, lift: 30, anchor: { x, y }, update(ms) {
+    age += ms;
+    update(ms, size * (1 + age / 260), .8 * (1 - age / 220));
+    return age >= 220;
+  } });
+  je(game, xt("str_waterhit", x, y, width / 60));
+}
+// Five spheres, each aimed at where the hero stands when it starts to rise.
 function turtleWaterBall(count, reach, width, warning, interval, damage) {
   return (game, boss, { aim }) => {
     const ready = turtleCast(game, boss), rate = bossAttackRate(boss);
@@ -2092,12 +2165,11 @@ function turtleWaterBall(count, reach, width, warning, interval, damage) {
       if (!ready()) return;
       const target = aim(), lane = bossLane(game, boss, Ne(target.y - boss.y, target.x - boss.x), reach, width);
       Ze(boss, target.x, target.y);
-      ke(game, boss, lane, warning, () => ue(game, boss, damage, true), () => {
-        boss.setState("attack");
-        H.play("water_spray", .35, 3);
-        for (let at = 60, step = 0; at < lane.len; at += 95, step++) game.schedule(step * .03, () =>
-          _f(game, lane.x + ee(lane.ang) * at, lane.y + Q(lane.ang) * at, width));
-      });
+      turtleWaterSphere(game, boss, lane, ye(target.x - boss.x, target.y - boss.y), warning / bossAttackRate(boss), i, ready);
+      ke(game, boss, lane, warning, () => {
+        waterBurst(game, game.player.x, game.player.y, width);
+        ue(game, boss, damage, true);
+      }, () => boss.setState("attack"));
     });
     return warning / 1000 + (count - 1) * interval + .3;
   };

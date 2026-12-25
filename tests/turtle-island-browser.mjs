@@ -300,6 +300,35 @@ try {
   assert.equal(skills.weakened, .7, "Weapon Break cuts the damage dealt by 30%");
   assert.deepEqual(skills.guards, ["solider", "solider", "permeter", "permeter", "heater"]);
   for (const slide of skills.slides) assert.deepEqual(slide, [true, true, "permeter,permeter,permeter"]);
+  // Water Ball: every sphere rises beside the General, reaches the hero as the damage lands, and leaves nothing behind.
+  const water = await page.evaluate(() => {
+    const t = window.turtle, w = t.world(), boss = w.bosses[0], names = new Set(), addFx = w.addFx, near = [];
+    const isBall = fx => fx.view?.children?.[0]?.sheet?.id === "fx_waterball";
+    const before = w.hurtPlayer, spheres = [];
+    w.addFx = function (fx, ...rest) {
+      for (const child of fx.view?.children ?? []) if (child.sheet) names.add(child.sheet.id);
+      // A new effect is drawn before its first update: never at the sheet's full size.
+      if (isBall(fx) && !(fx.view.children[0].scale.x < 1)) throw Error("Full-size flash: " + fx.view.children[0].scale.x);
+      if (isBall(fx) && fx.lift === 0) spheres.push(fx);
+      return addFx.call(this, fx, ...rest);
+    };
+    w.hurtPlayer = function (...args) {
+      if (args[1] === boss) near.push(Math.min(...spheres.map(({ anchor }) => Math.hypot(anchor.x - w.player.x, anchor.y - w.player.y))));
+      return before.apply(this, args);
+    };
+    w.state = "playing";
+    // At the real frame rate: a sphere crosses 85 px in one of the coarse steps used above.
+    const { x, y } = w.player, skill = t.Ec.turtle_general.find(skill => t.d(skill.name) === "水球術");
+    skill.run(w, boss, { aim: () => ({ x, y }), rnd: Math.random });
+    for (let i = 0; i < 240; i++) { [w.player.x, w.player.y] = [x, y]; w.tick(1 / 60); }
+    w.addFx = addFx;
+    w.hurtPlayer = before;
+    return { spheres: spheres.length, near, left: w.fx.filter(isBall).length, hydra: names.has("fx_hydra_atk") };
+  });
+  assert.equal(water.spheres, 5);
+  assert.equal(water.near.length, 5);
+  assert.ok(water.near.every(distance => distance < 30), "the sphere meets the hero as it hits: " + water.near);
+  assert.deepEqual([water.left, water.hydra], [0, false]);
   for (const [file, name, stop] of [["spin-warning", "龜甲迴旋", 1.2], ["spin", "龜甲迴旋", 1.95], ["bolt", "冰箭術", 1.4], ["diver", "冰凍術", 1.3], ["ball", "水球術", 1.6], ["sonic", "音速投擲", 1.1], ["weapon", "破壞武器", 1.25]]) {
     await page.evaluate(([name, stop]) => {
       const t = window.turtle;
