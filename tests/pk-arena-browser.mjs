@@ -226,8 +226,8 @@ try {
   let calm = true;
   const keep = setInterval(() => { if (calm) for (const room of pkArena.rooms.values()) for (const p of room.players.values()) { if (p.hp > 0) p.hp = p.mhp; p.protect = 0; } }, 20);
   try {
-    await put(b, 1300, 600); await put(a, 1390, 600); await put(c, 1560, 640); await put(d, 1450, 700);
-    await until(async () => (await b.state()).people.every(p => Math.hypot(p.x - 1430, p.y - 640) < 260));
+    await put(b, 2000, 1600); await put(a, 2090, 1600); await put(c, 2260, 1640); await put(d, 2150, 1700);
+    await until(async () => (await b.state()).people.every(p => Math.hypot(p.x - 2130, p.y - 1640) < 260));
     await b.page.waitForTimeout(600);
     const near = await b.page.evaluate(() => window.pkTest.world().nearestEnemies(3, 600).map(e => e.nid));
     assert.equal(near[0], pkNid(seat("騎士甲").id), "without a lock the closest player comes first");
@@ -257,7 +257,7 @@ try {
     assert.equal((await b.state()).locked, seat("獵人丙").id);
     // The button releases it; Tab and the standings lock too.
     await b.page.evaluate(() => { window.pkTest.world().movePath = null; });
-    await put(b, 1300, 600); await b.page.waitForTimeout(400);
+    await put(b, 2000, 1600); await b.page.waitForTimeout(400);
     await b.page.locator("#pka-target button").click(); assert.equal((await b.state()).locked, null);
     await b.page.keyboard.press("Tab"); assert.equal((await b.state()).locked, seat("騎士甲").id);
     await b.page.locator("#pka-target button").click(); assert.equal((await b.state()).locked, null);
@@ -321,7 +321,7 @@ try {
   walker.send = data => { if (data.startsWith('{"t":"put"')) pulled++; send(data); };
   // Nobody fights meanwhile: being hit, slowed or defeated is another matter.
   const peace = setInterval(() => { for (const p of walker.room.players.values()) p.protect = Infinity; }, 40);
-  await put(a, 1008, 944); // open floor in every direction
+  await put(a, 2240, 1200); // open floor in every direction
   await until(async () => walker.hp > 0 && !(walker.slowed?.until > Date.now()) && !(await a.state()).dead);
   for (const [i, key] of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "ArrowLeft"].entries()) {
     // A stun only stops skills: the last two walks happen during one.

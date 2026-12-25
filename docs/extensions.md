@@ -82,7 +82,7 @@ const mods = [p2p, fullarea, costumes, guide, pkArena, fieldStudy];
 | `solo(title, launch)` | 玩家在隊伍中時提示先離隊，否則呼叫 `launch`。 |
 | `party()` | 南門隊伍的 `leader`（自己是不是隊長）、`members`（人數）、`trip` 與 `setTrip(trip)`。沒有隊伍或隊伍是 PVP 房間時為 `null`。`setTrip` 只有隊長能用，無法送出時回傳 `false`。 |
 | `showDialog(title, html, buttons)` | 遊戲的對話視窗。`html` 會直接插入頁面，請勿放入玩家輸入的文字。 |
-| `launchScene({ map, bgm, target, loading, title, mount })` | 以目前角色的裝備、卡片、天賦與寵物開啟一場戰鬥。`map` 為 `assets/manifest.json` 中的地圖，`target` 為替身敵人的怪物 ID。內建的 `mod_player` 是中型、無屬性的人形。無法開啟時回傳 `false`。 |
+| `launchScene({ map, bgm, mood, areas, target, loading, title, mount })` | 以目前角色的裝備、卡片、天賦與寵物開啟一場戰鬥。`map` 為 `assets/manifest.json` 中的地圖，`target` 為替身敵人的怪物 ID。內建的 `mod_player` 是中型、無屬性的人形。`mood` 與 `areas` 選填，和關卡腳本相同：場地燈光（例如 `"hall"`），以及小地圖的分區與名稱。無法開啟時回傳 `false`。 |
 
 這種戰鬥沒有波次、經驗、掉落與中途存檔，角色存檔不會改變。`mount(game, native)` 在戰鬥建立後執行，回傳的場景物件會成為 `game.modScene`，引擎依下列名稱呼叫，`quit` 以外皆可省略：
 

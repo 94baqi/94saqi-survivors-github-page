@@ -2,8 +2,8 @@
 // The rooms live in the battle service (server/pk-arena.mjs). See docs/extensions.md.
 export const pkArena = {
   id: "pk-arena", apiVersion: 1,
-  // The minimap shows the map's name.
-  translations: { "zh-TW": { pvp_2vs2: "PK 場" }, en: { pvp_2vs2: "PK Arena" }, es: { pvp_2vs2: "Arena PK" }, "pt-BR": { pvp_2vs2: "Arena PK" }, ja: { pvp_2vs2: "PK場" } },
+  // The minimap shows the name of the area (PK_MAP in protocol.js).
+  translations: { en: { "PK 場": "PK Arena" }, es: { "PK 場": "Arena PK" }, "pt-BR": { "PK 場": "Arena PK" }, ja: { "PK 場": "PK場" } },
   // The south gate party's destination. Everybody gets a ticket for the same room.
   partyTrips: [{
     stage: "pk_arena", name: "PK 場",

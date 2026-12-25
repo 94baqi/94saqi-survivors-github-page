@@ -14,7 +14,7 @@ import { bestUpgrade, ordered, savedChoice, saveChoice, savedRoom, saveRoom, ski
 import { PARTY_LIMIT, PARTY_PK_ARENA_TRIP, partyHuntTrip, partyTripLimit, validatePartyTrip } from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 import { openParty } from "../ro-survivors-frontend-2026-12-02/standalone-party-client.js";
 import { pkArena as mod } from "../ro-survivors-frontend-2026-12-02/extensions/pk-arena/index.js";
-import { WAR_JOBS, WAR_TALENTS, targetNid } from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
+import { HALL, WAR_JOBS, WAR_MAP, WAR_TALENTS, targetNid } from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 import { createPkArena, pkNetwork, pkWalkable } from "../server/pk-arena.mjs";
 import { pkKit } from "../server/pk-arena-kit.mjs";
 import { AFFIXES, CARDS, ITEMS, PETS } from "../server/pk-arena-data.mjs";
@@ -58,24 +58,26 @@ function setup({ cap = 16, random = () => .5, file = null } = {}) {
   }
   const run = (ms, each) => { for (let t = 0; t < ms; t += P.PK_TICK_MS) { clock.at += P.PK_TICK_MS; each?.(); arena.tick(); } };
   // Everyone in one spot, past the protection after entering.
-  const gather = (...clients) => { run(P.PK_PROTECT_MS + 100); clients.forEach((c, i) => Object.assign(c.p, { x: 1200 + i * 12, y: 560 })); };
+  const gather = (...clients) => { run(P.PK_PROTECT_MS + 100); clients.forEach((c, i) => Object.assign(c.p, { x: 2000 + i * 12, y: 1616 })); };
   return { clock, arena, enter, party, run, gather };
 }
 
 test("spawn points are open cells of the arena map and reach each other", () => {
   const root = new URL("../ro-survivors-frontend-2026-12-02/assets/", import.meta.url);
   const map = JSON.parse(readFileSync(new URL(`maps/${P.PK_MAP.map}/map.json`, root))), walk = readFileSync(new URL(`maps/${P.PK_MAP.map}/walk.bin`, root));
-  assert.deepEqual([map.collision.w, map.collision.h], [P.PK_SIZE, P.PK_SIZE]);
+  assert.equal(map.collision.w, P.PK_WIDTH); assert.equal(walk.length, map.collision.w * map.collision.h);
+  // The guild war's hall, on the same map.
+  assert.deepEqual([P.PK_MAP.map, { ...P.PK_HALL }], [WAR_MAP, { ...HALL }]);
   assert.equal(JSON.parse(readFileSync(new URL("manifest.json", root))).maps[P.PK_MAP.map], `maps/${P.PK_MAP.map}/map.json`);
-  const cell = ([x, y]) => Math.floor(y / P.PK_CELL) * P.PK_SIZE + Math.floor(x / P.PK_CELL);
+  const cell = ([x, y]) => Math.floor(y / P.PK_CELL) * P.PK_WIDTH + Math.floor(x / P.PK_CELL);
   const seen = new Set([cell(P.PK_SPAWNS[0])]), queue = [...seen];
   while (queue.length) {
     const at = queue.pop();
-    for (const next of [at - 1, at + 1, at - P.PK_SIZE, at + P.PK_SIZE]) if (walk[next] === 1 && !seen.has(next)) { seen.add(next); queue.push(next); }
+    for (const next of [at - 1, at + 1, at - P.PK_WIDTH, at + P.PK_WIDTH]) if (!seen.has(next) && pkWalkable(next % P.PK_WIDTH * P.PK_CELL, Math.floor(next / P.PK_WIDTH) * P.PK_CELL)) { seen.add(next); queue.push(next); }
   }
   for (const spawn of P.PK_SPAWNS) assert.ok(seen.has(cell(spawn)), String(spawn));
-  // Nobody can walk to the spectators' ring.
-  assert.equal(seen.has(5 * P.PK_SIZE + 5), false);
+  // The way out of the hall is open on the map, and closed here.
+  const out = [70 * P.PK_CELL, 101 * P.PK_CELL]; assert.equal(walk[cell(out)], 1); assert.equal(pkWalkable(...out), false);
 });
 
 test("room codes ignore case and spaces, and refuse markup", () => {
@@ -345,7 +347,7 @@ test("the service works out hits; allies, protected and distant players stay unh
   assert.ok(c.of("f").some(m => m.c?.some(([from, , shot]) => from === a.p.id && (shot?.e?.includes(P.pkNid(b.p.id)) || shot?.r))));
   // The answer to a browser that fires too early: its real cooldowns.
   assert.ok(Object.values(a.of("wait").at(-1).cooldowns).every(ms => ms > 0));
-  Object.assign(b.p, { x: 1200 + 1000 }); b.p.hp = b.p.mhp; run(8000); a.fight(b); assert.equal(lost(b), 0, "out of range");
+  Object.assign(b.p, { y: 1616 + 1000 }); b.p.hp = b.p.mhp; run(8000); a.fight(b); assert.equal(lost(b), 0, "out of range");
 });
 
 test("firing faster, inventing skills or aiming at an old life does nothing", () => {
@@ -365,7 +367,7 @@ test("the locked player is hit first; out of reach, a skill takes somebody near"
   a.p.levels = {}; // no upgrades that hit several at once
   a.fight(locked, ["atk_sword"]); assert.ok(lost(locked) > 0); assert.equal(lost(near), 0);
   run(3000); for (const c of [near, locked]) c.p.hp = c.p.mhp;
-  locked.p.x = 2000; a.fight(locked, ["atk_sword"]); assert.ok(lost(near) > 0); assert.equal(lost(locked), 0);
+  locked.p.y = 1616 + 800; a.fight(locked, ["atk_sword"]); assert.ok(lost(near) > 0); assert.equal(lost(locked), 0);
 });
 
 test("nobody takes more than the guild war's limit from one attacker", () => {
@@ -389,17 +391,17 @@ test("a fight takes a while, better gear wins it, and a crowd is faster", () => 
 test("walking follows the map: no walls, no leaps, no running ahead", () => {
   const { enter, run, clock } = setup(); const a = enter("A"); run(1000);
   const at = () => [a.p.x, a.p.y], step = (dx, dy) => { clock.at += 85; a.move(a.p.x + dx, a.p.y + dy); };
-  Object.assign(a.p, { x: 1200, y: 560, moveCredit: 48, lastMove: clock.at });
-  step(20, 0); assert.deepEqual(at(), [1220, 560]);
-  const start = a.p.x; for (let i = 0; i < 40; i++) step(60, 0);
-  assert.ok(a.p.x - start <= 220 + 40 * 85 * .55, "no faster than the guild war allows"); assert.ok(pkWalkable(a.p.x, a.p.y));
+  Object.assign(a.p, { x: 2000, y: 1616, moveCredit: 48, lastMove: clock.at });
+  step(20, 0); assert.deepEqual(at(), [2020, 1616]);
+  let far = 0; for (let i = 0; i < 40; i++) { const { x } = a.p; step(x > 2200 ? -60 : 60, 0); far += Math.abs(a.p.x - x); }
+  assert.ok(far > 200 && far <= 220 + 40 * 85 * .55, `no faster than the guild war allows: ${far}`); assert.ok(pkWalkable(a.p.x, a.p.y));
   // A leap is refused and the browser is told where it really is.
-  Object.assign(a.p, { x: 1200, y: 560 }); clock.at += 1000; a.move(2000, 1300); assert.deepEqual(at(), [1200, 560]); assert.deepEqual(a.of("put").at(-1), { t: "put", x: 1200, y: 560 });
+  Object.assign(a.p, { x: 2000, y: 1616 }); clock.at += 1000; a.move(2800, 2600); assert.deepEqual(at(), [2000, 1616]); assert.deepEqual(a.of("put").at(-1), { t: "put", x: 2000, y: 1616 });
   // From every spawn point outwards: never into a wall, whatever is asked for.
   for (const [x, y] of P.PK_SPAWNS) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1]]) {
     Object.assign(a.p, { x, y }); for (let i = 0; i < 60; i++) { clock.at += 400; a.move(a.p.x + dx * 150, a.p.y + dy * 150); assert.ok(pkWalkable(a.p.x, a.p.y)); }
   }
-  for (const [x, y] of [[0, 0], [2559, 2559], [-5, 5], [1e9, 5]]) { a.move(x, y); assert.ok(pkWalkable(a.p.x, a.p.y)); }
+  for (const [x, y] of [[0, 0], [11007, 7423], [-5, 5], [1e9, 5], [2250, 3240]]) { a.move(x, y); assert.ok(pkWalkable(a.p.x, a.p.y)); }
 });
 
 test("a defeat gives a point, and the guild war's wait grows with every one", () => {
@@ -436,7 +438,7 @@ test("healing is the service's too, and reaches the team only", () => {
 
 test("a dropped player keeps HP, gear and score; leaving a fight counts as a defeat", () => {
   const { arena, enter, run, gather } = setup();
-  const a = enter("A"), b = enter("B"), c = enter("C"); gather(a, b); Object.assign(c.p, { x: 1950, y: 1300 });
+  const a = enter("A"), b = enter("B"), c = enter("C"); gather(a, b); Object.assign(c.p, { x: 2800, y: 2600 });
   a.fight(b); const mhp = b.p.mhp;
   arena.leave(b.p); run(1000);
   assert.ok(b.p.room.players.has(b.p.id), "still on the map"); assert.ok(a.of("f").at(-1));
@@ -475,7 +477,7 @@ function dash(a, clock, each = () => {}) {
   let far = 0; const from = clock.at; a.p.moveCredit = 0; a.p.lastMove = from;
   while (clock.at - from < 10000) {
     clock.at += P.PK_SEND_MS; each();
-    for (const step of [80, 60, 40, 30, 20, 10, 5]) { const { x, y } = a.p, dx = x > 1200 ? -step : step; a.move(x + dx, y); if (a.p.x !== x) { far += step; break; } }
+    for (const step of [80, 60, 40, 30, 20, 10, 5]) { const { x, y } = a.p, dx = x > 2200 ? -step : step; a.move(x + dx, y); if (a.p.x !== x) { far += step; break; } }
   }
   return far / 10;
 }
@@ -490,11 +492,11 @@ test("nobody walks faster than the character does in the game", () => {
 });
 
 test("a player whose step was refused is put right after a second", () => {
-  const { clock, enter, gather } = setup(), a = enter("A"); gather(a); Object.assign(a.p, { x: 1294, y: 640 });
-  // Behind the obstacle at 1321–1390, nearer than the distance that corrects at once.
-  const step = () => { clock.at += P.PK_SEND_MS; a.move(1425, 640); };
-  for (let i = 0; i < 8; i++) step(); assert.equal(a.p.x, 1294); assert.equal(a.of("put").length, 0);
-  for (let i = 0; i < 8; i++) step(); assert.deepEqual(a.of("put"), [{ t: "put", x: 1294, y: 640 }]);
+  const { clock, enter, gather } = setup(), a = enter("A"); gather(a); Object.assign(a.p, { x: 1770, y: 2256 });
+  // Behind the wall at 1792–1823, nearer than the distance that corrects at once.
+  const step = () => { clock.at += P.PK_SEND_MS; a.move(1850, 2256); };
+  for (let i = 0; i < 8; i++) step(); assert.equal(a.p.x, 1770); assert.equal(a.of("put").length, 0);
+  for (let i = 0; i < 8; i++) step(); assert.deepEqual(a.of("put"), [{ t: "put", x: 1770, y: 2256 }]);
 });
 
 test("a browser that ignores a slow is held to it; a stun stops skills, not walking", () => {

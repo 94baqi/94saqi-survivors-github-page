@@ -10777,13 +10777,14 @@ function modNpcContext(characterId, back, solo, getParty) {
 // A MOD's own battle map: the ordinary battle runtime with the saved character,
 // their gear, cards, talents and pet. Nothing is written back to the save.
 // startSkills: false leaves out the skills that talents grant at the start of a run.
+// mood and areas: the light and the minimap sections, as in a stage. Both are optional.
 // mount(game, native) returns the running scene; see docs/extensions.md.
-async function launchModScene(characterId, back, {map, bgm, target, loading, title, startSkills=true, mount}) {
+async function launchModScene(characterId, back, {map, bgm, mood, areas, target, loading, title, startSkills=true, mount}) {
   if (!isStandaloneGame() || W || X0 || towerDefense || standalonePartyLaunch || cloudPlayBlocked) return false;
   const saved=st(characterId);
   if (!saved || saved.dev || !re.manifest.maps[map]) return false;
   const hero=structuredClone(saved.job==="novice" ? {...saved, job:"swordsman"} : saved);
-  const stage={map, bgm, modScene:true, runLength:1e9, bosses:[], jobExp:0, charExp:0, mobExp:0,
+  const stage={map, bgm, mood, areas, modScene:true, runLength:1e9, bosses:[], jobExp:0, charExp:0, mobExp:0,
     waves:[{from:0, to:1e9, pool:[target], perSecond:0, maxAlive:0}]};
   X0=true;
   let game;
