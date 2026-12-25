@@ -16,7 +16,8 @@ export const TURTLE_MONSTERS = [
     ranged: { range: 340, cd: 4.4, warn: 0, windup: .35, radius: 0, fx: "fx_fireball", arrow: 380 } },
   { id: "freezer", name: "Freezer", level: 88, hp: 4_300_000, speed: 118, damage: 162, exp: 2150, radius: 34, scale: 1.6, boss: "mini" },
   { id: "assulter", name: "Assulter", level: 89, hp: 5_200_000, speed: 130, damage: 185, exp: 2650, radius: 34, scale: 1.6, boss: "mini" },
-  { id: "turtle_general", name: "Turtle General", level: 90, hp: 12_500_000, speed: 126, damage: 245, exp: 6800, radius: 40, scale: 1.6, boss: "mvp", lootRolls: 2 },
+  { id: "turtle_general", name: "Turtle General", level: 90, hp: 12_500_000, speed: 126, damage: 245, exp: 6800, radius: 40, scale: 1.6, boss: "mvp", lootRolls: 2,
+    preload: ["fx_waterball"] },
 ];
 
 export const TURTLE_TRAITS = {
