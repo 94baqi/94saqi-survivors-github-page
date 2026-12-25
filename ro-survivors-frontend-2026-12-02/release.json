@@ -9,6 +9,16 @@
     "[改善] 切換裝置：手機切到背景或鎖屏後回來，會自動繼續遊戲。換到另一台裝置時也會自動接手，不再一直跳出提示視窗。",
     "[修正] 雲端存檔：修正建立第 16 個角色後，整個帳號停止雲端同步的問題。"
   ],
+  "translations": {
+    "pt-BR": [
+      "[Novo] Ilha das Tartarugas (T4, Nv. 84–90): derrote o Faraó na Masmorra da Esfinge B5 e alcance 690 de GS para enfrentar o General Tartaruga a sós ou em grupo.",
+      "[Ajuste] Bomba Ácida: agora mira primeiro nos chefes ao alcance e depois nos elites, em vez de sempre ir para o monstro mais próximo. O dano total aumentou cerca de 68% contra chefes e 20% contra os demais inimigos. O dano na Guerra de Clãs não mudou.",
+      "[Ajuste] Lança Bumerangue e Perfurar: agora exigem uma lança de uma ou duas mãos. Essas habilidades não aparecem mais para quem usa espada.",
+      "[Correção] Lança Bumerangue: a lança não voa mais de lado. Agora a ponta acompanha a direção do voo.",
+      "[Melhoria] Troca de dispositivo: ao voltar ao jogo depois de deixá-lo em segundo plano ou bloquear a tela do celular, a partida continua automaticamente. Ao trocar de dispositivo, o novo também assume a sessão automaticamente, sem abrir avisos o tempo todo.",
+      "[Correção] Save na nuvem: criar o 16º personagem não interrompe mais a sincronização de toda a conta."
+    ]
+  },
   "history": [
     {
       "version": "2.9.0",
