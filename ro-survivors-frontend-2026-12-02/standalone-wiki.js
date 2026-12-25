@@ -5,6 +5,15 @@ const pageSize = 36;
 export const fold = value => value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const escape = text => text.replace(/[&<>"]/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;"})[c]);
 
+const entryTitle = (node, page) => (node.dataset.wkEntry || node.querySelector(".box-title,b")?.textContent || page.name()).trim();
+
+// Titles repeat across jobs and tabs, so the key narrows them down.
+function findEntry(root, page, {target, entry}) {
+  const keyed = node => node.closest("[data-wk-key]")?.dataset.wkKey.split(" ").includes(target);
+  return entry && [...root.querySelectorAll(entrySelector)].find(node => entryTitle(node, page) === entry && (!target || keyed(node)))
+    || target && [...root.querySelectorAll("[data-wk-key]")].find(node => node.dataset.wkKey.split(" ").includes(target)) || null;
+}
+
 export function findWikiMatches(index, query) {
   const terms = [...new Set(fold(query).split(/\s+/).filter(Boolean))];
   if (!terms.length) return [];
@@ -42,9 +51,8 @@ function indexPages(sections) {
       if (block) blocks.get(block).push(node.data);
     }
     entries.forEach((node, position) => {
-      const title = node.dataset.wkEntry || node.querySelector(".box-title,b")?.textContent || page.name();
       const body = blocks.get(node).join(" ").replace(/\s+/g, " ").trim();
-      if (body) add(title.trim(), body, position);
+      if (body) add(entryTitle(node, page), body, position);
     });
   }
   return rows;
@@ -78,7 +86,7 @@ function highlight(root, query) {
   }
 }
 
-export function openWiki({ sections, groups, translate: tr, initial, close }) {
+export function openWiki({ sections, groups, translate: tr, initial, target, entry, close }) {
   const root = document.getElementById("wiki");
   const get = id => root.querySelector("#wk-" + id);
   const nav = get("nav"), detail = get("detail"), search = get("search"), select = get("select");
@@ -173,7 +181,7 @@ export function openWiki({ sections, groups, translate: tr, initial, close }) {
       detail.innerHTML = page.render();
       page.bind?.(detail);
       const target = state.position >= 0 ? detail.querySelectorAll(entrySelector)[state.position]
-        : state.target ? [...detail.querySelectorAll("[data-wk-key]")].find(el => el.dataset.wkKey.split(" ").includes(state.target)) : null;
+        : findEntry(detail, page, state);
       const pane = state.pane ?? target?.closest("[data-pane]")?.dataset.pane;
       if (pane) detail.querySelector(`[data-pane-tab="${CSS.escape(pane)}"]`)?.click();
       if (state.filter) detail.querySelector(`[data-filter="${state.filter}"]`)?.click();
@@ -230,7 +238,7 @@ export function openWiki({ sections, groups, translate: tr, initial, close }) {
     }
   }, {capture:true, signal:listeners.signal});
   listen(get("close"), "click", close);
-  show({id:pages.has(initial) ? initial : "home"});
+  show(pages.has(initial) ? {id:initial, target, entry} : {id:"home"});
   return () => {
     listeners.abort();
     clearTimeout(timer);
