@@ -36,7 +36,8 @@ test("Brazilian release notes retain the original order, badges and item counts"
   assert.match(pt, /- Original/);
   assert.equal(news.standaloneTodayReleases().length, 2);
   assert.equal(news.standaloneReleaseNotes("zh-TW"), original);
-  assert.equal(news.standaloneReleaseNotes("en"), original);
+  // No English lines yet: the heading and date follow the language, the notes stay in Chinese.
+  assert.match(news.standaloneReleaseNotes("en"), /^## 2\.6\.0 — 22 December 2026\n\n### What's new\n\n- \[新增\]/);
 });
 
 test("only the published admin gift is translated and its links and reward are unchanged", () => {
