@@ -250,10 +250,15 @@ try {
     await b.shot("locked");
     const aimed = await b.page.evaluate(() => { const g = window.pkTest.world(); return [g.nearestEnemies(1, 600)[0], g.priorityEnemies(1, 600)[0], g.priorityEnemiesOrVisible(1, 600)[0], g.randomEnemiesOrVisible(1, 600)[0], g.randomVisibleEnemies(1)[0], g.clusterSpot(90).e, g.clusterTargets(1, 90)[0], g.strongestVisibleEnemies(1)[0], g.nearestEnemy(600), g.clusterTarget()].map(e => e.nid); });
     assert.deepEqual(aimed, Array(10).fill(pkNid(seat("獵人丙").id)));
+    // A skill keeps the target its cast began with: let those from before the lock finish.
+    await b.page.evaluate(async () => { const g = window.pkTest.world(), begun = [...g.casts]; while (begun.some(cast => g.casts.includes(cast))) await new Promise(resolve => setTimeout(resolve, 30)); });
+    await b.page.waitForTimeout(300);
     log.length = casts.length = 0;
     await until(() => casts.filter(cast => cast.from === "巫師乙").length >= 12, 40000);
     const aims = casts.filter(cast => cast.from === "巫師乙"); console.log("wizard casts, hunter locked:", aims.map(cast => `${cast.skill}>${cast.to}@${cast.away}`).join(" "));
-    assert.deepEqual([...new Set(aims.map(cast => cast.to))], ["獵人丙"]);
+    // The hunter backs away, out of Napalm Beat's 380: that one may take somebody near instead.
+    const reached = aims.filter(cast => cast.skill !== "napalm" || cast.away <= 380); assert.ok(reached.length >= 8, String(reached.length));
+    assert.deepEqual([...new Set(reached.map(cast => cast.to))], ["獵人丙"]);
     await until(() => log.some(hit => hit.from === "巫師乙" && hit.to === "獵人丙"), 10000);
     // The browser reports steps and wishes. No damage, no HP, no healing.
     assert.deepEqual([...sent].filter(key => !["move:f,life,t,x,y", "move:a,f,life,t,x,y"].includes(key)), []);
