@@ -70,6 +70,51 @@ test("the numbers the Wiki does not print come from the game itself", async () =
   assert.ok(passage(`news:version-${release.version}`).includes(release.changes.at(-1)));
 });
 
+test("what bosses do was measured from the game's own skills", async () => {
+  const skills = passage("monsters:turtle_general-skills");
+  const { SHELL_SPIN, WEAPON_BREAK } = await import("../ro-survivors-frontend-2026-12-02/standalone-turtle-island.js");
+  assert.match(skills, new RegExp(`龜甲迴旋：冷卻 9 秒；3 道直線（.*寬 ${Number((SHELL_SPIN.width / 32).toFixed(1))} 格）.*攻擊力 ${SHELL_SPIN.damage} 倍`));
+  assert.match(skills, new RegExp(`破壞武器：.*傷害 -${Math.round(WEAPON_BREAK.damage * 100)}% ${WEAPON_BREAK.seconds} 秒`));
+  assert.match(skills, /HP 降到一半時會狂暴/);
+  assert.match(skills, /躲法：.*三角形的內側/);
+  const { SUN_RAYS } = await import("../ro-survivors-frontend-2026-12-02/standalone-sphinx.js");
+  assert.match(passage("monsters:pharaoh-skills"), new RegExp(`太陽神光：.*攻擊力 ${SUN_RAYS.damage} 倍`));
+  // No fury before tier 4.
+  assert.doesNotMatch(passage("monsters:baphomet-skills"), /狂暴/);
+  assert.match(passage("monsters:orc_hero-skills"), /HP 降到 60% 時施放「英雄連躍」[^]*HP 降到 30% 時/);
+  assert.ok(corpus.docs.filter(doc => doc.words?.[0].startsWith("招式:")).length > 60);
+});
+
+test("stories, options, experience and messages match the game", async () => {
+  const frontend = new URL("../ro-survivors-frontend-2026-12-02/", import.meta.url), scripts = (await Promise.all(["standalone-biolab-story.js", "standalone-glast-heim-story.js"].map(file => readFile(new URL(file, frontend), "utf8")))).join("");
+  const spoken = passage("stages:biolab_b1-story").split("\n").flatMap(line => /^(?:公主|Haru|Lain|Selene|研究所所長)：(.{6,})$/u.exec(line)?.[1] ?? []);
+  assert.ok(spoken.length > 12);
+  for (const line of spoken) assert.ok(scripts.includes(line), line);
+  assert.match(passage("start:options-graphics"), /限制 FPS：.*發燙/);
+  assert.match(passage("start:options-controls"), /鍵盤與滑鼠：.*Q \/ E：旋轉鏡頭[^]*手機觸控：單指[^]*手把：左搖桿/);
+  // The Wiki prints some of the same steps.
+  const steps = passage("progress:base-exp"), wiki = [...passage("progress:基本等級經驗").matchAll(/Lv：(\d+)；EXP：([\d,]+)/g)];
+  assert.ok(wiki.length > 8);
+  for (const [, level, exp] of wiki) assert.ok(steps.includes(`Lv ${level} 升 ${Number(level) + 1}：${exp}（`), level);
+  for (const doc of corpus.docs.filter(doc => doc.words?.[0].startsWith("訊息:"))) assert.doesNotMatch(doc.text, /https?:|\.com|[\u3040-\u30ff<>$]/u);
+});
+
+test("experience between two levels is added up here, not by the model", () => {
+  const sum = Array.from({ length: 10 }, (_, i) => Math.round(30 * (50 + i) ** 2 * 1.07 ** (50 + i))).reduce((a, b) => a + b);
+  assert.equal(rag.retrieve("從 Lv 50 升到 60 總共要多少經驗")[0].text.split("\n")[0], `基本等級 Base Lv 50 升到 60 總共需要 ${sum.toLocaleString("en-US")} 經驗。`);
+  assert.match(rag.retrieve("職業等級 40 到 50 要多少經驗")[0].text, /^職業等級 Job Lv 40 升到 50 總共需要 [\d,]+ 經驗。/);
+  assert.equal(rag.retrieve("每一級需要多少經驗").filter(doc => doc.id.startsWith("progress:base-exp")).length, 4);
+});
+
+test("personal advice uses the job of the save", () => {
+  const progress = { job: "騎士", level: 60, jobLevel: 40, gearScore: 300 };
+  const ids = question => rag.modelContext({ question, progress }).sources.map(source => source.id);
+  assert.ok(ids("我該換什麼裝備").includes("equip:best-knight"));
+  assert.ok(ids("我的卡片該配什麼").includes("cards:best-knight"));
+  assert.ok(ids("GS 不夠怎麼提升").includes("equip:best-knight"));
+  assert.ok(!ids("巫師推薦什麼裝備").includes("equip:best-knight"));
+});
+
 test("rankings and the element table agree with the entries they summarise", () => {
   const top = passage("monsters:top-exp").split("頭目與 MVP：")[1].trim().split("\n")[0], [, value, name] = /^([\d,]+)：(.+?)（/u.exec(top);
   assert.ok(corpus.docs.some(doc => doc.section === "monsters" && doc.title === name && doc.text.includes(`基礎經驗 ${value.replaceAll(",", "")}`) || doc.title === name && doc.text.includes(`基礎經驗 ${value}`)), top);
@@ -89,7 +134,9 @@ test("rankings and the element table agree with the entries they summarise", () 
 test("a question about a whole kind of thing gets the table for it", () => {
   for (const [question, id] of [["哪些怪怕火", "monsters:weak-fire"], ["不死系的怪有哪些", "monsters:race-undead"], ["加STR的卡片有哪些", "cards:effect-STR"], ["哪隻寵物加傷害", "pets:effect-傷害"],
     ["想堆冷卻要用什麼", "equip:effect-冷卻縮減"], ["神射手可以拿什麼武器", "equip:job-hunter"], ["吉芬原野的MVP什麼時候出現", "stages:geffen-waves"], ["古城掉寶率多少", "stages:glast_heim-loot"],
-    ["傳說裝備掉率多少", "quality:gear-high"], ["PK場怎麼玩", "pvp:pk-arena"], ["哥布靈防衛戰怎麼玩", "special:goblin-defense"], ["2.9.0改了什麼", "news:version-2.9.0"], ["哪個怪經驗最多", "monsters:top-exp"], ["血最多的王", "monsters:top-hp"],
+    ["傳說裝備掉率多少", "quality:gear-high"], ["PK場怎麼玩", "pvp:pk-arena"], ["哥布靈防衛戰怎麼玩", "special:goblin-defense"], ["2.9.0改了什麼", "news:version-2.9.0"], ["巴風特有哪些招式", "monsters:baphomet-skills"], ["烏龜將軍怎麼躲", "monsters:turtle_general-skills"], ["雄壯幽靈劍士怎麼打", "monsters:mighty_raydric-skills"],
+    ["騎士推薦什麼裝備", "equip:best-knight"], ["巫師該用什麼卡片", "cards:best-wizard"], ["金字塔帶什麼屬性", "stages:pyramid-tactics"], ["從50升到60要多少經驗", "progress:base-exp"], ["手機會發燙怎麼辦", "start:options-graphics"],
+    ["主線劇情在講什麼", "stages:orc_village-story"], ["坦克姿態是什麼", "special:raid-roles"], ["神槍手推薦什麼卡片", "cards:best-gunslinger"], ["舞孃推薦什麼武器", "equip:best-bard"], ["黑暗之王會召喚什麼", "monsters:dark_lord-skills"], ["哪個怪經驗最多", "monsters:top-exp"], ["血最多的王", "monsters:top-hp"],
     ["攻擊力最高的武器", "equip:top-atk"], ["屬性相剋表", "monsters:elements"], ["古城騎士團哪些怪會掉好裝備", "stages:gl_knt01-loot"], ["T4最好的弓攻擊多少", "equip:1702"], ["迴避流刺客要怎麼配裝", "equip:effect-迴避"], ["波利卡片掉寶率多少", "cards:4001"]])
     assert.ok(rag.retrieve(question).slice(0, 3).some(doc => doc.id === id), `${question}: ${rag.retrieve(question).map(doc => doc.id)}`);
   assert.match(rag.retrieve("最近更新了什麼")[0].id, /^news:version-/);
@@ -98,6 +145,38 @@ test("a question about a whole kind of thing gets the table for it", () => {
   // The model's limit on what it reads is 24,000 characters.
   for (const name of ["巫師", "騎士", "獵人", "冷豔舞姬"]) for (const question of [`${name}推薦點哪些天賦`, `${name}用什麼武器和裝備好，加傷害的`])
     assert.ok(JSON.stringify(rag.modelContext({ question }).sources).length < 20000, question);
+});
+
+test("drop, party and guild war rules carry the game's own numbers", async () => {
+  const game = "../ro-survivors-frontend-2026-12-02/", { ABYSS_LEVELS } = await import(game + "standalone-abyss-lake.js"), { TOWN_PLAZA_LAYOUT, TOWN_ARRIVAL } = await import(game + "standalone-town-services.js");
+  for (const { name, loot, hp, boss } of ABYSS_LEVELS) assert.ok(new RegExp(`^${name}（.+掉落機率 ×${loot}[；，].+小怪 HP ×${hp}、頭目 HP ×${boss}、`, "mu").test(passage("online:raid-levels")), name);
+  const main = await readFile(new URL(game + "build/main-B5fPZH1M.js", import.meta.url), "utf8");
+  const party = [...passage("online:rules").matchAll(/^(\d) 人：怪物數量 ×([\d.]+)，小怪 HP ×([\d.]+)，頭目 HP ×([\d.]+)/gmu)].map(([, ...values]) => values.map(Number));
+  assert.deepEqual(party.map(([players]) => players), [2, 3]);
+  for (const [, count, hp, boss] of party) assert.ok(main.includes(`{count:${count},hp:${hp},boss:${boss}`.replace("0.", ".")), `${count} ${hp} ${boss}`);
+  // Where everyone stands, seen from the arrival point.
+  const people = passage("plaza:npcs"), smith = TOWN_PLAZA_LAYOUT.smith, up = Math.round(TOWN_ARRIVAL.y - smith.y);
+  assert.match(people, new RegExp(`^鐵匠忽克連：.*南門：右 ${Math.round(smith.x)} 格、往上 ${up} 格`, "mu"));
+  for (const name of ["遠征隊長", "造型師", "郵差", "PK 場管理員", "圖書館員", "塔之守護者"]) assert.match(people, new RegExp(`^${name}：.+南門`, "mu"), name);
+  for (const job of ["騎士", "祭司", "獵人", "巫師", "刺客", "鐵匠", "拳聖", "忍者", "神槍手"]) assert.ok(corpus.docs.some(doc => doc.words?.includes(`公會戰職業:${job}`)), job);
+  assert.ok(!corpus.docs.some(doc => /守城 MVP 名單/.test(doc.text)), "what the game has not opened yet stays out");
+});
+
+test("a monster can be asked about by its looks, and a thing by the stage that drops it", async () => {
+  const looks = JSON.parse(await readFile(new URL("../scripts/guide-looks.json", import.meta.url), "utf8"));
+  const met = new Set(corpus.docs.filter(doc => /^monsters:look-/.test(doc.id)).flatMap(doc => [...doc.text.matchAll(/^(?:頭目 )?(.+?)【/gmu)].map(([, name]) => name)));
+  // A new monster has no picture description yet. This says so without stopping the build.
+  const missing = [...new Set(corpus.docs.filter(doc => doc.section === "monsters" && doc.key && !doc.words && !looks[doc.key]).map(doc => doc.title))].filter(name => !met.has(name));
+  assert.ok(missing.length < 12, `guide-looks.json has no entry for ${missing}`);
+  const first = question => rag.retrieve(question)[0], names = question => [...(first(question)?.text ?? "").matchAll(/^(?:頭目 )?(.+?)【/gmu)].map(([, name]) => name);
+  for (const question of ["綠色的龍的裝備", "綠色的龍掉什麼", "綠龍在哪"]) assert.deepEqual(names(question), ["小龍", "綠貝勒斯"], question);
+  const gear = passage("monsters:ferus_green"); assert.match(first("綠色的龍的裝備").text, /綠貝勒斯【.+龍的呼吸/u); assert.match(gear, /龍的呼吸/);
+  assert.ok(names("像蜘蛛的怪在哪").length > 0); assert.deepEqual(names("那隻騎馬的黑騎士是誰"), ["深淵騎士"]);
+  // Real names and things that are not monsters are left alone.
+  for (const question of ["紅蝙蝠掉什麼", "紅色藥水", "綠貝勒斯掉什麼", "黑暗之王掉什麼", "紅色的弓"]) assert.ok(!rag.retrieve(question).some(doc => doc.words?.includes("外觀:")), question);
+  for (const [question, id] of [["掉卡率怎麼提升", "run:drop-rules"], ["掉裝率怎麼算", "run:drop-rules"], ["組隊掉寶會變少嗎", "online:rules"], ["組隊經驗怎麼分", "online:rules"], ["噩夢難度掉率", "online:raid-levels"], ["哪裡可以染髮", "plaza:npcs"],
+    ["精煉要找誰", "plaza:npcs"], ["所有NPC的位置", "plaza:npcs"], ["每個寶物哪一關有掉", "equip:where"], ["工會戰怎麼打", "war:hits"], ["公會戰騎士技能", "war:skills-knight"], ["工會戰治療職業怎麼玩", "war:skills-priest"], ["為什麼我一直刷不到卡片", "run:drop-rules"], ["公會戰武器插什麼卡", "war:cards-weapon"]])
+    assert.ok(rag.retrieve(question).slice(0, 4).some(doc => doc.id === id), `${question}: ${rag.retrieve(question).map(doc => doc.id)}`);
 });
 
 test("long entries are split, ranks are merged and repeated names stay apart", () => {

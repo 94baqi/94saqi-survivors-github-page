@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { extraDocs, gameData } from "./guide-data.mjs";
+import { bossSkills, extraDocs, gameData, pageInput } from "./guide-data.mjs";
 
 const root = new URL("../", import.meta.url);
 const target = new URL("server/guide-corpus.json", root);
@@ -198,6 +198,8 @@ export function buildCorpus(chinese, english, data, extra = []) {
   for (const { id, text, ...doc } of extra) // One update holds many unrelated changes.
     split(text, doc.history ? 400 : longest).forEach((part, i) => docs.push({ id: i ? `${id}#${i}` : id, ...doc, text: part }));
   if (new Set(docs.map(doc => doc.id)).size !== docs.length) throw Error("Two passages share an id");
+  const broken = docs.find(doc => /undefined|NaN|\[object/.test([doc.title, doc.text, ...doc.words ?? []].join("\n")));
+  if (broken) throw Error(`A value is missing in ${broken.id}`);
   const chapters = Object.fromEntries(docs.toReversed().map(doc => [doc.section, doc.path[0] ?? doc.title]));
   const fingerprint = createHash("sha256").update(JSON.stringify(docs)).digest("hex");
   return { version: 2, source: "wiki", fingerprint, chapters, docs };
@@ -227,13 +229,13 @@ async function read() {
       await page.addInitScript(lang => localStorage.setItem("ro-survivors:settings", JSON.stringify({ lang, muted: true })), locale);
       await page.route("https://**", route => route.abort());
       await page.route("**/" + bundle, route => route.fulfill({ contentType: "text/javascript", body: main +
-        '\nwindow.guideWiki=async()=>wikiLibrary((await import("../standalone-wiki-library.js")).createWikiLibrary);\nwindow.guideData=' + gameData }));
+        '\nwindow.guideWiki=async()=>wikiLibrary((await import("../standalone-wiki-library.js")).createWikiLibrary);\nwindow.guideData=' + gameData + '\nwindow.guideBosses=' + bossSkills }));
       await page.goto(url, { waitUntil: "domcontentloaded" });
       await page.waitForFunction(() => window.guideWiki && !document.querySelector("#sp-play").disabled, null, { timeout: 120000 });
-      return { entries: await page.evaluate(readWiki, selector), data: locale === "zh-TW" && await page.evaluate(() => window.guideData()) };
+      return { entries: await page.evaluate(readWiki, selector), data: locale === "zh-TW" && await page.evaluate(input => ({ ...window.guideData(input), bosses: window.guideBosses() }), await pageInput(main)) };
     }));
-    const [{ data }] = opened;
-    return buildCorpus(...opened.map(({ entries }) => entries), data, await extraDocs(data));
+    const [{ data, entries }] = opened;
+    return buildCorpus(...opened.map(({ entries }) => entries), data, await extraDocs(data, entries));
   } finally {
     await browser?.close();
     server.kill("SIGTERM");

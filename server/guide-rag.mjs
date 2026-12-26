@@ -105,6 +105,8 @@ export function createGuideRag(corpus) {
   const rarity = token => { const n = frequencies.get(token) ?? 0; return Math.log(1 + (rows.length - n + .5) / (n + .5)); };
   // "弓箭手 → 獵人 → 神射手": every name of a line, and the chapters' name for it.
   const lines = corpus.docs.filter(doc => doc.section === "jobs" && doc.title.includes("→")).map(doc => doc.title.split("→").map(name => name.trim()));
+  // Ninja and gunslinger have no second job.
+  for (const { title, key } of corpus.docs.filter(doc => doc.section === "jobs" && doc.key)) if (!lines.flat().some(name => title.includes(name)) && !title.includes("→")) lines.push([title]);
   const jobNames = [...new Set(lines.flat())].sort((a, b) => b.length - a.length);
   const lists = createGuideLists(corpus, jobNames, lines);
   const updates = corpus.docs.filter(doc => doc.history), versions = [...new Set(updates.map(doc => doc.title))];
@@ -125,6 +127,7 @@ export function createGuideRag(corpus) {
   const known = corpus.docs.map(doc => doc.title + " " + doc.text).join("\n");
 
   function retrieve(question) {
+    question = question.replaceAll("工會", "公會");
     const intent = guideTopicIntent(question);
     if (intent) {
       // Written explanations come first; keyed rows are single items.
@@ -141,7 +144,9 @@ export function createGuideRag(corpus) {
       return updates.filter(doc => versions.slice(0, 3).includes(doc.title)).map(doc => ({ ...doc, score: 20 }));
     const version = asksUpdates && /(?<![\d.])\d+\.\d+(?:\.\d+)?/u.exec(question)?.[0], noted = version && updates.filter(doc => doc.title.split(/[\s（]/u).includes(version));
     if (noted?.length) return noted.map(doc => ({ ...doc, score: 20 }));
-    const group = lists.group(question), jobs = jobEvidence(question), named = lists.tables(question);
+    const group = lists.group(question), named = lists.tables(question), has = word => named.some(doc => doc.words?.some(item => item.startsWith(word)));
+    // The guild war has its own numbers for every job. A run's would only confuse.
+    const jobs = has("公會戰職業:") ? [] : jobEvidence(question), pictured = has("外觀:");
     // A table is short; a whole job's skills already fill most of what the model may read.
     const together = [...new Map([...jobs, ...group, ...(jobs.length ? named.slice(0, 2) : named)].map(doc => [doc.id, doc])).values()];
     // "掉寶率" is the drop rate of a thing that is named, or else the player's own stat.
@@ -154,7 +159,7 @@ export function createGuideRag(corpus) {
     const boosted = new Set(themes.filter(([pattern]) => pattern.test(question)).flatMap(([, sections]) => sections));
     const scored = [];
     for (const { doc, counts, length, names } of rows) {
-      if (doc.history && !asksUpdates) continue;
+      if (doc.history && !asksUpdates || doc.words?.includes("外觀:") || pictured && doc.section === "monsters") continue;
       let score = 0, matched = 0;
       for (const token of query) {
         const n = counts.get(token);
@@ -256,14 +261,16 @@ export function createGuideRag(corpus) {
       if (!save || needed.some(([pattern, key]) => pattern.test(question) && !(key in save)))
         return { status: "unknown", answer: "目前讀不到這項角色資料。請先選角色進入廣場或南門，再找圖書館員打開 Wiki 發問。", sources: [] };
     }
-    const sources = retrieve(question).map(({ id, section, title, path, key, entry, text }) => ({ id, section, title, path, ...(key ? { key } : {}), entry, text }));
+    // "What should I wear" is a question about the player's own job.
+    const own = save?.job && !jobNames.some(name => question.includes(name)) && /我|自己|\bgs\b|裝備分數|裝分/iu.test(question) && /裝|卡片|武器|防具|飾品|天賦|技能|配點|分數|\bgs\b/iu.test(question) && (wantsAdvice(question) || /不夠|不足|提升|提高|換|什麼/u.test(question));
+    const sources = retrieve(own ? `${question} ${save.job}` : question).map(({ id, section, title, path, key, entry, text }) => ({ id, section, title, path, ...(key ? { key } : {}), entry, text }));
     if (!personal && !sources.length) return { status: "unknown", answer: UNKNOWN, sources: [], scopeCheck: true };
     const summary = personal ? summarize(question, save) : "";
     if (save && (personal || sources.length)) {
       const { stages, resources, ...rest } = save;
       const details = { ...rest, ...(stages && asksStages ? { stages } : {}), ...(resources && personal ? { resources: resources.slice(0, 40) } : {}) };
-      const own = { id: "save:current", section: "save", title: "目前角色存檔", path: [], text: [summary, JSON.stringify(details)].filter(Boolean).join("\n") };
-      sources[personal ? "unshift" : "push"](own);
+      const current = { id: "save:current", section: "save", title: "目前角色存檔", path: [], text: [summary, JSON.stringify(details)].filter(Boolean).join("\n") };
+      sources[personal ? "unshift" : "push"](current);
     }
     return { status: "answered", sources, summary, intent: guideTopicIntent(question), corpusVersion: corpus.fingerprint };
   }
