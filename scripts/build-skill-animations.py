@@ -22,7 +22,7 @@ brandish brandish2 pierce spearboomerang autocounter bowling shield_charge holy_
 firepillar firepillarbomb stormgust storm_min lord claymore sandman sanctuary safetywall
 benedictio magnus impositio magnificat sonicblow venomdust strip_weapon steal_coin
 weaponperfection asum melt freezing lexaeterna gloria poisonreact poisonreact_1st
-strip_armor black_hammerfall
+strip_armor black_hammerfall mvp
 """.split()}
 SOURCES["soulburn"] = "소울번"
 for name in ("solar_burst", "fullmoon_kick", "newmoon_kick", "falling_star"):
@@ -43,8 +43,9 @@ def texture(client, source, cache):
     if source in cache:
         return cache[source]
     image = client.image(source, transparent=source.lower().endswith(".bmp"))
-    if source.lower().endswith(".bmp"):
-        # STR bitmaps contain brightness on black. Store the equivalent straight
+    if source.lower().endswith(".bmp") and source.lower() != "data/texture/effect/mvp.bmp":
+        # The MVP lettering uses magenta transparency and normal blending.
+        # Other STR bitmaps contain brightness on black. Store the equivalent straight
         # colour and opacity for the renderer's premultiplied blending.
         rgba = np.array(image)
         rgb = rgba[:, :, :3].astype(np.uint16)
@@ -98,6 +99,7 @@ def main():
     client = Client(args.source.resolve())
     OUTPUT.mkdir(parents=True, exist_ok=True)
     cache = {}
+    (ASSETS / "sounds/st_mvp.wav").write_bytes(client.read("data/wav/effect/st_mvp.wav"))
     for name, source in SOURCES.items():
         data = convert(client, f"data/texture/effect/{source}.str", cache)
         dst = OUTPUT / f"{name}.json"
