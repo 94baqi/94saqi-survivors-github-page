@@ -1,6 +1,7 @@
 // Spanish interface text, keyed by the source string passed to uiText().
 // Loaded by standalone-ui-text.js when this language is selected.
 export default {
+  "反射傷害": "Daño reflejado",
   "」？": "”?",
   "」。": "”.",
   "你沒有這項權限。": "No tienes permiso para hacer eso.",

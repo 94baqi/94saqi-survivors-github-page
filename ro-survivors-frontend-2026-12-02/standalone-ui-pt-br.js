@@ -1,6 +1,7 @@
 // Brazilian Portuguese interface text, keyed by the source string passed to uiText().
 // Loaded by standalone-ui-text.js when this language is selected.
 export default {
+  "反射傷害": "Dano refletido",
   // Guilds
   "」？": "”?",
   "」。": "”.",
