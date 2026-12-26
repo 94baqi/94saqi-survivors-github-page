@@ -11297,7 +11297,7 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
     if(group?.room.trip?.stage===ABYSS_RAID){const {pace,raid}=group.room.trip.diff;abyssPick={pace,raid};}
     const levelNote=()=>{
       const {note,hp,boss,damage,loot,rolls,blink}=ABYSS_LEVELS[abyssPick.raid];
-      return uiText("{0} · 小怪 HP ×{1} · 頭目 HP ×{2} · 小怪傷害 ×{3} · 頭目傷害 ×{4} · 掉率 ×{5}",uiText(note),hp,boss,damage,damage*ABYSS_BOSS_HIT,loot)
+      return uiText("{0} · 小怪 HP ×{1} · 頭目 HP ×{2} · 小怪傷害 ×{3} · 頭目傷害 ×{4} · 戰利品 ×{5}",uiText(note),hp,boss,damage,damage*ABYSS_BOSS_HIT,loot)
         + (rolls?uiText(" · 頭目多判定 {0} 次掉寶",rolls):"") + (blink?uiText(" · 每隻頭目都會瞬移"):"");
     };
     const choices=(key,values)=>`<div class="diff-bank"><div class="seg">${values.map(([value,label])=>`<button type="button" class="ro-btn small${abyssPick[key]===value?" active":""}" aria-pressed="${abyssPick[key]===value}" data-raid-${key}="${value}">${label}</button>`).join("")}</div></div>`;
