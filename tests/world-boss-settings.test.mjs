@@ -230,7 +230,7 @@ test("closed views suppress old times and HP, a timed manual reopening replaces 
   set(boss,{enabled:false},"at",noon+5*minute);
   set(boss,{enabled:true,schedule:"manual",duration:20},"at",noon+10*minute);
   assert.equal(boss.view().next,noon+10*minute);
-  assert.match(worldBossTickerText(boss.view(),now,zh),/副本王：蟻后出現中.*即將關閉.*12:05/);
+  assert.match(worldBossTickerText(boss.view(),now,zh),/副本王：皮里恩出現中.*即將關閉.*12:05/);
   now=noon+5*minute;
   const closed=boss.view();
   assert.equal(closed.disabled,true);
@@ -399,4 +399,46 @@ test("a pool that grows with the hunters keeps its share, and calibrates one hun
   assert.deepEqual([s.adaptivePart,s.pool,s.adaptive],[25000,25000,90000]);
   now=noon+120*minute;
   assert.equal(boss.view().event.max,25000);
+});
+
+test("a hunt with its prizes turned off gives no last hit item and no contribution reward",t=>{
+  let now=noon+minute;
+  const file=fileFor(t),make=()=>createWorldBoss({file,now:()=>now,firstPool:500,random:()=>.05});
+  let boss=make();
+  assert.equal(read(boss).rules.prizes,true);
+  assert.ok(!("prizes" in boss.view().event),"nothing new on the wire while they are on");
+  set(boss,{prizes:false,auto:false,hp:300});
+  boss=make();
+  assert.equal(boss.view().event.prizes,false,"kept over a restart");
+  now+=3000;
+  const eventId=boss.view().event.id,answer=boss.report({...user,seq:1,eventId,points:600});
+  assert.equal(answer.lastHitReward,null);
+  const {event}=boss.view();
+  assert.deepEqual([event.result,event.lastHit.name,event.lastHit.reward,event.prizes],["defeated",user.name,null,false]);
+  const claim=()=>boss.claimRankReward({key:user.key,run:user.run,eventId,claimId:"claim-1"}).status;
+  assert.equal(claim(),"ineligible");
+  // Turning them on again counts from the next hunt: this one stays without.
+  set(boss,{prizes:true});
+  assert.equal(boss.view().event.prizes,false);
+  assert.equal(claim(),"ineligible");
+  assert.deepEqual([boss.history.list(10,0).lastHitStats.draws,boss.history.list(10,0).lastHitStats.unknown],[0,0],"not a draw");
+  now+=60*minute;
+  assert.ok(!("prizes" in boss.view().event));
+  now+=3000;
+  assert.equal(boss.report({...user,seq:2,points:600}).lastHitReward,4121);
+});
+
+test("only a yes or no is taken for the prizes, and older dashboards leave them as they are",()=>{
+  const boss=createWorldBoss({now:()=>noon+minute});
+  set(boss,{prizes:false});
+  const s=read(boss),{prizes,...older}=s.rules;
+  assert.equal(boss.manage("operator",{mode:"now",rules:{...s.rules,prizes:1},version:s.version}).error,"invalid");
+  assert.equal(boss.manage("operator",{mode:"now",rules:older,version:s.version}).rules.prizes,false);
+});
+
+test("the dungeon page says so when a hunt gives no prizes",()=>{
+  const boss=createWorldBoss({now:()=>noon+minute}),zh=(es,en,tw)=>tw,html=()=>worldBossPanelHtml(boss.view(),{text:zh,escape:String,now:noon+minute});
+  assert.doesNotMatch(html(),/不發放獎品/);
+  set(boss,{prizes:false});
+  assert.match(html(),/測試場次：不發放獎品/);
 });
