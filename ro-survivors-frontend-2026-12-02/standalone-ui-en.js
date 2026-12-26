@@ -1587,7 +1587,7 @@ export default {
   "約五人強度的 2 倍": "About 2× five-player strength",
   "約五人強度的 3 倍": "About 3× five-player strength",
   "約五人強度的 4 倍": "About 4× five-player strength",
-  "{0} · 小怪 HP ×{1} · 頭目 HP ×{2} · 小怪傷害 ×{3} · 頭目傷害 ×{4} · 掉率 ×{5}": "{0} · Monster HP ×{1} · Boss HP ×{2} · Monster damage ×{3} · Boss damage ×{4} · Drop rate ×{5}",
+  "{0} · 小怪 HP ×{1} · 頭目 HP ×{2} · 小怪傷害 ×{3} · 頭目傷害 ×{4} · 戰利品 ×{5}": "{0} · Monster HP ×{1} · Boss HP ×{2} · Monster damage ×{3} · Boss damage ×{4} · Loot ×{5}",
   " · 頭目多判定 {0} 次掉寶": " · Extra boss loot rolls: {0}",
   " · 每隻頭目都會瞬移": " · Every boss teleports",
   "{0}（{1}） · {2} 倍速 · {3} 層樓 · 會掉寶，陣亡也能保留": "{0} ({1}) · {2}× speed · {3} floors · Loot is kept even after a defeat",

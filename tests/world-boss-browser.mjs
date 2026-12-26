@@ -699,6 +699,24 @@ try {
     const answer = boss.manage("fixture", { mode: "now", rules: { ...s.rules, ...patch }, version: s.version }); assert.equal(answer.error, undefined); };
   const normal = boss.manage("fixture", { mode: "read" }).rules;
   rules({ prizes: false, auto: false, hp: 300 });
+  // The special dungeon list follows the switch, also for a card that is not chosen.
+  const prizeTags = async (off, name) => {
+    await page.evaluate(() => { const t = window.__wbTest; t.openSpecialDungeons(t.st("wb-test").id, undefined, () => null);
+      document.querySelector("#sd-list").firstElementChild.click(); });
+    const card = page.locator('#sd-list [data-stage="sograt_desert"]'), tags = page.locator(".sd-prizes-off");
+    if (off) { await card.locator(".sd-prizes-off").waitFor({ timeout: 6000 }); assert.equal(await tags.count(), 1); }
+    // Battles started by the hook leave the loading screen up.
+    await card.evaluate(el => { document.querySelector("#loading").classList.add("hidden"); el.click(); });
+    await page.locator("#sd-detail .wb-availability").waitFor({ timeout: 6000 });
+    assert.deepEqual(await tags.allTextContents(), off ? ["暫不發放獎品", "暫不發放獎品"] : []);
+    for (const [label, size] of [["desktop", { width: 1280, height: 900 }], ["phone", { width: 390, height: 844 }]]) {
+      await page.setViewportSize(size); await card.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: fileURLToPath(new URL(`world-boss-${name}-${label}.png`, results)) });
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.evaluate(() => document.querySelector("#sd-close").click());
+  };
+  await prizeTags(true, "prizes-off");
   const note = await page.evaluate(async () => {
     const t = window.__wbTest, c = t.st("wb-test");
     await t.armWorld(c);
@@ -708,7 +726,7 @@ try {
     return { hud: document.querySelector("#wb-hud").textContent, prizes: run.prizes, burrowed: maya.hiddenUntil > w.time,
       chests: w.pickups.filter(p => p.kind === "chest").length, kept: w.pickups.filter(p => ["loot", "card", "egg"].includes(p.kind)).length };
   });
-  assert.match(note.hud, /測試場次：不發放獎品/);
+  assert.match(note.hud, /暫不發放獎品/);
   assert.deepEqual([note.prizes, note.burrowed, note.kept], [false, true, 0]);
   assert.ok(note.chests >= 1, "chests only serve the run, so they stay");
   shift += 3000;
@@ -726,10 +744,11 @@ try {
     return state;
   });
   assert.deepEqual({ ...test, text: "" }, { won: true, same: true, rank: 1, prizes: [null, null, null], failed: false, loot: 0, text: "" });
-  assert.match(test.text, /測試場次：不發放獎品/);
+  assert.match(test.text, /暫不發放獎品/);
   assert.equal(boss.view().event.lastHit.reward, null);
   console.log("Test hunt without prizes:", JSON.stringify(note));
   rules({ prizes: true, auto: normal.auto, hp: normal.hp });
+  await prizeTags(false, "prizes-on");
   jumpToNextHunt();
   // Keep a real run connected while changing the shared HP, then close it
   // through the same administrative operation used in production.

@@ -56,13 +56,13 @@ export function tuningOf(r){
 const minute=60000,day=86400000,taipei=8*3600000;
 const stamp=at=>new Date(at).toISOString().slice(0,16).replace(/[-:T]/g,"");
 
-export function initialBossRules(times,duration,pool,startMinute=0,mode="dungeon"){
+export function initialBossRules(times,duration,pool,startMinute=0,mode="dungeon",prizes=true){
   const interval=Math.max(60,duration);
   return {
     enabled:true,schedule:times==="always"?"repeat":"weekly",
     interval,startMinute:(480+startMinute)%interval,days:127,
     times:times==="always"?["12:00","20:00"]:[...new Set(times)].sort(),
-    duration,auto:true,hp:pool,...initialExtras(mode),
+    duration,auto:true,hp:pool,...initialExtras(mode),prizes,
   };
 }
 const number=(value,min,max)=>Number.isSafeInteger(value)&&value>=min&&value<=max;
