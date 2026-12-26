@@ -1,7 +1,7 @@
 import { uiText } from "./standalone-ui-text.js";
 import {isDuel,DUEL_UI_ENABLED} from "./standalone-duel-protocol.js";
 import {PVP_TRIP,pvpFormat,pvpRules,pvpRulesName,pvpCharacterBattle,PVP_FAIR_UI_ENABLED,PVP_MAP_NAME} from "./standalone-pvp-protocol.js";
-import {openParty, partyErrorText, partyServerURL, savedParty, waitingPartyBattle, subscribeBattleCount} from "./standalone-party-client.js";
+import {openParty, partyErrorText, partyServerURL, savedParty, loadPartyConfig, subscribeBattleCount} from "./standalone-party-client.js";
 import {raidTankOption} from "./standalone-raid-menu.js";
 import {partyStageAllowed, PARTY_WORLD_BOSS_STAGE, isRaidStage, PARTY_LIMIT, RAID_LIMIT, partyOverTrip, PARTY_DEFAULT_TRIP, PARTY_SHARED_BOSS_TRIP, PARTY_PK_ARENA_STAGE, partyHuntTrip, partyDecider, partyRoomLimit, partyRoomMinimum} from "./standalone-party-protocol.js";
 import {consumePartyInvitation,partyInvitationURL} from "./standalone-party-invite.js";
@@ -10,23 +10,12 @@ import {PVP_CHALLENGE_PENDING} from "./standalone-town-pvp-protocol.js";
 const HOME_NOTICE = "戰鬥結束，隊伍仍保留。全員準備後，由隊長再次出發。";
 const escape = value => String(value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 
-const loadPartyConfig=configLoader=>configLoader?configLoader():fetch(new URL("./standalone-party-config.json",import.meta.url)).then(r=>r.json());
-
 // The difficulty picker writes explicit defaults even when the room omitted them.
 // Reapplying the same settings must not clear the other players' ready flags.
 function sameTrip(a,b){
   const defaults={bank:0,easy:0,pick:1,pace:1};
   return a.stage===b.stage&&Object.keys({...a.diff,...b.diff}).every(key=>
     (a.diff[key]??defaults[key])===(b.diff[key]??defaults[key]));
-}
-
-// The central plaza asks this on entry: a party battle this tab dropped out of
-// (a reload, a lost connection) that the south gate can still take it back to.
-export async function waitingStandalonePartyBattle(name,{configLoader=null}={}) {
-  try{
-    const config=await loadPartyConfig(configLoader);
-    return config?.enabled===true ? waitingPartyBattle(config.serverUrl,name) : null;
-  }catch{return null;}
 }
 
 // Extends the native NPC dialog and town action row; no second window system.
