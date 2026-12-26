@@ -5,7 +5,7 @@ import { createWorldBossHistory } from "./world-boss-history.mjs";
 import {
   WORLD_BOSS_FIRST_POOL, WORLD_BOSS_POOL_SCALE, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_DEFAULT_TIMES,
   WORLD_BOSS_DEFAULT_MINUTES, WORLD_BOSS_NOTICE_MINUTES, WORLD_BOSS_NOTICES, WORLD_BOSS_FEED_KEEP, WORLD_BOSS_FEED_SHOWN, WORLD_BOSS_LOW_SHARE, WORLD_BOSS_BURROW_BONUS,
-  worldBossShare, worldBossPhase, worldBossPointLimit, worldBossWholePoints, worldBossWindow, nextWorldBossPool, WORLD_BOSS_CROWD_POINTS, WORLD_BOSS_FIRST_PART, WORLD_BOSS_MIN_PART, worldBossLastHitItem, mayaWorldGear, BOSS_MODES,
+  worldBossShare, worldBossPhase, worldBossPointLimit, worldBossWholePoints, worldBossWindow, nextWorldBossPool, WORLD_BOSS_CROWD_POINTS, WORLD_BOSS_FIRST_PART, WORLD_BOSS_MIN_PART, worldBossLastHitItem, worldBossGear, bossOf, BOSS_MODES,
 } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
 
 // A boss event: one shared pool of hunt points per scheduled hunt. The service
@@ -418,7 +418,7 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
     if (burrowed > 0) say("burrow", at, player, { count: burrowed });
     if (event.left <= 1e-6) {
       event.left = 0;
-      event.lastHit = { name: player.name, job: player.job, reward: worldBossLastHitItem(random, rewards.lastHitCard) };
+      event.lastHit = { name: player.name, job: player.job, reward: worldBossLastHitItem(bossOf(mode), random, rewards.lastHitCard) };
       event.winningReport = { key, run: runId, seq };
       finish("defeated", at, player);
     } else {
@@ -445,7 +445,7 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
       if (winner !== claimed || claimed.receipt.claimId !== claimId) return { status: "claimed" };
       return { status: "replayed", receipt: { ...claimed.receipt } };
     }
-    winner.receipt = { eventId, run, claimId, rank: winner.rank, id: mayaWorldGear(random) };
+    winner.receipt = { eventId, run, claimId, rank: winner.rank, id: worldBossGear(bossOf(mode), random) };
     dirty = true;
     // A pending archive write must not invalidate an already saved receipt.
     try { saveSnapshot(); } catch (error) {

@@ -10,8 +10,8 @@ import { createWorldBoss } from "../server/world-boss.mjs";
 import { createGuildWar } from "../server/guild-war.mjs";
 import { createWorldBossArena } from "../server/world-boss-arena.mjs";
 import { createPartyServer } from "../server/party-server.mjs";
-import { BOSS_MODES, worldBossWindow, worldBossLastHitItem } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
-import { bossTitle, createWorldBossRun, mayaPrizesHtml, mountWorldBossTicker, saveMayaRewards, worldBossPanelHtml, worldBossResultHtml, worldBossServer } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss.js";
+import { BOSS_MODES, worldBossWindow, BOSSES, worldBossLastHitItem } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
+import { bossText, bossTitle, createWorldBossRun, worldBossPrizesHtml, mountWorldBossTicker, saveWorldBossRewards, worldBossPanelHtml, worldBossResultHtml, worldBossRewardName, worldBossServer } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss.js";
 
 const zh = (es, en, text) => text, MINUTE = 6e4, NOON = Date.parse("2026-12-22T12:00:00+08:00");
 const PID = "player-aaaaaaaaaaaa", who = { kind: "anon", id: PID, name: "測試", job: "knight" };
@@ -97,12 +97,12 @@ test("titles, addresses, rewards and local claims follow the event", async t => 
   assert.match(worldBossPanelHtml({ ...view, timetable: { ...view.timetable, startMinute: 0 } }, { text: zh, escape: s => s }), /每小時整點 · 每場 30 分鐘/);
   assert.match(worldBossPanelHtml({ ...view, disabled: true }, { text: zh, escape: s => s, mode: "world" }), /世界王目前未開放/);
   for (const mode of ["world", "dungeon"]) {
-    const { lastHitCard, rankLimit } = BOSS_MODES[mode].rewards, html = mayaPrizesHtml(zh, undefined, mode);
+    const { lastHitCard, rankLimit } = BOSS_MODES[mode].rewards, html = worldBossPrizesHtml(zh, undefined, mode);
     assert.match(html, new RegExp(`前 ${rankLimit} 名`));
     assert.match(html, new RegExp(`蟻后卡片 ${lastHitCard * 100}%`));
   }
-  assert.equal(worldBossLastHitItem(() => .1, .2), 4146);
-  assert.equal(worldBossLastHitItem(() => .1, .05), 2234);
+  assert.equal(worldBossLastHitItem(BOSSES.maya, () => .1, .2), 4146);
+  assert.equal(worldBossLastHitItem(BOSSES.maya, () => .1, .05), 2234);
 
   // The same player may claim a rank reward in each event.
   const kept = new Map();
@@ -115,11 +115,32 @@ test("titles, addresses, rewards and local claims follow the event", async t => 
     run.joined = true; run.ended = "defeated";
     run.claimRankReward = async () => ({ rank: 1, id: 2234, quality: 5 });
     let prize = null;
-    await saveMayaRewards(run, value => { prize = value; return !!value; });
+    await saveWorldBossRewards(run, value => { prize = value; return !!value; });
     assert.equal(prize?.id, 2234, mode);
     assert.match(worldBossResultHtml(run, zh), new RegExp(`<h3>${bossTitle(mode, zh)}</h3>`));
   }
   assert.deepEqual([...kept.keys()].sort(), [`ro-survivors.shared-boss.rank.v1.${PID}`, `ro-survivors.world-boss.rank.v1.${PID}`]);
+});
+
+test("the boss of each event has its prizes, pictures and every line in five languages", () => {
+  const assets = new URL("../ro-survivors-frontend-2026-12-02/assets/", import.meta.url);
+  for (const [mode, { boss }] of Object.entries(BOSS_MODES)) {
+    const { card, egg, eggIcon, gear, stage } = BOSSES[boss];
+    assert.ok(stage && gear.length && gear.every(item => item.weight > 0), boss);
+    for (const file of [`cards/${card}.png`, ...[eggIcon, ...gear.map(item => item.id)].map(id => `items/${id}.png`)])
+      assert.ok(existsSync(new URL(file, assets)), file);
+    for (let lang = 0; lang < 5; lang++) {
+      const text = (...lines) => { assert.equal(lines.length, 5); return lines[lang]; };
+      const check = (line, path) => {
+        if (typeof line === "function") line = line({ gear: "T4", burrow: "10%", rankLimit: 5, card: "10%", relic: "30%", world: mode === "world", minutes: 15 });
+        if (typeof line === "string") return assert.ok(line.trim() && !/undefined|NaN/.test(line), `${boss} ${path} ${lang}: ${line}`);
+        assert.ok(line && typeof line === "object", `${boss} ${path}`);
+        for (const [key, value] of Object.entries(line)) check(value, `${path}.${key}`);
+      };
+      check(bossText(mode, text), "text");
+      for (const id of [card, egg, ...gear.map(item => item.id)]) assert.ok(worldBossRewardName(id, text), `${id} ${lang}`);
+    }
+  }
 });
 
 test("the south gate shows a line for each event", () => {

@@ -50,7 +50,7 @@ window.__wbTest={stageEnemyDamage,st,io,OI,II,_e,An,Xe,Bc,Pt,Ca,jt,Zt,dg,Lh,ig,v
  run:(w,n)=>{for(let i=0;i<n;i++){w.state='playing';w.tick(.05);}},
  // Ticks without forcing the state, so a run that ended stays over.
  play:(w,n)=>{for(let i=0;i<n&&w.state!=='over';i++)w.tick(.05);},
- wbRun:()=>currentWorldBossRun(),armed:()=>worldBossRunArmed(),worldBossPlayerId,saveMayaRewards,Nr,OT,cell:()=>dt/2,setSpeed:oW,speed:()=>qc,
+ wbRun:()=>currentWorldBossRun(),armed:()=>worldBossRunArmed(),worldBossPlayerId,saveWorldBossRewards,Nr,OT,cell:()=>dt/2,setSpeed:oW,speed:()=>qc,
  async armWorld(c){const endpoint=await worldBossServer(),pid=worldBossPlayerId(),job=c.promotion??c.job,
   view=await askWorldBoss(endpoint,{kind:'anon',id:pid,name:c.name,job});armWorldBossRun(createWorldBossRun({endpoint,pid,name:c.name,job,view}));},
  async battle(c){await Zi(c,undefined,{...An,bank:1},'ant_nest');const w=W;await w.world3d.whenReady();w.god=true;
@@ -586,10 +586,10 @@ try {
           replies.push(result);
           return result;
         };
-        await t.saveMayaRewards(replay, item => awarded.push(item));
+        await t.saveWorldBossRewards(replay, item => awarded.push(item));
         // Erase the browser marker to exercise the server-side guard.
         localStorage.removeItem(`ro-survivors.world-boss.rank.v1.${replay.pid}`);
-        await t.saveMayaRewards(replay, item => awarded.push(item));
+        await t.saveWorldBossRewards(replay, item => awarded.push(item));
         return {awarded,replies};
       });
       assert.deepEqual(duplicate, {awarded:[null,null],replies:[{claimed:true}]},

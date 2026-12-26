@@ -9,7 +9,7 @@ import { AWAKENING, AWAKENING_JOBS } from "./standalone-awakening.js";
 import { isRaidStage, PARTY_LIMIT, RAID_LIMIT, PARTY_STAGES } from "./standalone-party-protocol.js";
 import { QUICK_PARTY_STAGES, QUICK_PARTY_PACE, QUICK_PARTY_WAIT } from "./standalone-town-quick-party.js";
 import { TIME_STOP } from "./standalone-time-stop.js";
-import { MAYA_CARD, MAYA_WORLD_LOOT, WORLD_BOSS_RANK_LIMIT, WORLD_BOSS_BURROW_BONUS,
+import { BOSSES, WORLD_BOSS_RANK_LIMIT, WORLD_BOSS_BURROW_BONUS,
   WORLD_BOSS_POINTS_PER_BAR, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE } from "./standalone-world-boss-protocol.js";
 import { FURY_SECONDS, BOSS_FURY_MULTIPLIER } from "./standalone-boss-fury.js";
 import { ARENA_CAP } from "./standalone-world-boss-arena-protocol.js";
@@ -301,9 +301,9 @@ export function createWikiLibrary(data) {
         return `<div class="wk-location">${wikiLink("stages",s.name,s.id)}
           ${level ? `<small>Lv ${level}</small>` : ""}${hp}</div>`;
       });
-      const gear = id==="maya" ? MAYA_WORLD_LOOT.map(g=>g.id) : m.gear;
+      const gear = BOSSES[id]?.gear.map(g=>g.id) ?? m.gear;
       const drops = gear.map(g=>wikiLink("equip",item(g),String(g)));
-      const cardId = id==="maya" ? MAYA_CARD : m.card;
+      const cardId = BOSSES[id]?.card ?? m.card;
       if (cardId) drops.push(wikiLink("cards",card(cardId),String(cardId)));
       if (m.ball != null) drops.push(wikiLink("festival",data.ball(m.ball).name));
       if (m.pet) drops.push(wikiLink("pets",m.pet,id));
@@ -363,8 +363,8 @@ export function createWikiLibrary(data) {
       p(t(`擊敗時仍在討伐者獲得蟻后寵物蛋，已持有則改得 T4 裝備。當次活動累積討伐點前 ${WORLD_BOSS_RANK_LIMIT} 名且仍在場者，額外取得一件 T4 聖物。參與、貢獻與最後一擊可同時領取。`,
         `Players still in the hunt on victory earn a Maya egg or T4 gear if already owned. Active players in the top ${WORLD_BOSS_RANK_LIMIT} by event points receive another T4 Relic. These stack with the last hit.`,
           `Quem ainda estiver lutando na vitória ganha um ovo de Maya ou equipamento T4 se já tiver a mascote. Jogadores ativos entre os ${WORLD_BOSS_RANK_LIMIT} primeiros em pontos do evento recebem mais uma relíquia T4. Os prêmios se acumulam com o do último golpe.`)) +
-      p(data.lastHit()) + '<div class="wk-links">' + wikiLink("cards",card(MAYA_CARD),String(MAYA_CARD)) +
-      MAYA_WORLD_LOOT.map(({id})=>wikiLink("equip",item(id),String(id))).join("") + "</div>") +
+      p(data.lastHit()) + '<div class="wk-links">' + wikiLink("cards",card(BOSSES.maya.card),String(BOSSES.maya.card)) +
+      BOSSES.maya.gear.map(({id})=>wikiLink("equip",item(id),String(id))).join("") + "</div>") +
     article(data.arena.name,t(`到「特殊副本」選 Ms008。前 45 秒先打波利，菁英寶箱只要 ${data.arena.cost} Zeny。第 1 分鐘同時出現 ${data.arena.count} 位頭目。沒有時間限制、一般掉落或角色經驗。全部擊敗可領巴風特卡片［獎品］，每份存檔限一次。`,
       `Choose Ms008 at Special Dungeons. Fight Porings for 45 seconds and open elite chests for ${data.arena.cost} Zeny. All ${data.arena.count} bosses arrive at 1:00. No timer, regular loot or character EXP. Win a Baphomet Card [Prize] once per save.`,
         `Escolha Ms008 em Masmorra especial. Enfrente Porings por 45 segundos e abra baús de elite por ${data.arena.cost} Zeny. Os ${data.arena.count} chefes chegam juntos em 1:00. Sem limite de tempo, saque normal ou EXP de personagem. Ganhe uma Carta Bafomé [Prêmio] por arquivo de progresso.`)) +
