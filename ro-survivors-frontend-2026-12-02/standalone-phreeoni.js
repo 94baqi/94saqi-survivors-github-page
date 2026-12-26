@@ -79,8 +79,8 @@ export const PHREEONI = Object.freeze({
   }),
   whirl: Object.freeze({ cooldown: 12, warning: 1, secs: 6, radius: 190, tick: .5, damage: 1.7, dizzy: 2 }),
   fury: Object.freeze({ damage: 1.3, speed: 1.3, haste: .7, tint: 0xff9a90 }),
-  // No swallow, whirlwind or burrow while a hero may be stone or has just been
-  // freed, and no swallow or whirlwind right after the tongue slowed someone.
+  // No swallow or whirlwind right after the tongue slowed someone. A hero turned to
+  // stone gets no such mercy: he follows up with whatever is ready.
   guard: 2,
 });
 
@@ -122,8 +122,7 @@ export function createPhreeoniSkills(native) {
   const isHost = game => !game.coop?.replica;
   const gone = boss => boss.dead || boss.removed;
   const until = (boss, key, time) => { boss[key] = Math.max(boss[key] ?? 0, time); };
-  const settled = (game, boss) => game.time >= (boss.stoneUntil ?? 0);
-  const steady = (game, boss) => settled(game, boss) && game.time >= (boss.tongueUntil ?? 0);
+  const steady = (game, boss) => game.time >= (boss.tongueUntil ?? 0);
   const canSwallow = (game, boss) => phreeoniPhase(boss) >= 2 && steady(game, boss);
   // The second phase opens with a swallow, as soon as it is allowed.
   const able = (game, boss) => !(boss.hungry && canSwallow(game, boss));
@@ -199,11 +198,7 @@ export function createPhreeoniSkills(native) {
     const { radius, warning, secs } = PHREEONI.stone, { x, y } = cast.aim();
     turn(boss, x, y);
     boss.setState("attack");
-    // As with the tongue, a party's host waits as if someone had been caught.
-    until(boss, "stoneUntil", game.time + warning + (game.coop ? secs + PHREEONI.guard : 0));
-    warn(game, boss, { kind: "circle", x, y, r: radius }, warning * 1000, () => {
-      if (petrify(game, secs)) until(boss, "stoneUntil", game.time + secs + PHREEONI.guard);
-    }, () => dust(game, x, y, radius, true));
+    warn(game, boss, { kind: "circle", x, y, r: radius }, warning * 1000, () => petrify(game, secs), () => dust(game, x, y, radius, true));
     return .9;
   }
 
@@ -336,7 +331,7 @@ export function createPhreeoniSkills(native) {
   const skills = [
     make("Lengüetazo", PHREEONI.tongue, 430, tongue, able),
     make("Impulso celestial", PHREEONI.quake, 650, quake, able),
-    make("Asalto de arena", PHREEONI.burrow, 650, native.solo(burrow), (game, boss) => able(game, boss) && settled(game, boss)),
+    make("Asalto de arena", PHREEONI.burrow, 650, native.solo(burrow), able),
     make("Mirada pétrea", PHREEONI.stone, 650, stone, able),
     make("Gran bocado", PHREEONI.swallow, PHREEONI.swallow.reach, swallow, canSwallow),
     // Its recharge counts from the end of the dizziness.

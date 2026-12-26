@@ -70,7 +70,7 @@ try {
     const ready = (distance, share = 1) => {
       alone(); step(.1);
       boss.hp = boss.maxHp * share; boss.busyUntil = boss.castLockUntil = boss.stunUntil = boss.hiddenUntil = 0;
-      boss.stoneUntil = boss.tongueUntil = 0; boss.eaten = 0; boss.swallow = null; boss.hungry = false;
+      boss.tongueUntil = 0; boss.eaten = 0; boss.swallow = null; boss.hungry = false;
       w.mvpUntil = 1e9; // no time limit and its meteors
       brain.gcd = 1e9; brain.phase = 9; // neither his own choice of skill nor a phase cuts in
       const far = w.walk.nearestWalkable(home[0] + 160, home[1]);
@@ -134,21 +134,24 @@ try {
     out.burrow = { hits: hits.map(h => +(h.at - at).toFixed(2)), busy: +(boss.busyUntil - at).toFixed(2) };
     if (!near(boss.busyUntil - at - out.burrow.hits[2], 1.5, .2)) fail("rest after the last burst", out.burrow);
 
-    // Petrify: four seconds to leave the circle; six as stone; the big skills wait.
+    // Petrify: four seconds to leave the circle; six as stone. No skill waits for it.
     ready(200); boss.hp = boss.maxHp * .3; at = cast("Mirada pétrea"); step(3.8);
     if (w.timeStopUntil > w.time) fail("stone too early", {});
-    if (can("Gran bocado") || can("Torbellino de lengua") || can("Asalto de arena")) fail("a big skill during the warning", {});
+    const big = () => ["Gran bocado", "Torbellino de lengua", "Asalto de arena"].every(can);
+    if (!big()) fail("a big skill waits for the warning", {});
     step(.5); if (!(w.timeStopUntil > w.time)) fail("not petrified", {});
+    if (!big()) fail("a big skill waits for the stone", {});
     const stoneEnd = w.timeStopUntil - at; step(5.4);
     if (!(w.timeStopUntil > w.time)) fail("stone too short", {});
     step(1);
     if (w.timeStopUntil > w.time) fail("stone for too long", {});
-    if (can("Gran bocado")) fail("a swallow right after the stone", {});
-    step(2); if (!can("Gran bocado") || hits.length) fail("after the stone", { hits });
+    if (hits.length) fail("the stone itself must not hurt", { hits });
     out.stone = +stoneEnd.toFixed(2);
     ready(200); boss.hp = boss.maxHp * .3; cast("Mirada pétrea"); step(1); w.player.x -= 230; step(3.3);
     if (w.timeStopUntil > w.time) fail("petrified outside the circle", {});
-    if (!can("Gran bocado")) fail("waits although nobody was caught", {});
+    // Stone, then the swallow: whoever was caught is bitten.
+    ready(150); boss.hp = boss.maxHp * .6; cast("Mirada pétrea"); step(4.2); hits.length = 0; cast("Gran bocado"); step(4.3);
+    if (hits.length !== 1 || !near(mult(hits[0]), 8)) fail("the swallow after the stone", { hits });
     return out;
   });
   console.log("Skills:", JSON.stringify(checks));
