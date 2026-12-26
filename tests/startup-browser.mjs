@@ -79,7 +79,9 @@ try {
     // 137: the PK arena MOD (extensions/pk-arena/index.js) registers its NPC.
     // 138: the librarian MOD (extensions/guide/index.js) registers its Wiki page at startup.
     assert.ok(!paths.some(path => /^\/extensions\/guide\/(?!index\.js)/.test(path)), "the librarian's page loads when it is opened");
-    assert.ok(metrics.requests <= 138, "title request budget exceeded");
+    // 139: the search which leads monsters to the player (standalone-flow-field.js) is part of the engine.
+    // 140: the sprite batches' GPU buffer (standalone-instance-buffer.js) is part of the renderer.
+    assert.ok(metrics.requests <= 140, "title request budget exceeded");
     // Worker responses can appear as already decompressed in Resource Timing.
     if (serviceWorkers === "block") assert.ok(metrics.bytes <= 4_000_000, "compressed title byte budget exceeded");
     console.log(metrics);

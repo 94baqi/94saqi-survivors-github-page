@@ -340,7 +340,9 @@ export function createPartyServer({guildWar=null,worldBoss=null,sharedBoss=null,
     if(request.method==="GET" && path==="/pk-arena"){
       if(!pk)return json(404,{error:"disabled"});
       if(limited("pk:status:"+clientAddress(request),1,120,60000))return json(429,{error:"rate"});
-      return json(200,pk.status());
+      // war: milliseconds until the running guild war is over. The gate calls players together then.
+      const siege=war?.status();
+      return json(200,{...pk.status(),war:siege?.open?Math.max(0,siege.end-now()):null});
     }
     if(request.method==="GET" && path==="/town/stream"){
       if(townStreams.size>=5000){json(503,{error:"capacity"});return;}
