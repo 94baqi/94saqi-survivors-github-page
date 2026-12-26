@@ -124,9 +124,11 @@ export function createGuideRag(corpus) {
     return [...docs, ...[...trees].map(([tree, rows]) => ({ ...rows[0], id: `talents:${own.at(-1)}-${tree}`, title: `${own.at(-1)}天賦・${tree}`,
       text: rows.map(row => { const [place, ...rest] = row.text.split("\n").filter((line, i, all) => !/^Lv \d+ ·/u.test(line) || !/^Lv \d+ ·/u.test(all[i - 1]) || !/^Lv \d+ ·/u.test(all[i + 1] ?? "")); return `${row.title}：${[/第 \d+ 層/u.exec(place)?.[0], ...rest].filter(Boolean).join("；")}`; }).join("\n") }))];
   }
+  const titles = new Set(corpus.docs.map(doc => doc.title));
   const known = corpus.docs.map(doc => doc.title + " " + doc.text).join("\n");
 
-  function retrieve(question) {
+  function retrieve(question, without = []) {
+    if (without.length) return retrieve(question).filter(doc => !without.some(name => doc.title.startsWith(name)));
     question = question.replaceAll("工會", "公會");
     const intent = guideTopicIntent(question);
     if (intent) {
@@ -247,13 +249,37 @@ export function createGuideRag(corpus) {
   const mine = /我的|我目前|我現在|我還|我有|我打過|我學了|我帶|目前角色|\bmy\b/iu;
   const canI = /我能|我可以|我該|\b(?:can i|should i)\b/iu;
 
+  // Earlier questions of this conversation, as the page sends them. Only names
+  // of the game go along with them, and nothing that would be refused itself.
+  function recall(history) {
+    if (!Array.isArray(history)) return [];
+    return history.slice(-3).flatMap(turn => {
+      if (typeof turn?.question !== "string" || !turn.question.trim() || turn.question.length > 500) return [];
+      const question = turn.question.normalize("NFKC").trim().slice(0, 200);
+      if (isForbiddenGuideText(question)) return [];
+      return [{ question, about: (Array.isArray(turn.about) ? turn.about : []).filter(name => typeof name === "string" && titles.has(name)).slice(0, 3) }];
+    });
+  }
+  // "那它的弱點呢" makes no sense alone. A whole question stays as it is.
+  const continues = question => {
+    const text = question.normalize("NFKC").trim();
+    return text.length <= 40 && !isForbiddenGuideText(text) && !guideTopicIntent(text) &&
+      (/不是|而是|我(?:是)?(?:說|問|指)|^(?:那|還有|另外|所以|然後|如果|為什麼|為何|真的|確定|呢|再|換|改|更|其他|其它|剛)|[它牠]|他們?的|這(?:個|隻|張|件|把|招|關)|那(?:個|隻|張|件|把|招|關|邊|裡)|剛才|上面|前面|第[一二三四五\d]|呢[?？]?$/u.test(text) || text.replace(/[^\p{L}\p{N}]/gu, "").length <= 5 && ![...titles].some(name => name.length > 1 && text.includes(name)) || !retrieve(text).length);
+  };
+
   // Evidence for the model, or an outright answer when no model is needed.
-  function modelContext({ question, progress } = {}) {
+  function modelContext({ question, progress, heard } = {}) {
     if (typeof question !== "string" || !question.trim() || question.length > 500) throw Object.assign(Error("請輸入 1–500 字的問題。"), { status: 400 });
+    const typed = question.trim();
     question = question.normalize("NFKC").trim();
     if (isForbiddenGuideText(question)) return { status: "refused", answer: REFUSAL, sources: [] };
+    const first = lists.interpret(question), told = first.understood ? first : lists.apply(first.question, heard);
+    // "貓女卡" becomes the card's name once the monster has its own.
+    const meant = { ...first, understood: told.understood, question: heard && !first.understood ? lists.interpret(told.question).question : told.question }, { understood, without } = meant;
+    const inWords = meant.question === question ? typed : meant.question;
+    question = meant.question;
     const listed = lists.list(question);
-    if (listed) return { status: "answered", answer: plainAnswer(listed.blocks), ...listed, corpusVersion: corpus.fingerprint, generation: "wiki", verified: true };
+    if (listed) return { question: inWords, understood, status: "answered", answer: plainAnswer(listed.blocks), ...listed, corpusVersion: corpus.fingerprint, generation: "wiki", verified: true };
     const save = readProgress(progress), asksStages = stageWords.test(question);
     const personal = (mine.test(question) || asksStages && canI.test(question)) && (asksStages || saveWords.test(question));
     if (personal) {
@@ -263,8 +289,8 @@ export function createGuideRag(corpus) {
     }
     // "What should I wear" is a question about the player's own job.
     const own = save?.job && !jobNames.some(name => question.includes(name)) && /我|自己|\bgs\b|裝備分數|裝分/iu.test(question) && /裝|卡片|武器|防具|飾品|天賦|技能|配點|分數|\bgs\b/iu.test(question) && (wantsAdvice(question) || /不夠|不足|提升|提高|換|什麼/u.test(question));
-    const sources = retrieve(own ? `${question} ${save.job}` : question).map(({ id, section, title, path, key, entry, text }) => ({ id, section, title, path, ...(key ? { key } : {}), entry, text }));
-    if (!personal && !sources.length) return { status: "unknown", answer: UNKNOWN, sources: [], scopeCheck: true };
+    const sources = retrieve(own ? `${question} ${save.job}` : question, without).map(({ id, section, title, path, key, entry, text }) => ({ id, section, title, path, ...(key ? { key } : {}), entry, text }));
+    if (!personal && !sources.length) return { status: "unknown", answer: UNKNOWN, sources: [], scopeCheck: true, question: inWords };
     const summary = personal ? summarize(question, save) : "";
     if (save && (personal || sources.length)) {
       const { stages, resources, ...rest } = save;
@@ -272,7 +298,7 @@ export function createGuideRag(corpus) {
       const current = { id: "save:current", section: "save", title: "目前角色存檔", path: [], text: [summary, JSON.stringify(details)].filter(Boolean).join("\n") };
       sources[personal ? "unshift" : "push"](current);
     }
-    return { status: "answered", sources, summary, intent: guideTopicIntent(question), corpusVersion: corpus.fingerprint };
+    return { question: inWords, understood, status: "answered", sources, summary, intent: guideTopicIntent(question), corpusVersion: corpus.fingerprint };
   }
 
   // Without a model, list the matching entries themselves (local development).
@@ -293,7 +319,7 @@ export function createGuideRag(corpus) {
     });
     return { status: "answered", answer: plainAnswer(blocks), blocks, sources, corpusVersion: context.corpusVersion };
   }
-  return { answer, retrieve, modelContext, lists };
+  return { answer, retrieve, modelContext, lists, recall, continues };
 }
 
 export const plainAnswer = blocks => blocks.map(({ title, text, items }) => [title, text, ...items.map(item => "・" + item)].filter(Boolean).join("\n")).join("\n\n");

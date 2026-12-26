@@ -2,7 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { isIP } from 'node:net';
-import { createGuideRag, plainAnswer } from './guide-rag.mjs';
+import { createGuideRag, isForbiddenGuideText, plainAnswer } from './guide-rag.mjs';
 import { createAccountCheck } from './guide-account.mjs';
 import { createGuideModel, readGuideModelKey, MODEL_UNAVAILABLE } from './guide-model.mjs';
 
@@ -55,7 +55,21 @@ export function createGuideServer({corpus,allowedOrigins=[],allowLocalhost=false
       if(!body||Array.isArray(body)||typeof body!=='object')return reply(400,{error:'無效的問答請求。'});
       if(account&&!(player=await account(body.session)))return reply(401,{error:'請先登入帳號再發問。'});
       if(path==='/quota')return reply(200,quota(player));
-      let result=(generate||requireModel?rag.modelContext:rag.answer)({question:body.question,progress:body.progress});
+      let question=body.question;
+      // A follow-up is put into words of its own first. The page sends what was asked before; nothing is kept here.
+      const earlier=rag.recall(body.history);
+      const free=typeof question==='string'&&question.trim()&&question.length<=500&&!isForbiddenGuideText(question)&&inFlight<4&&quota(player).remaining!==0&&usage().site<dailyModelLimit;
+      if(free&&generate?.rewrite&&earlier.length&&rag.continues(question)){
+        const full=await generate.rewrite({question:question.trim(),earlier});
+        if(!isForbiddenGuideText(full))question=full;
+      }
+      const asked=question!==body.question&&question!==body.question?.trim()?{asked:question}:{};
+      // The model reads the question before anything is looked up, when no name in it is one of the game's.
+      const heard=free&&generate?.recognize&&rag.lists.unclear(question)?await generate.recognize({question:question.normalize('NFKC').trim(),catalog:rag.lists.catalog}):null;
+      let result=(generate||requireModel?rag.modelContext:rag.answer)({question,progress:body.progress,heard});
+      question=result.question??question;
+      const understood=result.understood;
+      const explain=answer=>understood&&answer.status==='answered'&&answer.blocks?{...answer,blocks:[{title:'',text:understood,items:[],sources:[]},...answer.blocks],answer:`${understood}\n\n${answer.answer}`}:answer;
       const listed=result.generation==='wiki'; // Complete already: a question like any other, without the model.
       if(requireModel&&!generate&&result.status==='answered')return reply(503,{error:MODEL_UNAVAILABLE});
       if(generate&&(result.status==='answered'||result.scopeCheck)){
@@ -65,17 +79,18 @@ export function createGuideServer({corpus,allowedOrigins=[],allowLocalhost=false
         if(count.site>=dailyModelLimit)return reply(503,{error:'今天全站的題數已經用完，台灣時間午夜後可以再問。',...quota(player)});
         if(listed){
           count.site++;if(player)count.players.set(player,used+1);
-          return reply(200,{...result,...quota(player)});
+          const {question:_,understood:__,...ready}=explain(result);
+          return reply(200,{...ready,...asked,...quota(player)});
         }
         const controller=new AbortController(),disconnect=()=>controller.abort();
         res.once('close',disconnect);inFlight++;modelQuestions++;count.site++;if(player)count.players.set(player,used+1);
         try{
           const found=result.sources.filter(source=>source.section!=='save');
-          result=await generate({question:body.question,result,signal:controller.signal});
-          const rest=result.status==='answered'?rag.lists.missing(body.question,result.answer,result.sources):null;
+          result=await generate({question,result,signal:controller.signal});
+          const rest=result.status==='answered'?rag.lists.missing(question,result.answer,result.sources):null;
           if(rest)result={...result,sources:rest.sources,blocks:[...result.blocks,rest.block],answer:`${result.answer}\n\n${plainAnswer([rest.block])}`};
           // No answer, but these entries matched: let the player read them.
-          if(result.status==='unknown'&&found.length)result={...result,related:found.slice(0,3).map(({text,id,...entry})=>entry)};
+          if(result.status==='unknown'&&found.length)result={...result,answer:'我沒有找到能直接回答的資料。你要問的是下面其中一個嗎？也可以換個名稱再問一次。',related:found.slice(0,3).map(({text,id,...entry})=>entry)};
           if(result.status==='answered'&&result.generation==='ai'&&result.verified){verifiedAnswers++;lastVerifiedAt=new Date(now()).toISOString();}
         }catch(error){
           // A question the service failed to answer is given back, unless the player left.
@@ -84,8 +99,8 @@ export function createGuideServer({corpus,allowedOrigins=[],allowLocalhost=false
         }
         finally{inFlight--;res.off('close',disconnect);}
       }
-      const {scopeCheck,intent,summary,...visible}=result;
-      return reply(200,{...visible,...quota(player)});
+      const {scopeCheck,intent,summary,question:_,understood:__,...visible}=explain(result);
+      return reply(200,{...visible,...asked,...quota(player)});
     }catch(error){return reply(error.status??500,{error:error.status?error.message:'問答服務暫時無法使用，請稍後重試。',...(player&&quota(player))});}
   });
   server.requestTimeout=15000;server.headersTimeout=10000;
