@@ -11024,9 +11024,9 @@ function friendAppearance(character) {
 
 let cloudPlayBlocked = false;
 let checkpointQueued = false;
-function notifyCloudCheckpoint() {
+function notifyCloudCheckpoint(duringRun = false) {
   if (document.body.classList.contains("cloud-player")) {
-    window.dispatchEvent(new Event("ro-save-important"));
+    window.dispatchEvent(new CustomEvent("ro-save-important", {detail: {duringRun}}));
   }
 }
 function checkpointImportantRun(game) {
@@ -11036,7 +11036,7 @@ function checkpointImportantRun(game) {
   // Finish applying all rewards in this tick before taking a resumable snapshot.
   queueMicrotask(() => {
     checkpointQueued = false;
-    if (W === game && !Ot && !cloudPlayBlocked && Ts()) notifyCloudCheckpoint();
+    if (W === game && !Ot && !cloudPlayBlocked && Ts()) notifyCloudCheckpoint(true);
   });
 }
 async function LV(){var c;const offline=isStandaloneGame();if(offline)installPartyInvitationHint();if(!offline&&!Zc())return u_();
