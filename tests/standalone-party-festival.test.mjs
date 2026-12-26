@@ -20,7 +20,6 @@ const native=vm.createContext({
 vm.runInContext(`class FestivalWorld {
   ${extract("netKill(e){","netZenyDrop(")}
   ${extract("bossDown(e) {","rareBossDown(e){")}
-  ${extract("renderMvp(dt) {","renderSilenceMark() {")}
   ${extract("monsterCardExp(enemy) {","reflectHighOrcHit(")}
   ${extract("payKill(e){","replicaDeath(")}
   ${extract("replicaDeath(e){","damageMultiplier(")}

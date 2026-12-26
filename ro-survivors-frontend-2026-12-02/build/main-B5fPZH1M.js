@@ -3332,6 +3332,26 @@ tick(e){var t;hm(this.runCtx);const pyramidX=this.player.x,pyramidY=this.player.
     if (e.def.boss === "mvp" && !this.player.dead && !er) this.mvpPending = true;
     this.rareBossDown(e);
   }
+  renderMvp(dt) {
+    // Scheduled, scripted and replicated bosses all appear in the HUD.
+    if (!this.mvpPrepared && this.bosses.length && this.bosses.some(b => b.def.boss === "mvp")) {
+      this.mvpPrepared = true;
+      void skillFX.request("mvp");
+      H.preloadSfx("mvp");
+    }
+    if (!this.mvpPending && !this.mvpBadge) return;
+    // The loot reveal or level picker can open on the very same simulation tick.
+    const covered = this.state === "reveal" || this.state === "levelup" || this.state === "paused" || this.state === "partywait";
+    if (this.mvpPending && !covered) {
+      this.mvpPending = false;
+      if (this.player.dead) return;
+      this.mvpBadge ??= createMvpBadge(this, skillFX);
+      this.mvpBadge.restart();
+      H.play("mvp", .9, 1);
+      this.shake(.12, 3);
+    }
+    if (this.mvpBadge?.update(covered ? 0 : dt, Be)) this.mvpBadge = null;
+  }
   rareBossDown(e){var t;if(!this.rareId){this.rareAsk&&e.def.boss==="mvp"&&!this.rareCalled&&this.askRare(e.x,e.y);return}e.def.boss==="mvp"&&e.def.id!==this.rareId&&!this.rareCalled&&this.summonRare(e.x,e.y),e.def.id===this.rareId&&((t=this.atmosphere)==null||t.setOmen(!1))}springTrap(){}trapCheck(e){const t=this.player.dead||this.state==="over";let s=0;for(const o of this.enemies)o.trap&&!o.dead&&s++;const n=this.trapAt===-2?"fired":this.trapAt===-1?"reset":"pending";p6(t,[`gt${Math.round(this.time-e)}`,`ta_${n}`,`st_${this.state}`,`mvp${s}`,`hp${Math.max(0,Math.round(this.hp))}`])}askRare(e,t){const s=this.rareAsk;this.rareCalled=!0,this.rareWait=!0;const n=this.mvpUntil,o=this.time;this.mvpUntil=fr;const i=r=>{this.rareWait=!1,!r&&this.mvpUntil===fr&&(this.mvpUntil=n<0?n:n+(this.time-o)),!(!r||this.state==="over"||this.closeAt>=0)&&(this.addRareBoss(),this.summonRare(e,t))};s().then(i,()=>i(!1))}summonRare(e,t){var i;this.rareCalled=!0;const s=this.script.bosses.find(r=>r.id===this.rareId);if(!s)return;const[n,o]=this.walk?this.walk.nearestWalkable(e,t):[e,t];this.rareAt={x:n,y:o},s.t=this.time+SM,this.mvpUntil=fr,(i=this.atmosphere)==null||i.setOmen(!0),this.stageId===XMAS_STAGE?(xmasRitual(this,n,o,SM),this.events.onAnnounce(d("Algo despierta en la nieve…"))):(tF(this,n,o,SM),this.events.onAnnounce(d("Algo despierta bajo el lago…")))}hatch(e){const t=e.def.hatch;e.setState("dead"),this.fxRoom(!0)&&this.addFx(ze("fx_smoke",e.x,e.y,{add:!1,scale:.6}));const s=this.dieSounds.get(e.def.id);s&&H.play(s,.3,3);const n=t.count??1;for(let o=0;o<n;o++){const i=o/n*Math.PI*2,r=n>1?e.def.radius*1.6:0,l=e.x+Math.cos(i)*r,c=e.y+Math.sin(i)*r,[u,h]=r&&this.walk?this.walk.resolveSwept(e.x,e.y,l,c):[l,c];this.spawnEnemy(t.id,(1+this.waveTime/(this.script.hpGrowth??240))*this.mobHp,!1,{x:u,y:h})}}blowUp(e){var o;const t=e.def.fuse,s=t.m*Us;if(e.fused=!0,(o=this.coop)!=null&&o.replica||e.setState("dead"),t.ink)this.fx3d(e.x,e.y,new Fs("ink",{r:s}));else if(this.fxRoom(!0)){Kn(this,e,s,6994175,360);for(let r=0;r<6;r++){const l=r/6*Math.PI*2,c=xt("str_waterhit",e.x+ee(l)*s*.55,e.y+Q(l)*s*.55,.6+oa()*.25);c&&this.addFx(c)}const i=xt("str_waterhit",e.x,e.y,.9);i&&this.addFx(i)}H.play(t.ink?"ef_poisonattack":"water_spray",.45,3);const n=this.player;!n.dead&&ye(n.x-e.x,n.y-e.y)<s+10&&this.hurtPlayer(Math.round(e.damage*t.mult),e)}sproutPoint(e,t){const s=this.player;for(let n=0;n<16;n++){const o=ge()*Math.PI*2,i=e+ge()*(t-e),r=s.x+ee(o)*i,l=s.y+Q(o)*i;if(!(r<=this.bounds.x0||r>=this.bounds.x1||l<=this.bounds.y0||l>=this.bounds.y1)&&!(this.walk&&(!this.walk.walkable(r,l)||!this.walk.reachable(r,l)))&&this.inView(r,l))return{x:r,y:l}}return null}emerge(e){e.attackCd=Math.max(e.attackCd,1),e.view.alpha=0;const s=this.fxRoom(!0)?xt("str_dust",e.x,e.y,.35):null;s&&this.addFx(s);let n=0;this.addFx({view:new be,update:o=>{n+=o;const i=Math.min(1,n/450);return e.dead?(e.view.alpha=1,e.sprite.y=0,!0):(e.sprite.y=30*(1-i),e.view.alpha=Math.min(1,i*2),i>=1)}})}rebuildGrid(){this.grid.clear();for(const e of this.enemies){if(e.dead)continue;const t=c0(Math.floor(e.x/Dn),Math.floor(e.y/Dn)),s=this.grid.get(t);s?s.push(e):this.grid.set(t,[e])}}buildSeparation(e=this.enemies){const t=e.length;Gp.length<t&&(Gp=new Int32Array(t*2),Id=new Int32Array(t*2)),Rd.length=0;let s=1/0,n=1/0,o=-1/0,i=-1/0,r=0;for(let c=0;c<t;c++){const u=e[c];u.dead||u.def.radius>Hp||(u.def.radius>r&&(r=u.def.radius),u.x<s&&(s=u.x),u.x>o&&(o=u.x),u.y<n&&(n=u.y),u.y>i&&(i=u.y))}if(s===1/0){ui=Bd=0;for(const c of e)c.dead||Rd.push(c);return}nM=s,oM=n,di=Math.max(EA,Math.ceil(r*1.6)),ui=Math.min(sM,Math.floor((o-s)/di)+1),Bd=Math.min(sM,Math.floor((i-n)/di)+1);const l=ui*Bd;on.length<l+1&&(on=new Int32Array(l*2+1)),on.fill(0,0,l+1);for(let c=0;c<t;c++){const u=e[c];if(u.dead){Id[c]=-1;continue}if(u.def.radius>Hp){Rd.push(u),Id[c]=-1;continue}const h=Math.min(ui-1,Math.floor((u.x-s)/di))+Math.min(Bd-1,Math.floor((u.y-n)/di))*ui;Id[c]=h,on[h]++}for(let c=1;c<l;c++)on[c]+=on[c-1];on[l]=on[l-1];for(let c=t-1;c>=0;c--){const u=Id[c];u>=0&&(Gp[--on[u]]=c)}}separate(e){const t=this.enemies,s=e.def.radius;if(ui>0){const n=s<=Hp?1:Math.ceil((s+Hp)*.8/di),o=Math.floor((e.x-nM)/di),i=Math.floor((e.y-oM)/di);for(let r=Math.max(0,i-n),l=Math.min(Bd-1,i+n);r<=l;r++)for(let c=Math.max(0,o-n),u=Math.min(ui-1,o+n);c<=u;c++){const h=c+r*ui;for(let m=on[h],f=on[h+1];m<f;m++){const g=t[Gp[m]];g!==e&&this.pushApart(e,g)}}}for(let n=0;n<Rd.length;n++){const o=Rd[n];o!==e&&!o.dead&&this.pushApart(e,o)}}pushApart(e,t){if(e.def.t3)return;const s=e.x-t.x,n=e.y-t.y,o=(e.def.radius+t.def.radius)*.8,i=s*s+n*n;if(i>0&&i<o*o){const r=Math.sqrt(i),l=(o-r)/r*.5*(t.def.boss&&!e.def.boss?1.6:1);e.x+=s*l*.5,e.y+=n*l*.5}}updateEnemies(e,t){var c,u,h,m,f,g,y;const s=this.player;this.enemyCollisions.build(this);let collisionIndex=-1;updatePyramidPartyFlow(this);const n=this.recycleDistance(),o=Ci(5e-4,e),i=[],r=[];for(const p of this.enemies){collisionIndex++;if(p.dead){p.updateView(t,this.time);continue}p.def.hatch&&!(p.clockStopUntil>this.time)&&!((c=this.coop)!=null&&c.replica)&&this.time-p.bornAt>=p.def.hatch.secs&&i.push(p),p.def.fuse&&!p.fused&&!(p.clockStopUntil>this.time)&&(this.time-p.bornAt>=p.def.fuse.secs||p.def.fuse.touch&&!this.player.dead&&ye(this.player.x-p.x,this.player.y-p.y)<p.def.radius+26)&&r.push(p);for(const[A,_]of p.hitBy)p.hitBy.set(A,_-e);if(p.hiddenUntil>this.time&&this.holdDots(p,e),p.poisonUntil>this.time){if(p.poisonTick+=e,p.poisonTick>=.5){p.poisonTick-=.5;let A=0;for(const _ of this.activePoisons(p)){let F=Math.max(1,Math.round(_.dps*.5*(1+this.stats.poisonVuln)*this.petrifiedMult(p)));p.def.boss&&this.difficulty.easy!==1&&(F=Math.max(1,Math.round(F*JE))),F=limitFuryDamage(this,p,F,A),F&&this.logDamage(_.src,_.part,F,p.hp-A),A+=F}if(subtractEnemyHp(this,p,A),A>0&&this.addNumber(A,p.x,p.y,40*(p.def.scale??1),14264063,1.2),p.hp<=0){this.killEnemy(p),p.updateView(t,this.time);continue}}}else p.poisonDps=0,p.poisons.size&&p.poisons.clear();if(p.bleedUntil<=this.time&&(p.bleedDps=0),(p.bleedDps>0||p.wound>0)&&(p.bleedTick+=e,p.bleedTick>=.5)){p.bleedTick-=.5;const A=limitFuryDamage(this,p,Math.max(1,Math.round((p.bleedDps+p.wound)*.5*this.petrifiedMult(p))));if(A&&this.logDamage(p.bleedSrc.src,p.bleedSrc.part,A,p.hp),subtractEnemyHp(this,p,A),A>0&&this.addNumber(A,p.x,p.y,40*(p.def.scale??1),16738906,1.2),this.stats.bleedLifesteal>0&&this.bleedHeal(A*this.stats.bleedLifesteal),p.hp<=0){this.killEnemy(p),p.updateView(t,this.time);continue}}if(p.burnUntil>this.time){if(p.burnTick+=e,p.burnTick>=.5){p.burnTick-=.5;const A=this.stats.burnCrit>0&&ge()<this.stats.critChance+this.buffValue("crit");p.burnAcc+=p.burnDps*.5*(A?this.stats.critMult:1)*this.petrifiedMult(p);const rawBurn=Math.floor(p.burnAcc),_=limitFuryDamage(this,p,rawBurn);if(p.burnAcc-=rawBurn,_>0&&(this.logDamage(p.burnSrc,"Quemadura (talento)",_,p.hp),subtractEnemyHp(this,p,_),this.addNumber(_,p.x,p.y,40*(p.def.scale??1),A?16764992:16752704,A?1.5:1.2),p.hp<=0)){p.fireKill=p.burnSrc==="fire_arrow"&&!p.burnNoChain,this.killEnemy(p),p.updateView(t,this.time);continue}}}else p.burnDps=0,p.burnAcc=0;
       // Existing damage-over-time ticks still apply to a stopped monster.
       if (p.clockStopUntil > this.time) {
@@ -3400,26 +3420,6 @@ updateRunWeapons(dt) {
     if (this.canUseRunWeapon(weapon)) weapon.update(dt,this);
     else weapon.timer = Math.max(0,weapon.timer - dt);
   }
-}
-renderMvp(dt) {
-  // Scheduled, scripted and replicated bosses all appear in the HUD.
-  if (!this.mvpPrepared && this.bosses.length && this.bosses.some(b => b.def.boss === "mvp")) {
-    this.mvpPrepared = true;
-    void skillFX.request("mvp");
-    H.preloadSfx("mvp");
-  }
-  if (!this.mvpPending && !this.mvpBadge) return;
-  // The loot reveal or level picker can open on the very same simulation tick.
-  const covered = this.state === "reveal" || this.state === "levelup" || this.state === "paused" || this.state === "partywait";
-  if (this.mvpPending && !covered) {
-    this.mvpPending = false;
-    if (this.player.dead) return;
-    this.mvpBadge ??= createMvpBadge(this, skillFX);
-    this.mvpBadge.restart();
-    H.play("mvp", .9, 1);
-    this.shake(.12, 3);
-  }
-  if (this.mvpBadge?.update(covered ? 0 : dt, Be)) this.mvpBadge = null;
 }
 renderSilenceMark() {
   const show = !this.player.dead && this.state !== "cutscene" &&
