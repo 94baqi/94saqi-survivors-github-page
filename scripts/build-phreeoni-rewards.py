@@ -32,7 +32,7 @@ def main():
     print(json.dumps(report, ensure_ascii=False))
 
     source = UI + "item/phreeoni_egg.bmp"
-    save_png(client.image(source), ASSETS / f"items/{EGG}.png", source_metadata(source))
+    save_png(client.image(source, transparent=True), ASSETS / f"items/{EGG}.png", source_metadata(source))
     manifest["items"][EGG] = {
         "name": "Phreeoni Egg", "slots": 0, "icon": f"items/{EGG}.png",
         "description": ["Join a successful dungeon boss hunt in Sograt Desert to receive Phreeoni’s egg at settlement if you do not own one yet.", "Type: Monster Egg"],

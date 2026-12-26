@@ -481,7 +481,7 @@ export function worldBossPrizesHtml(text, thumbnail = url => url, mode = "dungeo
     `<dt>${name}</dt><dd>${detail}</dd>`).join("")}</dl></div>`;
 }
 
-const noPrizes = text => text("Cacería de prueba: sin premios", "Test hunt: no prizes", "測試場次：不發放獎品", "Caçada de teste: sem prêmios", "テスト開催：報酬なし");
+export const noPrizes = text => text("Sin premios por ahora", "No prizes for now", "暫不發放獎品", "Sem prêmios por enquanto", "報酬は休止中");
 
 function victoryLine(hit, text, mode) {
   const victory = bossText(mode, text).defeated;
@@ -664,7 +664,7 @@ export function worldBossPanelHtml(view, { text, escape, jobName = id => id, now
   const next=view.next ? text("Próxima aparición","Next appearance","下次出現","Próxima aparição","次回出現")+" "+taipeiDate.format(view.next)
     :text("Sin horario","No schedule","尚未排定下一場","Sem horário","予定なし");
   const head=state==="live"?text("Hasta","Until","本場至","Até","終了")+" "+taipeiDate.format(event.endsAt):next;
-  const test=state==="live"&&event.prizes===false?'<br><b>'+noPrizes(text)+'</b>':"";
+  const test=(state==="live"?event:view).prizes===false?'<br><b>'+noPrizes(text)+'</b>':"";
   const status=panel(head+(view.next||schedule||state==="live"?" · "+zone:"")+test,schedule);
   let result="";
   if(state==="live"){

@@ -39,7 +39,7 @@ import { loadStandaloneReleaseNotes, standaloneReleaseNotes, standaloneLatestRel
 import { capturePyramidPlayer, restorePyramidPlayer, restorePyramidDeityChoice, finishPyramidDeityChoice } from "../standalone-pyramid-player.js";
 import { BOSS_MODES, bossOf, bossStrength, isBossCard, worldBossGear, worldBossBurrowItem, WORLD_BOSS_LOOT_TIER, WORLD_BOSS_LOOT_LEVEL, WORLD_BOSS_RELIC_QUALITY, WORLD_BOSS_BURROW_BONUS, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE, worldBossPoints } from "../standalone-world-boss-protocol.js";
 import { partyErrorText } from "../standalone-party-client.js";
-import { worldBossPlayerId, worldBossServer, askWorldBoss, createWorldBossRun, armWorldBossRun, disarmWorldBossRun, claimWorldBossRun, closeWorldBossRun, currentWorldBossRun, worldBossRunArmed, mountWorldBossHud, mountWorldBossResult, worldBossAvailability, worldBossPanelHtml, bossText, bossTitle, bossModeName, arenaEndings, worldBossPrizesHtml, saveWorldBossRewards } from "../standalone-world-boss.js";
+import { worldBossPlayerId, worldBossServer, askWorldBoss, createWorldBossRun, armWorldBossRun, disarmWorldBossRun, claimWorldBossRun, closeWorldBossRun, currentWorldBossRun, worldBossRunArmed, mountWorldBossHud, mountWorldBossResult, worldBossAvailability, worldBossPanelHtml, bossText, bossTitle, bossModeName, arenaEndings, worldBossPrizesHtml, noPrizes, saveWorldBossRewards } from "../standalone-world-boss.js";
 import { ANT_NEST_STAGE, ANT_NEST_WORLD_LAYOUT, ANT_HELL_TRAITS, MAYA_ENRAGED_SPRITE, MAYA_PHASES, MAYA_ENRAGE, MAYA_EGGS, MAYA_PET, mayaPhase, mayaEggSpots } from "../standalone-ant-hell.js";
 import { SOGRAT_STAGE, SOGRAT_WORLD_LAYOUT, SOGRAT_TRAITS, PHREEONI_PET, createPhreeoniSkills, phreeoniMouth } from "../standalone-phreeoni.js";
 import { usesSweptMovement, canPyramidMeleeHit, canPyramidStep, pyramidClearance, keepPyramidPlayerOnSide, pyramidSummonId, pyramidChargeDistance, pyramidLootProtected, capturePyramidResource, restorePyramidResource, pyramidMoveDistance, updatePyramidPartyFlow, pyramidPartyChaseTarget } from "../standalone-pyramid.js";
@@ -11390,6 +11390,16 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
   const checking=S("Consultando…","Checking…","查詢中…","Consultando…","確認中…");
   const gateOnly=S("Puerta Sur","South Gate","南門限定","Portão Sul","南門限定");
   const huntCard=stage=>g("sd-list").querySelector(`[data-stage="${stage}"]`);
+  // The service says whether a hunt gives prizes now: a tag on its card, and on the banner while it is chosen.
+  const tagPrizes=(stage,view)=>{
+    if(!view||view.error||!huntCard(stage))return;
+    const off=(view.active?view.event:view).prizes===false;
+    for(const place of [huntCard(stage),chosen===stage&&g("sd-detail").querySelector(".stg-banner")]){
+      if(!place)continue;
+      place.querySelector(".sd-prizes-off")?.remove();
+      if(off)place.insertAdjacentHTML("beforeend",`<em class="sd-prizes-off">${noPrizes(S)}</em>`);
+    }
+  };
   // Only the event on view is asked for its state.
   const resetHunts=()=>{for(const stage in huntModes){
     huntCard(stage).querySelector(".stg-state").textContent=online?S("Ver","View","查看","Ver","確認"):gateOnly;
@@ -11417,7 +11427,7 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
     const box=g("sd-detail").querySelector("[data-world]"), id=requestId;
     const c=st(a);
     if(!online||!box||!c)return;
-    const mode=huntModes[chosen];
+    const stage=chosen,mode=huntModes[stage];
     if(depart)goButton.disabled=true;
     const nestEndpoint=nestEndpoints[mode]??=await worldBossServer(undefined,mode);
     if(depart&&mode==="world")try{await loadWorldBossArena()}catch{
@@ -11426,6 +11436,7 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
     }
     const who={kind:"anon",id:nestPid,name:c.name,job:c.promotion??c.job,boss:BOSS_MODES[mode].boss};
     const view=await askWorldBoss(nestEndpoint,who);
+    tagPrizes(stage,view);
     if(id!==requestId||!box.isConnected||g("special-dungeons").classList.contains("hidden"))return;
     const {state:availability,label}=worldBossAvailability(view,S),open=availability==="live";
     const expanded=box.querySelector(".wb-upcoming details")?.open;
@@ -11505,6 +11516,12 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
   // Open on the last dungeon this character left for. The offline plaza cannot start a hunt.
   const lastDungeon=crowded()?ABYSS_RAID:st(a)?.lastSpecialDungeon;
   select((online||!huntModes[lastDungeon])&&[...g("sd-list").children].find(c=>c.dataset.stage===lastDungeon)||g("sd-list").firstElementChild);
+  // The other hunts are asked once, so their cards show the tag without being chosen.
+  if(online&&st(a))for(const [stage,mode] of Object.entries(huntModes))if(stage!==chosen)void(async()=>{
+    const c=st(a),card=huntCard(stage),endpoint=nestEndpoints[mode]??=await worldBossServer(undefined,mode);
+    const view=await askWorldBoss(endpoint,{kind:"anon",id:nestPid,name:c.name,job:c.promotion??c.job,boss:BOSS_MODES[mode].boss});
+    if(card.isConnected)tagPrizes(stage,view);
+  })();
   const close=()=>{cancelNest();hideTips();ve("special-dungeons")};
   g("sd-close").textContent=d("Cerrar");g("sd-close").onclick=close;
   const say=html=>qe(huntModes[chosen]?bossTitle(huntModes[chosen],S):antTitle,`<p>${html}</p>`,[{label:d("Vale"),primary:!0}]);

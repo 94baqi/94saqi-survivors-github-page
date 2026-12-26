@@ -440,5 +440,30 @@ test("the dungeon page says so when a hunt gives no prizes",()=>{
   const boss=createWorldBoss({now:()=>noon+minute}),zh=(es,en,tw)=>tw,html=()=>worldBossPanelHtml(boss.view(),{text:zh,escape:String,now:noon+minute});
   assert.doesNotMatch(html(),/不發放獎品/);
   set(boss,{prizes:false});
-  assert.match(html(),/測試場次：不發放獎品/);
+  assert.match(html(),/暫不發放獎品/);
+});
+
+test("a service can start with prizes off until the dashboard turns them on, and that survives a restart",()=>{
+  const folder=mkdtempSync(join(tmpdir(),"boss-prizes-")),file=join(folder,"boss.json");
+  let now=noon+minute;
+  const start=(options={prizes:false})=>createWorldBoss({now:()=>now,file,...options});
+  try{
+    // A service from before the switch saved its rules without it.
+    const old=start({});
+    set(old,{duration:20});old.save();
+    const saved=JSON.parse(readFileSync(file,"utf8"));
+    delete saved.bossControl.rules.prizes;
+    writeFileSync(file,JSON.stringify(saved));
+    let boss=start();
+    assert.deepEqual([read(boss).rules.duration,read(boss).rules.prizes],[20,false]);
+    assert.deepEqual([boss.view().prizes,boss.view().event.prizes],[false,false]);
+    // The page also knows between hunts.
+    now=noon+40*minute;
+    assert.deepEqual([boss.view().active,boss.view().prizes],[false,false]);
+    set(boss,{prizes:true});boss.save();
+    boss=start();
+    assert.equal(read(boss).rules.prizes,true,"the dashboard's choice wins over the starting value");
+    assert.ok(!("prizes" in boss.view()));
+  }finally{rmSync(folder,{recursive:true,force:true});}
+  assert.equal(createWorldBoss({now:()=>now,prizes:false}).view().prizes,false,"without saved rules");
 });

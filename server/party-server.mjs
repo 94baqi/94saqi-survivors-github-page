@@ -766,6 +766,7 @@ if(process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url))
     times:env[name+"_TIMES"]==="always"?"always":env[name+"_TIMES"]?env[name+"_TIMES"].split(",").map(time=>time.trim()).filter(time=>/^\d{2}:\d{2}$/.test(time)):undefined,
     minutes:env[name+"_MINUTES"]?Number(env[name+"_MINUTES"]):undefined,
     firstPool:env[name+"_FIRST_POOL"]?Number(env[name+"_FIRST_POOL"]):undefined,
+    prizes:env[name+"_PRIZES"]!=="off",
     file:env[name+"_FILE"]||null,log:message=>console.log(message)});
   const worldBoss=bossFromEnv("WORLD_BOSS","dungeon"),sharedBoss=bossFromEnv("SHARED_BOSS","world");
   const trustedProxies=(env.PARTY_TRUSTED_PROXIES??"").split(",").map(ip=>ip.trim()).filter(Boolean);

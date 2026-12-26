@@ -26,14 +26,15 @@ import {
 // makes the queen burrow, the pool enters a new phase or runs low, the last hit,
 // the escape. Players see the others' entries while they fight.
 //
+// prizes: false starts with prizes off. The dashboard's setting, once saved, wins.
 // times: "always" for hourly starts at startMinute, or ["HH:MM", ...] in Taiwan time.
 export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIMES, minutes = WORLD_BOSS_DEFAULT_MINUTES,
   firstPool = WORLD_BOSS_FIRST_POOL, file = null, log = () => {}, random = Math.random,
-  mode = "dungeon", startMinute = BOSS_MODES[mode].startMinute } = {}) {
+  mode = "dungeon", startMinute = BOSS_MODES[mode].startMinute, prizes: firstPrizes = true } = {}) {
   const { rewards } = BOSS_MODES[mode], label = mode === "world" ? "shared boss" : "world boss";
   if (!Number.isInteger(startMinute) || startMinute < 0 || startMinute > 59) throw new RangeError("The start minute must be 0–59");
   if (!Number.isFinite(minutes) || minutes < 1 || minutes > 24 * 60) throw new RangeError("WORLD_BOSS_MINUTES must be 1–1440");
-  let ctl={cursor:0,activeId:0,queue:[],history:[],rules:initialBossRules(times,minutes,firstPool,startMinute,mode),adaptive:firstPool,adaptivePart:WORLD_BOSS_FIRST_PART};
+  let ctl={cursor:0,activeId:0,queue:[],history:[],rules:initialBossRules(times,minutes,firstPool,startMinute,mode,firstPrizes),adaptive:firstPool,adaptivePart:WORLD_BOSS_FIRST_PART};
   // HP of the next hunt: the whole pool, or one hunter's part when it grows with them.
   const nextPool=()=>!ctl.rules.auto?ctl.rules.hp:ctl.rules.crowd?ctl.adaptivePart:ctl.adaptive;
   const windowAt = at => ctl.activeId ? bossWindow(at,ctl.rules) : worldBossWindow(at,{times,minutes,startMinute});
@@ -55,8 +56,8 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
       const saved = JSON.parse(readFileSync(file, "utf8"));
       if (Number.isFinite(saved.pool) && saved.pool > 0) pool = (saved.v ?? 1) < 3 ? saved.pool * WORLD_BOSS_POOL_SCALE : saved.pool;
       if (saved.bossControl) {
-        const c={adaptivePart:WORLD_BOSS_FIRST_PART,...saved.bossControl};
-        const complete=(entry,...keys)=>({...entry,...Object.fromEntries(keys.filter(k=>entry[k]).map(k=>[k,completeBossRules(entry[k],mode)]))});
+        const c={adaptivePart:WORLD_BOSS_FIRST_PART,...saved.bossControl},first=ctl.rules;
+        const complete=(entry,...keys)=>({...entry,...Object.fromEntries(keys.filter(k=>entry[k]).map(k=>[k,completeBossRules(entry[k],mode,first)]))});
         Object.assign(c,complete(c,"rules"));
         if(Array.isArray(c.queue))c.queue=c.queue.map(job=>complete(job,"rules","prior"));
         if(Array.isArray(c.history))c.history=c.history.map(job=>complete(job,"rules","prior"));
@@ -350,6 +351,7 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
     plays ??= event?.boss;
     const scheduleChanges=[],next=forecast(at,scheduleChanges);
     const base = { now: at, scheduleChanges, ...(ctl.rules.enabled?{timetable:timetable(ctl.rules)}:{disabled:true}),
+      ...(ctl.rules.prizes?{}:{prizes:false}),
       active: !!event && !event.result && plays === event.boss && at >= event.startsAt && at < event.endsAt, next: next?.startsAt ?? null };
     if (!event) return { ...base, event: null, me: null };
     const ranked = ranking(), share = worldBossShare(event.left, event.max);
