@@ -1641,7 +1641,7 @@ function timeStopSkill(game, boss, target) {
   return startTimeStop(game, boss, target, bossAttackRate(boss));
 }
 
-function stoneCurseHit(game) {
+function stoneCurseHit(game, notice = "Petrificación (3 s)") {
   const {x, y} = game.player;
   const effect = xt("str_stonecurse", x, y);
   if (effect) {
@@ -1650,7 +1650,7 @@ function stoneCurseHit(game) {
     game.addFx(effect);
   }
   H.play("ef_stonecurse", .65, 1);
-  game.events.onAnnounce(d("Petrificación (3 s)"));
+  game.events.onAnnounce(d(notice));
 }
 
 // Six diameters meet at the locked target. The gaps between the twelve
@@ -2286,7 +2286,7 @@ const phreeoniNative = {
   petrify(game, secs) {
     if (game.player.dead || game.buffValue("immune") > 0 || game.pickShieldUntil > game.time) return false;
     petrify(game, secs);
-    stoneCurseHit(game);
+    stoneCurseHit(game, "¡Petrificado! (6 s)");
     return true;
   },
   swirl(game, wind) {

@@ -134,12 +134,14 @@ try {
     out.burrow = { hits: hits.map(h => +(h.at - at).toFixed(2)), busy: +(boss.busyUntil - at).toFixed(2) };
     if (!near(boss.busyUntil - at - out.burrow.hits[2], 1.5, .2)) fail("rest after the last burst", out.burrow);
 
-    // Petrify: four seconds to leave the circle; three as stone; the big skills wait.
+    // Petrify: four seconds to leave the circle; six as stone; the big skills wait.
     ready(200); boss.hp = boss.maxHp * .3; at = cast("Mirada pétrea"); step(3.8);
     if (w.timeStopUntil > w.time) fail("stone too early", {});
     if (can("Gran bocado") || can("Torbellino de lengua") || can("Asalto de arena")) fail("a big skill during the warning", {});
     step(.5); if (!(w.timeStopUntil > w.time)) fail("not petrified", {});
-    const stoneEnd = w.timeStopUntil - at; step(3.4);
+    const stoneEnd = w.timeStopUntil - at; step(5.4);
+    if (!(w.timeStopUntil > w.time)) fail("stone too short", {});
+    step(1);
     if (w.timeStopUntil > w.time) fail("stone for too long", {});
     if (can("Gran bocado")) fail("a swallow right after the stone", {});
     step(2); if (!can("Gran bocado") || hits.length) fail("after the stone", { hits });
@@ -165,6 +167,21 @@ try {
     ready(100, .6); cast("Gran bocado"); w.keys.add("a"); step(4.3); w.keys.delete("a");
     if (hits.length) fail("walking away was not enough", hits);
     out.escaped = Math.round(Math.hypot(w.player.x - boss.x, w.player.y - boss.y));
+    // Standing on him is no way out, on any side. Clear of his back is.
+    const stay = (x, y) => { ready(200, .6); cast("Gran bocado"); step(3.95);
+      [w.player.x, w.player.y] = [boss.x + x, boss.y + y]; step(.3); return hits.length; };
+    const body = boss.def.radius - 4;
+    for (const [x, y] of [[0, 0], [body, 0], [0, body], [0, -body], [-body, 0], [body * .7, body * .7], [30, -30]])
+      if (stay(x, y) !== 1) fail("not bitten on his body", { x, y });
+    for (const [x, y] of [[150, 0], [90, 60], [90, -60], [-200, 0]]) if (stay(x, y)) fail("bitten outside the red area", { x, y });
+    // From under him there is time to leave, whichever way one walks.
+    out.leave = {};
+    for (const keys of ["a", "d", "w", "s", "aw", "as", "dw", "ds"]) {
+      ready(200, .6); cast("Gran bocado"); step(.1); [w.player.x, w.player.y] = [boss.x, boss.y];
+      for (const key of keys) w.keys.add(key); step(4.2); for (const key of keys) w.keys.delete(key);
+      if (hits.length) fail("no way out", { keys });
+      out.leave[keys] = Math.round(Math.hypot(w.player.x - boss.x, w.player.y - boss.y));
+    }
     // +50% from the front, nothing from behind.
     const mouth = side => { ready(200, .6); cast("Gran bocado"); step(.5); if (side) w.player.x = boss.x + 200;
       let sum = 0; for (let i = 0; i < 300; i++) { const hp = boss.hp; w.damageEnemy(boss, 100, { src: "test" }); sum += hp - boss.hp; boss.hp = hp; } step(4.5); return sum; };
