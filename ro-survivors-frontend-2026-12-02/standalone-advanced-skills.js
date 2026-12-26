@@ -110,9 +110,9 @@ const skills = {
     range: 395, radius: 126, damage: 59, cooldown: 7.5, color: 0xcc9cf7, sound: "ef_soulstrike",
     cast({ point, area, random, visualOnly }) {
       const roll = visualOnly ? 0 : random();
-      if (roll < 1 / 3) area(point, () => 1.35);
-      else if (roll < 2 / 3) area(point, () => 0.9, { slow: 2 });
-      else area(point, () => 0.9, { knock: 170 });
+      if (roll < 1 / 3) area(point, () => 1.35, {}, true, roll);
+      else if (roll < 2 / 3) area(point, () => 0.9, { slow: 2 }, true, roll);
+      else area(point, () => 0.9, { knock: 170 }, true, roll);
     },
   },
   high_priest: {
@@ -834,7 +834,7 @@ function nearestVisible(game, range, bossFirst = false) {
   return nearest;
 }
 
-export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, sound, random }) {
+export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, sound, random, animation }) {
   class AdvancedWeapon extends Weapon {
     constructor(skill) {
       super(skill.id);
@@ -911,7 +911,8 @@ export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, so
       game.player.cast();
       sound(skill.sound);
 
-      const show = (at, size) => {
+      const show = (at, size, roll) => {
+        if (animation?.(game, this.id, at, size, undefined, roll)) return;
         if (game.fxRoom()) ring(game, at, size, skill.color, 340);
       };
       const duration = (skill.duration ?? 0) * (1 + mod.duration);
@@ -980,8 +981,8 @@ export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, so
           });
         }
       };
-      const area = (at, ratio, status = {}, flash = true) => {
-        if (flash) show(at, radius);
+      const area = (at, ratio, status = {}, flash = true, roll) => {
+        if (flash) show(at, radius, roll);
         if (visualOnly) return;
         for (const target of game.enemiesInRadius(at.x, at.y, radius)) {
           hit(target, ratio(target), typeof status === "function" ? status(target) : status, at);
@@ -989,7 +990,9 @@ export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, so
       };
       const field = (at, count, spacing, ratio, status = {}, delay = 0) => {
         const duration = (count - 1) * spacing + delay + 0.35;
-        decal(game, { kind: "circle", ...at, r: radius }, skill.color, duration);
+        if (!animation?.(game, this.id, at, radius, duration * 1000)) {
+          decal(game, { kind: "circle", ...at, r: radius }, skill.color, duration);
+        }
         const ratioFor = typeof ratio === "function" ? ratio : () => ratio;
         if (!visualOnly) repeat(count, spacing, () => area(at, ratioFor, status, false), delay);
       };
