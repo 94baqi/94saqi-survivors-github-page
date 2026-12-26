@@ -27,6 +27,7 @@ const asks = /哪|怎[麼样樣]|如何|掉|刷|農|取得|獲得|入手|出處|
 // Words that only ask. Whatever is left narrows the question.
 const plain = /告訴我|請問|想知道|我想要|我想|我要|請|哪一?[裡裏里邊兒些個張關把件]|哪|可以|能夠|打得到|打到|掉落物|掉落|掉寶|取得|獲得|拿到|得到|入手|出處|地點|地圖|關卡|怪物|魔物|什麼|甚麼|怎[麼样樣]|如何|所有|全部|列出|清單|一覽|種類|各種|目前|現在|遊戲|\b(?:where|which|what|can|do|does|i|to|the|a|an|all|list|is|are|get|find|drops?|in|from|of)\b|[在能會要去打刷農掉拿買找有的了呢嗎啊呀吧到是種把件張問？?！!，,。.、~～\s]/giu;
 
+const escape = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const bare = text => text.replace(/ ?🏮.*$/u, "");
 export function dropsOf(text) {
   return text.split("\n").flatMap(line => {
@@ -69,6 +70,73 @@ export function createGuideLists(corpus, jobNames = [], jobLines = []) {
     const short = stage.replace(/\s|\d+ ?樓|地下\d樓?/gu, ""), others = [...new Set(stageNames)].filter(name => name !== stage).map(name => name.replace(/\s/gu, ""));
     return Array.from({ length: Math.max(0, short.length - 2) }, (_, i) => short.slice(i)).slice(1).filter(name => name.length > 2 && !others.some(other => other.includes(name)));
   };
+
+  // Bosses with their rank, race and shape: "龍王" is nobody's name, yet only one MVP is a dragon.
+  const shapeOf = new Map((byWord.get("外觀:") ?? []).flatMap(doc => [...doc.text.matchAll(/^(?:頭目 )?(.+?)【.+?；(.+?)】/gmu)].map(([, name, shape]) => [name, shape])));
+  const bosses = [...new Map(corpus.docs.filter(doc => doc.section === "monsters" && doc.key && !doc.words).flatMap(doc => {
+    const [, rank, race] = /^(MVP|小頭目)(?: · (\S+) · |$)/mu.exec(doc.text) ?? [];
+    return rank ? [[doc.title, { name: doc.title, mvp: rank === "MVP", race, shape: shapeOf.get(doc.title) ?? "" }]] : [];
+  })).values()];
+  const everyName = [...new Set(corpus.docs.filter(doc => ["monsters", "equip", "cards", "pets", "stages"].includes(doc.section) && doc.key).map(doc => bare(doc.title)))].filter(name => name.length > 1).sort((a, b) => b.length - a.length);
+  const cardOwners = [...new Set(corpus.docs.filter(doc => doc.section === "monsters" && doc.key && !doc.words).map(doc => doc.title))];
+  const kingly = /(?:族|系)?的?(?:之王|大王|王(?!冠|座|室|牌|者|子|國)|老大|首領|頭目|mvp|boss)/iu;
+
+  // What the player means, in the names of the game. "without" are the names they rule out.
+  function interpret(asked) {
+    let question = asked, understood = "";
+    const without = [];
+    for (const name of everyName) question = question.replace(new RegExp(`[，,、。\\s]*(?:(?<!是)不是|而非|不要|不包括|不含)(?:說|指|問|講|在說|在問)?[「『]?${escape(name)}[」』]?(?!嗎|吗)`, "u"), () => { without.push(name); return " "; });
+    question = question.trim();
+    if (!question) question = asked;
+    const swap = (word, found, why) => {
+      question = question.replace(word, found.map(({ name }) => name).join("、"));
+      understood = `遊戲裡沒有叫「${word}」的魔物，${why}「${found.map(({ name }) => name).join("」「")}」${found.length > 1 ? "一起" : ""}回答。`;
+    };
+    const covered = word => everyName.some(name => name.includes(word) && question.includes(name));
+    const short = /([\p{Script=Han}]{2,4}?)王/gu;
+    for (const [word, start] of question.matchAll(short)) {
+      const boss = !covered(word) && bosses.find(({ name }) => name === `${start}之王` && !without.includes(name));
+      if (boss) { swap(word, [boss], "我當成"); break; }
+    }
+    if (!understood) for (const [kind, shape] of shapes) {
+      if (/^(?:女|蟲|花|\/?惡魔)$/u.test(kind.source)) continue; // Too many of them.
+      // "冰狼王" says more than "狼王": that is for the model.
+      const word = new RegExp(`(?<![\\p{Script=Han}--[的是打找刷問說指要殺那隻這和跟與或個了哪掉]])(?:${kind.source})${kingly.source}`, "iv").exec(question)?.[0];
+      if (!word || covered(word)) continue;
+      const race = word.startsWith("龍") ? "龍族" : null;
+      let found = bosses.filter(boss => !without.includes(boss.name) && (race && boss.race === race || shape.test(boss.shape)));
+      // "狼王" is a wolf before it is a dog.
+      const literal = found.filter(({ name, shape }) => (name + shape).replaceAll("魷魚", "").replaceAll("狼牙棒", "").includes(word.replace(kingly, "")));
+      if (literal.length) found = literal;
+      if (found.some(({ mvp }) => mvp)) found = found.filter(({ mvp }) => mvp);
+      if (found.length && found.length <= 3) { swap(word, found, `我當成${race ?? "外形相符"}的${found[0].mvp ? " MVP" : "頭目"}`); break; }
+    }
+    // "巴風特卡" is short for the card's name.
+    for (const name of cardOwners) if (question.includes(name)) question = question.replace(new RegExp(`${escape(name)}的?卡(?!片|崙|利|那)`, "u"), `${name}卡片`);
+    return { question, understood, without };
+  }
+
+  // Every monster in one line, for a model that has to tell which one a player describes.
+  const looksOf = new Map((byWord.get("外觀:") ?? []).flatMap(doc => [...doc.text.matchAll(/^(?:頭目 )?(.+?)【(.+?)；(.+?)】出沒：(.+?)。/gmu)].map(([, name, colors, shape, homes]) => [name, `${colors}，${shape}；${homes}`])));
+  const catalog = [...new Map(corpus.docs.filter(doc => doc.section === "monsters" && doc.key && !doc.words && looksOf.has(doc.title)).map(doc => {
+    const [, rank = "小怪", race = ""] = /^(?:(MVP|小頭目)(?: · |$))?(?:(\S+) · \S+ · [大中小]型)?/u.exec(doc.text.split("\n")[0]) ?? [];
+    return [doc.title, [doc.title, doc.alias ?? "", rank, race, looksOf.get(doc.title)].join("｜")];
+  }))];
+  // A colour with a shape, or a shape only few have, is answered by the table of looks.
+  const narrowed = text => { const [doc] = looks(text); return !!doc && (Object.values(hues).some(hue => hue.test(text)) || doc.text.split("\n").length <= 4); };
+  // Neither a name of the game nor a description the tables know.
+  const unclear = question => {
+    const text = question.normalize("NFKC").trim();
+    return (text.length <= 12 || /[王怪魔隻卡掉龍]|頭目|弱點|哪|誰|mvp|boss/iu.test(text)) && !everyName.some(name => text.includes(name)) && !jobNames.some(name => text.includes(name)) &&
+      !interpret(text).understood && !list(text) && !narrowed(text);
+  };
+  // What a model made of it. Names come from the catalog, so they are real.
+  function apply(question, heard) {
+    const { said, names } = heard ?? {};
+    if (!names?.length || !said) return { question, understood: "" };
+    const word = said.replace(/的?卡片?$/u, "") || said, chosen = names.join("、");
+    return { question: question.includes(word) ? question.replace(word, chosen) : `${question}（${chosen}）`, understood: `我把「${word}」當成「${names.join("」「")}」回答。` };
+  }
 
   // Models add badly. A question about two levels gets its sum worked out here.
   function experience(text) {
@@ -204,9 +272,11 @@ export function createGuideLists(corpus, jobNames = [], jobLines = []) {
   }
   const groupLink = (section, title, doc) => ({ id: `${section}:list-${title}`, section, title, path: doc.path.slice(0, 1), key: doc.key, entry: doc.entry, text: "" });
   // "波利 0.09%、…" from the item's own passages.
-  const oddsOf = doc => new Map(corpus.docs.filter(({ section, key }) => section === doc.section && key === doc.key).flatMap(({ text }) =>
+  const partsOf = Map.groupBy(corpus.docs.filter(({ key }) => key), ({ section, key }) => `${section}:${key}`);
+  const oddsOf = doc => new Map((partsOf.get(`${doc.section}:${doc.key}`) ?? []).flatMap(({ text }) =>
     [...text.matchAll(/^掉落率(?:（[^）]*）)?：(.+)。$/gmu)].flatMap(([, list]) => list.replace(/（[^）]*）/gu, "").split("、").map(part => /^(.+) ([\d.]+%)$/u.exec(part)?.slice(1)).filter(Boolean))));
-  const rated = (doc, drops) => { const odds = oddsOf(doc); return drops.map(drop => { const rate = odds.get(drop.mob.replace(/👑\s*/gu, "").trim()); return rate ? { ...drop, mob: `${drop.mob} ${rate}` } : drop; }); };
+  const oddsKnown = new Map(), oddsFor = doc => { const id = `${doc.section}:${doc.key}`; if (!oddsKnown.has(id)) oddsKnown.set(id, oddsOf(doc)); return oddsKnown.get(id); };
+  const rated = (doc, drops) => { const odds = oddsFor(doc); return drops.map(drop => { const rate = odds.get(drop.mob.replace(/👑\s*/gu, "").trim()); return rate ? { ...drop, mob: `${drop.mob} ${rate}` } : drop; }); };
   const entryLink = ({ doc: { id, section, title, path, key, entry, text } }) => ({ id, section, title, path, ...(key ? { key } : {}), entry, text });
 
   function list(question) {
@@ -288,5 +358,5 @@ export function createGuideLists(corpus, jobNames = [], jobLines = []) {
       .filter(({ title, drops }) => drops.length && answer.includes(bare(title)) && drops.some(({ stage }) => !answer.includes(stage)));
     return rows.length ? { sources, block: { title: "完整掉落地點", text: "", items: rows.map(({ title, drops }) => `${title.replace(/ ?🏮 ?/u, "・")}：${places(drops)}`), sources: rows.map(({ index }) => index) } } : null;
   }
-  return { list, group, missing, tables };
+  return { list, group, missing, tables, interpret, unclear, apply, catalog };
 }

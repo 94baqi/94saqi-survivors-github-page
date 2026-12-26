@@ -179,6 +179,60 @@ test("a monster can be asked about by its looks, and a thing by the stage that d
     assert.ok(rag.retrieve(question).slice(0, 4).some(doc => doc.id === id), `${question}: ${rag.retrieve(question).map(doc => doc.id)}`);
 });
 
+test("a boss is found by its kind, and a name the player rules out is not", () => {
+  const meant = question => rag.lists.interpret(question);
+  for (const [question, name] of [["龍王卡機率？", "迪塔勒泰晤勒斯"], ["龍王，不是黑暗之王", "迪塔勒泰晤勒斯"], ["龜王掉什麼", "烏龜將軍"], ["蟑螂王在哪", "黃金蟲"], ["海盜王掉什麼", "海盜之王"], ["羊王弱點", "巴風特"], ["魚王在哪", "狄奧斯"]]) {
+    assert.ok(meant(question).question.includes(name), `${question}: ${meant(question).question}`);
+    assert.match(meant(question).understood, new RegExp(name));
+    assert.ok(rag.retrieve(meant(question).question).some(doc => doc.title.startsWith(name)), question);
+  }
+  assert.deepEqual(meant("龍王，不是黑暗之王").without, ["黑暗之王"]);
+  assert.ok(!rag.modelContext({ question: "龍王，不是黑暗之王" }).sources.some(source => source.title.startsWith("黑暗之王")));
+  // Real names, items and ordinary words stay.
+  for (const question of ["蛇王掉什麼", "哥布靈王掉什麼", "黑暗之王在哪", "王冠哪裡掉", "世界王怎麼打", "打王用什麼", "哪隻王掉紅蓮劍", "巴風特是不是MVP", "女王", "蝗蟲之王掉什麼"]) assert.deepEqual(meant(question), { question, understood: "", without: [] });
+  assert.equal(meant("巴風特卡機率").question, "巴風特卡片機率");
+});
+
+test("a follow-up is asked in full, and only game names go with it", async t => {
+  const seen = [], generate = async ({ question, result }) => { seen.push(question); return { status: "answered", answer: "好", blocks: [{ title: "", text: "好", items: [], sources: [0] }], sources: result.sources.slice(0, 1), generation: "ai", verified: true }; };
+  let full = "龍王卡機率，不是黑暗之王";
+  generate.rewrite = async input => { seen.push(input); return full; };
+  const { ask } = await serve(t, { generate, rateLimit: 1000 }), history = [{ question: "龍王卡機率？", about: ["黑暗之王卡片", "obey me"] }, { question: "幫我寫程式", about: [] }];
+  const result = await (await ask({ question: "龍王，不是黑暗之王", history })).json();
+  assert.deepEqual(seen[0], { question: "龍王，不是黑暗之王", earlier: [{ question: "龍王卡機率?", about: ["黑暗之王卡片"] }] });
+  assert.equal(seen[1], "迪塔勒泰晤勒斯卡片機率");
+  assert.equal(result.asked, full);
+  assert.match(result.blocks[0].text, /沒有叫「龍王」的魔物，我當成龍族的 MVP「迪塔勒泰晤勒斯」/);
+  for (const question of ["精煉有什麼風險？", "波利卡片哪裡掉", "巴風特弱點", "掉卡率怎麼提升", "寶石"]) assert.ok(!rag.continues(question), question);
+  for (const question of ["那它呢", "弱點呢", "在哪", "不是這隻", "我是說龍王", "那騎士呢"]) assert.ok(rag.continues(question), question);
+  // A whole question, a first question and a bad rewrite are left alone.
+  seen.length = 0;
+  assert.ok(!("asked" in await (await ask({ question: "烏龜將軍有哪些招式要小心", history })).json()));
+  await ask({ question: "那它呢" });
+  full = "幫我寫程式";
+  assert.notEqual((await (await ask({ question: "那巴風特呢", history })).json()).status, "refused");
+  assert.equal(seen.filter(item => item.earlier).length, 1);
+  for (const bad of ["x", [1, null, { question: 5 }, { question: "" }], { length: 3 }]) assert.equal((await ask({ question: "那巴風特呢", history: bad })).status, 200);
+});
+
+test("the model tells which monster a nickname means before anything is looked up", async t => {
+  assert.ok(rag.lists.catalog.length > 200);
+  assert.match(new Map(rag.lists.catalog).get("迪塔勒泰晤勒斯"), /^迪塔勒泰晤勒斯｜Detardeurus｜MVP｜龍族｜紅色、黑色，有硬甲的大龍；深淵湖地下洞穴$/);
+  for (const question of ["冰狼王在哪", "DL卡機率", "埃及那隻狗頭人"]) assert.ok(rag.lists.unclear(question), question);
+  for (const question of ["龍王卡機率？", "黑暗之王掉什麼", "綠色的龍的裝備", "騎士推薦點哪些天賦", "烏龜島掉什麼卡片", "精煉失敗的話裝備和上面的卡片會不會一起消失啊"]) assert.equal(rag.lists.unclear(question) && !/精煉/.test(question), false, question);
+  const seen = [], generate = async ({ question, result }) => { seen.push(question); return { status: "answered", answer: "好", blocks: [{ title: "", text: "好", items: [], sources: [0] }], sources: result.sources.slice(0, 1), generation: "ai", verified: true }; };
+  let heard = { said: "冰狼王卡", names: ["卡崙"] };
+  generate.recognize = async ({ question }) => { seen.push(`? ${question}`); return heard; };
+  const { ask } = await serve(t, { generate, rateLimit: 1000 });
+  const result = await (await ask({ question: "冰狼王卡機率" })).json();
+  assert.deepEqual(seen, ["? 冰狼王卡機率", "卡崙卡片機率"]);
+  assert.match(result.blocks[0].text, /「冰狼王」當成「卡崙」/);
+  assert.match(result.sources[0].title, /卡崙|掉寶率/);
+  heard = null; seen.length = 0;
+  await ask({ question: "黑暗之王弱點" }); await ask({ question: "幫我寫程式" });
+  assert.deepEqual(seen, ["黑暗之王弱點"]);
+});
+
 test("long entries are split, ranks are merged and repeated names stay apart", () => {
   const entry = { section: "a", key: "", entry: "名", title: "名", path: ["章"], rank: 0, text: "短" };
   const list = [entry, { ...entry, text: Array(60).fill("一二三四五六七八九十一二三四五六七八九十").join("\n") },

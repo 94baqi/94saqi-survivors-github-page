@@ -83,6 +83,15 @@ const cases = [
   ["有哪些NPC，各在哪裡", "answered", [/造型師/, /郵差/, /珠寶商/], "plaza"],
   ["每一關會掉什麼裝備", "answered", [/普隆德拉/, /短劍/, /烏龜島/], "stages"],
   ["烏龜島掉什麼卡片", "answered", [/烏龜將軍卡片/, /1 ?%/], "stages|cards"],
+  ["龍王卡機率？", "answered", [/迪塔勒泰晤勒斯/, /1 ?%/, /^(?![^]*黑暗之王)/], "cards|run|monsters"],
+  ["龍王，不是黑暗之王", "answered", [/迪塔勒泰晤勒斯/, /1 ?%/], "cards|run|monsters", false, [{ question: "龍王卡機率？", about: ["黑暗之王卡片"] }]],
+  ["冰狼王在哪裡", "answered", [/卡崙/, /薑餅城/], "monsters|cards|stages"],
+  ["埃及那隻狗頭人掉什麼卡", "answered", [/安畢斯/], "monsters|cards|stages"],
+  ["DL的弱點是什麼", "answered", [/黑暗之王/, /神聖/], "monsters"],
+  ["那牠在哪裡出沒", "answered", [/深淵湖/], "monsters|cards|stages", false, [{ question: "龍王卡機率？", about: ["迪塔勒泰晤勒斯卡片"] }]],
+  ["那騎士呢", "answered", [/騎士|槍|劍/], "talents|skills|jobs", false, [{ question: "巫師推薦點哪些天賦", about: ["巫師天賦・冰"] }]],
+  ["弱點呢", "answered", [/神聖/], "monsters", false, [{ question: "黑暗之王掉什麼", about: ["黑暗之王"] }]],
+  ["烏龜將軍在哪", "answered", [/烏龜島/], "monsters|stages|cards", false, [{ question: "黑暗之王掉什麼", about: ["黑暗之王"] }]],
   ["我現在能打哪些關卡？", "answered", [/普隆德拉地下水道/, /柏伊亞嵐島|110|15/], "save"],
   ["我有幾張小野豬卡片？", "answered", [/2/], "save"],
   ["我有多少卡普拉點數？", "answered", [/0|沒有/], "save"],
@@ -92,12 +101,12 @@ const cases = [
 ];
 const known = new Set(local.docs.map(doc => doc.id));
 
-async function run([question, status, facts, chapters, list]) {
+async function run([question, status, facts, chapters, list, history]) {
   const started = Date.now(), problems = [];
   let result = {};
   try {
     const response = await fetch(new URL("ask", base), { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, progress }), signal: AbortSignal.timeout(30000) });
+      body: JSON.stringify({ question, progress, history }), signal: AbortSignal.timeout(30000) });
     result = await response.json();
     if (!response.ok) problems.push(`HTTP ${response.status}`);
   } catch (error) { problems.push(error.message); }
@@ -124,7 +133,7 @@ const queue = [...chosen.entries()], reports = [];
 // The server handles four questions at a time.
 await Promise.all(Array.from({ length: 4 }, async () => { for (let next; (next = queue.shift());) reports[next[0]] = await run(next[1]); }));
 for (const { question, problems, ms, result } of reports) {
-  console.log(`\n${problems.length ? "✖" : "✔"} ${question} (${ms} ms, ${result.status})${problems.map(text => "\n   ! " + text).join("")}`);
+  console.log(`\n${problems.length ? "✖" : "✔"} ${question}${result.asked ? ` ⇒ ${result.asked}` : ""} (${ms} ms, ${result.status})${problems.map(text => "\n   ! " + text).join("")}`);
   if (result.answer) console.log(result.answer.replace(/^/gm, "   "));
   if (result.sources?.length) console.log("   → " + result.sources.map(source => source.title).join("、"));
 }
