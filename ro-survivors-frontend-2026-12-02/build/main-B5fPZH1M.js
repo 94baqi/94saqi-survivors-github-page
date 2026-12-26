@@ -10378,7 +10378,9 @@ function mountTownExtensions(map, characterId) {
     if (npc) enableNpcLabel(plaza, npc);
   };
   const openStylist = (opener, title) => { if (ce === plaza && !W) b9(characterId, () => void tc(characterId), opener, title); };
-  const leaveExtensions = extensions.mount("town", { map, language: Be.lang, say: S, usePlaza, addNpc, openStylist });
+  // A line for everybody's own eyes, in the chat and in the panel for guild war news. South gate only.
+  const announce = (title, detail) => { if (ce === plaza) plaza.announce?.(String(title), String(detail)); };
+  const leaveExtensions = extensions.mount("town", { map, language: Be.lang, say: S, usePlaza, addNpc, openStylist, announce });
   townCharacterId = characterId;
   leaveTownExtensions = () => { townCharacterId = null; leaveExtensions(); };
 }

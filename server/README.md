@@ -122,14 +122,15 @@ docker compose logs --since 24h --no-log-prefix party | grep '"type":"world_boss
 
 調整裝備、卡片、珠寶或寵物後執行 `npm run build:pk-arena`，並一併部署 `server/pk-arena-data.mjs`。
 
-- `GET /pk-arena` 回傳協定版本（`v`）、每場上限、場數、在場人數與公開場各戰力級別的人數（`levels`），連線走 `/pk-arena/socket`。`/health` 也包含這些數字。
+- `GET /pk-arena` 回傳協定版本（`v`）、每場上限、場數、在場人數與公開場各戰力級別的人數（`levels`）、公開場的開放時段（`hours`）與公會戰還有幾毫秒結束（`war`，沒有開戰時為 `null`），連線走 `/pk-arena/socket`。`/health` 也包含這些數字（沒有 `war`）。
+- 公開場每天 20:30–23:00（台灣時間）開放，填房號的場全天開放。時段外單獨進公開場與隊伍出發都會收到 `hours`（隊伍為 `pk_arena_hours`），場內的人、斷線重連與回到隊友身邊不受影響。時段在後台調整，不需要重啟服務。
 - `PK_ARENA=off` 關閉。關閉後兩個路徑都無法使用，南門不會出現「PK 場管理員」。
 - `PK_ARENA_CAP` 設定每場人數，範圍 4–16，預設 16。服務最多同時開 20 場。
 - `PK_ARENA_FILE` 指定後台設定的存放位置，實際檔名為 `<PK_ARENA_FILE>.settings.sqlite`，Compose 預設放在 `/data/pk-arena.settings.sqlite`。未設定時，後台的變更在服務重啟後還原為預設值。檔案無法讀取時 PK 場照預設值開放，後台會顯示無法儲存。
-- 管理員透過 `POST /pk-arena/control` 調整傷害上限、復活時間與同一網路人數，授權方式與公會戰相同，需要設定 `RO_ADMIN_ORIGIN`。操作說明見[後台說明](../admin/README.md#pk-場管理)。
+- 管理員透過 `POST /pk-arena/control` 調整開放時段、傷害上限、復活時間與同一網路人數，授權方式與公會戰相同，需要設定 `RO_ADMIN_ORIGIN`。操作說明見[後台說明](../admin/README.md#pk-場管理)。
 - 隊伍就是組隊房間的成員，最多 3 人。出發時先在同一場保留全隊位置，坐不下整隊則回傳 `pk_arena_full`，沒有人會進場；PK 場關閉時回傳 `pk_arena_closed`。組隊與 PK 場必須由同一個程序處理。
 - 場次只在記憶體中，請由單一程序處理。重啟服務時戰績歸零，單獨參戰的玩家自動重連到新場次，隊伍則需回南門重新組隊。
-- 發布順序：先更新服務，再發布網站。
+- 發布順序：協定版本（`PK_PROTOCOL`）沒有變更時先發布網站，再更新服務，玩家才看得懂新的拒絕原因。協定版本變更時，兩邊一致前南門不會出現 NPC。
 
 ## 測試
 
