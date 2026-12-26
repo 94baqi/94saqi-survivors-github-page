@@ -211,6 +211,13 @@ try {
   assert.deepEqual(["騎士甲", "祭司丁", "巫師乙", "獵人丙"].map(name => seat(name).team), ["A", "A", null, null]);
   await b.page.locator("#pka-board li", { hasText: "[A 隊] 騎士甲" }).waitFor();
   check("four players see each other in one room; only the party member is an ally");
+  // Zoomed out, the minimap spans 90 walk cells from (25, 12). It shows the hall, not the city of the map's own picture.
+  const [hallway, wall, carpet] = await a.page.evaluate(cells => {
+    const canvas = document.querySelector("#minimap canvas"), at = (cell, start) => Math.floor((cell - start + .5) / 90 * canvas.width);
+    return cells.map(([x, y]) => [...canvas.getContext("2d").getImageData(at(x, 25), at(y, 12), 1, 1).data].slice(0, 3));
+  }, [[62, 84], [56, 94], [70, 94]]);
+  assert.deepEqual([hallway, wall, carpet], [[193, 176, 151], [37, 48, 68], [193, 176, 151]]);
+  await a.shot("minimap"); check("the minimap shows the hall's floor and walls");
   // The party's chat goes on in the arena, and only there.
   await a.page.locator("#chat-input").fill("wasd 補我一下"); const stand = await a.page.evaluate(() => window.pkTest.world().player.x); await a.page.locator("#chat-input").press("Enter");
   await d.page.locator("#chat-log").filter({ hasText: "補我一下" }).waitFor({ state: "attached" });
@@ -253,6 +260,10 @@ try {
     // A skill keeps the target its cast began with: let those from before the lock finish.
     await b.page.evaluate(async () => { const g = window.pkTest.world(), begun = [...g.casts]; while (begun.some(cast => g.casts.includes(cast))) await new Promise(resolve => setTimeout(resolve, 30)); });
     await b.page.waitForTimeout(300);
+    assert.deepEqual(await b.page.evaluate(name => {
+      const canvas = document.querySelector("#minimap canvas"), { avatar } = window.pkTest.arena().state.people.find(p => p.name === name), at = (value, start) => Math.floor((value / 32 - start) / 90 * canvas.width);
+      return [...canvas.getContext("2d").getImageData(at(avatar.x, 25), at(avatar.y, 12), 1, 1).data].slice(0, 3);
+    }, "獵人丙"), [255, 210, 62], "the locked player is the yellow dot on the minimap");
     log.length = casts.length = 0;
     await until(() => casts.filter(cast => cast.from === "巫師乙").length >= 12, 40000);
     const aims = casts.filter(cast => cast.from === "巫師乙"); console.log("wizard casts, hunter locked:", aims.map(cast => `${cast.skill}>${cast.to}@${cast.away}`).join(" "));
