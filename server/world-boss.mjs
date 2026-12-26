@@ -137,6 +137,7 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
 
   function finish(result, at, player = null) {
     if (!event || event.result) return;
+    event.prizes = ctl.rules.prizes;
     event.result = result;
     event.endedAt = at;
     // Pin the pending change to the actual end if a hunt was shortened or
@@ -145,7 +146,7 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
     // Freeze the final standings and the one counting run per player before
     // notifying listeners. These records are private to the event snapshot.
     const ranked = ranking();
-    if (result === "defeated") event.rankWinners = ranked.slice(0, rewards.rankLimit)
+    if (result === "defeated") event.rankWinners = ranked.slice(0, event.prizes ? rewards.rankLimit : 0)
       .map(({ key, active }, index) => ({ key, run: active, rank: index + 1 }));
     say(result, at, player, event.lastHit ? { reward: event.lastHit.reward } : {});
     const outcome = { result, minutes: (at - event.startsAt) / 6e4, share: worldBossShare(event.left, event.max), players: ranked.length, ...tuningOf(ctl.rules) };
@@ -162,6 +163,8 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
   }
 
   const active = () => !!event && !event.result;
+  // A hunt keeps the setting it ended with, whatever is changed afterwards.
+  const prizes = () => event.result ? event.prizes !== false : ctl.rules.prizes;
   const version = () => [ctl.cursor,ctl.activeId,event?.id??"-",event?.result??"live"].join("/");
   const effective = job => job.mode==="next" && active() && job.after===event.id ? event.endsAt : job.due;
   const sortQueue = () => ctl.queue.sort((a,b)=>effective(a)-effective(b)||a.id-b.id);
@@ -353,7 +356,7 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
     const own = key ? event.players.get(resolve(key)) : null;
     return { ...base,
       event: { id: event.id, boss: event.boss, ...(event.cancelled?{cancelled:true}:{}), startsAt: event.startsAt, endsAt: event.endsAt, max: event.max, left: Math.round(event.left),
-        share, phase: worldBossPhase(share), strength: { attack: ctl.rules.attack / 100, size: ctl.rules.size / 100 }, result: event.result, endedAt: event.endedAt, lastHit: event.lastHit,
+        share, phase: worldBossPhase(share), strength: { attack: ctl.rules.attack / 100, size: ctl.rules.size / 100 }, ...(prizes()?{}:{prizes:false}), result: event.result, endedAt: event.endedAt, lastHit: event.lastHit,
         players: ranked.length, top: ranked.slice(0, 10).map(({ name, job, points }) => ({ name, job, points: worldBossWholePoints(points) })),
         feed: (event.feed ?? []).slice(-WORLD_BOSS_FEED_SHOWN).map(({ key: who, ...entry }) =>
           key && who !== undefined ? { ...entry, mine: who === resolve(key) } : entry) },
@@ -422,7 +425,7 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
     if (burrowed > 0) say("burrow", at, player, { count: burrowed });
     if (event.left <= 1e-6) {
       event.left = 0;
-      event.lastHit = { name: player.name, job: player.job, reward: worldBossLastHitItem(BOSSES[event.boss], random, rewards.lastHitCard) };
+      event.lastHit = { name: player.name, job: player.job, reward: ctl.rules.prizes ? worldBossLastHitItem(BOSSES[event.boss], random, rewards.lastHitCard) : null };
       event.winningReport = { key, run: runId, seq };
       finish("defeated", at, player);
     } else {

@@ -693,6 +693,44 @@ try {
   });
   if (practice.bossAt !== 120 || practice.start.join() !== "234,241" || practice.mvpAt) throw Error("Practice layout changed: " + JSON.stringify(practice));
   console.log("Custom difficulty:", JSON.stringify(custom));
+  // A test hunt: the dashboard turned the prizes off. The hero still wins it, but keeps nothing.
+  jumpToNextHunt();
+  const rules = patch => { const s = boss.manage("fixture", { mode: "read" });
+    const answer = boss.manage("fixture", { mode: "now", rules: { ...s.rules, ...patch }, version: s.version }); assert.equal(answer.error, undefined); };
+  const normal = boss.manage("fixture", { mode: "read" }).rules;
+  rules({ prizes: false, auto: false, hp: 300 });
+  const note = await page.evaluate(async () => {
+    const t = window.__wbTest, c = t.st("wb-test");
+    await t.armWorld(c);
+    const { w, maya } = window.__wbDefeat = await t.battle(c), run = t.wbRun();
+    maya.hp = 0; t.run(w, 2);
+    for (const kind of ["loot", "card", "egg"]) w.dropPickup(kind, w.player.x + 300, w.player.y, 0, kind === "card" ? 4121 : 2615, 3, "hode");
+    return { hud: document.querySelector("#wb-hud").textContent, prizes: run.prizes, burrowed: maya.hiddenUntil > w.time,
+      chests: w.pickups.filter(p => p.kind === "chest").length, kept: w.pickups.filter(p => ["loot", "card", "egg"].includes(p.kind)).length };
+  });
+  assert.match(note.hud, /測試場次：不發放獎品/);
+  assert.deepEqual([note.prizes, note.burrowed, note.kept], [false, true, 0]);
+  assert.ok(note.chests >= 1, "chests only serve the run, so they stay");
+  shift += 3000;
+  const test = await page.evaluate(async () => {
+    const t = window.__wbTest, { w, maya } = window.__wbDefeat, run = t.wbRun(), saved = () => JSON.stringify([t.Pt().inventory.length, t.Pt().cards, t.Bc().pets]);
+    const before = saved();
+    for (let i = 0; i < 100 && !run.over(); i++) { await run.flush(); await new Promise(r => setTimeout(r, 50)); }
+    t.play(w, 2);
+    const won = maya.dead && run.ended === "defeated";
+    w.time = w.closeAt - .01; t.play(w, 2);
+    await run.finishing; await t.waitOver(w);
+    const state = { won, same: before === saved(), rank: run.state.me.rank, prizes: [run.lastHitReward, run.participation, run.rankReward], failed: !!run.rankClaimFailed,
+      loot: w.runLoot.length + w.runCards.length + w.runEggs.length, text: document.querySelector("#wb-result").textContent };
+    t.close();
+    return state;
+  });
+  assert.deepEqual({ ...test, text: "" }, { won: true, same: true, rank: 1, prizes: [null, null, null], failed: false, loot: 0, text: "" });
+  assert.match(test.text, /測試場次：不發放獎品/);
+  assert.equal(boss.view().event.lastHit.reward, null);
+  console.log("Test hunt without prizes:", JSON.stringify(note));
+  rules({ prizes: true, auto: normal.auto, hp: normal.hp });
+  jumpToNextHunt();
   // Keep a real run connected while changing the shared HP, then close it
   // through the same administrative operation used in production.
   shift=boss.view().event.endsAt-Date.now()+1000;

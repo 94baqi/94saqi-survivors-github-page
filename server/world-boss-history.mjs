@@ -124,6 +124,7 @@ export function createWorldBossHistory(file) {
     const counts = Object.fromEntries(prizes.map(id => [id, 0]));
     let streak = 0, longest = 0, lastCardAt = null, draws = 0, unknown = 0;
     for (const row of db.prepare("SELECT reward, endedAt FROM hunts WHERE result='defeated' ORDER BY startsAt").iterate()) {
+      if (row.reward === null) continue; // A hunt with its prizes turned off.
       if (!Object.hasOwn(counts, row.reward)) { unknown++; streak = 0; continue; }
       draws++;
       counts[row.reward]++;

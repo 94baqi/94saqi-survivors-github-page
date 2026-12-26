@@ -250,6 +250,8 @@ export function createWorldBossRun({ endpoint, pid, name, job, view = null, mode
     share() { const event = run.state?.event; return event ? event.share ?? worldBossShare(event.left, event.max) : 1; },
     phase() { return worldBossPhase(run.share()); },
     open() { const event = run.state?.event; return !!run.state?.active && !!event && !event.result && run.ours(); },
+    // Whether this run's event gives items. The dashboard can turn them off for a test.
+    prizes: view?.event?.prizes !== false,
     ours() { const event = run.state?.event; return !run.eventId || !event || event.id === run.eventId; },
     // How this run's event ended, if it has: a newer event means its time ran out.
     over() { const event = run.state?.event; return !event ? null : !run.ours() ? "escaped" : event.result; },
@@ -279,6 +281,7 @@ export function createWorldBossRun({ endpoint, pid, name, job, view = null, mode
         }
         run.state = answer; run.failures = 0; run.receivedAt = Date.now();
         run.eventId ??= answer.event?.id ?? null;
+        if (answer.event && run.ours()) run.prizes = answer.event.prizes !== false;
         if (run.open()) run.joined = true;
         if (batch) {
           const { reason, accepted, previousAccepted } = answer.report;
@@ -400,7 +403,7 @@ function worldBossRewardIcon(id) {
 function eligibleRank(run) {
   const { event, me } = run.state ?? {};
   const rank = me?.rank;
-  if (run.closed || run.ended !== "defeated" || !run.joined || run.replaced || !run.eventId ||
+  if (run.closed || !run.prizes || run.ended !== "defeated" || !run.joined || run.replaced || !run.eventId ||
       event?.id !== run.eventId || event.result !== "defeated" ||
       !Number.isInteger(rank) || rank < 1 || rank > BOSS_MODES[run.mode].rewards.rankLimit) return null;
   return rank;
@@ -477,6 +480,8 @@ export function worldBossPrizesHtml(text, thumbnail = url => url, mode = "dungeo
   return `<div class="wb-prizes"><ul>${icons}</ul><dl>${rows.map(([name, detail]) =>
     `<dt>${name}</dt><dd>${detail}</dd>`).join("")}</dl></div>`;
 }
+
+const noPrizes = text => text("Cacería de prueba: sin premios", "Test hunt: no prizes", "測試場次：不發放獎品", "Caçada de teste: sem prêmios", "テスト開催：報酬なし");
 
 function victoryLine(hit, text, mode) {
   const victory = bossText(mode, text).defeated;
@@ -580,6 +585,7 @@ export function mountWorldBossHud(run, text, doc = globalThis.document) {
       + `<span class="wb-me">${text("Esta partida", "This run", "本場", "Esta partida", "今回")} ${format(run.earned)}`
       + ` · ${text("Total", "Total", "累積", "Total", "累計")} ${format(run.state?.me?.points ?? 0)}${run.state?.me?.rank ? ` (#${run.state.me.rank})` : ""}</span>`
       + (run.replaced ? `<span class="wb-off">${text("Otra partida tuya cuenta ahora: esta ya no suma", "Another run of yours is counting now: this one no longer adds", "你在另一個分頁或另一場正在計點，這一場不再計入", "Outra partida sua está contando agora: esta não soma mais", "別のプレイが集計中：このプレイは加算されない")}</span>` : "")
+      + (run.prizes ? "" : `<span class="wb-off">${noPrizes(text)}</span>`)
       + (issue ? `<span class="wb-off">${issue}</span>` : "");
   };
   render();
@@ -658,7 +664,8 @@ export function worldBossPanelHtml(view, { text, escape, jobName = id => id, now
   const next=view.next ? text("Próxima aparición","Next appearance","下次出現","Próxima aparição","次回出現")+" "+taipeiDate.format(view.next)
     :text("Sin horario","No schedule","尚未排定下一場","Sem horário","予定なし");
   const head=state==="live"?text("Hasta","Until","本場至","Até","終了")+" "+taipeiDate.format(event.endsAt):next;
-  const status=panel(head+(view.next||schedule||state==="live"?" · "+zone:""),schedule);
+  const test=state==="live"&&event.prizes===false?'<br><b>'+noPrizes(text)+'</b>':"";
+  const status=panel(head+(view.next||schedule||state==="live"?" · "+zone:"")+test,schedule);
   let result="";
   if(state==="live"){
     result='<b>'+boss.here+'</b> '+
@@ -702,6 +709,7 @@ export function worldBossResultHtml(run, text) {
   return `<h3>${bossTitle(run.mode, text)}</h3>`
     + (why ? `<p class="wb-why">${why}</p>` : "")
     + (rewards ? `<div class="wb-rewards">${rewards}</div>` : "")
+    + (run.prizes ? "" : `<p class="wb-off">${noPrizes(text)}</p>`)
     + `<div class="wb-result-grid">`
     + `<span>${text("Puntos de esta partida", "This run's points", "本場討伐點", "Pontos desta partida", "今回の討伐ポイント")}</span><b>${format(run.earned)}</b>${capped}`
     + `<span>${text("Tu total", "Your total", "累積討伐點", "Seu total", "累計")}</span><b>${format(me?.points ?? 0)}</b>`
