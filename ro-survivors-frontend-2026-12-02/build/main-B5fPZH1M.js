@@ -1,5 +1,5 @@
 import { skillFX } from "./soul_linker-JI7_ZzFw.js";
-import { createMvpBadge } from "../standalone-mvp.js";
+import { createMvpBadge } from "../standalone-battle-effects.js";
 import { uiText, uiLabel, loadUiText } from "../standalone-ui-text.js";
 import { BOSSES } from "../standalone-world-boss-protocol.js";
 import { SKILL_TEST, practiceStage, practiceBattle, openPractice, mountPractice } from "../standalone-skill-test.js";
