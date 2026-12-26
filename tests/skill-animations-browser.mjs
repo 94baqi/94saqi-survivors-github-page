@@ -110,7 +110,7 @@ async function arena() {
     } else if (!weapon.fire(game)) throw Error("Cast failed: "+id);
     // Even on a cold load combat must start without awaiting the graphics.
     if (native.skillFX && cold) await native.skillFX.preload(id);
-    let lordMs=0, trailCount=0;
+    let lordMs=0, trailCount=0, spearLead=null;
     const atCast=clips.map(f=>f.animation);
     if (id==="advanced_poison_react") weapon.onPlayerHit(game,mobs[0]);
     if (id==="auto_guard") {
@@ -133,6 +133,17 @@ async function arena() {
         for (const {view} of game.projectiles) {
           const copies = view.children.slice(1).filter(v=>v.visible && v.texture && v.width>0);
           trailCount=Math.max(trailCount,copies.length);
+          if (view.animation==="mix_spear_flight") {
+            // The blade is at the bottom of the ACT texture. In the projected
+            // projectile's local space it must point along the positive X axis.
+            const sprite=view.children[0]?.children[0]?.children[0]?.children[0];
+            if (sprite?.visible) {
+              const tail=view.toLocal({x:0,y:-1},sprite);
+              const tip=view.toLocal({x:0,y:1},sprite);
+              const lead=(tip.x-tail.x)/Math.hypot(tip.x-tail.x,tip.y-tail.y);
+              spearLead=Math.min(spearLead ?? 1,lead);
+            }
+          }
         }
       }
       for(const orb of weapon.orbs ?? []) observe(orb.children[0],orb.animation);
@@ -154,7 +165,7 @@ async function arena() {
         await window.captureSkill(id);
       }
     }
-    return {atCast, starts, quakes, lordMs, trailCount, visible:[...visible], axeFrames:axeFrames.size, playing:clips.filter(f=>!f.view.destroyed).length,
+    return {atCast, starts, quakes, lordMs, trailCount, spearLead, visible:[...visible], axeFrames:axeFrames.size, playing:clips.filter(f=>!f.view.destroyed).length,
       trace:{hits, areas, segments, statuses, hp:game.hp, buff:[...game.buffs.keys()], rng:native.e9(),
         targets:mobs.map(m=>[m.hp,m.x,m.y,m.stunUntil,m.freezeUntil,m.poisonUntil,m.weakenUntil,m.markUntil])}};
   };
@@ -230,6 +241,7 @@ try {
         }
         if (skill==="shield_boomerang" || skill==="spear_boomerang")
           assert.equal(result.trailCount,3,skill+" flight trail");
+        if (skill==="spear_boomerang") assert.ok(result.spearLead>.99,id+" blade should lead");
         if (skill==="advanced_poison_react") assert.deepEqual(result.atCast,["poisonreact_1st"]);
         if (skill==="auto_guard") assert.deepEqual(result.atCast,[]);
         for (const name of [spec.name,spec.bottom,spec.second,spec.hit,spec.caster,spec.field,spec.reaction,spec.waiting].filter(Boolean)) {
