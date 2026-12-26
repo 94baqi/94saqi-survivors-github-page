@@ -1,6 +1,7 @@
 // English interface text, keyed by the source string passed to uiText().
 // Loaded by standalone-ui-text.js when this language is selected.
 export default {
+  "反射傷害": "Reflected damage",
   "」？": "”?",
   "」。": "”.",
   "你沒有這項權限。": "You don't have permission to do that.",

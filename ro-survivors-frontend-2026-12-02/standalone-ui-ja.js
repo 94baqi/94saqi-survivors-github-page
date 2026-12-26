@@ -1,6 +1,7 @@
 // Japanese interface text, keyed by the source string passed to uiText().
 // Loaded by standalone-ui-text.js when this language is selected.
 export default {
+  "反射傷害": "反射ダメージ",
   "」？": "」",
   "」。": "」",
   "你沒有這項權限。": "この操作の権限がありません。",
