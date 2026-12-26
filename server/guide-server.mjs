@@ -2,7 +2,7 @@ import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { isIP } from 'node:net';
-import { createGuideRag } from './guide-rag.mjs';
+import { createGuideRag, plainAnswer } from './guide-rag.mjs';
 import { createAccountCheck } from './guide-account.mjs';
 import { createGuideModel, readGuideModelKey, MODEL_UNAVAILABLE } from './guide-model.mjs';
 
@@ -56,17 +56,24 @@ export function createGuideServer({corpus,allowedOrigins=[],allowLocalhost=false
       if(account&&!(player=await account(body.session)))return reply(401,{error:'請先登入帳號再發問。'});
       if(path==='/quota')return reply(200,quota(player));
       let result=(generate||requireModel?rag.modelContext:rag.answer)({question:body.question,progress:body.progress});
+      const listed=result.generation==='wiki'; // Complete already: a question like any other, without the model.
       if(requireModel&&!generate&&result.status==='answered')return reply(503,{error:MODEL_UNAVAILABLE});
       if(generate&&(result.status==='answered'||result.scopeCheck)){
-        if(inFlight>=4)return reply(503,{error:'圖書館員忙碌中，請稍後重試。'});
+        if(!listed&&inFlight>=4)return reply(503,{error:'圖書館員忙碌中，請稍後重試。'});
         const count=usage(),used=count.players.get(player)??0;
         if(player&&used>=accountLimit)return reply(429,{error:`今天的 ${accountLimit} 題已經問完，台灣時間午夜後可以再問。`,...quota(player)});
         if(count.site>=dailyModelLimit)return reply(503,{error:'今天全站的題數已經用完，台灣時間午夜後可以再問。',...quota(player)});
+        if(listed){
+          count.site++;if(player)count.players.set(player,used+1);
+          return reply(200,{...result,...quota(player)});
+        }
         const controller=new AbortController(),disconnect=()=>controller.abort();
         res.once('close',disconnect);inFlight++;modelQuestions++;count.site++;if(player)count.players.set(player,used+1);
         try{
           const found=result.sources.filter(source=>source.section!=='save');
           result=await generate({question:body.question,result,signal:controller.signal});
+          const rest=result.status==='answered'?rag.lists.missing(body.question,result.answer,result.sources):null;
+          if(rest)result={...result,sources:rest.sources,blocks:[...result.blocks,rest.block],answer:`${result.answer}\n\n${plainAnswer([rest.block])}`};
           // No answer, but these entries matched: let the player read them.
           if(result.status==='unknown'&&found.length)result={...result,related:found.slice(0,3).map(({text,id,...entry})=>entry)};
           if(result.status==='answered'&&result.generation==='ai'&&result.verified){verifiedAnswers++;lastVerifiedAt=new Date(now()).toISOString();}

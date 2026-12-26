@@ -230,7 +230,7 @@ try {
     assert.equal(await last.locator(".guide-block").count(), 3);
 
     // No answer still leads somewhere; a failure can be retried.
-    await ask("波利卡片哪裡掉？");
+    await ask("波利卡片有什麼效果？");
     assert.equal(await last.getAttribute("data-status"), "unknown");
     assert.equal(await last.locator(".guide-link b").first().innerText(), "波利卡片");
     await ask("幫我寫程式");
@@ -293,6 +293,13 @@ try {
     await page.locator("#wk-select").selectOption("guide");
     await input.waitFor();
     assert.equal(await page.locator(".guide-block").count(), 3);
+    // Every katar and every place, without the model.
+    await ask("哪裡可以打拳刃");
+    assert.equal(await last.getAttribute("data-status"), "answered");
+    assert.equal(await last.locator(".guide-block").first().locator("li").count(), 6);
+    assert.match(await last.innerText(), /秘刃 闇嘯[^]*冰靈拳刃[^\n]*水靈龜[^]*收藏商店/u);
+    assert.ok(await page.locator(".guide-log").evaluate(el => el.scrollWidth <= el.clientWidth));
+    await shot("list");
     assert.deepEqual(errors, []);
     console.log("Phone: the answer fits, its links and the chapter list work.");
   }
