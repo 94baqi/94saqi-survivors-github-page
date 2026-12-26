@@ -256,14 +256,14 @@ try {
     const prizes = document.querySelector("#sd-detail .wb-prizes");
     if (prizes?.previousElementSibling?.textContent !== "獎品") throw Error("Missing Ant Hell rewards section");
     const items = [...prizes.querySelectorAll("[data-prize]")];
-    if (items.map(el => el.textContent).join() !== "皮里恩寵物蛋,整人面具,牛仔帽,防禦戒指,皮里恩卡片")
+    if (items.map(el => el.textContent).join() !== "皮里恩寵物蛋,整人面具,牛仔帽,防禦戒指,防禦手套,皮里恩卡片")
       throw Error("Unexpected prizes: " + prizes.textContent);
     if (!/寶箱.*僅限本場使用/.test(rules) || /寶箱|需自行拾取/.test(prizes.textContent))
       throw Error("Run-only chests belong in the battle rules");
     if (prizes.querySelector("dt:last-of-type")?.textContent !== "最後一擊") throw Error("Incorrect last-hit label");
     await Promise.all(items.map(el => el.querySelector("img").decode()));
     const sources = prizes.querySelector("dl").textContent;
-    if (!/鑽地掉落.*10%.*T4.*參與獎.*皮里恩寵物蛋.*已持有.*貢獻獎.*前 5 名.*一件 T4 聖物裝備.*最後一擊.*皮里恩卡片 10%.*聖物.*30%/.test(sources))
+    if (!/鑽地掉落.*10%.*T4.*參與獎.*皮里恩寵物蛋.*已持有.*貢獻獎.*前 5 名.*一件 T4 聖物裝備.*最後一擊.*皮里恩卡片 10%，整人面具、牛仔帽、防禦戒指、防禦手套各 22\.5%.*T4 聖物/.test(sources))
       throw Error("Missing world reward details: " + sources);
     document.querySelector("#sd-go").click();
     let w = null;
@@ -483,7 +483,7 @@ try {
   assert.equal(owned.gear.length, 1);
   const [reward] = owned.gear;
   assert.deepEqual(owned.drops, []);
-  assert.ok([2288, 2248, 2615].includes(reward.id));
+  assert.ok([2288, 2248, 2615, 2604].includes(reward.id));
   assert.equal(owned.saved.length, 1);
   assert.equal(owned.saved[0].itemId, reward.id);
   assert.equal(owned.saved[0].tier, 4);
@@ -569,7 +569,7 @@ try {
     assert.equal(prize.prizes.length, topFive ? 3 : 2);
     if (topFive) {
       assert.equal(prize.extra.rank, rank);
-      assert.ok([2288,2248,2615].includes(prize.extra.id));
+      assert.ok([2288,2248,2615,2604].includes(prize.extra.id));
       assert.equal(prize.extra.quality, 5);
       assert.equal(prize.label, "貢獻獎");
     } else assert.equal(prize.extra, null);
@@ -605,7 +605,7 @@ try {
 
   // A player can fall between sending the final hit and receiving its
   // receipt. Save once after that reply, even with a repeated game-over.
-  rewardRoll = .98;
+  rewardRoll = .7;
   jumpToNextHunt();
   for (let i = 0; boss.view().event.left > 5 && i < 250; i++)
     boss.report(reportForPool(i, Math.min(1000, boss.view().event.left - 5)));
@@ -749,6 +749,31 @@ try {
   console.log("Test hunt without prizes:", JSON.stringify(note));
   rules({ prizes: true, auto: normal.auto, hp: normal.hp });
   await prizeTags(false, "prizes-on");
+  // The dashboard's own table: the panel shows it, and burrows and participation draw from it.
+  const table = { card: 0, burrow: 100, gear: [[1207, 1, 1], [2604, 0, 3]] };
+  rules({ loot: table });
+  await page.evaluate(() => { const t = window.__wbTest; t.openSpecialDungeons(t.st("wb-test").id, undefined, () => null);
+    document.querySelector("#loading").classList.add("hidden");
+    document.querySelector('#sd-list [data-stage="sograt_desert"]').click(); });
+  await page.waitForFunction(() => document.querySelectorAll("#sd-detail [data-prize]").length === 3, null, { timeout: 6000 });
+  const shownPrizes = await page.locator("#sd-detail .wb-prizes").innerText(), added = await page.locator('#sd-detail [data-prize="1207"]').innerText();
+  assert.ok(added.trim() && !/undefined|#/.test(added), added);
+  assert.match(shownPrizes, new RegExp(`有 100% 機率掉落[^]*${added.trim()} 25%，防禦手套 75%`));
+  assert.ok(!/皮里恩卡片|牛仔帽/.test(shownPrizes));
+  await page.locator('#sd-detail [data-prize="1207"]').focus(); // The last battle's result still covers the mouse.
+  await page.locator(".item-tip:not(.hidden)").getByText(added.trim()).first().waitFor({ timeout: 3000 });
+  await page.screenshot({ path: fileURLToPath(new URL("world-boss-own-loot.png", results)) });
+  await page.evaluate(() => document.querySelector("#sd-close").click());
+  jumpToNextHunt(); // The finished one keeps the table it ended with.
+  const own = await page.evaluate(async () => {
+    const t = window.__wbTest, c = t.st("wb-test");
+    await t.armWorld(c);
+    const { w, maya } = window.__wbDefeat = await t.battle(c), run = t.wbRun();
+    maya.hp = 0; t.run(w, 2);
+    return { loot: run.loot, drops: w.pickups.filter(p => p.kind === "loot").map(p => p.ref) };
+  });
+  assert.deepEqual(own, { loot: table, drops: [1207] });
+  rules({ loot: null });
   jumpToNextHunt();
   // Keep a real run connected while changing the shared HP, then close it
   // through the same administrative operation used in production.
