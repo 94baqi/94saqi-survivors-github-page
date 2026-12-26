@@ -1,6 +1,6 @@
 import { uiText } from "./standalone-ui-text.js";
 import {pvpFormat,pvpRulesName} from "./standalone-pvp-protocol.js";
-import {DARK_LORD_RAID,partyRoomLimit} from "./standalone-party-protocol.js";
+import {isRaidStage, PARTY_PK_ARENA_STAGE, partyOverTrip, partyRoomLimit} from "./standalone-party-protocol.js";
 
 export const PARTY_WINDOW_STORAGE = "ro-survivors.party-window.v1";
 
@@ -77,7 +77,7 @@ export function mountPartyWindow({root, jobName = () => "", stageName = () => ""
     const mine = member.mid === state.me && member.online && typeof onReady === "function";
     const status = document.createElement(mine ? "button" : "span"); status.className = "pw-state";
     status.dataset.state = key;
-    status.textContent = {offline:uiText("重新連線中"), hunting:uiText("討伐中"), ready:uiText("已準備"), waiting:uiText("未準備")}[key];
+    status.textContent = {offline:uiText("重新連線中"), hunting:member.where===PARTY_PK_ARENA_STAGE?uiText("PK 場中"):uiText("討伐中"), ready:uiText("已準備"), waiting:uiText("未準備")}[key];
     if (mine) {
       status.type = "button"; status.classList.add("pw-ready"); status.dataset.partyWindow = "ready";
       status.textContent = member.ready ? uiText("已準備 ✓") : uiText("準備");
@@ -87,7 +87,7 @@ export function mountPartyWindow({root, jobName = () => "", stageName = () => ""
       status.disabled = !state.canReady;
       status.onclick = () => { try { onReady(); } catch {} };
     }
-    if (room.trip?.stage===DARK_LORD_RAID && member.raidTank) {
+    if (isRaidStage(room.trip?.stage) && member.raidTank) {
       job.textContent = uiText("坦克");
       job.classList.add("pw-tank");
     }
@@ -97,7 +97,7 @@ export function mountPartyWindow({root, jobName = () => "", stageName = () => ""
   function render() {
     const room = state.room;
     panel.hidden = !room;
-    panel.classList.toggle("raid-roster", room?.trip?.stage===DARK_LORD_RAID && room.members.length>3);
+    panel.classList.toggle("raid-roster", room?.members.length>3);
     panel.classList.toggle("collapsed", collapsed);
     body.hidden = collapsed;
     toggle.textContent = collapsed ? "□" : "＿";
@@ -119,7 +119,7 @@ export function mountPartyWindow({root, jobName = () => "", stageName = () => ""
     const target = state.proposedTrip ?? room.trip;
     try { place = text(stageName(target?.stage)); } catch {}
     const destinationLabel = state.proposedTrip ? uiText("確認中") : uiText("目的地");
-    trip.textContent = room.quickQueue?uiText("快速對戰・保持原隊伍配對中"):room.mode==="pvp"?`${pvpFormat(room)} ${uiText(pvpRulesName(room))}`:state.connection !== "online" ? uiText("正在連線戰鬥服務…") : place ? `${destinationLabel}：${target.diff?.pace ?? 1}× ${place}` : "";
+    trip.textContent = partyOverTrip(room,target)?uiText("超過三人，請改選大型遠征"):room.quickQueue?uiText("快速對戰・保持原隊伍配對中"):room.mode==="pvp"?`${pvpFormat(room)} ${uiText(pvpRulesName(room))}`:state.connection !== "online" ? uiText("正在連線戰鬥服務…") : place ? `${destinationLabel}：${target.diff?.pace ?? 1}× ${place}` : "";
     if(room.warWaiting){
       heading.textContent=uiText("公會戰等候中");
       trip.textContent=uiText("請至公會情報組隊進場");

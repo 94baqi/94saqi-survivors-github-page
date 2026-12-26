@@ -14,7 +14,7 @@ const user=(seat,guild=seat)=>({guild,seat,name:guild,emblem:1});
 const hero=job=>({name:"test",look:{job,gender:"f"}});
 function battle(t,{file,initial=defaults}={}){
   let at=0,roll=.5,arena;
-  const start=()=>arena=createGuildWar({now:()=>at,random:()=>roll,file,initial});
+  const start=()=>arena=createGuildWar({now:()=>at,random:()=>typeof roll==="function"?roll():roll,file,initial});
   start();
   t.after(()=>{arena.close();if(file)rmSync(dirname(file),{recursive:true,force:true});});
   function enter(seat,job="swordsman",build=soldier(),guild=seat,reconnect=false){
@@ -103,7 +103,7 @@ test("server applies PvP setting, armor, shield, evasion and active Endure befor
     return b.spawn[3]-b.hp();
   }
   assert.equal(damage({pvp:0}),0);
-  assert.equal(damage(),Math.round((300-6)*.94*80/93));
+  assert.equal(damage(),Math.round((defaults.pvpBurst-6)*.94*80/93));
   assert.ok(damage({shield:1})>damage());
   assert.ok(damage({endure:true})<damage());
   assert.equal(damage({roll:.05}),0);
@@ -184,10 +184,12 @@ test("real monster contact uses server range, defense and attack timer without a
 
 test("a real lethal cast awards one kill immediately without defender confirmation or replay",t=>{
   const g=battle(t,{initial:{...defaults,pvp:100}}),a=g.enter("a"),b=g.enter("b");
+  // One attacker cannot burst down a full life, so the guild strikes together.
+  const allies=Array.from({length:7},(_,i)=>g.enter("ally"+i,"swordsman",soldier(),"a"));
   g.time(2500);
   a.cast("bash",b);
   b.send({heal:1e6,receipts:[[1,0]],actions:[{skill:"endure"}]});
-  a.cast("magnum",b);
+  for(const ally of allies)ally.cast("bash",b);
   const frame=g.tick();
   const victim=frame.entities.find(row=>row[0]===b.id);
   assert.equal(victim[3],0);
@@ -205,6 +207,77 @@ test("two High Orc shields reflect exactly once, including when the attacker cla
   assert.deepEqual(injuries.map(e=>[e.from,e.to]),[[a.id,b.id],[b.id,a.id]]);
   assert.ok(injuries[1].amount<injuries[0].amount);
   assert.ok(a.hp()<a.spawn[3]&&b.hp()<b.spawn[3]);
+});
+
+test("the Sphinx cards raise physical hits and soften them, but leave magic alone",t=>{
+  // The low PvP rate keeps the target alive, and the high cap leaves every hit whole.
+  function hurt({job="swordsman",skill="sword_dance",own=[],cards=[]}={}){
+    const g=battle(t,{initial:{...defaults,pvp:20,pvpBurst:3000}});
+    const a=g.enter("a",job,{...freshBuild(job),skills:[skill],cards:own});
+    const b=g.enter("b","swordsman",{...soldier(),cards});
+    g.roll(()=>.5);
+    g.time(2500);
+    a.cast(skill,b);
+    return g.tick().events.filter(e=>e.kind==="hurt"&&e.from===a.id).reduce((n,e)=>n+e.amount,0);
+  }
+  const magic={job:"mage",skill:"firebolt"}, plain=hurt(), spell=hurt(magic);
+  assert.ok(plain>0&&spell>0);
+  const near=(value,factor)=>assert.ok(Math.abs(value-factor)<.03,JSON.stringify([value,factor]));
+  near(hurt({own:[4104]})/plain,1.06);
+  near(hurt({cards:[4138]})/plain,.9);
+  assert.equal(hurt({...magic,cards:[4138]}),spell);
+  assert.equal(hurt({...magic,own:[4104]}),spell);
+  // Pasana: 1 armor against everything, and 20% less from fire skills of either kind.
+  const ice={job:"mage",skill:"coldbolt"}, cold=hurt(ice), blast=hurt({skill:"magnum"});
+  const guarded=hurt({...ice,cards:[4099]})/cold;
+  assert.ok(guarded>.95&&guarded<=1,guarded);
+  near(hurt({...magic,cards:[4099]})/spell,guarded*.8);
+  near(hurt({skill:"magnum",cards:[4099]})/blast,guarded*.8);
+  // Marduk reduces both kinds. The VIT on the same card changes HP only.
+  for(const rate of [hurt({cards:[4112]})/plain,hurt({...magic,cards:[4112]})/spell])assert.ok(Math.abs(rate-.97)<.01,rate);
+});
+
+test("the dragon cards ward and resist magic from players, and raise the two wizard fire spells",t=>{
+  const wizard={spec:0,talents:{"wizard.0.s1":1}};
+  const caster=(job,skill,cards=[])=>({...freshBuild(job),...job==="wizard"?wizard:{},skills:[skill],cards});
+  // One hit on a target wearing `cards`. Only draw number `lucky` comes out as `low`.
+  // The low PvP rate keeps the target alive, so its HP never caps the hit.
+  function duel(cards,{job="mage",skill="firebolt",own,lucky=-1,low=.5}={}){
+    const g=battle(t,{initial:{...defaults,pvp:10}});
+    const a=g.enter("a",job,caster(job,skill,own)),c=g.enter("c",job,caster(job,skill,own));
+    const b=g.enter("b","swordsman",{...soldier(),cards});
+    const hit=(from,at)=>{
+      g.time(at);
+      from.cast(skill,b);
+      const events=g.tick().events;
+      return {hurt:events.filter(e=>e.kind==="hurt"&&e.from===from.id).reduce((n,e)=>n+e.amount,0),
+        miss:events.some(e=>e.kind==="miss"&&e.to===b.id)};
+    };
+    let n=0;
+    g.roll(()=>n++===lucky?low:.5);
+    return {first:hit(a,2500),later:at=>hit(c,at)};
+  }
+  const plain=duel([]).first.hurt,resisted=duel([4386]).first.hurt;
+  assert.ok(plain>0);
+  assert.ok(Math.abs(resisted/plain-.9)<.02,JSON.stringify({plain,resisted}));
+  // A melee hit is not magic.
+  const melee={job:"swordsman",skill:"bash"};
+  assert.equal(duel([4386],melee).first.hurt,duel([],melee).first.hurt);
+  // The only draw that turns a hit into a miss just for the card's wearer is the card's own.
+  const draws=(card,low,options)=>Array.from({length:14},(_,lucky)=>lucky).filter(lucky=>
+    duel([card],{...options,lucky,low}).first.miss&&!duel([],{...options,lucky,low}).first.miss);
+  const [ward]=draws(4386,.049),[spell]=draws(4384,.079);
+  assert.ok(ward>=0&&spell>=0);
+  assert.deepEqual([draws(4386,.05),draws(4384,.08),draws(4386,.049,melee),draws(4384,.079,melee)],[[],[],[],[]]);
+  // Detardeurus stops the next caster too for two seconds. Hydrolancer stops one hit.
+  assert.equal(duel([4386],{lucky:ward,low:.049}).later(4400).miss,true);
+  assert.equal(duel([4386],{lucky:ward,low:.049}).later(4600).miss,false);
+  assert.equal(duel([4384],{lucky:spell,low:.079}).later(4400).miss,false);
+  // An untrained Meteor Storm stays below the arena's burst limit, which would hide the bonus.
+  for(const [skill,factor] of [["meteor_storm",1.08],["firebolt",1]]){
+    const fire=own=>duel([],{job:"wizard",skill,own}).first.hurt;
+    assert.ok(Math.abs(fire([4380])/fire([])-factor)<.01,skill);
+  }
 });
 
 test("Phendark's card drains 1% of melee hits on players, not ranged hits or the Emperium",t=>{
@@ -342,7 +415,7 @@ test("the live socket replies with private timers and ignores client combat resu
   const {randomUUID}=await import("node:crypto");
   const tokens=new Map();
   let at=0;
-  const arena=createGuildWar({now:()=>at,random:()=>.5});
+  const arena=createGuildWar({now:()=>at,random:()=>.5,initial:{...defaults,pvp:10}});
   const server=createPartyServer({guildWar:{arena,redeem:token=>tokens.get(token)}});
   const url=await server.listen();
   t.after(()=>server.close());
@@ -381,7 +454,7 @@ test("the live socket replies with private timers and ignores client combat resu
   const state=await b.read("frame",p=>p.events.some(e=>e.kind==="hurt"));
   assert.equal(state.events.filter(e=>e.kind==="hurt").length,1);
   assert.equal(state.hp,METAL_HP);
-  assert.equal(state.entities.find(row=>row[0]===b.me)[3],b.spawn[3]-Math.round((300-6)*.94*80/93));
+  assert.equal(state.entities.find(row=>row[0]===b.me)[3],b.spawn[3]-Math.round((defaults.pvpBurst-6)*.94*80/93));
   assert.equal(state.cooldowns,undefined);
   assert.equal(state.progress,undefined);
 });
@@ -396,4 +469,14 @@ test("an evaded attack cannot trigger a stun and only an equipped card can speed
   assert.ok(!events.some(e=>e.kind==="hurt"||e.kind==="control"));
   const normal=b.cast("atk_sword",a,{basicAttackSpeed:100,haste:100}).cooldowns.basic;
   assert.ok(fast>2500&&normal>fast);
+});
+
+test("Taekwon kicks, Star Gladiator and Soul Linker skills carry their 6x damage bonus (Warmth of the Sun and New Moon Kick 8x) into the siege",()=>{
+  // Unscaled damage of each skill, with the 1.3 second-job floor or the cooldown scale of the inherited kicks.
+  const base={tornado_kick:24*1.5,heel_drop:30*1.5,roundhouse:22*1.5,warmth_sun:16*1.3,solar_burst:50*1.3,
+    full_moon_kick:42*1.3*1.3,new_moon_kick:55*1.3*1.3,falling_star:24*1.3,esma:18*1.3,estin:26*1.3,estun:28*1.3};
+  for(const [id,damage] of Object.entries(base)){
+    const bonus=["warmth_sun","new_moon_kick"].includes(id)?8:6;
+    assert.ok(Math.abs(profiles[id].damage-damage*bonus)<1e-5,id);
+  }
 });

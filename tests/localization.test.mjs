@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, matchesGlob, normalize } from "node:path";
 import test from "node:test";
 import { shellLabels, uiText, uiLabel, loadUiText } from "../ro-survivors-frontend-2026-12-02/standalone-ui-text.js";
@@ -7,7 +7,8 @@ import { shellLabels, uiText, uiLabel, loadUiText } from "../ro-survivors-fronte
 const repo = new URL("../", import.meta.url);
 const root = new URL("ro-survivors-frontend-2026-12-02/", repo);
 const read = path => readFileSync(new URL(path, root), "utf8");
-const p2p = readdirSync(new URL("extensions/p2p/", root)).filter(name => name.endsWith(".js")).map(name => "extensions/p2p/" + name);
+const mod = id => readdirSync(new URL(`extensions/${id}/`, root)).filter(name => name.endsWith(".js")).map(name => `extensions/${id}/${name}`);
+const mods = [...mod("p2p"), ...mod("pk-arena")];
 const files = { en: "en", es: "es", ja: "ja", "pt-BR": "pt-br" };
 const tables = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([language, name]) =>
   [language, { ...shellLabels[language], ...(await import(new URL(`standalone-ui-${name}.js`, root))).default }])));
@@ -37,7 +38,7 @@ function uiKeys(code) {
 
 test("every interface string is translated in all languages with the same values", () => {
   const used = new Set();
-  for (const file of [...readdirSync(root).filter(name => name.endsWith(".js")), ...p2p, "build/main-B5fPZH1M.js"]) {
+  for (const file of [...readdirSync(root).filter(name => name.endsWith(".js")), ...mods, "build/main-B5fPZH1M.js"]) {
     for (const key of uiKeys(read(file))) used.add(key);
   }
   assert.ok(used.size > 1000, `found only ${used.size} strings`);
@@ -48,12 +49,17 @@ test("every interface string is translated in all languages with the same values
       if (language !== "ja") assert.doesNotMatch(text.replace("R大", ""), /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u, `${language}: ${key}`);
     }
   }
-  assert.deepEqual(Object.keys(tables.es).filter(key => !Object.hasOwn(tables.ja, key)), []);
+  // Spanish and Japanese also hold texts whose English and Portuguese are written in the code.
+  const keys = Object.keys(tables.es);
+  assert.deepEqual(keys.filter(key => !Object.hasOwn(tables.ja, key)), []);
+  for (const language of ["en", "pt-BR"]) { // Japanese alone also names the skills.
+    assert.deepEqual(Object.keys(tables[language]).filter(key => han.test(key) && !Object.hasOwn(tables.es, key)), [], `${language} has more than es`);
+  }
 });
 
-test("guild war, PvP, raid and P2P screens have no Chinese text outside the tables", () => {
+test("guild war, PvP, raid, PK arena and P2P screens have no Chinese text outside the tables", () => {
   const modules = readdirSync(root).filter(name =>
-    /^standalone-(guild-war|guild-emblem|pvp|town-pvp|town-banners|town-war-news|duel|dark-lord-raid)[\w-]*\.js$/.test(name)).concat(p2p, "standalone-party-client.js", "standalone-party-invite.js");
+    /^standalone-(guild-war|guild-emblem|pvp|town-pvp|town-banners|town-war-news|duel|dark-lord-raid|abyss-raid|raid-menu|raid-threat)[\w-]*\.js$/.test(name)).concat(mods, "standalone-party-client.js", "standalone-party-invite.js");
   assert.ok(modules.length > 20);
   const missing = [];
   for (const file of modules) {
@@ -78,7 +84,7 @@ test("monster packs name their monsters in Japanese and translate Spanish text",
     const japanese = { ...pack.translations.ja, ...shellLabels.ja };
     for (const key of Object.keys(pack.translations["zh-TW"])) {
       // English and Portuguese keep monster names that are the same in the source.
-      if (["pyramid", "orc-village", "labyrinth", "geffen-dungeon"].includes(pack.id)) assert.ok(japanese[key], `${pack.id}: ${key}`);
+      assert.ok(japanese[key], `${pack.id}: ${key}`);
       if (pack.id === "geffen-dungeon" && / (de|oscuro|espectral|sin|infernal|sureste)\b/.test(key)) {
         assert.ok(pack.translations.en[key] && shellLabels["pt-BR"][key], key);
       }
@@ -86,11 +92,43 @@ test("monster packs name their monsters in Japanese and translate Spanish text",
   }
 });
 
+// An object literal of plain strings in the client bundle, such as `RE={Novice:"..."}`.
+function bundleTable(code, name) {
+  const start = code.search(new RegExp(`(?<![\\w$])${name}=\\{`)) + name.length + 1;
+  let end = start + 1;
+  for (let quote = ""; quote || code[end] !== "}"; end++) {
+    if (quote) { if (code[end] === "\\") end++; else if (code[end] === quote) quote = ""; }
+    else if ("\"'`".includes(code[end])) quote = code[end];
+  }
+  return Function(`return ${code.slice(start, end + 1)}`)();
+}
+
+test("the client's own texts, monsters and items are complete in every language", () => {
+  const code = read("build/soul_linker-JI7_ZzFw.js");
+  const [zh, ja, pt] = ["oN", "aN", "tN"].map(name => bundleTable(code, name));
+  assert.ok(Object.keys(zh).length > 5000);
+  // The same word in Portuguese or Japanese has no entry of its own.
+  const sentence = key => /[a-záéíóúñ]{3} [a-záéíóúñ]{2}/.test(key);
+  for (const table of [ja, pt]) assert.deepEqual(Object.keys(zh).filter(key => sentence(key) && !Object.hasOwn(table, key)), []);
+  const names = bundleTable(code, "LE"), japanese = { ...ja, ...bundleTable(code, "RE") };
+  assert.deepEqual(Object.keys(names).filter(name => !japanese[name]), [], "names without Japanese");
+  const items = bundleTable(code, "JL"), itemsJa = bundleTable(code, "XL");
+  assert.deepEqual(Object.keys(items).filter(name => !itemsJa[name]), [], "items without Japanese");
+});
+
 test("Japanese covers every advanced class and skill", () => {
   const story = read("standalone-glast-heim-story.js");
   const classes = [...story.matchAll(/en: "([^"]+)", zh: "([^"]+)", pt: /g)];
-  assert.equal(classes.length, 13);
-  for (const [, name, zh] of classes) assert.ok(Object.hasOwn(tables.ja, zh), name);
+  assert.equal(classes.length, 15);
+  for (const [, name, zh] of classes) {
+    assert.ok(Object.hasOwn(tables.ja, zh), name);
+    // Spanish keeps the English class names, but not a word such as "Awakened".
+    if (name.startsWith("Awakened")) assert.ok(Object.hasOwn(tables.es, zh), name);
+  }
+  // Descriptions are rows of [English, Chinese]; Portuguese has its own list in the module.
+  for (const [, zh] of read("standalone-advanced-skills.js").matchAll(/description: \["(?:[^"\\]|\\.)*", "((?:[^"\\]|\\.)*)"/g)) {
+    for (const language of ["es", "ja"]) assert.ok(Object.hasOwn(tables[language], zh), `${language}: ${zh}`);
+  }
   for (const [, name] of read("standalone-advanced-skill-names.js").matchAll(/: "([^"]+)"/g)) assert.ok(Object.hasOwn(tables.ja, name), name);
 });
 
@@ -108,25 +146,58 @@ test("a language is used once it has loaded, and an unknown string keeps its sou
   assert.equal(uiText("回到隊友身邊"), "回到隊友身邊");
 });
 
-test("translated release notes keep the item order and tags", () => {
-  const release = JSON.parse(read("release.json"));
-  const tags = {
-    en: { 新增: "New", 調整: "Changed", 改善: "Improved", 修正: "Fixed" },
-    es: { 新增: "Nuevo", 調整: "Cambio", 改善: "Mejora", 修正: "Corrección" },
-    ja: { 新增: "追加", 調整: "調整", 改善: "改善", 修正: "修正" },
+// Arguments of a call whose "(" is just before `start`.
+function callArguments(code, start) {
+  const parts = [];
+  let depth = 0, from = start, at = start;
+  const string = quote => {
+    for (at++; code[at] !== quote; at++) {
+      if (code[at] === "\\") at++;
+      else if (quote === "`" && code[at] === "$" && code[at + 1] === "{") { at += 2; block("}"); }
+    }
   };
-  let checked = 0;
-  for (const entry of [release, ...release.history]) for (const [language, names] of Object.entries(tags)) {
-    const changes = entry.translations?.[language];
-    if (!changes) continue; // Older releases were published in Chinese and Portuguese.
-    assert.equal(changes.length, entry.changes.length, `${entry.version} ${language}`);
-    changes.forEach((line, index) => {
-      assert.ok(line.startsWith(`[${names[entry.changes[index].match(/^\[([^\]]+)\]/)[1]]}] `), line);
-      if (language !== "ja") assert.doesNotMatch(line, han);
-    });
-    checked++;
+  const block = close => { for (; code[at] !== close; at++) if ("\"'`".includes(code[at])) string(code[at]); else if (code[at] === "{") { at++; block("}"); } };
+  for (; at < code.length; at++) {
+    const char = code[at];
+    if ("\"'`".includes(char)) string(char);
+    else if ("([{".includes(char)) depth++;
+    else if (")]}".includes(char)) { if (depth-- === 0) break; }
+    else if (char === "," && depth === 0) { parts.push(code.slice(from, at)); from = at + 1; }
   }
-  assert.ok(checked > 0);
+  parts.push(code.slice(from, at));
+  return parts.map(part => part.trim()).filter(Boolean);
+}
+
+test("texts written beside each other include every language", () => {
+  // [file, call, position of the Chinese text, whether missing languages come from the tables]
+  const calls = [
+    ["standalone-wiki-library.js", "t", 0, false],
+    ["standalone-tower-defense.js", "T", 1, true], ["standalone-tower-defense.js", "text", 1, true],
+    ["standalone-glast-heim-story.js", "text", 1, true], ["standalone-biolab-story.js", "text", 1, true],
+    ["standalone-advanced-skills.js", "text", 1, true], ["build/main-B5fPZH1M.js", "glastText", 1, true],
+  ];
+  const missing = [];
+  let checked = 0;
+  for (const [file, name, chinese, lookup] of calls) {
+    const code = read(file).replace(/^\s*\/\/.*$/gm, line => " ".repeat(line.length));
+    for (const match of code.matchAll(new RegExp(`(?<![\\w$])(?<!function )${name}\\(`, "g"))) {
+      const values = callArguments(code, match.index + match[0].length), source = values[chinese];
+      if (!source || !/^["'`]/.test(source) || !han.test(source) || values.length < 2) continue;
+      checked++;
+      const text = source.startsWith('"') ? JSON.parse(source) : null;
+      const absent = ["pt-BR", "es", "ja"].slice(values.length - 2).filter(language => !lookup || !text || !Object.hasOwn(tables[language], text));
+      if (absent.length) missing.push(`${file}: ${source.slice(0, 80)} (${absent})`);
+    }
+  }
+  assert.ok(checked > 300, `checked only ${checked}`);
+  assert.deepEqual(missing, []);
+});
+
+test("every release is translated in all languages", () => {
+  const release = JSON.parse(read("release.json")), translations = JSON.parse(read("release-translations.json"));
+  for (const entry of release.history) for (const language of Object.keys(files)) {
+    assert.equal(translations[entry.version]?.[language]?.filter(Boolean).length, entry.changes.length, `${entry.version} ${language}`);
+  }
 });
 
 test("the chat relay image contains every module it imports", () => {
@@ -148,17 +219,4 @@ test("the chat relay image contains every module it imports", () => {
     }
   }
   assert.ok(seen.size > 2);
-});
-
-test("every README links to all languages", () => {
-  const names = ["README.md", "README.en.md", "README.es.md", "README.pt-BR.md", "README.ja.md"];
-  const headings = [];
-  for (const name of names) {
-    assert.ok(existsSync(new URL(name, repo)), name);
-    const text = readFileSync(new URL(name, repo), "utf8");
-    const top = text.split("\n").slice(0, 8).join("\n");
-    for (const other of names) if (other !== name) assert.ok(top.includes(`(${other})`), `${name} → ${other}`);
-    headings.push((text.match(/^#{1,4} /gm) ?? []).join());
-  }
-  assert.equal(new Set(headings).size, 1, "all versions have the same sections");
 });

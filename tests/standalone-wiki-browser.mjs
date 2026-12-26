@@ -59,7 +59,9 @@ try {
   const back = () => page.click("#wk-back");
   const chapter = id => page.click(`#wk-nav [data-sec="${id}"]`);
   const ids = await page.locator("#wk-nav [data-sec]").evaluateAll(nodes=>nodes.map(el=>el.dataset.sec));
-  assert.equal(new Set(ids).size,32);
+  // The librarian's page comes from a MOD and has its own test.
+  assert.deepEqual(ids.splice(1,1),["guide"]);
+  assert.equal(new Set(ids).size,34);
   assert.ok(!ids.includes("knights"));
   assert.equal(await page.locator('#wk-select option[value="knights"]').count(),0);
   assert.equal(await detail.locator(".wk-featured button").count(),3);
@@ -92,9 +94,15 @@ try {
         assert.doesNotMatch(desc,/隨機落在/);
       }
     }
+    if (id==="news") {
+      const tables = detail.locator(".wk-table");
+      assert.equal(await tables.nth(0).locator("tbody tr").count(),31);
+      assert.match(await tables.nth(0).innerText(),/螺旋擊刺\s+18\s+45\.9\s+×2\.55/);
+      assert.equal(await tables.nth(1).locator("tbody tr").count(),12);
+    }
     if (id==="more") assert.ok(await detail.locator(".wk-ach").count() >= 158);
     if (id==="stages") {
-      assert.equal(await detail.locator(".wk-map").count(),21);
+      assert.equal(await detail.locator(".wk-map").count(),24);
       const hall = detail.locator('[data-wk-key="gl_knt01"]');
       assert.equal(await hall.count(),1);
       assert.match(await hall.innerText(),/闇●獵人.*GS 580/);
@@ -102,11 +110,22 @@ try {
       assert.match(await hall.innerText(),/4:30.*20%.*愛麗絲女僕.*1%/);
       assert.equal(await hall.getAttribute("data-party"),"true");
       assert.equal(await hall.getAttribute("data-quick"),"true");
+      const lake = await detail.locator('[data-wk-key="abyss_03"]').innerText();
+      for (const text of ["大型遠征 1～5 人","簡單／標準／困難／噩夢 · 1～3 倍速","1 樓","3 樓","會掉寶"]) assert.ok(lake.includes(text),text);
       const prison = detail.locator('[data-wk-key="gl_prison1"]');
       assert.match(await prison.innerText(),/迷幻之王.*GS 610/);
       assert.deepEqual(await prison.locator(".wk-spawn time").allTextContents(),["3:00","6:00","9:00"]);
       assert.equal(await prison.getAttribute("data-party"),"true");
       assert.equal(await prison.getAttribute("data-quick"),"true");
+      const sphinx = detail.locator('[data-wk-key="in_sphinx5"]');
+      assert.match(await sphinx.innerText(),/艾斯恩魔女.*GS 650/);
+      assert.equal(await sphinx.getAttribute("data-party"),"true");
+      assert.equal(await sphinx.getAttribute("data-quick"),"true");
+      const turtle = detail.locator('[data-wk-key="tur_dun01"]');
+      assert.match(await turtle.innerText(),/法老王.*GS 690/);
+      assert.deepEqual(await turtle.locator(".wk-spawn time").allTextContents(),["3:00","6:00","9:00"]);
+      assert.equal(await turtle.getAttribute("data-party"),"true");
+      assert.equal(await turtle.getAttribute("data-quick"),"true");
       assert.match(await detail.locator('[data-wk-key="clock_tower"]').innerText(),/GS 520/);
       assert.equal(await detail.locator('[data-wk-key="sewer"]').getAttribute("data-party"),"true");
       assert.equal(await detail.locator('[data-wk-key="sewer"]').getAttribute("data-quick"),"false");

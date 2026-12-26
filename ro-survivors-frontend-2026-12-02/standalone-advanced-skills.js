@@ -2,6 +2,33 @@ import { ORIGINAL_ADVANCED_SKILL_NAMES } from "./standalone-advanced-skill-names
 import { hasInjuredPartyMate, sharePartyHealingZone, skillHealing } from "./standalone-party-healing.js";
 import { glastAdvancement, hasGlastAdvancement } from "./standalone-glast-heim-story.js";
 
+// Advanced attacks start above the second jobs' 1.3 damage floor. Guild war keeps the unscaled base damage.
+const ADVANCED_DAMAGE_SCALE = 1.5;
+// Raises for attacks that trail the second-job skills. Each value multiplies the 1.5 scale.
+const ADVANCED_DAMAGE_TUNING = {
+  advanced_spiral: 1.7, advanced_shield_chain: 1.9, advanced_falcon_assault: 1.7,
+  advanced_investigate: 1.9, advanced_chain_crush: 1.55,
+  advanced_spider_web: 1.8, advanced_fog: 1.4, advanced_mind_breaker: 1.2,
+  advanced_ankle_snare: 2, advanced_freezing_trap: 1.6, advanced_sharpshot: 1.9,
+  advanced_frost_joke: 2, advanced_scream: 2, advanced_tarot: 1.3,
+  advanced_basilica: 1.3, advanced_lex_aeterna: 2,
+  advanced_close_confine: 1.8, advanced_full_strip: 1.3, advanced_strip_armor: 1.2,
+  advanced_hammer_fall: 1.5,
+};
+// High Wizard already leads in area damage. The others grow with hybrid ATK, max HP or the skill they copy.
+const ADVANCED_DAMAGE_EXCLUSIONS = new Set([
+  "advanced_ganbantein", "advanced_gravity", "advanced_napalm_vulcan", "advanced_magic_crasher", "advanced_soul_drain",
+  "advanced_soul_rend", "advanced_acid_bomb", "advanced_sphere_mine", "advanced_martyr",
+  "advanced_preserve",
+]);
+
+// Excluded attacks may still get a small raise of their own, without the 1.5 scale.
+const ADVANCED_EXCLUDED_SCALE = { advanced_acid_bomb: 1.2 };
+
+export function advancedDamageScale(id) {
+  return ADVANCED_DAMAGE_EXCLUSIONS.has(id) ? ADVANCED_EXCLUDED_SCALE[id] ?? 1 : ADVANCED_DAMAGE_SCALE * (ADVANCED_DAMAGE_TUNING[id] ?? 1);
+}
+
 // The original skill IDs link each adaptation to its RO counterpart.
 const skills = {
   lord_knight: {
@@ -142,12 +169,13 @@ const skills = {
   creator: {
     id: "advanced_acid_bomb", source: "CR_ACIDDEMONSTRATION", icon: "cr_aciddemonstration",
     name: ["Acid Demonstration", ORIGINAL_ADVANCED_SKILL_NAMES.CR_ACIDDEMONSTRATION],
-    description: ["Throw an explosive that deals 150% initial damage to elites and bosses. The acid pool then hits three times at 32% damage, 0.6 seconds apart.", "投出炸瓶，最初的爆炸對菁英及首領造成 150% 傷害。之後留下酸池，每 0.6 秒造成一次 32% 傷害，共三次。"],
+    description: ["Throw an explosive that targets bosses first, then elites. The blast deals 200% damage to bosses and 150% to elites. The acid pool then hits three times, 0.6 seconds apart, at 32% damage, or 48% against bosses.", "投出炸瓶，優先瞄準首領，其次菁英。爆炸對首領造成 200% 傷害，對菁英造成 150% 傷害。之後留下酸池，每 0.6 秒造成一次 32% 傷害（對首領 48%），共三次。"],
     type: "zone", tags: ["hybrid", "ground", "area", "persistent", "neutral"],
-    ground: true, range: 400, radius: 126, damage: 52, cooldown: 9, castTime: 0.45, color: 0xbbdf71, sound: "ef_poisonattack",
+    ground: true, bossFirst: true, range: 400, radius: 126, damage: 52, cooldown: 9, castTime: 0.45, color: 0xbbdf71, sound: "ef_poisonattack",
+    // The original grows with the target's VIT. Enemies here have none, so bosses take a fixed bonus instead.
     cast({ point, area, field }) {
-      area(point, target => target.elite || target.def.boss ? 1.5 : 1);
-      field(point, 3, 0.6, 0.32, {}, 0.6);
+      area(point, target => target.def.boss ? 2 : target.elite ? 1.5 : 1);
+      field(point, 3, 0.6, target => target.def.boss ? 0.48 : 0.32, {}, 0.6);
     },
   },
 };
@@ -686,7 +714,7 @@ const skillsPtBR = {
   BS_HAMMERFALL: ["Martelo de Thor", "Golpeia o chão, causa dano aos inimigos ao redor e atordoa os comuns por 1,3 s."],
   WS_WEAPONREFINE: ["Refinar Arma", "Aprimora a arma em combate. Por 8 segundos, ganhe 8 pontos percentuais de chance de crítico e 20% de dano crítico."],
   WS_OVERTHRUSTMAX: ["Força Violentíssima", "Aumenta o dano em 30% por 7 segundos."],
-  CR_ACIDDEMONSTRATION: ["Bomba Ácida", "O explosivo causa 150% de dano inicial a elites e chefes. A poça de ácido atinge 3 vezes com 32% de dano por golpe em intervalos de 0,6 s."],
+  CR_ACIDDEMONSTRATION: ["Bomba Ácida", "O explosivo mira primeiro em chefes e depois em elites. A explosão causa 200% de dano a chefes e 150% a elites. A poça de ácido atinge 3 vezes em intervalos de 0,6 s, com 32% de dano por golpe, ou 48% contra chefes."],
   AM_SPHEREMINE: ["Invocar Esfera Marinha", "Cria um explosivo vivo sob o alvo. Ele explode após 0,7 s e empurra inimigos comuns."],
   CR_CULTIVATION: ["Cultivar Planta", "Cultiva uma área de esporos. Quatro pulsos causam dano e envenenam os inimigos."],
   AM_BERSERKPITCHER: ["Arremessar Poção da Fúria Selvagem", "Uma poção de combate concede 20 de aceleração e 10% de dano por 7 segundos."],
@@ -736,11 +764,11 @@ export function skillCardDamageMultiplier(game, hit, secondJobSkills) {
 }
 
 export function advancedSkillFor(character) {
-  return hasGlastAdvancement(character) ? byId.get(skills[character.advancedJob].id) : undefined;
+  return hasGlastAdvancement(character) ? byId.get(skills[character.advancedJob]?.id) : undefined;
 }
 
 export function advancedSkillsFor(character) {
-  return hasGlastAdvancement(character) ? skillGroups[character.advancedJob].map(id => byId.get(id)) : [];
+  return hasGlastAdvancement(character) ? (skillGroups[character.advancedJob] ?? []).map(id => byId.get(id)) : [];
 }
 
 const talentId = skill => `${skill.id}.mastery`;
@@ -788,15 +816,20 @@ function canHit(game, origin, enemy) {
     (!game.walk || game.walk.lineClear(origin.x, origin.y, enemy.x, enemy.y));
 }
 
-function nearestVisible(game, range) {
+// With bossFirst, any boss in range comes before any elite, and any elite before the rest.
+function nearestVisible(game, range, bossFirst = false) {
   let nearest = null;
   let distance = range ** 2;
+  let priority = 0;
   const player = game.player;
   for (const enemy of game.enemiesInRadius(player.x, player.y, range)) {
     const squared = (enemy.x - player.x) ** 2 + (enemy.y - player.y) ** 2;
-    if (squared >= distance || !canHit(game, player, enemy)) continue;
+    const rank = !bossFirst ? 0 : enemy.def.boss ? 2 : enemy.elite ? 1 : 0;
+    if (squared >= range ** 2 || rank < priority || (rank === priority && squared >= distance)) continue;
+    if (!canHit(game, player, enemy)) continue;
     nearest = enemy;
     distance = squared;
+    priority = rank;
   }
   return nearest;
 }
@@ -812,7 +845,10 @@ export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, so
       this.castTime = skill.castTime ?? 0;
       this.castKind = skill.radius ? "area" : "single";
       this.noRepeat = skill.healing || skill.noRepeat || false;
-      if (skill.damage) this.cfg = { dmg: level => skill.damage * (1 + 0.16 * (level - 1)) };
+      if (skill.damage) {
+        this.cfg = { dmg: level => skill.damage * (1 + 0.16 * (level - 1)) };
+        this.dmgScale = advancedDamageScale(skill.id);
+      }
     }
 
     aspects() {
@@ -835,7 +871,7 @@ export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, so
         const radius = skill.radius * game.stats.areaMult * (1 + this.mod(game).area);
         if (game.hp >= game.stats.maxHp * 0.8 && !hasInjuredPartyMate(game, radius)) return null;
       }
-      const enemy = nearestVisible(game, skill.range);
+      const enemy = nearestVisible(game, skill.range, skill.bossFirst);
       if (!enemy && !(skill.self && skill.allowWithoutEnemy)) return null;
       if (skill.self) return { kind: "self", r: skill.radius ?? 0 };
       if (skill.ground) return { kind: "ground", x: enemy.x, y: enemy.y, r: skill.radius };
@@ -899,7 +935,7 @@ export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, so
       };
       const imitate = () => {
         if (visualOnly) return false;
-        const copied = game.weapons.find(weapon => weapon.id !== game.basicAttack &&
+        const copied = game.weapons.find(weapon => weapon.id !== game.basicAttack && !game.disabledSkills?.has(weapon.id) &&
           !isAdvancedSkill(weapon.id) && weapon.type !== "buff" && weapon.cfg?.dmg);
         if (!copied) return false;
         const copiedAim = copied.aim(game);
@@ -954,7 +990,8 @@ export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, so
       const field = (at, count, spacing, ratio, status = {}, delay = 0) => {
         const duration = (count - 1) * spacing + delay + 0.35;
         decal(game, { kind: "circle", ...at, r: radius }, skill.color, duration);
-        if (!visualOnly) repeat(count, spacing, () => area(at, () => ratio, status, false), delay);
+        const ratioFor = typeof ratio === "function" ? ratio : () => ratio;
+        if (!visualOnly) repeat(count, spacing, () => area(at, ratioFor, status, false), delay);
       };
       const line = (at, status) => {
         const dx = at.x - origin.x, dy = at.y - origin.y;
@@ -999,7 +1036,8 @@ export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, so
             ghost: ["Ghost", "念屬性", "Fantasma"], poison: ["Poison", "毒屬性", "Veneno"],
           };
           facts.push(text(...elements[skill.tags.at(-1)]));
-          facts.push(text(`Base hit damage ${skill.damage}`, `單次基礎傷害 ${skill.damage}`, `Dano base por golpe: ${skill.damage}`, `Daño base por golpe ${skill.damage}`, `1回の基本ダメージ ${skill.damage}`));
+          const damage = Math.round(skill.damage * advancedDamageScale(skill.id) * 10) / 10;
+          facts.push(text(`Base hit damage ${damage}`, `單次基礎傷害 ${damage}`, `Dano base por golpe: ${damage}`, `Daño base por golpe ${damage}`, `1回の基本ダメージ ${damage}`));
         }
         facts.push(text(`Base cooldown ${skill.cooldown} s`, `基礎冷卻 ${skill.cooldown} 秒`, `Recarga base: ${skill.cooldown} s`, `Enfriamiento base ${skill.cooldown} s`, `基本クールタイム ${skill.cooldown}秒`));
         facts.push(skill.castTime

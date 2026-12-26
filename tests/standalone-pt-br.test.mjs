@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { localizedAdminGift } from "../ro-survivors-frontend-2026-12-02/standalone-support-mail.js";
 import { loadUiText, uiText } from "../ro-survivors-frontend-2026-12-02/standalone-ui-text.js";
 import { partyErrorText } from "../ro-survivors-frontend-2026-12-02/standalone-party-client.js";
 import { extensions } from "../ro-survivors-frontend-2026-12-02/extensions/index.js";
+import { translatedRelease } from "./fixtures/release-notes.mjs";
 
 const root = new URL("../ro-survivors-frontend-2026-12-02/", import.meta.url);
-const release = JSON.parse(readFileSync(new URL("release.json", root)));
+const release = translatedRelease();
 
 test("Brazilian release notes retain the original order, badges and item counts", async t => {
   const news = await import(new URL("standalone-news.js?localized", root));
-  const tags = { 新增: "Novo", 調整: "Ajuste", 改善: "Melhoria", 修正: "Correção" };
+  const tags = { 新增: "Novo", 調整: "Ajuste", 改善: "Melhoria", 修正: "Correção", 預告: "Em breve" };
   for (const entry of [release, ...release.history]) {
     const changes = entry.translations?.["pt-BR"];
     if (!changes) continue; // Later releases may initially ship in one language.
@@ -36,8 +36,10 @@ test("Brazilian release notes retain the original order, badges and item counts"
   assert.match(pt, /- Original/);
   assert.equal(news.standaloneTodayReleases().length, 2);
   assert.equal(news.standaloneReleaseNotes("zh-TW"), original);
-  assert.match(news.standaloneReleaseNotes("en"), /^## 2\.6\.0 — 2026-12-22\n\n### Changes/);
-  assert.match(news.standaloneReleaseNotes("en"), /- one\n- two/, "an untranslated release keeps its original notes");
+  const en = news.standaloneReleaseNotes("en");
+  assert.match(en, /^## 2\.6\.0 — 22 December 2026\n\n### What's new\n\n- \[New\]/);
+  // No English lines for a release: its notes stay in Chinese or as they were written.
+  assert.match(en, /- one\n- two/);
 });
 
 test("only the published admin gift is translated and its links and reward are unchanged", () => {
@@ -93,4 +95,61 @@ test("advanced classes, including both performers, have Brazilian names and desc
     }
   }
   assert.ok(seen.size >= 73);
+});
+
+test("2.7.0 includes all four pt-BR notes and both projectile speed bonuses", () => {
+  const entry = [release, ...release.history].find(item => item.version === "2.7.0");
+  const notes = entry.translations["pt-BR"];
+  assert.equal(notes.length, 4);
+  assert.match(notes[0], /Defesa do Acampamento Goblin/);
+  assert.match(notes[1], /15%.*45%/);
+  assert.match(notes[2], /Progresso não salvo.*Tentar de novo/);
+  assert.match(notes[3], /fim da batalha/);
+});
+
+test("expedition labels follow the locale without changing the raid data", async t => {
+  const { ABYSS_LEVELS, ABYSS_FLOORS } = await import(new URL("standalone-abyss-lake.js", root));
+  const { raidJobHint, raidTankOption } = await import(new URL("standalone-raid-menu.js", root));
+  const original = globalThis.document;
+  t.after(() => { if (original) globalThis.document = original; else delete globalThis.document; });
+  globalThis.document = { documentElement: { lang: "pt-BR" } };
+  assert.deepEqual(ABYSS_LEVELS.map(level => uiText(level.name)), ["Fácil", "Normal", "Difícil", "Pesadelo"]);
+  for (const level of ABYSS_LEVELS) assert.match(uiText(level.note), /dificuldade para 5 jogadores/);
+  for (const floor of ABYSS_FLOORS) assert.match(uiText(floor.title), /Lago do Abismo/);
+  assert.match(raidTankOption(), /Postura de tanque/);
+  assert.match(raidJobHint({ job: "knight" }), /Provocar/);
+  document.documentElement.lang = "zh-TW";
+  assert.match(raidTankOption(), /坦克姿態/);
+  assert.equal(uiText(ABYSS_LEVELS[0].name), "簡單");
+});
+
+test("2.8.0 and 2.7.0 keep their own Brazilian notes when shown on the same day", async t => {
+  const entries = [release, ...release.history];
+  const versions = ["2.8.0", "2.7.0"].map(version => entries.find(entry => entry.version === version));
+  const [current, previous] = versions;
+  assert.equal(current.date, previous.date);
+  assert.equal(current.translations["pt-BR"].length, 7);
+  assert.match(current.translations["pt-BR"][0], /Lago do Abismo/);
+  assert.match(current.translations["pt-BR"][1], /Postura de tanque.*15%.*20%/);
+  assert.match(current.translations["pt-BR"][3], /31 habilidades.*50%.*Guerra de Clãs/);
+  assert.match(previous.translations["pt-BR"][0], /Defesa do Acampamento Goblin/);
+  const news = await import(new URL("standalone-news.js?same-day-pt-br", root));
+  const fixture = { ...current, history: [previous] };
+  t.mock.method(globalThis, "fetch", async () => ({ ok: true, json: () => fixture }));
+  await news.loadStandaloneReleaseNotes();
+  const notes = news.standaloneReleaseNotes("pt-BR");
+  assert.doesNotMatch(notes, /\p{Script=Han}/u);
+  assert.equal(news.standaloneTodayReleases().length, 2);
+  assert.match(notes, /2\.8\.0.*Lago do Abismo.*2\.7\.0.*Defesa do Acampamento Goblin/s);
+});
+
+test("2.9.0 translates all 13 notes and marks both upcoming changes in pt-BR", () => {
+  const entry = [release, ...release.history].find(item => item.version === "2.9.0");
+  const notes = entry.translations["pt-BR"];
+  assert.equal(notes.length, 13);
+  assert.match(notes[0], /Esfinge B5.*76–84.*Zealotus.*650.*Faraó.*7 novas cartas/);
+  assert.match(notes[3], /7 habilidades.*pressione F.*toque e segure/);
+  assert.match(notes[8], /15 para 20/);
+  assert.match(notes[11], /^\[Em breve\].*Maya/);
+  assert.match(notes[12], /^\[Em breve\].*Mérito.*Guerra de Clãs/);
 });
