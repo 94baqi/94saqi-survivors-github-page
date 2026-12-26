@@ -321,5 +321,5 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
     return true;
   }
 
-  return { preload, play, impact, follow, cone, movingView, pitch, arrow, volley, axeView, advanced };
+  return { request, clip, preload, play, impact, follow, cone, movingView, pitch, arrow, volley, axeView, advanced };
 }
