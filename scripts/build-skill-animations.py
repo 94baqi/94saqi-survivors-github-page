@@ -22,8 +22,11 @@ brandish brandish2 pierce spearboomerang autocounter bowling shield_charge holy_
 firepillar firepillarbomb stormgust storm_min lord claymore sandman sanctuary safetywall
 benedictio magnus impositio magnificat sonicblow venomdust strip_weapon steal_coin
 weaponperfection asum melt freezing lexaeterna gloria poisonreact poisonreact_1st
-strip_armor black_hammerfall mvp
+strip_armor crashearth cart gloria_min lexaeterna_min magnificat_min weaponperfection_min
+earthhit holyhit cross mvp
 """.split()}
+SOURCES["chaincombo"] = "연환"
+SOURCES["lord_min"] = "lord_of_vermillion/lord_of_vermillion"
 SOURCES["soulburn"] = "소울번"
 for name in ("solar_burst", "fullmoon_kick", "newmoon_kick", "falling_star"):
     SOURCES[name] = f"{name}/{name}"
@@ -31,12 +34,13 @@ for name, parts in {
     "new_axetornado": ("", "_bottom"),
     "new_axeboomerang": ("", "_cast", "_cast_bottom", "_hit"),
     "new_rush_quake": ("", "_bottom", "_hit"),
-    "new_cartboost": ("", "_bottom"),
 }.items():
     for part in parts:
         key = name + part
         file = name if key == "new_rush_quake_bottom" else key
         SOURCES[key] = f"{name}/{key}/{file}"
+        if name == "new_axetornado" or (name == "new_axeboomerang" and part in ("", "_hit")):
+            SOURCES[key + "_min"] = "mineffect/" + SOURCES[key]
 
 
 def texture(client, source, cache):

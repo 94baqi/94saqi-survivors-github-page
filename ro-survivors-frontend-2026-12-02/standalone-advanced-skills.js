@@ -880,6 +880,9 @@ export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, so
 
     onPlayerHit(game, enemy) {
       if (!this.skill.reflect || !enemy || enemy.dead || game.buffValue("advancedReject") <= 0) return;
+      if (this.id === "advanced_poison_react") {
+        animation?.(game, this.id, enemy, undefined, undefined, undefined, "reaction");
+      }
       game.damageEnemy(enemy, enemy.damage * this.skill.reflect, {
         src: this.id, fromX: game.player.x, fromY: game.player.y,
       });
@@ -953,11 +956,16 @@ export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, so
         }
         return true;
       };
-      const hit = (target, ratio, status, from = origin) => {
+      // These STRs belong to individual recipients. Reuse this cast's existing
+      // eligibility checks, including its line-of-sight and extra-target rules.
+      const perRecipient = animation && !visualOnly && !animation.legacy?.(this.id) && ["advanced_lex_aeterna",
+        "advanced_strip_armor", "advanced_soul_burn", "advanced_tarot"].includes(this.id);
+      const hit = (target, ratio, status, from = origin, roll) => {
         if (visualOnly) return;
         const targets = target === enemy ? [target, ...extraTargets] : [target];
         for (const recipient of targets) {
           if (canHit(game, from, recipient)) {
+            if (perRecipient) animation(game, this.id, recipient, radius, undefined, roll, "recipient");
             let impactFrom = from;
             if (status?.knock && Math.hypot(recipient.x - from.x, recipient.y - from.y) < 1e-6) {
               impactFrom = origin;
@@ -982,10 +990,10 @@ export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, so
         }
       };
       const area = (at, ratio, status = {}, flash = true, roll) => {
-        if (flash) show(at, radius, roll);
+        if (flash && !perRecipient) show(at, radius, roll);
         if (visualOnly) return;
         for (const target of game.enemiesInRadius(at.x, at.y, radius)) {
-          hit(target, ratio(target), typeof status === "function" ? status(target) : status, at);
+          hit(target, ratio(target), typeof status === "function" ? status(target) : status, at, roll);
         }
       };
       const field = (at, count, spacing, ratio, status = {}, delay = 0) => {
