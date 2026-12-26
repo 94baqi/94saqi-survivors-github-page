@@ -39,7 +39,7 @@ import { loadStandaloneReleaseNotes, loadReleaseTranslations, standaloneReleaseN
 import { capturePyramidPlayer, restorePyramidPlayer, restorePyramidDeityChoice, finishPyramidDeityChoice } from "../standalone-pyramid-player.js";
 import { BOSS_MODES, bossOf, bossStrength, isBossCard, worldBossGear, worldBossBurrowItem, WORLD_BOSS_LOOT_TIER, WORLD_BOSS_LOOT_LEVEL, WORLD_BOSS_RELIC_QUALITY, WORLD_BOSS_BURROW_BONUS, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE, worldBossPoints } from "../standalone-world-boss-protocol.js";
 import { partyErrorText } from "../standalone-party-client.js";
-import { worldBossPlayerId, worldBossServer, askWorldBoss, createWorldBossRun, armWorldBossRun, disarmWorldBossRun, claimWorldBossRun, closeWorldBossRun, currentWorldBossRun, worldBossRunArmed, mountWorldBossHud, mountWorldBossResult, worldBossAvailability, worldBossPanelHtml, bossText, bossTitle, bossModeName, arenaEndings, worldBossPrizesHtml, noPrizes, saveWorldBossRewards } from "../standalone-world-boss.js";
+import { worldBossPlayerId, worldBossServer, askWorldBoss, createWorldBossRun, armWorldBossRun, disarmWorldBossRun, claimWorldBossRun, closeWorldBossRun, currentWorldBossRun, worldBossRunArmed, mountWorldBossHud, mountWorldBossResult, worldBossAvailability, worldBossPanelHtml, bossText, bossTitle, bossModeName, arenaEndings, worldBossPrizesHtml, worldBossLastHitHint, nameBossGear, noPrizes, saveWorldBossRewards } from "../standalone-world-boss.js";
 import { ANT_NEST_STAGE, ANT_NEST_WORLD_LAYOUT, ANT_HELL_TRAITS, MAYA_ENRAGED_SPRITE, MAYA_PHASES, MAYA_ENRAGE, MAYA_EGGS, MAYA_PET, mayaPhase, mayaEggSpots } from "../standalone-ant-hell.js";
 import { SOGRAT_STAGE, SOGRAT_WORLD_LAYOUT, SOGRAT_TRAITS, PHREEONI_PET, createPhreeoniSkills, phreeoniMouth } from "../standalone-phreeoni.js";
 import { usesSweptMovement, canPyramidMeleeHit, canPyramidStep, pyramidClearance, keepPyramidPlayerOnSide, pyramidSummonId, pyramidChargeDistance, pyramidLootProtected, capturePyramidResource, restorePyramidResource, pyramidMoveDistance, updatePyramidPartyFlow, pyramidPartyChaseTarget } from "../standalone-pyramid.js";
@@ -2451,6 +2451,8 @@ function antQueenFrom(phase,skill){skill.can=(game,boss)=>mayaPhase(boss.worldSh
 function worldBossStandard(game){const o=game.difficulty??{};return Fi.every(f=>(o[f.key]??1)===1)&&o.easy!==1&&o.pace===WORLD_BOSS_PACE&&Br.every(b=>o[b.key]!==1)}
 // Use the normal quiet pickup path for personal rewards. This runs once,
 // immediately before the regular battle save, never through the party channel.
+// Gear the dashboard adds to a hunt is named like any other item of the game.
+nameBossGear(id=>Ae[id]?kt(id):"");
 // What a hunt with its prizes turned off never drops: anything kept after the run.
 const HUNT_ITEMS=new Set(["loot","card","egg","drop","mystery","ball"]);
 function collectWorldBossRewards(game,run,rankReward){
@@ -2458,13 +2460,13 @@ function collectWorldBossRewards(game,run,rankReward){
   run.collected=true;
   if(!run.prizes)return;
   const src=BOSS_MODES[run.mode].boss,boss=bossOf(run.mode);
-  const gear=(id,quality)=>game.collect({kind:"loot",ref:id,quality,src},undefined,true);
+  const gear=(id,quality)=>Ae[id]&&game.collect({kind:"loot",ref:id,quality,src},undefined,true);
   if(run.lastHitReward===boss.card){
     game.collect({kind:"card",ref:boss.card,quality:Gn},undefined,true);
   }else if(run.lastHitReward)gear(run.lastHitReward,WORLD_BOSS_RELIC_QUALITY);
   if(run.ended!=="defeated"||!run.joined||run.replaced)return;
   if(mg(src)){
-    run.participation=worldBossGear(boss,ge);
+    run.participation=worldBossGear(run.loot,ge);
     gear(run.participation,game.rollT3GearQuality(Fr));
   }else{
     run.participation=boss.egg;
@@ -2600,8 +2602,8 @@ function worldBossHunt(game,boss){
   const burrowLoot=()=>{
     game.dropPickup("chest",boss.x+(ge()-.5)*90,boss.y+30+ge()*20,0);
     if(!run.prizes)return;
-    const item=worldBossBurrowItem(bossOf(run.mode),BOSS_MODES[run.mode].rewards.burrowLoot,ge);
-    if(item===null)return;
+    const item=worldBossBurrowItem(run.loot,ge);
+    if(!Ae[item])return;
     game.dropPickup("loot",boss.x+(ge()-.5)*70,boss.y+50+ge()*20,0,item,game.rollT3GearQuality(Fr),BOSS_MODES[run.mode].boss);
     game.events.onAnnounce(lines.dropped);
   };
@@ -5887,7 +5889,7 @@ const wikiGearStages=[...We,{get name(){return bossModeName("world",S)+" / "+bos
 const tK={id:"equip",name:()=>S("Equipo por pieza","Gear by slot","各部位裝備","Equipamento por espaço","スロット別装備"),sub:()=>S("Su ★ y dónde cae","Its ★ and where it drops","★ 屬性與掉落處","A ★ dela e onde cai","★とドロップ場所"),face:()=>vt(Ee(2302)),render:()=>{const a=eK(),e=r=>ua.find(l=>l.gear===r).name,t=r=>r.ball!==void 0?n3(r.ball,!0):r.mob?`${r.boss?"👑 ":""}${wikiLink("monsters",uu(r.mob),r.mob)}`:`🎁 ${S("Recompensa del stage","Stage reward","關卡獎勵","Recompensa da fase","ステージ報酬")}`,s=r=>{const l=r[0],c=r.flatMap(g=>a.get(g)),u=[...new Set(c.map(g=>wikiGearStages[g.stage].tier))].sort((g,y)=>g-y),h=u.map(g=>{const y=[...new Set(r.flatMap(p=>ng(p,g).map(b=>b.text(1))))];return y.length?`<span class="wk-star">${u.length>1?`<em>T${g}</em>`:""}${y.join(" · ")}</span>`:""}).join(""),m=[...new Set(c.map(g=>g.stage))].sort((g,y)=>g-y).map(g=>{const y=wikiGearStages[g];return`<li>${wikiStageLink(y)} <em>T${y.tier}</em>: ${[...new Set(c.filter(p=>p.stage===g).map(t))].join(", ")}</li>`}).join(""),f=Ae[l].season?` <small class="wk-fest">🏮 ${d("Festival")}</small>`:"";return`<div class="wk-gear" data-wk-key="${r.join(" ")}">${vt(Ee(l))}<div><b>${hc(kt(l))}${f}</b>${h||`<small class="wk-nostar">${S("Sin ★: solo su tier y sus affixes","No ★: only its tier and affixes","無 ★：只有階級與詞綴","Sem ★: só a categoria e os afixos","★なし：Tierと付与効果のみ")}</small>`}<ul>${m}</ul></div></div>`},n=[...a.keys()].sort((r,l)=>r-l),o=r=>{const l=new Map;for(const c of r){const u=Ae[c].season?`${kt(c)}\0${Ae[c].season}`:kt(c),h=l.get(u);h?h.push(c):l.set(u,[c])}return[...l.values()]},i=Z9.map(r=>{const l=o(n.filter(u=>Ae[u].slot===r));let c;return r==="weapon"?c=[...new Set(l.map(h=>Ae[h[0]].wtype??""))].sort((h,m)=>Object.keys(Jd).indexOf(h)-Object.keys(Jd).indexOf(m)).map(h=>{var f;const m=l.filter(g=>(Ae[g[0]].wtype??"")===h);return Le(`${((f=Jd[h])==null?void 0:f.call(Jd))??S("Otras","Other","其他","Outras","その他")} <span class="wk-count">${m.length}</span>`,`<div class="wk-gears">${m.map(s).join("")}</div>`)}).join(""):c=Le(`${e(r)} <span class="wk-count">${l.length}</span>`,`<div class="wk-gears">${l.map(s).join("")}</div>`),[r,l.length,B1(r,Yd,c)]}).filter(r=>r[1]);return i.some(r=>r[0]===Yd)||(Yd=i[0][0]),`${ra(S("Equipo por pieza","Gear by slot","各部位裝備","Equipamento por espaço","スロット別装備"),S("Todo lo que cae en los stages","Everything that drops in the stages","關卡中掉落的一切","Tudo o que cai nas fases","ステージでドロップするすべて"),S("Botín","Loot","戰利品","Saque","戦利品"),{art:xs("sewer"),tone:"wk-tone-green"})}
       ${Le(S("La ★ de cada pieza","Each piece’s ★","每件裝備的 ★","A ★ de cada peça","各装備の★"),Oe(S("Muchas piezas traen algo propio, sacado de lo que dan en RO: la <b>★</b> de la ficha. Sale en todas las calidades, aparte de los affixes, y su valor se multiplica por el tier del stage donde cae (tier 2 = ×2) y por el refine. 👑 = minijefe o MVP: sueltan su equipo mucho más a menudo que los monstruos normales.","Many pieces carry something of their own, taken from what they give in RO: the <b>★</b> on the tooltip. It comes at every quality, on top of the affixes, and its value is multiplied by the tier of the stage where it drops (tier 2 = ×2) and by refine. 👑 = mini boss or MVP: they drop their gear much more often than normal monsters.","許多裝備帶有自己的屬性，取自它們在 RO 中的效果：說明中的 <b>★</b>。它在所有品質都會出現，與詞綴分開，數值會乘以掉落關卡的階級（第 2 階級 = ×2）與精煉。👑 = 小頭目或 MVP：牠們掉落裝備的機率比一般怪物高得多。","Muitas peças trazem algo próprio, tirado do que dão no RO: a <b>★</b> da ficha. Aparece em todas as qualidades, à parte dos afixos, e o valor dela é multiplicado pela categoria da fase onde cai (categoria 2 = ×2) e pelo refino. 👑 = minichefe ou MVP: soltam o equipamento deles muito mais vezes que os monstros normais.","多くの装備には、ROでの効果をもとにした固有の効果があります。ツールチップの<b>★</b>です。どの品質でも付与効果に加えて付き、その値はドロップしたステージのTier（Tier 2 = ×2）と精錬で倍増します。👑 = 中ボスかMVP：通常モンスターよりはるかに高い確率で装備をドロップします。"))+Oe(S("🏮 = equipo del Festival de los Faroles: lo sueltan sus monstruos. Muchas son homónimas de piezas normales con otro ★.","🏮 = Lantern Festival gear: dropped by its monsters. Many share a name with normal pieces but have a different ★.","🏮 = 燈籠節裝備：由燈籠節的怪物掉落。許多與一般裝備同名，但 ★ 不同。","🏮 = equipamento do Festival das Lanternas: cai dos monstros dele. Muitas têm o mesmo nome de peças normais, mas outra ★.","🏮 = 灯籠祭りの装備：祭りのモンスターがドロップします。多くは通常装備と同名ですが★が異なります。")))}
       ${R1(i.map(([r,l])=>[r,`${e(r)} <small>${l}</small>`]),Yd)}
-      ${i.map(r=>r[2]).join("")}`},bind:a=>D1(a,e=>Yd=e)};let Qd="weapon";const aK=["weapon","shield","headgear","armor","garment","shoes","accessory"],G$={weapon:()=>S("Arma","Weapon","武器","Arma","武器"),shield:()=>S("Escudo","Shield","盾牌","Escudo","盾"),headgear:()=>S("Casco","Headgear","頭飾","Chapéu","頭装備"),armor:()=>S("Armadura","Armor","護甲","Armadura","鎧"),garment:()=>S("Capa","Garment","披肩","Capa","肩"),shoes:()=>S("Calzado","Shoes","鞋子","Calçado","靴"),accessory:()=>S("Accesorio","Accessory","飾品","Acessório","アクセサリー")};let B0=null;function sK(){if(B0)return B0;const a=new Map,e=(s,n)=>{let o=a.get(s);o||a.set(s,o=[]),o.some(i=>i.stage===n.stage&&i.mob===n.mob&&i.ball===n.ball)||o.push(n)},t=(s,n,o)=>{const i=dg[s];i&&e(i,{stage:n,mob:s,boss:o})};return We.forEach((s,n)=>{if(s.map&&!s.storyOnly){if(s.season){for(const o of s.monsters)t(o,n,!1);for(const o of s.id==="louyang"?Xl:s.id===XMAS_STAGE?XMAS_BALL_IDS:[])for(const i of oR[o])Zt[i]&&e(i,{stage:n,mob:null,boss:!1,ball:o});return}for(const o of s.monsters)t(o,n,!1);for(const o of s.minis)t(o.id,n,!0);t(s.mvp.id,n,!0)}}),Object.entries(BOSSES).forEach(([mob,{card}])=>e(card,{stage:We.length,mob,boss:true})),Zt[STANDALONE_ARENA_PRIZE_CARD]&&e(STANDALONE_ARENA_PRIZE_CARD,{stage:We.length+1}),B0=a}const nK={id:"cards",name:()=>S("Cartas por pieza","Cards by slot","各部位卡片","Cartas por espaço","スロット別カード"),sub:()=>S("Sus bonus y quién las suelta","Their bonuses and who drops them","加成與掉落怪物","Os bônus e quem as deixa cair","ボーナスとドロップするモンスター"),face:()=>vt(lo("card"))||vt(Ee(4001))||or("🃏"),render:()=>{const a=sK(),e=o=>wikiLink("monsters",uu(o),o),t=o=>Math.min(...a.get(o).map(i=>i.stage)),s=o=>{const i=a.get(o),r=o===STANDALONE_ARENA_PRIZE_CARD?`<li>${wikiLink("special",d("Desafío de Ms008"))} · ${glastText("Once per save","每份存檔一次", "Uma vez por arquivo de progresso")}</li>`:isBossCard(o)?Object.keys(BOSS_MODES).filter(mode=>bossOf(mode).card===o).map(mode=>`<li>${wikiLink("special",bossTitle(mode,S))} · ${bossText(mode,S).lastHitHint}</li>`).join(""):[...new Set(i.map(c=>c.stage))].sort((c,u)=>c-u).map(c=>{const u=We[c];return`<li>${wikiStageLink(u)} <em>T${u.tier}</em>: ${i.filter(h=>h.stage===c).map(h=>h.ball!==void 0?wikiLink("festival",n3(h.ball,!1)):`${h.boss?"👑 ":""}${e(h.mob)}`).join(", ")}</li>`}).join(""),l=cardEffectTexts(Zt[o]).join(" · ");return`<div class="wk-gear wk-card" data-wk-key="${o}"><img src="${menuCard(o===STANDALONE_ARENA_PRIZE_CARD?4147:o)}" alt="" loading="lazy"><div><b>${hc(jt(o))}</b><span class="wk-star">${l}</span>${cardSetNote(Zt[o],"span")}<ul>${r}</ul></div></div>`},n=aK.map(o=>{const i=[...a.keys()].filter(r=>Zt[r].compound===o).sort((r,l)=>t(r)-t(l)||jt(r).localeCompare(jt(l)));return[o,i.length,B1(o,Qd,Le(`${G$[o]()} <span class="wk-count">${i.length}</span>`,`<div class="wk-gears">${i.map(s).join("")}</div>`))]}).filter(o=>o[1]);return n.some(o=>o[0]===Qd)||(Qd=n[0][0]),`${ra(S("Cartas por pieza","Cards by slot","各部位卡片","Cartas por espaço","スロット別カード"),S("Todas las que caen en los stages","Every card that drops in the stages","關卡中掉落的所有卡片","Todas as que caem nas fases","ステージでドロップするすべてのカード"),S("Botín","Loot","戰利品","Saque","戦利品"),{art:xs("payon_cave"),tone:"wk-tone-violet"})}
+      ${i.map(r=>r[2]).join("")}`},bind:a=>D1(a,e=>Yd=e)};let Qd="weapon";const aK=["weapon","shield","headgear","armor","garment","shoes","accessory"],G$={weapon:()=>S("Arma","Weapon","武器","Arma","武器"),shield:()=>S("Escudo","Shield","盾牌","Escudo","盾"),headgear:()=>S("Casco","Headgear","頭飾","Chapéu","頭装備"),armor:()=>S("Armadura","Armor","護甲","Armadura","鎧"),garment:()=>S("Capa","Garment","披肩","Capa","肩"),shoes:()=>S("Calzado","Shoes","鞋子","Calçado","靴"),accessory:()=>S("Accesorio","Accessory","飾品","Acessório","アクセサリー")};let B0=null;function sK(){if(B0)return B0;const a=new Map,e=(s,n)=>{let o=a.get(s);o||a.set(s,o=[]),o.some(i=>i.stage===n.stage&&i.mob===n.mob&&i.ball===n.ball)||o.push(n)},t=(s,n,o)=>{const i=dg[s];i&&e(i,{stage:n,mob:s,boss:o})};return We.forEach((s,n)=>{if(s.map&&!s.storyOnly){if(s.season){for(const o of s.monsters)t(o,n,!1);for(const o of s.id==="louyang"?Xl:s.id===XMAS_STAGE?XMAS_BALL_IDS:[])for(const i of oR[o])Zt[i]&&e(i,{stage:n,mob:null,boss:!1,ball:o});return}for(const o of s.monsters)t(o,n,!1);for(const o of s.minis)t(o.id,n,!0);t(s.mvp.id,n,!0)}}),Object.entries(BOSSES).forEach(([mob,{card}])=>e(card,{stage:We.length,mob,boss:true})),Zt[STANDALONE_ARENA_PRIZE_CARD]&&e(STANDALONE_ARENA_PRIZE_CARD,{stage:We.length+1}),B0=a}const nK={id:"cards",name:()=>S("Cartas por pieza","Cards by slot","各部位卡片","Cartas por espaço","スロット別カード"),sub:()=>S("Sus bonus y quién las suelta","Their bonuses and who drops them","加成與掉落怪物","Os bônus e quem as deixa cair","ボーナスとドロップするモンスター"),face:()=>vt(lo("card"))||vt(Ee(4001))||or("🃏"),render:()=>{const a=sK(),e=o=>wikiLink("monsters",uu(o),o),t=o=>Math.min(...a.get(o).map(i=>i.stage)),s=o=>{const i=a.get(o),r=o===STANDALONE_ARENA_PRIZE_CARD?`<li>${wikiLink("special",d("Desafío de Ms008"))} · ${glastText("Once per save","每份存檔一次", "Uma vez por arquivo de progresso")}</li>`:isBossCard(o)?Object.keys(BOSS_MODES).filter(mode=>bossOf(mode).card===o).map(mode=>`<li>${wikiLink("special",bossTitle(mode,S))} · ${worldBossLastHitHint(mode,S)}</li>`).join(""):[...new Set(i.map(c=>c.stage))].sort((c,u)=>c-u).map(c=>{const u=We[c];return`<li>${wikiStageLink(u)} <em>T${u.tier}</em>: ${i.filter(h=>h.stage===c).map(h=>h.ball!==void 0?wikiLink("festival",n3(h.ball,!1)):`${h.boss?"👑 ":""}${e(h.mob)}`).join(", ")}</li>`}).join(""),l=cardEffectTexts(Zt[o]).join(" · ");return`<div class="wk-gear wk-card" data-wk-key="${o}"><img src="${menuCard(o===STANDALONE_ARENA_PRIZE_CARD?4147:o)}" alt="" loading="lazy"><div><b>${hc(jt(o))}</b><span class="wk-star">${l}</span>${cardSetNote(Zt[o],"span")}<ul>${r}</ul></div></div>`},n=aK.map(o=>{const i=[...a.keys()].filter(r=>Zt[r].compound===o).sort((r,l)=>t(r)-t(l)||jt(r).localeCompare(jt(l)));return[o,i.length,B1(o,Qd,Le(`${G$[o]()} <span class="wk-count">${i.length}</span>`,`<div class="wk-gears">${i.map(s).join("")}</div>`))]}).filter(o=>o[1]);return n.some(o=>o[0]===Qd)||(Qd=n[0][0]),`${ra(S("Cartas por pieza","Cards by slot","各部位卡片","Cartas por espaço","スロット別カード"),S("Todas las que caen en los stages","Every card that drops in the stages","關卡中掉落的所有卡片","Todas as que caem nas fases","ステージでドロップするすべてのカード"),S("Botín","Loot","戰利品","Saque","戦利品"),{art:xs("payon_cave"),tone:"wk-tone-violet"})}
       ${Le(S("Cómo funcionan","How they work","運作方式","Como funcionam","仕組み"),Oe(S("Cada carta solo se encaja en un tipo de pieza (las de casco valen para las tres partes de la cabeza). Cada monstruo suelta la suya, muy de vez en cuando; los jefes (👑) bastante más. Su bonus crece con el tier de la carta (el del stage más bajo donde cae su monstruo) y con la clase del monstruo: las de minijefe dan un 25% más y las de MVP un 50% más; si una carta da dos cosas, cada una se queda en el 60%. El refine de la pieza no lo cambia.","Each card only fits one kind of piece (headgear cards fit all three head slots). Every monster drops its own, very rarely; bosses (👑) a lot more often. Its bonus grows with the card’s tier (that of the lowest stage where its monster drops) and with the monster’s class: mini-boss cards give 25% more and MVP cards 50% more; if a card gives two things, each one stays at 60%. The piece’s refine doesn’t change it.","每張卡片只能插入一種裝備（頭飾卡片適用於頭部的三個部位）。有對應卡片的魔物掉卡機率很低，頭目（👑）較高。劇情不掉卡，簡單模式的頭目也不掉卡。卡片加成會隨卡片的階級（其怪物掉落的最低關卡的階級）與怪物類型提高：小頭目卡片多 25%，MVP 卡片多 50%；若一張卡片有兩種效果，每種只有 60%。裝備精煉不影響卡片加成。","Cada carta só encaixa em um tipo de peça (as de chapéu servem para as três partes da cabeça). Cada monstro deixa cair a sua, muito raramente; os chefes (👑) bem mais. O bônus cresce com a categoria da carta (a da fase mais baixa onde o monstro dela cai) e com a classe do monstro: as de minichefe dão 25% a mais e as de MVP 50% a mais; se uma carta dá duas coisas, cada uma fica em 60%. O refino da peça não muda o bônus.","各カードは1種類の装備にしか挿せません（頭装備のカードは頭の3スロットすべてに可）。各モンスターが自分のカードをごくまれにドロップし、ボス（👑）はずっと高い確率でドロップします。ボーナスはカードのTier（そのモンスターが出る一番低いステージのTier）とモンスターの種類で大きくなります：中ボスのカードは25%、MVPのカードは50%多く、効果が2つあるカードはそれぞれ60%になります。装備の精錬では変わりません。"))+Oe(S("En el Festival de los Faroles, las de los monstruos normales caen de ellos; las de los jefes no: salen, muy pocas veces, de sus bolas en la máquina de la plaza.","In the Lantern Festival, regular monsters drop their cards; bosses don’t: their cards come, very rarely, from its balls at the machine in the plaza.","燈籠節和薑餅城雪夜祭的一般魔物會掉落卡片。節慶頭目卡片要開對應的扭蛋或聖誕禮物才有機會取得。","No Festival das Lanternas, os monstros normais soltam suas cartas; os chefes não: as deles saem, muito raramente, das bolas na máquina da praça.","灯籠祭りでは、通常モンスターは自分のカードを落とします。ボスは落とさず、そのカードは広場のマシンの玉からごくまれに出ます。")))}
       ${R1(n.map(([o,i])=>[o,`${G$[o]()} <small>${i}</small>`]),Qd)}
       ${n.map(o=>o[2]).join("")}`},bind:a=>D1(a,e=>Qd=e)},oK={id:"jewels",name:()=>S("Gemas","Jewels","寶石","Gemas","宝石"),sub:()=>S("El Joyero y los huecos del tier 3+","The Jeweler and tier 3+ sockets","珠寶商與第 3 階以上的寶石孔","O Joalheiro e os encaixes do tier 3+","宝石商とTier 3+のソケット"),face:()=>vt(lo(_s.g.icon)),render:()=>{const a=["g","r","y","o","b"],e={g:S("Cualquier pieza: STR, AGI, VIT, INT, DEX o LUK.","Any piece: STR, AGI, VIT, INT, DEX or LUK.","任何裝備：STR、AGI、VIT、INT、DEX 或 LUK。","Qualquer peça: STR, AGI, VIT, INT, DEX ou LUK.","どの装備でも：STR、AGI、VIT、INT、DEX、LUK。"),r:S("Arma y escudo: daño de una skill de tu job o del ataque básico (este vale para cualquier job).","Weapon and shield: damage of one skill of your job or of the basic attack (that one works for any job).","武器與盾牌：你職業的某個技能或普通攻擊的傷害（普通攻擊的適用於任何職業）。","Arma e escudo: dano de uma habilidade do seu job ou do ataque básico (este vale para qualquer job).","武器と盾：自分の職業のスキル1つ、または通常攻撃のダメージ（通常攻撃のものはどの職業でも有効）。"),y:S("Accesorio: una utilidad de una skill de tu job, a elegir entre las que le sirven (celeridad, área, duración, alcance o perforación).","Accessory: one utility for a skill of your job, chosen among the ones it uses (haste, area, duration, reach or pierce).","飾品：你職業某個技能的一種效用，從該技能適用的效用中選擇（冷卻加速、範圍、持續時間、距離或穿透）。","Acessório: uma utilidade de uma habilidade do seu job, escolhida entre as que servem a ela (celeridade, área, duração, alcance ou perfuração).","アクセサリー：自分の職業のスキル1つの効果を、そのスキルに合うもの（ヘイスト、範囲、持続時間、射程、貫通）から選びます。"),o:S("Casco (las tres partes): crítico, celeridad, área o daño crítico.","Headgear (all three parts): crit, haste, area or crit damage.","頭飾（三個部位）：暴擊、急速、範圍或暴擊傷害。","Chapéu (as três partes): crítico, celeridade, área ou dano crítico.","頭装備（3部位とも）：クリティカル、ヘイスト、範囲、クリティカルダメージ。"),b:S("Armadura, capa y zapatos: HP máximo, regeneración o reducción de daño.","Armour, garment and shoes: max HP, regeneration or damage reduction.","鎧甲、披肩與鞋子：最大 HP、回復或減傷。","Armadura, capa e sapatos: HP máximo, regeneração ou redução de dano.","鎧、肩、靴：最大HP、回復、ダメージ軽減。")},t=a.map(i=>`<li><img src="${lo(_s[i].icon)}" alt="" style="width:20px;height:20px;vertical-align:middle"> <b style="color:${_s[i].css}">${d(_s[i].name)}</b>: ${e[i]}</li>`).join(""),s=i=>{var r;return((r=Ue[i])==null?void 0:r.name)??""},n=Ul.map((i,r)=>`${s(r)} ${i}`).join(" · "),o=A5.map((i,r)=>`${s(r)} ${Re(i)}%`).join(" · ");return`${ra(S("Gemas","Jewels","寶石","Gemas","宝石"),S("Un hueco más en el equipo de tier 3+","One more socket on tier 3+ gear","第 3 階以上裝備多一個孔","Um encaixe a mais no equipamento do tier 3+","Tier 3+装備にもう1つのソケット"),S("Botín","Loot","戰利品","Saque","戦利品"),{art:xs("geffen"),face:vt(Tt("npc_jeweler",2))})}
@@ -5939,7 +5941,7 @@ function wikiLibrary(createWikiLibrary) {
         cost:XMAS_STOCKING.costs[index] ?? $b.incense[index], cards:oR[index], looks:dx(index).length };
     },
     arena:{name:d("Desafío de Ms008"),prize:STANDALONE_ARENA_PRIZE_CARD,cost:pt[Ou].arena?.chestCost ?? 1,count:pt[Ou].bosses.length},
-    lastHit:mode=>bossText(mode,S).lastHitHint,
+    lastHit:mode=>worldBossLastHitHint(mode,S),
     tower:Ps.map(({id},i)=>({id,first:i*ya+1,last:(i+1)*ya,
       points:Array.from({length:ya},(_,f)=>mA(i*ya+f+1)).reduce((sum,n)=>sum+n,0)})),
     achievements:nC.map(cat=>({name:d(cat.name),entries:Ga.filter(row=>row.cat===cat.id)
@@ -11411,6 +11413,17 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
       if(off)place.insertAdjacentHTML("beforeend",`<em class="sd-prizes-off">${noPrizes(S)}</em>`);
     }
   };
+  // The items and chances the service says are in force; until it answers, the usual ones.
+  let shownLoot;
+  const showLoot=(mode,view)=>{
+    if(view.error)return;
+    const loot=(view.active?view.event:view).loot,key=JSON.stringify(loot),old=detail.querySelector(".wb-prizes");
+    if(!old||key===shownLoot)return;
+    shownLoot=key;
+    hideTips();
+    old.outerHTML=worldBossPrizesHtml(S,menuImage,mode,loot);
+    focusTips();
+  };
   // Only the event on view is asked for its state.
   const resetHunts=()=>{for(const stage in huntModes){
     huntCard(stage).querySelector(".stg-state").textContent=online?S("Ver","View","查看","Ver","確認"):gateOnly;
@@ -11449,6 +11462,7 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
     const view=await askWorldBoss(nestEndpoint,who);
     tagPrizes(stage,view);
     if(id!==requestId||!box.isConnected||g("special-dungeons").classList.contains("hidden"))return;
+    showLoot(mode,view);
     const {state:availability,label}=worldBossAvailability(view,S),open=availability==="live";
     const expanded=box.querySelector(".wb-upcoming details")?.open;
     const focused=box.querySelector(".wb-upcoming summary")===document.activeElement;
@@ -11479,6 +11493,7 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
   }
   const showAntNest=mode=>{
     const world=mode==="world";
+    shownLoot=undefined;
     resetHunts();
     const bossId=BOSS_MODES[mode].boss,lines=bossText(mode,S);
     const place=BOSSES[bossId].stage,nest=huntLayouts[place],nestArt=menuBanner(huntBanners[place]),bigNest=Tt(bossId,2);
@@ -11508,6 +11523,12 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
     if(online)void queryNest();
   };
   const detail=g("sd-detail"), hideTips=bindStageTips(detail,target=>chosen===ABYSS_RAID?stageLootTip(target,xn(ABYSS_RAID)):specialPrizeTip(target),()=>chosen===ABYSS_RAID?pt[ABYSS_RAID]:void 0);
+  const focusTips=()=>{
+    for(const prize of detail.querySelectorAll("[data-prize], [data-card]")){
+      prize.onfocus=detail.onmouseover;
+      prize.onblur=hideTips;
+    }
+  };
   const select=b=>{
     hideTips();
     cancelNest();
@@ -11518,10 +11539,7 @@ function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){
     else if(chosen===DARK_LORD_RAID)showRaid();
     else if(chosen===ABYSS_RAID)showAbyss();
     else showMs008();
-    for(const prize of detail.querySelectorAll("[data-prize], [data-card]")){
-      prize.onfocus=detail.onmouseover;
-      prize.onblur=hideTips;
-    }
+    focusTips();
   };
   for(const c of g("sd-list").querySelectorAll(".stg-card"))c.onclick=()=>select(c);
   // Open on the last dungeon this character left for. The offline plaza cannot start a hunt.

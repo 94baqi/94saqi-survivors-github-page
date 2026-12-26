@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createWorldBoss } from "../server/world-boss.mjs";
 import { createPartyServer } from "../server/party-server.mjs";
 import {
-  WORLD_BOSS_MIN_POOL, WORLD_BOSS_POOL_SCALE, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE, WORLD_BOSS_FEED_KEEP, WORLD_BOSS_FEED_SHOWN, worldBossWindow, BOSSES, BOSS_MODES, worldBossLastHitItem,
+  WORLD_BOSS_MIN_POOL, WORLD_BOSS_POOL_SCALE, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE, WORLD_BOSS_FEED_KEEP, WORLD_BOSS_FEED_SHOWN, worldBossWindow, BOSSES, BOSS_MODES, defaultLoot, worldBossLastHitItem,
   worldBossPhase, worldBossPoints, worldBossPointsPerSecond, worldBossPointLimit, nextWorldBossPool, validWorldBossRequest,
 } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
 import {
@@ -947,7 +947,7 @@ test("the service freezes the final top five, awards each once and exposes no cl
   assert.equal(boss.claimRankReward(claim(6)).status,"ineligible");
   assert.equal(boss.claimRankReward({...claim(1),run:"wrong-run"}).status,"ineligible");
   assert.equal(boss.claimRankReward({...claim(1),eventId:"T202612100400"}).status,"ineligible");
-  for (const [n,value,id] of [[1,0,2288],[2,.399,2288],[3,.4,2248],[4,.699,2248],[5,.7,2615]]) {
+  for (const [n,value,id] of [[1,0,2288],[2,.3,2288],[3,.31,2248],[4,.53,2248],[5,.54,2615]]) {
     roll = value;
     const request = claim(n), award = boss.claimRankReward(request);
     assert.equal(award.status,"granted");
@@ -1120,7 +1120,7 @@ test("no client roll on network, legacy server or invalid claim replies, and reg
 });
 
 test("the last hit has one card slot and three equal gear slots in ten", () => {
-  const samples = Array.from({ length: 100 }, (_, i) => worldBossLastHitItem(BOSSES.maya, () => i / 100));
+  const samples = Array.from({ length: 100 }, (_, i) => worldBossLastHitItem(BOSSES.maya, defaultLoot("world"), () => i / 100));
   assert.deepEqual([4146,2234,2235,2615].map(id => samples.filter(v => v === id).length), [10,30,30,30]);
 });
 
@@ -1128,7 +1128,7 @@ test("only the winning batch can recover the same reward after a lost response a
   const folder = mkdtempSync(join(tmpdir(), "world-boss-last-")), file = join(folder, "state.json");
   try {
     let draws = 0, lost = true;
-    const opts = { now: () => NOON + 120000, firstPool: 100, file, random: () => { draws++; return .6; } };
+    const opts = { now: () => NOON + 120000, firstPool: 100, file, random: () => { draws++; return .5; } };
     let boss = createWorldBoss(opts);
     const view = boss.view(KEY), eventId = view.event.id;
     const notices = [];

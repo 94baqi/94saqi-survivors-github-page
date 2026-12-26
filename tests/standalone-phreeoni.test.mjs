@@ -9,7 +9,7 @@ import {
   PHREEONI, phreeoniPhase, quakeBoard, phreeoniMouth,
 } from "../ro-survivors-frontend-2026-12-02/standalone-phreeoni.js";
 import { ANT_NEST_SCRIPT } from "../ro-survivors-frontend-2026-12-02/standalone-ant-hell.js";
-import { BOSSES, BOSS_MODES, worldBossGear, worldBossBurrowItem } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
+import { BOSSES, BOSS_MODES, defaultLoot, worldBossGear, worldBossBurrowItem, worldBossLastHitItem } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
 
 const assets = new URL("../ro-survivors-frontend-2026-12-02/assets/", import.meta.url);
 const read = path => readFileSync(new URL(path, assets)), json = path => JSON.parse(read(path));
@@ -77,10 +77,12 @@ test("phases, quake board and the walk out of every warning follow the design", 
   assert.deepEqual([mouth(200, 0), mouth(0, 70), mouth(-70, 0), mouth(-150, 0), mouth(0, 150)], [1.5, 1.5, 1.5, 1, 1]);
 });
 
-test("his prizes: three pieces for every class at 4:3:3, and a card no kill can drop", () => {
-  const boss = BOSSES.phreeoni;
-  assert.deepEqual([0, .39, .4, .69, .7, .99].map(roll => worldBossGear(boss, () => roll)), [2288, 2288, 2248, 2248, 2615, 2615]);
-  assert.equal(worldBossBurrowItem(boss, .1, () => .1), null);
+test("his prizes: four pieces for every class at 4:3:3:3, and a card no kill can drop", () => {
+  const boss = BOSSES.phreeoni, loot = defaultLoot("dungeon");
+  assert.deepEqual([0, 3.9, 4, 6.9, 7, 9.9, 10, 12.9].map(roll => worldBossGear(loot, () => roll / 13)), [2288, 2288, 2248, 2248, 2615, 2615, 2604, 2604]);
+  assert.equal(worldBossBurrowItem(loot, () => .1), null);
+  const last = Array.from({ length: 1000 }, (_, i) => worldBossLastHitItem(boss, loot, () => i / 1000));
+  assert.deepEqual([4121, 2288, 2248, 2615, 2604].map(id => last.filter(v => v === id).length), [100, 225, 225, 225, 225]);
   for (const { id } of boss.gear) assert.ok(read(manifest.items[id].icon).length && new RegExp(`\\b(ae|te)\\(${id},`).test(data), String(id));
   assert.ok(read(manifest.cards[boss.card].image).length && read(manifest.items[boss.egg].icon).length);
   // Registered after the monster loot index is built, like Maya's.
