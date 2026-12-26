@@ -55,7 +55,7 @@ const HERO_AT = Object.freeze([80, 115]), BOSS_AT = Object.freeze([92, 115]);
 export const SOGRAT_SCRIPT = {
   ...ANT_NEST_SCRIPT,
   map: "moc_fild17", bgm: SOGRAT_STAGE, start: [...HERO_AT], waves: SOGRAT_WAVES, mobLevels: SOGRAT_MOB_LEVELS,
-  bosses: [{ t: 0, id: "phreeoni" }], bossHp: { phreeoni: ANT_NEST_SCRIPT.bossHp.maya },
+  bosses: [{ t: 0, id: "phreeoni" }], bossHp: { phreeoni: ANT_NEST_SCRIPT.bossHp.maya * BOSSES.phreeoni.bar },
 };
 export const SOGRAT_WORLD_LAYOUT = Object.freeze({
   runLength: WORLD_BOSS_RUN_SECS,
