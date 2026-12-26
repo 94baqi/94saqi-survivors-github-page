@@ -303,6 +303,7 @@ export default {
   "隊伍重新連線中…": "Party reconnecting…",
   "正在連線，請稍候…": "Connecting, please wait…",
   "點玩家名字，或用 /w \"玩家名稱\" 訊息": "Select a player, or use /w \"name\" message",
+  "輸入訊息…": "Type a message…",
   "Enter 聊天，寫下想說的話…": "Press Enter to chat…",
   "傳送過於頻繁，請稍後再試。": "You are sending too fast. Please try later.",
   "隊伍連線中斷，訊息尚未送出。": "The party connection was lost. Your message was not sent.",

@@ -305,6 +305,7 @@ export default {
   "隊伍重新連線中…": "Reconectando ao grupo…",
   "正在連線，請稍候…": "Conectando. Aguarde…",
   "點玩家名字，或用 /w \"玩家名稱\" 訊息": "Toque no nome ou use /w \"nome\" mensagem",
+  "輸入訊息…": "Digite uma mensagem…",
   "Enter 聊天，寫下想說的話…": "Pressione Enter para conversar…",
   "傳送過於頻繁，請稍後再試。": "Muitas mensagens. Aguarde um pouco.",
   "隊伍連線中斷，訊息尚未送出。": "Sem conexão com o grupo. Mensagem não enviada.",
