@@ -602,6 +602,7 @@ export function mountWorldBossHud(run, text, doc = globalThis.document) {
   };
   const render = () => {
     const event = run.state?.event, share = run.share(), over = run.over(), boss = bossText(run.mode, text);
+    hud.classList.toggle("wb-defeated", over === "defeated");
     const pool = event?.cancelled ? cancelText(text, run.mode) : over === "defeated" ? boss.defeated
       : over === "escaped" ? boss.retreated : `${boss.pool} ${Math.ceil(share * 100)}%`;
     const serverNow = (run.state?.now ?? Date.now()) + (Date.now() - run.receivedAt);

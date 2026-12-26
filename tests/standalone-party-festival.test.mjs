@@ -113,7 +113,7 @@ test("an MVP defeat cues one badge and sound even when the party echoes the kill
   }
 });
 
-test("world boss MVP waits for a private last hit and never plays for a bystander",t=>{
+test("world and dungeon MVP cues wait for the winning player’s private receipt",t=>{
   const play=t.mock.method(native.H,"play");
   for(const mode of ["world","dungeon"])for(const won of [false,true]) {
     const {game,enemy}=fixture(),boss=enemy(mode==="world"?"maya":"phreeoni");
@@ -124,21 +124,19 @@ test("world boss MVP waits for a private last hit and never plays for a bystande
     game.netKill(boss);
     play.mock.resetCalls();
     game.renderMvp(.05);
-    if(mode==="world"){
-      assert.equal(restart.mock.callCount(),0);
-      assert.equal(play.mock.callCount(),0);
-    }
+    assert.equal(restart.mock.callCount(),0);
+    assert.equal(play.mock.callCount(),0);
+    assert.equal(shake.mock.callCount(),0);
     hunt.over=()=>"defeated";
     hunt.landedLastHit=won;
     game.renderMvp(.05);
     game.netKill(boss);
     game.renderMvp(.05);
-    const show=mode==="dungeon"||won;
     assert.equal(game.bossKills,1);
     assert.equal(game.mvpPending,false);
-    assert.equal(restart.mock.callCount(),Number(show));
-    assert.equal(shake.mock.callCount(),Number(show));
-    assert.deepEqual(play.mock.calls.map(c=>c.arguments[0]),show?["mvp"]:[]);
+    assert.equal(restart.mock.callCount(),Number(won));
+    assert.equal(shake.mock.callCount(),Number(won));
+    assert.deepEqual(play.mock.calls.map(c=>c.arguments[0]),won?["mvp"]:[]);
   }
 });
 

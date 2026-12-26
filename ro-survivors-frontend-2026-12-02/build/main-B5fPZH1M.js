@@ -3355,9 +3355,9 @@ tick(e){var t;hm(this.runCtx);const pyramidX=this.player.x,pyramidY=this.player.
     const covered = this.state === "reveal" || this.state === "levelup" || this.state === "paused" || this.state === "partywait";
     if (this.mvpPending && !covered) {
       // A replicated death can precede our private damage receipt. Only the
-      // winner gets the shared hunt's badge, sound and camera shake.
+      // last hitter gets the badge, sound and shake in either boss event.
       const hunt = this.wbRun;
-      if (hunt && hunt.mode !== "dungeon" && !hunt.landedLastHit) {
+      if (hunt && !hunt.landedLastHit) {
         if (hunt.over() || hunt.finished || hunt.closed) this.mvpPending = false;
         return;
       }

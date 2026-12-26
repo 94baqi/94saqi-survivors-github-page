@@ -1170,11 +1170,11 @@ test("only the winning batch can recover the same reward after a lost response a
 });
 
 test("same-name hunters share a victory but only the winning batch confirms the last hit", async () => {
-  for (const prizes of [true, false]) {
-    const boss = createWorldBoss({ mode: "world", now: () => NOON + 31 * 60000, times: "always", firstPool: 100, prizes });
+  for (const mode of ["world", "dungeon"]) for (const prizes of [true, false]) {
+    const boss = createWorldBoss({ mode, now: () => NOON + (BOSS_MODES[mode].startMinute + 1) * 60000, times: "always", firstPool: 100, prizes });
     const hunter = pid => {
       const key = "anon:" + pid;
-      return createWorldBossRun({ mode: "world", endpoint: "local", pid, name: "同名", job: "knight", view: boss.view(key),
+      return createWorldBossRun({ mode, endpoint: "local", pid, name: "同名", job: "knight", view: boss.view(key),
         fetchImpl: async (_, {body}) => {
           const request = validWorldBossRequest(JSON.parse(body));
           const report = request.run ? boss.report({ ...request, key }) : null;
