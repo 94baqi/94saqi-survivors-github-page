@@ -2603,6 +2603,7 @@ function worldBossHunt(game,boss){
   // Every copy keeps her alive at 1 HP: members' own hits must not kill her either.
   boss.hpFloor=1;boss.worldShare=run.share();boss.wbNet=0;boss.wbHeal=!0;
   let last=boss.hp,reportedAt=performance.now(),leaving=false,checking=false;
+  const pointsFor=dealt=>worldBossPoints(dealt,boss.maxHp,bossOf(run.mode).bar);
   // A party can reuse an old trip after the event closes. Require observation
   // of the open event before accepting a victory for this run.
   let ended=!!run.state&&!run.open()&&!run.joined;
@@ -2610,7 +2611,7 @@ function worldBossHunt(game,boss){
   else game.events.onAnnounce(bossTitle(run.mode,S)+" · "+(party?lines.startParty:lines.startSolo));
   run.flush();
   // A member's own damage, as it goes to the host (sendHits).
-  boss.wbOwn=dealt=>{ended||run.add(worldBossPoints(dealt,boss.maxHp),dealt)};
+  boss.wbOwn=dealt=>{ended||run.add(pointsFor(dealt),dealt)};
   const burrowSays=n=>game.events.onAnnounce(lines.burrowed.replace("{n}",Math.round(n)));
   // Every burrow drops a chest for the run and, by chance, an item from its gear
   // table. The host drops them, as for any kill. They are tier 4 gear (WORLD_BOSS_LOOT_TIER, picked up
@@ -2700,7 +2701,7 @@ function worldBossHunt(game,boss){
       game.mvpUntil=endAt+.5;
       // Her HP drop this frame, less what the members' hits took (netHit).
       const own=Math.max(0,last-boss.hp-boss.wbNet);
-      if(!ended&&own>0){const points=worldBossPoints(own,boss.maxHp);run.add(points,own);run.arena?.dealt(points)}
+      if(!ended&&own>0){const points=pointsFor(own);run.add(points,own);run.arena?.dealt(points)}
       if(run.arena){
         // On the shared map everyone breaks one bar together. Each player gets
         // the solo bonus for their own part of it, and the chest if they had one.
