@@ -133,10 +133,8 @@ try{
   report.trip=await member.page.locator('.standalone-party .party-trip-text').textContent();
   assert.match(report.trip,/2 倍速.*一場 15 分鐘/);
   async function startHunt(){
-    for(const p of [leader,member]){
-      if(!await p.page.locator('[data-party-action="ready"]').isVisible())await openPartyUI(p);
-      await p.page.locator('[data-party-action="ready"]').click();
-    }
+    await openPartyUI(leader);await openPartyUI(member);
+    await member.page.locator('[data-party-action="ready"]').click();
     try{await leader.page.waitForFunction(()=>!document.querySelector('[data-party-action="start"]')?.disabled,null,{timeout:15000});}
     catch(error){report.partyDebug=await Promise.all([leader,member].map(p=>p.page.evaluate(()=>({text:document.querySelector(".standalone-party")?.innerText,buttons:[...document.querySelectorAll("[data-party-action]")].map(b=>`${b.dataset.partyAction}:${b.disabled}`)}))));throw error;}
     await leader.page.locator('[data-party-action="start"]').click();

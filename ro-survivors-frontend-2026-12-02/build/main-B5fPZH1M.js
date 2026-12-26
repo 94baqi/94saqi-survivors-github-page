@@ -4203,7 +4203,7 @@ function EG(a,e,t){
     const available = !!p.map && b.unlocked;
     C.classList.toggle("hidden", !!p.storyOnly);
     C.disabled = !available || !!T && !cleared;
-    C.textContent = p.map ? d("Partir") : d("Próximamente");
+    C.textContent = p.map ? (t?.goLabel ?? d("Partir")) : d("Próximamente");
     C.title = T && !cleared ? d("Supera antes la historia") : "";
     C.classList.toggle("primary", !T || cleared);
     L.classList.toggle("hidden", t?.party ? !p.storyOnly : !T);
@@ -10045,7 +10045,7 @@ function chooseStandalonePartyTrip(characterId, done, cancel) {
     };
     propose.cancel = cancel;
     Hg(current, stage, propose);
-  }, { party: true, only: standalonePartyStages, canSkip: () => false, onSkip: () => {}, onClose: cancel });
+  }, { party: true, only: standalonePartyStages, goLabel: uiText("設定難度"), canSkip: () => false, onSkip: () => {}, onClose: cancel });
 }
 // Quick party asks only for the map. quickPartyTrip fixes difficulty and speed.
 function chooseStandaloneQuickTrip(characterId, done, cancel) {
@@ -10055,7 +10055,7 @@ function chooseStandaloneQuickTrip(characterId, done, cancel) {
     const trip = quickPartyTrip(stage);
     if (!trip) { qe(uiText("快速組隊"), uiText("這個地圖目前不開放快速組隊。"), [{ label: uiText("確定"), primary: true, run: cancel }]); return; }
     done(trip);
-  }, { party: true, only: standaloneQuickStages, canSkip: () => false, onSkip: () => {}, onClose: cancel });
+  }, { party: true, only: standaloneQuickStages, goLabel: uiText("開始配對"), canSkip: () => false, onSkip: () => {}, onClose: cancel });
 }
 const worldBossRunMinutes = WORLD_BOSS_RUN_SECS / 60;
 function standalonePartyTripSummary(characterId, trip) {

@@ -185,12 +185,18 @@ try{
   assert.equal(await a.page.locator("#town-party").textContent(),"組隊 3/5");report.fiveSeats=true;
   if(directInvites){assert.ok(!JSON.stringify(townBus.packets.filter(p=>p.event==="whisper")).includes(code));report.invitesEncrypted=true;}
   const observer=await person("南門測試丁","swordsman");
-  // Without an invitation, joining by room code stays folded under 其他加入方式.
+  // Opening room-code entry focuses the field and puts joining first.
   await openPartyUI(observer);
+  await observer.page.locator('[data-party-action="quick-party"]').click();
+  await observer.page.locator('#stages:not(.hidden)').waitFor();
+  assert.equal(await observer.page.locator('#stg-go').textContent(),"開始配對");
+  await observer.page.locator('#stg-close').click();
+  await observer.page.locator('.standalone-party').waitFor();
   assert.equal(await observer.page.locator('.party-more').evaluate(node=>node.open),false);
   assert.equal(await observer.page.locator('[data-party-action="join"]').count(),0,"join by code stays folded");
   await observer.page.locator('.party-more summary').click();await observer.page.locator('#party-room-code').waitFor();
-  assert.equal(await observer.page.evaluate(()=>document.activeElement?.tagName),'SUMMARY');
+  assert.equal(await observer.page.evaluate(()=>document.activeElement?.id),'party-room-code');
+  assert.equal(await observer.page.locator('[data-party-action="create"]').count(),0);
   await observer.page.locator('[data-party-action="join"]').waitFor();
   await observer.page.screenshot({path:fileURLToPath(new URL("party-join-by-code.png",results)),animations:"disabled"});
   await observer.page.locator('[data-party-action="close"]').click();
@@ -201,7 +207,13 @@ try{
   await openPartyUI(a);await a.page.screenshot({path:fileURLToPath(new URL("party-room-desktop.png",results)),animations:"disabled"});
   // The leader reuses the native stage picker, limited to party expeditions.
   assert.equal(await b.page.locator('[data-party-action="trip"]').count(),0);
+  assert.equal(await b.page.locator('[data-party-window="trip"]').isVisible(),false);
+  assert.equal(await a.page.locator('[data-party-action="ready"]').count(),0);
+  assert.equal(await a.page.locator('[data-party-action="start"]').isDisabled(),true);
+  await b.page.locator('[data-party-action="ready"]').click();
+  await a.page.waitForFunction(()=>document.querySelectorAll('.pw-state[data-state="ready"]').length===1);
   await a.page.locator('[data-party-action="trip"]').click();await a.page.locator('#stages:not(.hidden)').waitFor();
+  assert.equal(await a.page.locator('#stg-go').textContent(),"設定難度");
   const availableStages=await a.page.locator('#stg-list .stg-card').evaluateAll(cards=>cards.map(card=>window.__partyTest.stageId(card.dataset.i)));
   assert.deepEqual(availableStages.sort(),[...PARTY_STAGES].sort());
   const lockedStages=await a.page.locator('#stg-list .stg-card.locked').evaluateAll(cards=>cards.map(card=>window.__partyTest.stageId(card.dataset.i)));
@@ -220,9 +232,12 @@ try{
   await a.page.locator('#npc-options button.primary').click();await a.page.locator('.standalone-party .party-trip').waitFor();
   report.leaderTripPicker=true;
   for(const person of people){
-    if(!await person.page.locator('[data-party-action="ready"]').isVisible())await openPartyUI(person);
+    await openPartyUI(person);
     await person.page.waitForFunction(()=>/x2/.test(document.querySelector('.standalone-party .party-trip-text')?.textContent??""),null,{timeout:15000});
-    if(person!==c)await person.page.locator('[data-party-action="ready"]').click();
+    if(person===b){
+      assert.equal(await person.page.locator('[data-party-action="ready"]').textContent(),"準備","new difficulty clears the previous ready");
+      await person.page.locator('[data-party-action="ready"]').click();
+    }
   }
   report.partySpeedShownToMembers=true;
   // The third player readies from the party window's own chip, without the menu.
@@ -245,7 +260,7 @@ try{
   // Classic south-gate party window: roster, leader, jobs and readiness; collapsible and remembered.
   for(const person of people){
     const panel=person.page.locator('#town-party-window');await panel.waitFor();
-    await person.page.waitForFunction(()=>document.querySelectorAll('#town-party-window .pw-state[data-state="ready"]').length===3);
+    await person.page.waitForFunction(()=>document.querySelectorAll('#town-party-window .pw-state[data-state="ready"]').length===2);
     assert.equal(await panel.locator('.pw-heading').textContent(),'組隊 3/5');
     assert.deepEqual(await panel.locator('.pw-name').evaluateAll(nodes=>nodes.map(node=>node.firstChild.textContent)),people.map(p=>p.name));
     assert.equal(await panel.locator('.pw-member').first().locator('.pw-leader').getAttribute('aria-label'),'隊長');
@@ -293,13 +308,22 @@ try{
   await toggle.click();
   assert.equal(await toggle.getAttribute('aria-expanded'),'false');
   assert.equal(await a.page.locator('#town-party-window .pw-body').isHidden(),true);
-  assert.equal(await a.page.locator('#town-party-window .pw-heading').textContent(),'組隊 3/5・準備 3/3');
+  assert.equal(await a.page.locator('#town-party-window .pw-heading').textContent(),'組隊 3/5・隊員準備 2/2');
   assert.deepEqual(await a.page.evaluate(()=>JSON.parse(localStorage.getItem('ro-survivors.party-window.v1'))),{collapsed:true});
   await a.page.screenshot({path:fileURLToPath(new URL("party-window-collapsed.png",results)),animations:"disabled"});
   await a.page.waitForTimeout(300);
   const townPoseAfter=await a.page.evaluate(()=>({x:window.__partyTest.lobby().player.x,y:window.__partyTest.lobby().player.y}));
   assert.deepEqual(townPoseAfter,townPose,"clicking the window does not walk the character");
   await toggle.press('Enter');assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+  // A leader can review the trip without going through the party menu.
+  await a.page.locator('[data-party-window="trip"]').click();
+  await a.page.locator('#stg-list .stg-card[data-i="0"]').click();
+  await a.page.locator('#stg-go').click();
+  await a.page.locator('#npc-dialog .diff [data-speed="2"]').click();
+  await a.page.locator('#npc-options button.primary').click();
+  assert.equal(await a.page.locator('#npc-dialog').isVisible(),false);
+  assert.equal(await a.page.locator('[data-party-window="start"]').isEnabled(),true,"unchanged settings keep the team ready");
+  assert.equal(await b.page.locator('[data-party-window="start"]').count(),0);
   await a.page.locator('[data-party-window="open"]').click();await a.page.locator('.standalone-party').waitFor();
   // Mobile portrait, short and landscape: with chat closed or open the window stays
   // inside the viewport, clear of chat and the top-right controls, and its whole
@@ -671,9 +695,14 @@ try{
   for(const person of people)await person.page.waitForFunction(()=>document.querySelector('#town-party-window .pw-heading')?.textContent==='組隊 3/5',null,{timeout:20000});
   assert.equal(await savedSlot(),leaderSlot,"the reloaded page reuses its slot");
   report.reloadKeepsPartySlot=true;console.log("Reload keeps the party slot passed");
-  for(const person of people){await openPartyUI(person);await person.page.waitForFunction(()=>{const b=document.querySelector('[data-party-action="ready"]');return b&&!b.disabled;});await person.page.locator('[data-party-action="ready"]').click();}
-  await a.page.waitForFunction(()=>!document.querySelector('[data-party-action="start"]')?.disabled);
-  await a.page.locator('[data-party-action="start"]').click();
+  const depart=a.page.locator('[data-party-window="start"]');
+  assert.equal(await depart.isDisabled(),true);
+  for(const person of [b,c])await person.page.locator('[data-party-window="ready"]').click();
+  await a.page.locator('[data-party-window="start"]:enabled').waitFor();
+  await b.page.locator('[data-party-window="ready"]').click();
+  await a.page.locator('[data-party-window="start"]:disabled').waitFor();
+  await b.page.locator('[data-party-window="ready"]').click();
+  await depart.click();
   for(const person of people)await person.page.waitForFunction(()=>{const w=window.__partyTest.world();return w?.coop?.started&&w.coop.mates.size===2&&w.state!=="over";},null,{timeout:60000});
   // Combat and damage were verified above. Keep this second run alive while
   // slow asset reloads exercise party recovery and plaza navigation.
