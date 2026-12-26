@@ -256,14 +256,14 @@ try {
     const prizes = document.querySelector("#sd-detail .wb-prizes");
     if (prizes?.previousElementSibling?.textContent !== "獎品") throw Error("Missing Ant Hell rewards section");
     const items = [...prizes.querySelectorAll("[data-prize]")];
-    if (items.map(el => el.textContent).join() !== "皮里恩寵物蛋,整人面具,牛仔帽,防禦戒指,防禦手套,皮里恩卡片")
+    if (items.map(el => el.textContent).join() !== "皮里恩寵物蛋,整人面具,牛仔帽,防禦戒指,防禦手套,長柄短劍,皮里恩卡片")
       throw Error("Unexpected prizes: " + prizes.textContent);
     if (!/寶箱.*僅限本場使用/.test(rules) || /寶箱|需自行拾取/.test(prizes.textContent))
       throw Error("Run-only chests belong in the battle rules");
     if (prizes.querySelector("dt:last-of-type")?.textContent !== "最後一擊") throw Error("Incorrect last-hit label");
     await Promise.all(items.map(el => el.querySelector("img").decode()));
     const sources = prizes.querySelector("dl").textContent;
-    if (!/鑽地掉落.*10%.*T4.*參與獎.*皮里恩寵物蛋.*已持有.*貢獻獎.*前 5 名.*一件 T4 聖物裝備.*最後一擊.*皮里恩卡片 10%，整人面具、牛仔帽、防禦戒指、防禦手套各 22\.5%.*T4 聖物/.test(sources))
+    if (!/鑽地掉落.*10%.*T4.*參與獎.*皮里恩寵物蛋.*已持有.*貢獻獎.*前 5 名.*一件 T4 聖物裝備.*最後一擊.*皮里恩卡片 10%，整人面具、牛仔帽、防禦戒指、防禦手套、長柄短劍各 18%.*T4 聖物/.test(sources))
       throw Error("Missing world reward details: " + sources);
     document.querySelector("#sd-go").click();
     let w = null;
@@ -483,7 +483,7 @@ try {
   assert.equal(owned.gear.length, 1);
   const [reward] = owned.gear;
   assert.deepEqual(owned.drops, []);
-  assert.ok([2288, 2248, 2615, 2604].includes(reward.id));
+  assert.ok([2288, 2248, 2615, 2604, 1219].includes(reward.id));
   assert.equal(owned.saved.length, 1);
   assert.equal(owned.saved[0].itemId, reward.id);
   assert.equal(owned.saved[0].tier, 4);
@@ -508,7 +508,7 @@ try {
   const beforePrize = await page.evaluate(() => window.__wbTest.Pt().cards[4121] ?? 0);
   assert.equal(beforePrize, 0, "other players' victory notices must not grant a card");
   const pid = await page.evaluate(() => window.__wbTest.worldBossPlayerId());
-  for (const [roll, id, title, rank] of [[.05, 4121, "皮里恩卡片", 1], [.2, 2288, "整人面具", 5], [.5, 2248, "牛仔帽", 6]]) {
+  for (const [roll, id, title, rank] of [[.05, 4121, "皮里恩卡片", 1], [.2, 2288, "整人面具", 5], [.4, 2248, "牛仔帽", 6], [.95, 1219, "長柄短劍", 6]]) {
     const topFive = rank <= 5;
     rewardRoll = roll;
     jumpToNextHunt();
@@ -569,7 +569,7 @@ try {
     assert.equal(prize.prizes.length, topFive ? 3 : 2);
     if (topFive) {
       assert.equal(prize.extra.rank, rank);
-      assert.ok([2288,2248,2615,2604].includes(prize.extra.id));
+      assert.ok([2288,2248,2615,2604,1219].includes(prize.extra.id));
       assert.equal(prize.extra.quality, 5);
       assert.equal(prize.label, "貢獻獎");
     } else assert.equal(prize.extra, null);
@@ -605,7 +605,7 @@ try {
 
   // A player can fall between sending the final hit and receiving its
   // receipt. Save once after that reply, even with a repeated game-over.
-  rewardRoll = .7;
+  rewardRoll = .6;
   jumpToNextHunt();
   for (let i = 0; boss.view().event.left > 5 && i < 250; i++)
     boss.report(reportForPool(i, Math.min(1000, boss.view().event.left - 5)));

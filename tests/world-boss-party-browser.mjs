@@ -269,7 +269,7 @@ try{
   const [owner,first]=report.rewards;
   assert.deepEqual(owner.pet,{name:"小后",intimacy:925});
   assert.equal(owner.gear.length,2);
-  assert.ok([2288,2248,2615,2604].includes(owner.gear[0].itemId));
+  assert.ok([2288,2248,2615,2604,1219].includes(owner.gear[0].itemId));
   assert.equal(owner.gear[0].tier,4);
   assert.equal(first.pet?.intimacy,250);
   assert.equal(first.gear.length,1);
