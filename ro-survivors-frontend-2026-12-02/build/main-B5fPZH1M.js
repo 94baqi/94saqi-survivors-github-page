@@ -40,7 +40,7 @@ import { installPartyInvitationHint } from "../standalone-party-invite.js";
 import { loadStandaloneReleaseNotes, loadReleaseTranslations, standaloneReleaseNotes, standaloneLatestRelease, renderSplashRelease } from "../standalone-news.js";
 import { capturePyramidPlayer, restorePyramidPlayer, restorePyramidDeityChoice, finishPyramidDeityChoice } from "../standalone-pyramid-player.js";
 import { BOSS_MODES, bossOf, bossStrength, isBossCard, worldBossGear, worldBossBurrowItem, WORLD_BOSS_LOOT_TIER, WORLD_BOSS_LOOT_LEVEL, WORLD_BOSS_RELIC_QUALITY, WORLD_BOSS_BURROW_BONUS, WORLD_BOSS_REPORT_SECS, WORLD_BOSS_RUN_SECS, WORLD_BOSS_PACE, worldBossPoints } from "../standalone-world-boss-protocol.js";
-import { partyErrorText } from "../standalone-party-client.js";
+import { partyErrorText, waitingStandalonePartyBattle } from "../standalone-party-client.js";
 import { worldBossPlayerId, worldBossServer, askWorldBoss, createWorldBossRun, armWorldBossRun, disarmWorldBossRun, claimWorldBossRun, closeWorldBossRun, currentWorldBossRun, worldBossRunArmed, mountWorldBossHud, mountWorldBossResult, worldBossAvailability, worldBossPanelHtml, bossText, bossTitle, bossModeName, arenaEndings, worldBossPrizesHtml, worldBossLastHitHint, nameBossGear, noPrizes, saveWorldBossRewards } from "../standalone-world-boss.js";
 import { ANT_NEST_STAGE, ANT_NEST_WORLD_LAYOUT, ANT_HELL_TRAITS, MAYA_ENRAGED_SPRITE, MAYA_PHASES, MAYA_ENRAGE, MAYA_EGGS, MAYA_PET, mayaPhase, mayaEggSpots } from "../standalone-ant-hell.js";
 import { SOGRAT_STAGE, SOGRAT_WORLD_LAYOUT, SOGRAT_TRAITS, PHREEONI_PET, createPhreeoniSkills, phreeoniMouth } from "../standalone-phreeoni.js";
@@ -59,7 +59,6 @@ import { progressSaved } from "../save-storage.js";
 import { canContinueCloudPlay, playerSession } from "../cloud-save.js";
 import { installSaveTransfer } from "../save-transfer.js";
 import { createParadePool, paradeRoster, profilePortraits, loadParadeSheet } from "../standalone-parade.js";
-import { waitingStandalonePartyBattle } from "../standalone-party-ui.js";
 import { darkLordStage, raidTankOption, raidJobHint, RAID_NAME, RAID_OPEN, RAID_CARDS } from "../standalone-raid-menu.js";
 import { ABYSS_RAID, DARK_LORD_RAID, isRaidStage, raidTrip, RAID_LIMIT, PARTY_LIMIT, PARTY_STAGES, PARTY_WORLD_BOSS_STAGE, PARTY_SHARED_BOSS_STAGE, costumeFields, withoutCostume, partyHuntTrip, validatePartyTrip, validStemWormPct, validPartyEggNeeds } from "../standalone-party-protocol.js";
 import { quickPartyTrip, QUICK_PARTY_STAGES } from "../standalone-town-quick-party.js";
@@ -4210,7 +4209,7 @@ function EG(a,e,t){
     const available = !!p.map && b.unlocked;
     C.classList.toggle("hidden", !!p.storyOnly);
     C.disabled = !available || !!T && !cleared;
-    C.textContent = p.map ? d("Partir") : d("Próximamente");
+    C.textContent = p.map ? (t?.goLabel ?? d("Partir")) : d("Próximamente");
     C.title = T && !cleared ? d("Supera antes la historia") : "";
     C.classList.toggle("primary", !T || cleared);
     L.classList.toggle("hidden", t?.party ? !p.storyOnly : !T);
@@ -10052,7 +10051,7 @@ function chooseStandalonePartyTrip(characterId, done, cancel) {
     };
     propose.cancel = cancel;
     Hg(current, stage, propose);
-  }, { party: true, only: standalonePartyStages, canSkip: () => false, onSkip: () => {}, onClose: cancel });
+  }, { party: true, only: standalonePartyStages, goLabel: uiText("設定難度"), canSkip: () => false, onSkip: () => {}, onClose: cancel });
 }
 // Quick party asks only for the map. quickPartyTrip fixes difficulty and speed.
 function chooseStandaloneQuickTrip(characterId, done, cancel) {
@@ -10062,7 +10061,7 @@ function chooseStandaloneQuickTrip(characterId, done, cancel) {
     const trip = quickPartyTrip(stage);
     if (!trip) { qe(uiText("快速組隊"), uiText("這個地圖目前不開放快速組隊。"), [{ label: uiText("確定"), primary: true, run: cancel }]); return; }
     done(trip);
-  }, { party: true, only: standaloneQuickStages, canSkip: () => false, onSkip: () => {}, onClose: cancel });
+  }, { party: true, only: standaloneQuickStages, goLabel: uiText("開始配對"), canSkip: () => false, onSkip: () => {}, onClose: cancel });
 }
 const worldBossRunMinutes = WORLD_BOSS_RUN_SECS / 60;
 function standalonePartyTripSummary(characterId, trip) {
@@ -10393,6 +10392,23 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
         abandonRun: () => abandonStandalonePartyPendingRun(characterId),
         stageName: stage => stage === PARTY_WORLD_BOSS_STAGE || stage === PARTY_SHARED_BOSS_STAGE || extensions.partyTrip(stage) ? worldBossTripName(stage) : Th(stage),
         jobName: look => La(_e(look.promotion ?? look.job), look.gender),
+        windowLabels: {
+          ready: S("Listo","Ready","準備","Pronto","準備"),
+          cancel: S("Cancelar","Cancel","取消準備","Cancelar","解除"),
+          depart: S("Ir","Go","出發","Partir","出発"),
+        },
+        drawPortrait: async (canvas, look) => {
+          const job = look.promotion ?? look.job;
+          const body = look.peco ? `${job}_peco` : job;
+          const {headTop,headMid,headLow} = look.equip ?? {};
+          const gear = {headTop,headMid,headLow};
+          // Only the standing pose and headgear are needed for the battle HUD portrait.
+          const idle = re.entryMedia?.selection?.idle;
+          const preview = idle && await Ta(body,look,gear,idle).catch(() => null);
+          const parts = preview ?? await Ta(body,look,gear);
+          jC(canvas,parts);
+          if (!parts.custom && !parts.headgear?.length) canvas.className = "pw-closeup";
+        },
         chooseTrip: (done,cancel) => chooseStandalonePartyTrip(characterId,done,cancel),
         chooseRaid: getParty => openSpecialDungeons(characterId,()=>qe(uiText("組隊"),uiText("這個目的地最多 3 人。請改選大型遠征，或先將隊伍減至 3 人。"),[{label:uiText("確定"),primary:true}]),getParty),
         chooseQuickTrip: (done,cancel) => chooseStandaloneQuickTrip(characterId,done,cancel),
