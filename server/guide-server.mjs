@@ -7,7 +7,7 @@ import { createAccountCheck } from './guide-account.mjs';
 import { createGuideModel, readGuideModelKey, MODEL_UNAVAILABLE } from './guide-model.mjs';
 
 const localOrigin = origin => { try {const url=new URL(origin);return url.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(url.hostname)&&url.origin===origin;}catch{return false;} };
-export function createGuideServer({corpus,allowedOrigins=[],allowLocalhost=false,rateLimit=30,now=Date.now,generate=null,trustProxy=false,requireModel=false,dailyModelLimit=500,account=null,accountLimit=10,release=null}={}) {
+export function createGuideServer({corpus,allowedOrigins=[],allowLocalhost=false,rateLimit=30,now=Date.now,generate=null,trustProxy=false,requireModel=false,dailyModelLimit=1000,account=null,accountLimit=15,release=null}={}) {
   const rag=createGuideRag(corpus), buckets=new Map();
   let inFlight=0,modelQuestions=0,verifiedAnswers=0,lastVerifiedAt=null,today={day:'',site:0,players:new Map()};
   // The day turns at midnight in Taiwan, like the daily sign-in of the game.
@@ -103,7 +103,7 @@ if(process.argv[1]===fileURLToPath(import.meta.url)){
   const apiKey=await readGuideModelKey({file:process.env.GUIDE_MODEL_API_KEY_FILE,inline:process.env.GUIDE_MODEL_API_KEY});
   const generate=process.env.GUIDE_MODEL_ENDPOINT?createGuideModel({endpoint:process.env.GUIDE_MODEL_ENDPOINT,model:process.env.GUIDE_MODEL,apiKey,reasoningEffort:process.env.GUIDE_MODEL_REASONING_EFFORT||undefined}):null;
   const account=process.env.GUIDE_REQUIRE_ACCOUNT==='0'?null:createAccountCheck({url:process.env.GUIDE_ACCOUNT_URL??'',key:process.env.GUIDE_ACCOUNT_KEY});
-  const server=createGuideServer({corpus,account,accountLimit:Number(process.env.GUIDE_ACCOUNT_DAILY_LIMIT??10),allowedOrigins,allowLocalhost:host==='127.0.0.1',generate,requireModel,dailyModelLimit:Number(process.env.GUIDE_DAILY_MODEL_LIMIT??500),trustProxy:process.env.GUIDE_TRUST_PROXY==='1',release:process.env.GUIDE_RELEASE??null});
+  const server=createGuideServer({corpus,account,accountLimit:Number(process.env.GUIDE_ACCOUNT_DAILY_LIMIT??15),allowedOrigins,allowLocalhost:host==='127.0.0.1',generate,requireModel,dailyModelLimit:Number(process.env.GUIDE_DAILY_MODEL_LIMIT??1000),trustProxy:process.env.GUIDE_TRUST_PROXY==='1',release:process.env.GUIDE_RELEASE??null});
   server.listen(port,host,()=>console.log(`Game guide listening on http://${host}:${server.address().port}/ (${corpus.docs.length} librarian passages)`));
   for(const signal of ['SIGINT','SIGTERM'])process.on(signal,()=>server.close(()=>process.exit(0)));
 }
