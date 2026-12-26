@@ -56,7 +56,7 @@ test("the numbers the Wiki does not print come from the game itself", async () =
   }
   assert.ok(checked >= 10, String(checked));
   assert.match(stated, /黑暗之王：骨製頭盔 43\.2%、永恆戒指 42\.2%、巫杖 魂咬 17\.4%、惡魔髮圈 41\.4%/);
-  assert.match(passage("quality:gear-glast"), /簡單模式・一般魔物：稀有 72\.7%、史詩 24\.7%、傳說 2\.6%[^]*一般模式・挑戰 4 項・MVP：史詩 29\.4%、傳說 35\.2%、聖物 35\.3%/);
+  assert.match(passage("quality:gear-glast"), /簡單模式・一般魔物：稀有 72\.7%、史詩 24\.7%、傳說 2\.6%[^]*正常模式・挑戰 4 項・MVP：史詩 29\.4%、傳說 35\.2%、聖物 35\.3%/);
   assert.match(passage("skills:swordsman-bash"), /基礎冷卻 5 秒/);
   // The item window shows these bonuses. The Wiki calls the item plain.
   assert.match(passage("equip:1262"), /固有加成（每一件都有）：\+15% 傷害、\+6% 爆擊。\n可用職業：刺客/);
@@ -213,6 +213,22 @@ test("a follow-up is asked in full, and only game names go with it", async t => 
   assert.notEqual((await (await ask({ question: "那巴風特呢", history })).json()).status, "refused");
   assert.equal(seen.filter(item => item.earlier).length, 1);
   for (const bad of ["x", [1, null, { question: 5 }, { question: "" }], { length: 3 }]) assert.equal((await ask({ question: "那巴風特呢", history: bad })).status, 200);
+});
+
+test("a raid boss drops its card on every level, and easy mode belongs to ordinary expeditions", () => {
+  const text = id => corpus.docs.filter(doc => doc.id.split("#")[0] === id).map(doc => doc.text).join("\n");
+  for (const id of ["cards:4386", "monsters:detale"]) {
+    assert.match(text(id), /迪塔勒泰晤勒斯(?:卡片)? 1%（大型遠征簡單難度；標準 2%；困難 3%；噩夢 5%）/);
+    assert.doesNotMatch(text(id), /不掉|難度滑桿/);
+  }
+  assert.match(text("cards:4383"), /諾博斯 0\.04%（大型遠征簡單難度；標準 0\.08%；困難 0\.12%；噩夢 0\.2%）/);
+  assert.match(text("stages:abyss_03-treasures"), /每種難度的頭目都會掉卡/);
+  assert.match(text("cards:4001"), /波利 0\.1%（出發前「模式」選「簡單」時減半）/);
+  assert.match(text("cards:4137"), /海盜之王 1%（出發前「模式」選「簡單」時不掉）/);
+  assert.match(text("run:difficulty"), /「正常」時不勾選也可能掉聖物，選「簡單」則不會/);
+  for (const question of ["哪有簡單模式？", "簡單模式在哪裡選", "怎麼開簡單模式"])
+    assert.ok(rag.modelContext({ question }).sources.slice(0, 3).some(({ title }) => title === "簡單模式在哪裡選"), question);
+  assert.match(rag.modelContext({ question: "龍王卡掉落率" }).sources.map(({ text }) => text).join("\n"), /噩夢 5%/);
 });
 
 test("the model tells which monster a nickname means before anything is looked up", async t => {

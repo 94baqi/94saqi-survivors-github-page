@@ -39,17 +39,27 @@ export function gameData({ looks, squares }) {
   if (Dr(An) !== 1) throw Error("The default difficulty changes drop rates");
 
   const drops = new Map(); // item name -> [[monster, chance]]
+  // Only ordinary expeditions have the Normal/Easy switch. A raid has levels that multiply the odds instead (killEnemy).
+  const levelsOf = places => places.map(stage => pt[stage.id].raidLevels).find(Boolean);
+  const raidOdds = (chance, boss, levels) => levels.map(({ name, loot, count }) => `${name} ${percent(chance * loot / (boss ? 1 : count))}`);
+  const cardRate = (id, places) => {
+    const boss = !!Xe[id].boss, chance = boss ? kl.boss : kl.mob, levels = levelsOf(places), ordinary = places.some(stage => !isRaidStage(stage.id));
+    const easy = `出發前「模式」選「簡單」時${boss ? "不掉" : "減半"}`;
+    if (!levels) return percent(chance) + (ordinary ? `（${easy}）` : "");
+    const [first, ...rest] = raidOdds(chance, boss, levels);
+    return ordinary ? `${percent(chance)}（一般遠征，${easy}；大型遠征 ${[first, ...rest].join("，")}）` : `${first.split(" ")[1]}（大型遠征${levels[0].name}難度；${rest.join("；")}）`;
+  };
   for (const [id, places] of homes) {
     const def = Xe[id], odds = gearOdds(id), lines = [];
     lines.push([!def.boss && `基礎 HP ${def.hp.toLocaleString("en-US")}`, `基礎攻擊 ${def.damage}`, def.speed ? `移動速度 ${def.speed}` : "不會移動", `基礎經驗 ${def.exp.toLocaleString("en-US")}`,
       def.ranged && "遠程攻擊", def.flee && "會逃跑"].filter(Boolean).join("；") + "。難度與局內時間會再調整。");
     if (odds) {
       for (const [item, chance] of odds.items) drops.set(item, [...drops.get(item) ?? [], [id, chance]]);
-      lines.push(`裝備掉落率（每次擊殺，難度滑桿最低）：${odds.items.map(([item, chance]) => `${item} ${percent(chance)}`).join("、")}。` +
+      lines.push(`裝備掉落率（每次擊殺，${levelsOf(places) ? `大型遠征${levelsOf(places)[0].name}難度` : "難度滑桿最低"}）：${odds.items.map(([item, chance]) => `${item} ${percent(chance)}`).join("、")}。` +
         (def.boss ? `至少掉一件 ${percent(odds.any)}，最多 ${odds.rolls} 件。` : ""));
     }
     const festival = places.every(stage => stage.season), pet = $n[id];
-    if (dg[id] && !(def.boss && festival)) lines.push(`卡片掉落率：${jt(dg[id])} ${percent(def.boss ? kl.boss : kl.mob)}${def.boss ? "（簡單模式不掉）" : "（簡單模式減半）"}。`);
+    if (dg[id] && !(def.boss && festival)) lines.push(`卡片掉落率：${jt(dg[id])} ${cardRate(id, places)}。`);
     if (pet && !pet.from && !pet.secret && !pet.canDrop) lines.push(`寵物蛋掉落率：${percent(pet.fixedEggChance ?? un(!!def.boss))}。`);
     for (const stage of places) {
       const rare = pt[stage.id].rareMob;
@@ -60,7 +70,7 @@ export function gameData({ looks, squares }) {
 
   for (const [id, places] of homes) {
     const card = dg[id], boss = !!Xe[id].boss;
-    if (sK().has(card) && !(boss && places.every(stage => stage.season))) fact(`cards:${card}`, `掉落率：${uu(id)} ${percent(boss ? kl.boss : kl.mob)}${boss ? "（簡單模式不掉）" : "（簡單模式減半）"}。`);
+    if (sK().has(card) && !(boss && places.every(stage => stage.season))) fact(`cards:${card}`, `掉落率：${uu(id)} ${cardRate(id, places)}。`);
   }
 
   const tiersOf = id => [...new Set((drops.get(label(id)) ?? []).flatMap(([monster]) => homes.get(monster).map(stage => stage.tier)))].sort();
@@ -117,8 +127,8 @@ export function gameData({ looks, squares }) {
       `T${stage.tier}，每局 ${clock(script.runLength)}。${script.jobExp ? `職業經驗 ×${script.jobExp}。` : ""}${script.mobExp ? `小怪經驗 ×${script.mobExp}。` : ""}`,
       ...(script.waves ?? []).map(wave => `${clock(wave.from)}–${clock(Math.min(wave.to, script.runLength))}：${[...new Set(wave.pool.map(uu))].join("、")}；每秒約 ${round(wave.perSecond, 1)} 隻，同時最多 ${wave.maxAlive} 隻（怪物數量最低時）`),
       ...script.bosses.map(boss => boss.t == null ? "" : `${clock(boss.t)}：${Xe[boss.id]?.boss === "mvp" ? "MVP" : "小頭目"} ${uu(boss.id)}`)].filter(Boolean).join("\n") });
-    const raid = isRaidStage(stage.id) ? "大型遠征的簡單難度：" : "";
-    docs.push({ ...at, id: `stages:${stage.id}-loot`, words: [`掉落率:${name}`], title: `${name}・裝備掉落率`, text: [`${raid}每次擊殺的機率，難度滑桿最低。${raid ? "標準、困難與噩夢更高。" : "怪物更多、更強時機率更高。"}`,
+    const levels = pt[stage.id].raidLevels, raid = levels ? `大型遠征的${levels[0].name}難度：` : "";
+    docs.push({ ...at, id: `stages:${stage.id}-loot`, words: [`掉落率:${name}`], title: `${name}・裝備掉落率`, text: [`${raid}每次擊殺的機率${raid ? `。小怪的機率在${levels.slice(1).map(({ name, loot }) => `${name} ×${loot}`).join("、")}；頭目也會提高，但不能直接乘上倍數，${levels.filter(({ rolls }) => rolls).map(({ name, rolls }) => `${name}多判定 ${rolls} 次`).join("、")}。` : "，難度滑桿最低。怪物更多、更強時機率更高。"}`,
       ...inStage(stage).map(id => { const odds = gearOdds(id); return odds && `${uu(id)}：${odds.items.map(([item, chance]) => `${item} ${percent(chance)}`).join("、")}`; }).filter(Boolean)].join("\n") });
   }
 
@@ -128,9 +138,10 @@ export function gameData({ looks, squares }) {
   const cardOdds = (id, stage) => dg[id] && sK().has(dg[id]) && !(Xe[id].boss && stage.season) ? Xe[id].boss ? kl.boss : kl.mob : 0;
   for (const stage of stages) {
     const name = stageName(stage), ids = inStage(stage), grouped = (odds, thing) => [...Map.groupBy(ids.filter(id => odds(id, stage)), id => odds(id, stage))].map(([chance, list]) => `${percent(chance)}：${[...new Set(list.map(thing))].join("、")}`).join("；");
+    const levels = pt[stage.id].raidLevels, cardsOf = boss => [...new Set(ids.filter(id => !!Xe[id].boss === boss && cardOdds(id, stage)).map(id => jt(dg[id])))].join("、");
     const cards = grouped(cardOdds, id => jt(dg[id])), eggs = grouped(eggOdds, uu);
     docs.push({ section: "stages", key: stage.id, entry: name, path: ["關卡圖鑑", name], id: `stages:${stage.id}-treasures`, words: [`掉落率:${name}`], title: `${name}・卡片與寵物蛋掉落率`, text: [
-      cards && `卡片（每次擊殺）${cards}。`, eggs && `會掉寵物蛋的魔物（每次擊殺）${eggs}。`, stage.tier >= L5 && "頭目還會掉寶石。", "簡單模式的小怪掉卡率減半，頭目不掉卡。"].filter(Boolean).join("\n") });
+      cards && (levels ? `卡片（每次擊殺）。頭目：${raidOdds(kl.boss, true, levels).join("、")}（${cardsOf(true)}）。小怪：${raidOdds(kl.mob, false, levels).join("、")}（${cardsOf(false)}）。` : `卡片（每次擊殺）${cards}。`), eggs && `會掉寵物蛋的魔物（每次擊殺）${eggs}。`, stage.tier >= L5 && "頭目還會掉寶石。", isRaidStage(stage.id) ? "大型遠征沒有一般遠征的「模式」選項，所以每種難度的頭目都會掉卡。" : "出發前「模式」選「簡單」時，小怪掉卡率減半，頭目不掉卡。"].filter(Boolean).join("\n") });
   }
   const itemsIn = stage => [...new Set(inStage(stage).flatMap(id => gearOdds(id)?.items.map(([item]) => item) ?? []))];
   docs.push({ section: "stages", entry: stageName(stages[0]), path: ["關卡圖鑑", "各關卡掉落"], id: "equip:where", words: ["出處:"], title: "每一關會掉的裝備",
@@ -138,9 +149,14 @@ export function gameData({ looks, squares }) {
 
   // How the odds change: killEnemy, dropEnemyGear and partyScale of the game.
   const kills = chance => [.5, .9].map(goal => Math.ceil(Math.log(1 - goal) / Math.log(1 - chance)).toLocaleString("en-US"));
+  docs.push({ section: "run", entry: "難度", path: ["遠征", "難度"], id: "run:easy-mode", title: "簡單模式在哪裡選", text: [
+    "選好關卡、出發前的難度設定裡有「模式」，可以選「正常」或「簡單」。大型遠征與劇情關卡沒有這個選項。",
+    `選「簡單」：怪物的生命與傷害較低，但戰利品減少：小怪掉卡率減半（${percent(kl.mob * Lk)}）、頭目不掉卡片，高品質裝備較少，也不能勾選挑戰。`,
+    ...stages.filter(stage => pt[stage.id].raidLevels).map(stage => { const levels = pt[stage.id].raidLevels; return `大型遠征「${stageName(stage)}」沒有這個「模式」選項，而是選${levels.map(({ name }) => name).join("、")}${"一二三四五"[levels.length - 1]}種難度。這裡的「${levels[0].name}」只是最低難度，頭目仍會掉卡：${raidOdds(kl.boss, true, levels).join("、")}。`; }),
+  ].join("\n") });
   const raised = key => Dr(Object.fromEntries(Fi.map(slider => [slider.key, slider[key] ?? slider.max]))), solo = raised("soloMax"), group = raised("max"), sizes = x$.slice(2).map((scale, i) => ({ ...scale, players: i + 2, gain: k$[i + 2] }));
   docs.push({ section: "run", entry: "難度", path: ["遠征", "掉落機率"], id: "run:drop-rules", words: ["掉寶:"], title: "掉寶率、掉卡率與掉裝率怎麼算", text: [
-    `掉卡率：小怪與菁英每隻 ${percent(kl.mob)}，頭目 ${percent(kl.boss)}。簡單模式小怪 ${percent(kl.mob * Lk)}，頭目不掉卡。`,
+    `掉卡率：小怪與菁英每隻 ${percent(kl.mob)}，頭目 ${percent(kl.boss)}。一般遠征的「模式」選「簡單」時，小怪 ${percent(kl.mob * Lk)}，頭目不掉卡。`,
     "掉裝率：每件裝備、每種魔物不同，請看各關卡的裝備掉落率。小怪約 0.09%～0.3%，頭目高得多。",
     `寵物蛋：多數魔物 ${percent(un(false))}，頭目 ${percent(un(true))}。帳號已有的寵物不會再掉蛋。`,
     `能提高掉落機率的只有難度滑桿與大型遠征的難度。滑桿全滿時，單人 ×${round(solo, 2)}（小怪掉卡 ${percent(kl.mob * solo)}、頭目 ${percent(kl.boss * solo)}），組隊 ×${round(group, 2)}（頭目 ${percent(kl.boss * group)}）。五個滑桿的加成相同，但「敵人數量」還會讓怪物變多，擊殺更多就判定更多次。`,
@@ -306,16 +322,16 @@ export function gameData({ looks, squares }) {
     return counts.map((n, tier) => n && `${Ue[tier].name} ${round(n / steps * 100, 1)}%`).filter(Boolean).join("、");
   }
   const enemies = ["一般魔物", "小頭目", "MVP"], quality = { section: "quality", entry: "五種品質", path: ["品質"] };
-  docs.push({ ...quality, id: "quality:gear-low", words: ["品質:"], title: "T1、T2 裝備掉落品質機率", text: ["已經掉出一件裝備時，各品質的機率（尋寶率 0）：",
-    ...enemies.flatMap((name, i) => [`一般模式・${name}：${qualities("rollGearQuality", i, {})}`, `簡單模式・${name}：${qualities("rollGearQuality", i, { easy: 1 })}`]),
-    ...enemies.map((name, i) => `一般模式・尋寶率 50%・${name}：${qualities("rollGearQuality", i, { discovery: .5 })}`)].join("\n") });
-  docs.push({ ...quality, id: "quality:gear-high", words: ["品質:"], title: "T3 以上裝備掉落品質機率", text: ["T3、T4 掉出一件裝備後，各品質的機率（尋寶率 0）。「挑戰 N 項」是勾選的額外挑戰數量，沒勾選是 0 項：",
+  docs.push({ ...quality, id: "quality:gear-low", words: ["品質:"], title: "T1、T2 裝備掉落品質機率", text: ["已經掉出一件裝備時，各品質的機率（尋寶率 0；正常模式就是一般模式）：",
+    ...enemies.flatMap((name, i) => [`正常模式・${name}：${qualities("rollGearQuality", i, {})}`, `簡單模式・${name}：${qualities("rollGearQuality", i, { easy: 1 })}`]),
+    ...enemies.map((name, i) => `正常模式・尋寶率 50%・${name}：${qualities("rollGearQuality", i, { discovery: .5 })}`)].join("\n") });
+  docs.push({ ...quality, id: "quality:gear-high", words: ["品質:"], title: "T3 以上裝備掉落品質機率", text: ["T3、T4 掉出一件裝備後，各品質的機率（尋寶率 0；正常模式就是一般模式）。「挑戰 N 項」是勾選的額外挑戰數量，沒勾選是 0 項：",
     ...enemies.flatMap((name, i) => [`簡單模式・${name}：${qualities("rollT3GearQuality", i, { easy: 1 })}`,
-      ...[0, 1, 2, 3, 4].map(checks => `一般模式・挑戰 ${checks} 項・${name}：${qualities("rollT3GearQuality", i, { checks })}`)]),
-    ...enemies.map((name, i) => `一般模式・挑戰 4 項・尋寶率 50%・${name}：${qualities("rollT3GearQuality", i, { checks: 4, discovery: .5 })}`)].join("\n") });
-  docs.push({ ...quality, id: "quality:gear-glast", words: ["品質:古城"], title: "克雷斯特漢姆古城裝備品質機率", text: ["古城掉的裝備最低為稀有。已經掉出一件裝備時，各品質的機率（尋寶率 0）：",
+      ...[0, 1, 2, 3, 4].map(checks => `正常模式・挑戰 ${checks} 項・${name}：${qualities("rollT3GearQuality", i, { checks })}`)]),
+    ...enemies.map((name, i) => `正常模式・挑戰 4 項・尋寶率 50%・${name}：${qualities("rollT3GearQuality", i, { checks: 4, discovery: .5 })}`)].join("\n") });
+  docs.push({ ...quality, id: "quality:gear-glast", words: ["品質:古城"], title: "克雷斯特漢姆古城裝備品質機率", text: ["古城掉的裝備最低為稀有。已經掉出一件裝備時，各品質的機率（尋寶率 0；正常模式就是一般模式）：",
     ...enemies.flatMap((name, i) => [`簡單模式・${name}：${qualities("rollT3GearQuality", i, { easy: 1, stage: "glast_heim" })}`,
-      ...[0, 4].map(checks => `一般模式・挑戰 ${checks} 項・${name}：${qualities("rollT3GearQuality", i, { checks, stage: "glast_heim" })}`)])].join("\n") });
+      ...[0, 4].map(checks => `正常模式・挑戰 ${checks} 項・${name}：${qualities("rollT3GearQuality", i, { checks, stage: "glast_heim" })}`)])].join("\n") });
 
   return { facts, skills, talents, docs: docs.filter(doc => doc.text), notes: pV,
     names: { skills: Object.fromEntries(Object.entries(we).map(([id, skill]) => [id, d(skill.name)])), jobs: Object.fromEntries([...Wt, ...za].map(job => job.id ?? job).map(id => [id, d(_e(id).name)])), monsters: Object.fromEntries(Object.keys(Xe).map(id => [id, uu(id)])) }, monsters: Object.fromEntries(["goblin", "goblin_3", "goblin_5", "goblin_archer", "condor", "goblin_steam", "goblin_leader"].map(id => [id, uu(id)])),
