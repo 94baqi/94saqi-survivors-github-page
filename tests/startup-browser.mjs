@@ -60,7 +60,8 @@ try {
     assert.ok(!paths.includes("/standalone-party-chat.js"), "party chat loads when joining a battle");
     assert.ok(!paths.includes("/build/collision.wasm"), "no collision download on the title screen");
     assert.ok(!paths.some(path => /\/pk-arena\/(?!index\.js)/.test(path)), "the PK arena loads when its NPC is asked");
-    assert.ok(metrics.decodedBytes <= 9_100_000, "decoded title byte budget exceeded");
+    // 9 100 000 until Phreeoni: 9 142 371 with his skills and the text of both bosses.
+    assert.ok(metrics.decodedBytes <= 9_150_000, "decoded title byte budget exceeded");
     // 126: the Snow Festival module (standalone-xmas.js) registers its stage at startup.
     // 127: its cards (standalone-xmas-cards.js) register with the other monster cards.
     // 128: the raid menus (standalone-raid-menu.js) and Brazilian labels
@@ -81,7 +82,8 @@ try {
     assert.ok(!paths.some(path => /^\/extensions\/guide\/(?!index\.js)/.test(path)), "the librarian's page loads when it is opened");
     // 139: the search which leads monsters to the player (standalone-flow-field.js) is part of the engine.
     // 140: the sprite batches' GPU buffer (standalone-instance-buffer.js) is part of the renderer.
-    assert.ok(metrics.requests <= 140, "title request budget exceeded");
+    // 141: the Sograt Desert stage and Phreeoni (standalone-phreeoni.js).
+    assert.ok(metrics.requests <= 141, "title request budget exceeded");
     // Worker responses can appear as already decompressed in Resource Timing.
     if (serviceWorkers === "block") assert.ok(metrics.bytes <= 4_000_000, "compressed title byte budget exceeded");
     console.log(metrics);

@@ -685,8 +685,8 @@
       }
     ],
     "rewards": {
-      "file": "packs/entry-rewards-48fc611a449527a1.bin",
-      "sha256": "48fc611a449527a1e4e217cba8d0309eb756154617183936290f08c4441fb1c6",
+      "file": "packs/entry-rewards-bdeb6ea84b51e5d6.bin",
+      "sha256": "bdeb6ea84b51e5d6a01de6ede4f087c0deea0d30b3edea8ed438336379b1ef46",
       "keys": [
         "items/9009.png",
         "items/2234.png",

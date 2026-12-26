@@ -63,6 +63,7 @@ python3 serve_local.py --port 0 --party-server http://127.0.0.1:8787
 
 - `WORLD_BOSS_TIMES`、`SHARED_BOSS_TIMES` 預設為 `always`，副本王每小時整點、世界王每小時 30 分出現。若要指定每天的開場時間，可設定台灣時間清單，例如 `12:30,21:00`。
 - `WORLD_BOSS_MINUTES`、`SHARED_BOSS_MINUTES` 控制全服討伐時限，預設 30 分鐘。提早擊敗或超時都要等下一場。若時限超過 60 分鐘，`always` 依時限接續開場，避免場次重疊。
+- `WORLD_BOSS_PRIZES`、`SHARED_BOSS_PRIZES` 設為 `off` 時，服務啟動後不發放獎品，直到後台改變「發放獎品」。後台存過的設定優先。Compose 目前讓副本王預設為 `off`，因為皮里恩還在測試。
 - `WORLD_BOSS_FILE`、`SHARED_BOSS_FILE`：狀態快照，每 10 秒與關閉時寫入，兩者必須是不同檔案；Compose 都放在 `world-boss` volume。
 - `WORLD_BOSS_FIRST_POOL`、`SHARED_BOSS_FIRST_POOL`：沒有快照時的第一場全服血量，預設 90,000。世界王第一次上線沒有舊紀錄，人多時可先調高，或從後台設定。
 - `WORLD_BOSS=off` 關閉副本王，`SHARED_BOSS=off` 關閉世界王。關閉後該路徑回傳 404，遊戲中的入口無法出發。組隊出發時服務會再檢查活動是否開放，已結束則回傳 `world_boss_closed`（世界王為 `shared_boss_closed`），隊伍留在大廳。

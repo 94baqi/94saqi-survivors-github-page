@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
+import { inflateSync } from "node:zlib";
 import { extensions } from "../ro-survivors-frontend-2026-12-02/extensions/index.js";
 import {
   SOGRAT_STAGE, SOGRAT_SCRIPT, SOGRAT_MONSTERS, SOGRAT_WAVES, SOGRAT_TRAITS, SOGRAT_MOB_LEVELS, SOGRAT_WORLD_LAYOUT, SOGRAT_TEXT,
@@ -89,4 +90,19 @@ test("the desert's text exists in every game language", () => {
   const keys = Object.keys(SOGRAT_TEXT.en);
   for (const lang of ["zh-TW", "en", "pt-BR", "ja"]) for (const key of keys) assert.ok(SOGRAT_TEXT[lang][key], `${lang}: ${key}`);
   for (const mob of SOGRAT_MONSTERS) for (const lang of ["zh-TW", "ja"]) assert.equal(extensions.translate(lang, mob.name), SOGRAT_TEXT[lang][mob.name]);
+});
+
+test("the prizes have clean icons and names in every language", () => {
+  // Client bitmaps mark the empty area with pure magenta: it has to be transparent.
+  const png = read(manifest.items[BOSSES.phreeoni.egg].icon), chunks = [];
+  assert.equal(png[24], 8); assert.equal(png[25], 6, "8-bit RGBA");
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+    if (png.toString("latin1", at + 4, at + 8) === "IDAT") chunks.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+  }
+  const raw = inflateSync(Buffer.concat(chunks));
+  // The first pixel has no neighbours, so every PNG filter leaves it as it is.
+  assert.equal(raw[4], 0, "the corner of the icon is transparent");
+  for (const [key, ...names] of [["Phreeoni Egg", "皮里恩寵物蛋", "Ovo de Phreeoni", "フリオニの卵"], ["Phreeoni Card", "皮里恩卡片", "Carta Phreeoni", "フリオニカード"]]) {
+    for (const name of names) assert.ok(data.includes(`"${name}"`), `${key}: ${name}`);
+  }
 });
