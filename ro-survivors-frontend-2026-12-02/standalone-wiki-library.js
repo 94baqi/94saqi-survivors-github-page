@@ -256,9 +256,9 @@ export function createWikiLibrary(data) {
       t(`一般遠征可選 ${data.speeds.join("／")} 倍速。一般難度的小怪與稀有怪基礎掉卡率為 0.1%，頭目為 1%。簡單模式下，小怪與稀有怪降至 0.05%，頭目不直接掉卡片，高品質裝備也較少。`,
         `Normal expeditions offer ${data.speeds.join("/")}× speed. On Normal, base card rates are 0.1% for regular and rare monsters and 1% for bosses. Easy lowers these to 0.05% and zero respectively, and reduces high-quality gear.`,
           `Nas expedições normais, escolha ${data.speeds.join("/")}×. No normal, as chances básicas de carta são de 0,1% para monstros comuns e raros e de 1% para chefes. No fácil, caem para 0,05% e zero, respectivamente, e há menos equipamentos de alta qualidade.`),
-      t(`T${data.challengeTier} 起的一般遠征可額外勾選挑戰。關卡圖鑑依序列出勾選 1 到 ${data.challenges.length} 項所需的 GS。組隊看全隊最低 GS。每項讓傳說機率多 ${percent(data.legendaryBonus)}，全選才有機會掉聖物。`,
-        `From T${data.challengeTier}, normal expeditions offer extra challenges. The atlas shows GS for 1 to ${data.challenges.length} choices. The lowest party GS counts. Each adds ${percent(data.legendaryBonus)} to the Legendary multiplier. Enable all for a chance at Relics.`,
-          `A partir de T${data.challengeTier}, há desafios extras nas expedições normais. O atlas mostra o GS para 1 a ${data.challenges.length} desafios. Vale o menor GS do grupo. Cada desafio soma ${percent(data.legendaryBonus)} ao multiplicador de lendários. Ative todos para ter chance de obter relíquias.`),
+      t(`T${data.challengeTier} 起的一般遠征可額外勾選挑戰。關卡圖鑑依序列出勾選 1 到 ${data.challenges.length} 項所需的 GS。組隊看全隊最低 GS。每多勾一項，掉出的裝備越容易是傳說與聖物。「模式」選「正常」時不勾選也可能掉聖物，選「簡單」則不會。`,
+        `From T${data.challengeTier}, normal expeditions offer extra challenges. The atlas shows GS for 1 to ${data.challenges.length} choices. The lowest party GS counts. Each one makes Legendary and Relic gear more likely. Normal mode can drop Relics without any challenge; Easy cannot.`,
+          `A partir de T${data.challengeTier}, há desafios extras nas expedições normais. O atlas mostra o GS para 1 a ${data.challenges.length} desafios. Vale o menor GS do grupo. Cada desafio aumenta a chance de equipamentos lendários e relíquias. No modo Normal, relíquias podem cair mesmo sem desafios; no Fácil, não.`),
       ...data.challenges.map(rule=>`<b>${rule.name}</b> · ${rule.desc}`)) +
     article(t("T4 頭目爆氣","T4 boss Fury", "Fúria dos chefes T4"),
       t(`一般遠征的小頭目與 MVP 降到半血時會中斷攻擊，接下來 ${FURY_SECONDS} 秒不會受傷。之後傷害、移動速度和攻擊頻率都變為 ${BOSS_FURY_MULTIPLIER} 倍。趁爆氣動畫拉開距離。`,
