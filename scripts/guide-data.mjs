@@ -9,7 +9,7 @@ const game = new URL("../ro-survivors-frontend-2026-12-02/", import.meta.url);
 
 // Runs inside the game's bundle, which is why it may use the bundle's names.
 // facts: lines added to a Wiki passage, by "chapter:key". docs: passages of their own.
-/* global Lk Fi x$ k$ Rc L5 southGateServices uiText Zr xh Wl tI oI ki As G7 du KNIGHTS_ID KNIGHTS_HINT PRISON_ID PRISON_HINT ABYSS_ID ABYSS_HINT SPHINX_ID SPHINX_HINT TURTLE_ID TURTLE_HINT raidJobHint Ri sK eK o8 expeditionBossHpTags Ae Zt We pt Xe jr qi dg $n It we Ue Is d S kt jt uu kn ig ry un wn n8 e8 _u t8 TL Vo Jd ua _e La kl Dr An ej xn pV isRaidStage stageEnemyDefinition */
+/* global extensions Lk Fi x$ k$ Rc L5 southGateServices uiText Zr xh Wl tI oI ki As G7 du KNIGHTS_ID KNIGHTS_HINT PRISON_ID PRISON_HINT ABYSS_ID ABYSS_HINT SPHINX_ID SPHINX_HINT TURTLE_ID TURTLE_HINT raidJobHint Ri sK eK o8 expeditionBossHpTags Ae Zt We pt Xe jr qi dg $n It we Ue Is d S kt jt uu kn ig ry un wn n8 e8 _u t8 TL Vo Jd ua _e La kl Dr An ej xn pV isRaidStage stageEnemyDefinition */
 export function gameData({ looks, squares }) {
   const facts = {}, docs = [];
   const fact = (id, ...lines) => { for (const line of lines) if (line) (facts[id] ??= []).push(line); };
@@ -164,7 +164,7 @@ export function gameData({ looks, squares }) {
   for (const [color, lines] of pictures) table(`monsters:look-${color}`, "monsters", `${color}色的魔物`, ["魔物圖鑑", "依外觀"], uu([...homes.keys()][0]), [...new Set(lines)], ["外觀:"]);
 
   // Both squares, from where the game puts everyone.
-  const people = [{ id: "captain", name: d("Capitán de expediciones") }, ...southGateServices(null, () => {}, [], { id: "postman", name: d("Cartero") }), { id: "tower", name: d("Guardián de la Torre") }, { id: "skilltest", name: uiText("技能測試場") }];
+  const people = [{ id: "captain", name: d("Capitán de expediciones") }, ...southGateServices(null, () => {}, [], { id: "postman", name: d("Cartero") }, extensions.townNpcs), { id: "tower", name: d("Guardián de la Torre") }, { id: "skilltest", name: uiText("技能測試場") }];
   const uses = { vendor: "賣掉裝備與卡片換卡普拉點數、購買精煉礦石", armory: "買武器、逛收藏商店", smith: "精煉裝備", jeweler: "粉碎、製作與鑲嵌寶石", chronicle: "看成就、用事蹟點數解鎖能力", petkeeper: "買寵物配件、進化寵物", presets: "儲存與切換整套素質、天賦、裝備、卡片與外觀",
     stylist: "免費換髮型、髮色與染色", librarian: "看 Wiki、問 AI 圖書館員", postman: "收信、看公告、領附件、寫信給管理員", festival: "參加燈籠節、轉扭蛋", xmas: "開聖誕禮物、做許願襪、前往薑餅城", event: "特殊副本、世界王與螞蟻地獄、哥布靈營地防衛戰",
     captain: "單人選關、續玩、組隊與快速組隊", "pk-arena": "報名 PK 場", tower: "挑戰無盡之塔", skilltest: "測試技能傷害" };
@@ -353,6 +353,8 @@ async function modes({ monsters, jobs }) {
       `小怪掉卡率再除以怪物數量 ${ABYSS_LEVELS[0].count}。裝備與卡片每人各得一份。`].join("\n") },
     { ...arena, id: "pvp:pk-arena", title: "PK 場", alias: "PK場", text: [
       `在普隆德拉南門找「PK 場管理員」報名。每場最多 ${pk.PK_CAP} 人混戰，隨時進出，滿了自動開下一場。`,
+      ...pk.PK_MAP.map === "prt_throne" ? ["場地和公會戰相同，是普隆德拉城的王座廳。"] : [],
+      "PK 場未開放或正在更新時，管理員不會出現在南門。",
       `公開場依戰力（裝備分數）分級：${pk.PK_LEVEL_NAMES.join("、")}，不同級別不會遇到。填房號時不分戰力，相同房號的人進同一場。`,
       `可單獨參戰，也可由隊長把 PK 場設為隊伍目標，最多 ${pk.PK_TEAM_CAP} 人一隊。隊友不互相攻擊。`,
       "自己的裝備、卡片、寶石、素質、天賦和寵物照常生效。場內沒有經驗、掉落與寶箱，離開後存檔不會改變。",
