@@ -266,10 +266,20 @@ try{
     assert.equal(await action.count(),1);
     assert.equal(await action.textContent(),'準備');
     assert.equal(await action.getAttribute('aria-pressed'),'false');
+    const faces=c.page.locator('#town-party-window .pw-portrait canvas');
+    await faces.nth(2).waitFor();
+    assert.equal(await faces.count(),3);
+    assert.ok(await faces.evaluateAll(nodes=>nodes.every(canvas=>{
+      const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data;
+      return pixels.some((value,i)=>i%4===3&&value>0);
+    })),"each teammate has a visible character portrait");
+    const portrait=await c.page.locator('.pw-member.is-me .pw-portrait canvas').elementHandle();
     const initial=await partyLayout(c.page);
     assert.equal(initial.length,3);
     await action.click();
     await c.page.locator('.pw-member.is-me .pw-state[data-state="ready"]').waitFor();
+    assert.ok(await portrait.evaluate(node=>node.isConnected),"readying up keeps the same portrait");
+    await portrait.dispose();
     assert.equal(await action.textContent(),'取消準備');
     assert.equal(await action.getAttribute('aria-pressed'),'true');
     assert.deepEqual(await partyLayout(c.page),initial,"readying up does not move or resize the controls");

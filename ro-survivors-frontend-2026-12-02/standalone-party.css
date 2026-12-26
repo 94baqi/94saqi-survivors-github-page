@@ -216,8 +216,8 @@ body.in-standalone-party-battle #picker .pk-ribbon span { top: 10px; right: -40p
 .pw-members { list-style: none; margin: 0; padding: 0; }
 .pw-member {
   display: grid;
-  grid-template-columns: 26px minmax(0, 1fr) 72px;
-  grid-template-areas: "icon name state" "icon job state";
+  grid-template-columns: 36px minmax(0, 1fr) 72px;
+  grid-template-areas: "portrait name state" "portrait job state";
   align-items: center;
   gap: 1px 8px;
   min-height: 48px;
@@ -228,7 +228,14 @@ body.in-standalone-party-battle #picker .pk-ribbon span { top: 10px; right: -40p
 .pw-member + .pw-member { border-top: 1px solid #dce4f3; }
 .pw-member.is-me { background: #eaf2ff; box-shadow: inset 3px 0 #527eca; }
 .pw-member.is-me .pw-name { color: #244983; }
-.pw-icon { grid-area: icon; justify-self: center; object-fit: contain; image-rendering: pixelated; }
+.pw-portrait {
+  grid-area: portrait; display: grid; place-items: center; width: 100%; aspect-ratio: 1;
+  overflow: hidden; border-radius: 50%; background: radial-gradient(circle at 50% 35%, #fff, #e5edff 55%, #c1d2ee);
+  box-shadow: 0 0 0 1px #b2c4e2; color: #486aa3; font-weight: 700;
+}
+.pw-portrait canvas { display: block; width: 100%; height: 100%; }
+.pw-portrait .pw-closeup { transform: scale(1.2); }
+.pw-member.offline .pw-portrait { filter: grayscale(1); opacity: .7; }
 .pw-name, .pw-job { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pw-name { grid-area: name; align-self: end; font-weight: 800; }
 .pw-name small { color: #486aa3; font-size: 11px; font-weight: 600; }
@@ -294,7 +301,7 @@ body.in-standalone-party-battle #picker .pk-ribbon span { top: 10px; right: -40p
   #town-party-window .pw-toggle::before { content: ""; display: inline-block; width: 7px; height: 7px; border: solid #fff; border-width: 0 2px 2px 0; transform: translateY(2px) rotate(-135deg); filter: drop-shadow(1px 1px 0 #1d2d57); }
   #town-party-window .pw-toggle[aria-expanded="false"]::before { transform: translateY(-2px) rotate(45deg); }
   #town-party-window .pw-toggle:focus-visible { outline-offset: -3px; }
-  .pw-member { grid-template-columns: 24px minmax(0, 1fr) 62px; column-gap: 6px; min-height: 45px; padding: 5px 9px; font-size: 13px; }
+  .pw-member { grid-template-columns: 32px minmax(0, 1fr) 58px; column-gap: 6px; min-height: 45px; padding: 5px 9px; font-size: 13px; }
   .pw-job { font-size: 11px; }
   .pw-footer { padding: 7px 8px 9px; }
   .pw-actions { gap: 5px; }

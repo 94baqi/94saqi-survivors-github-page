@@ -10390,10 +10390,17 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
           cancel: S("Cancelar","Cancel","取消準備","Cancelar","解除"),
           depart: S("Ir","Go","出發","Partir","出発"),
         },
-        jobIcon: look => {
-          const job = _e(look.promotion ?? look.job);
-          const key = job.rank === 2 ? `job_${job.id === "bard" && look.gender === "f" ? "dancer" : job.id}` : we[job.start]?.icon;
-          return re.icons.get(key);
+        drawPortrait: async (canvas, look) => {
+          const job = look.promotion ?? look.job;
+          const body = look.peco ? `${job}_peco` : job;
+          const {headTop,headMid,headLow} = look.equip ?? {};
+          const gear = {headTop,headMid,headLow};
+          // Only the standing pose and headgear are needed for the battle HUD portrait.
+          const idle = re.entryMedia?.selection?.idle;
+          const preview = idle && await Ta(body,look,gear,idle).catch(() => null);
+          const parts = preview ?? await Ta(body,look,gear);
+          jC(canvas,parts);
+          if (!parts.custom && !parts.headgear?.length) canvas.className = "pw-closeup";
         },
         chooseTrip: (done,cancel) => chooseStandalonePartyTrip(characterId,done,cancel),
         chooseRaid: getParty => openSpecialDungeons(characterId,()=>qe(uiText("組隊"),uiText("這個目的地最多 3 人。請改選大型遠征，或先將隊伍減至 3 人。"),[{label:uiText("確定"),primary:true}]),getParty),

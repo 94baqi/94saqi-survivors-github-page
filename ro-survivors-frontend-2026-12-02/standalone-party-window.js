@@ -14,7 +14,7 @@ function saveCollapsed(collapsed) {
 
 // Classic party window for the south gate: members, leader and readiness at a
 // glance, collapsible to its title bar. Battle keeps its own teammate frame.
-export function mountPartyWindow({root, jobName = () => "", jobIcon = () => "", labels = {}, stageName = () => "", onOpen = () => {}, onReady = null, onTrip, onDepart, onRejoin = null, onLeave = null, guard = () => {}, chat = () => document.getElementById("lobby-chat")}) {
+export function mountPartyWindow({root, jobName = () => "", drawPortrait, labels = {}, stageName = () => "", onOpen = () => {}, onReady = null, onTrip, onDepart, onRejoin = null, onLeave = null, guard = () => {}, chat = () => document.getElementById("lobby-chat")}) {
   const narrow = typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 600px)") : null;
   let collapsed = readCollapsed(), state = {room:null, me:null, connection:"online", canReady:false, canRejoin:false};
   const panel = document.createElement("aside");
@@ -69,16 +69,30 @@ export function mountPartyWindow({root, jobName = () => "", jobIcon = () => "", 
   disarm();
 
   const text = value => { try { return String(value ?? ""); } catch { return ""; } };
+  // Keep the same canvas while readiness changes. A late load can only paint its own portrait.
+  const portraits = new Map();
+  function memberPortrait({mid, name, look}) {
+    const key = JSON.stringify([name, look]);
+    const cached = portraits.get(mid);
+    if (cached?.key === key) return cached.node;
+    const node = document.createElement("span");
+    node.className = "pw-portrait";
+    node.setAttribute("aria-hidden", "true");
+    node.textContent = Array.from(name)[0] ?? "";
+    portraits.set(mid, {key, node});
+    if (drawPortrait && look) {
+      const canvas = document.createElement("canvas");
+      drawPortrait(canvas, look).then(() => node.replaceChildren(canvas)).catch(() => {
+        // Keep the initial if the appearance is unavailable on this client.
+      });
+    }
+    return node;
+  }
   function memberRow(member, room) {
     const row = document.createElement("li");
     row.className = "pw-member"; row.dataset.mid = String(member.mid);
     row.classList.toggle("is-me", member.mid === state.me);
     row.classList.toggle("offline", !member.online);
-    const icon = document.createElement("img");
-    icon.className = "pw-icon"; icon.alt = ""; icon.width = icon.height = 24;
-    const src = jobIcon(member.look);
-    if (src) icon.src = src;
-    else icon.hidden = true;
     const name = document.createElement("span"); name.className = "pw-name"; name.textContent = `${room.mode==="pvp"?`[${member.team===0?"A":"B"}] `:""}${member.name}`;
     name.title = name.textContent;
     if (member.mid === state.me) { const me = document.createElement("small"); me.textContent = uiText("（你）"); name.append(me); }
@@ -99,7 +113,7 @@ export function mountPartyWindow({root, jobName = () => "", jobIcon = () => "", 
       if (key === "leader") status.prepend(star);
       else job.prepend(star);
     }
-    row.append(icon, name, job, status);
+    row.append(memberPortrait(member), name, job, status);
     return row;
   }
   function render() {
@@ -112,7 +126,7 @@ export function mountPartyWindow({root, jobName = () => "", jobIcon = () => "", 
     toggle.setAttribute("aria-expanded", String(!collapsed));
     toggle.setAttribute("aria-label", collapsed ? uiText("展開組隊視窗") : uiText("縮小組隊視窗"));
     toggle.title = collapsed ? uiText("展開") : uiText("縮小");
-    if (!room) { disarm(); return; }
+    if (!room) { disarm(); portraits.clear(); list.replaceChildren(); return; }
     const members = room.members ?? [],limit=partyRoomLimit(room),label=room.mode==="pvp"?"PVP":uiText("組隊");
     const {expedition} = state;
     const ready = expedition?.ready ?? members.filter(member => member.online && member.ready).length;
@@ -123,6 +137,7 @@ export function mountPartyWindow({root, jobName = () => "", jobIcon = () => "", 
         : expedition ? uiText("{0} {1}/{2}・隊員準備 {3}/{4}", label, members.length, limit, ready, total)
         : uiText("{0} {1}/{2}・準備 {3}/{4}", label, members.length, limit, ready, total)
       : `${label} ${members.length}/${limit}`;
+    for (const mid of portraits.keys()) if (!members.some(m => m.mid === mid)) portraits.delete(mid);
     list.replaceChildren(...members.map(member => memberRow(member, room)));
     const me = members.find(member => member.mid === state.me);
     primary.hidden = !me?.online || !(expedition?.leader ? onDepart : onReady);
