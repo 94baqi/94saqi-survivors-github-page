@@ -113,6 +113,23 @@ test("an MVP defeat cues one badge and sound even when the party echoes the kill
   }
 });
 
+test("a broken MVP effect is dropped instead of stopping every later frame",t=>{
+  const {game,enemy}=fixture(),boss=enemy();
+  native.pE=t.mock.fn();
+  t.after(()=>{delete native.pE;});
+  const update=t.mock.fn(()=>{throw new TypeError("missing clip");});
+  game.shake=()=>{};
+  game.mvpBadge={restart(){throw new TypeError("missing clip");},update};
+  game.killEnemy(boss);
+  game.state="playing";
+  for(let frame=0;frame<3;frame++)game.renderMvp(.05);
+  assert.equal(native.pE.mock.callCount(),1);
+  assert.equal(update.mock.callCount(),0);
+  assert.equal(game.mvpPending,false);
+  assert.equal(game.mvpBadge,null);
+  assert.equal(game.bossKills,1);
+});
+
 test("the paired festival bosses award one ball only after both deaths",()=>{
   const f=fixture(),a=f.enemy("rice_cake_boy","pair"),b=f.enemy("spring_rabbit","pair");
   f.game.netKill(a);assert.deepEqual(balls(f.game),[]);
