@@ -356,6 +356,7 @@ export default {
   "隊伍仍保留。隊員按「準備」後，隊長就能在組隊小視窗按「出發」。": "Your party is still together. Once members press “Ready up”, the leader can press “Depart” in the party window.",
   "設定難度": "Set difficulty",
   "開始配對": "Find party",
+  "選單": "Menu",
   "組隊選單": "Party menu",
   "回到隊友身邊": "Rejoin party",
   "退出": "Leave",

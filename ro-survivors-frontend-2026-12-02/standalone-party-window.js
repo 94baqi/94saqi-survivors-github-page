@@ -14,7 +14,7 @@ function saveCollapsed(collapsed) {
 
 // Classic party window for the south gate: members, leader and readiness at a
 // glance, collapsible to its title bar. Battle keeps its own teammate frame.
-export function mountPartyWindow({root, jobName = () => "", stageName = () => "", onOpen = () => {}, onReady = null, onTrip, onDepart, onRejoin = null, onLeave = null, guard = () => {}, chat = () => document.getElementById("lobby-chat")}) {
+export function mountPartyWindow({root, jobName = () => "", jobIcon = () => "", labels = {}, stageName = () => "", onOpen = () => {}, onReady = null, onTrip, onDepart, onRejoin = null, onLeave = null, guard = () => {}, chat = () => document.getElementById("lobby-chat")}) {
   const narrow = typeof window.matchMedia === "function" ? window.matchMedia("(max-width: 600px)") : null;
   let collapsed = readCollapsed(), state = {room:null, me:null, connection:"online", canReady:false, canRejoin:false};
   const panel = document.createElement("aside");
@@ -34,16 +34,21 @@ export function mountPartyWindow({root, jobName = () => "", stageName = () => ""
   pick.type = "button"; pick.className = "ro-btn small pw-pick"; pick.textContent = uiText("選圖"); pick.dataset.partyWindow = "trip";
   pick.setAttribute("aria-label",uiText("選擇地圖與難度")); pick.onclick = onTrip;
   const open = document.createElement("button");
-  open.type = "button"; open.className = "ro-btn small"; open.textContent = uiText("組隊選單"); open.dataset.partyWindow = "open";
+  open.type = "button"; open.className = "ro-btn small"; open.textContent = uiText("選單"); open.dataset.partyWindow = "open";
+  open.setAttribute("aria-label", uiText("組隊選單"));
   const actions = document.createElement("div"); actions.className = "pw-actions";
   const leave = document.createElement("button");
   leave.type = "button"; leave.className = "ro-btn small pw-leave"; leave.dataset.partyWindow = "leave";
+  // Keep the action in the same place when the roster changes or a teammate readies up.
+  const primary = document.createElement("button");
+  primary.type = "button"; primary.className = "ro-btn small pw-primary";
+  primary.onclick = () => { if (state.expedition?.leader) onDepart?.(); else onReady?.(); };
   // Only while teammates are still at the shared world boss.
   const rejoin = document.createElement("button");
   rejoin.type = "button"; rejoin.className = "ro-btn small pw-rejoin"; rejoin.textContent = uiText("回到隊友身邊"); rejoin.dataset.partyWindow = "rejoin"; rejoin.hidden = true;
   rejoin.onclick = () => { try { onRejoin?.(); } catch {} };
   if (typeof onLeave === "function") actions.append(leave);
-  actions.append(open, pick);
+  actions.append(open, pick, primary);
   footer.append(trip, reason, rejoin, actions); body.append(list, footer); panel.append(title, body); root.append(panel);
 
   // Clicks on the window must not walk the character or reach the map.
@@ -57,7 +62,7 @@ export function mountPartyWindow({root, jobName = () => "", stageName = () => ""
   let armed = 0;
   function disarm() { clearTimeout(armed); armed = 0; leave.classList.remove("armed"); leave.textContent = uiText("退出"); leave.setAttribute("aria-label", uiText("退出隊伍")); }
   leave.onclick = () => {
-    if (!armed) { leave.classList.add("armed"); leave.textContent = uiText("確定退出？"); leave.setAttribute("aria-label", uiText("再按一次退出隊伍")); armed = setTimeout(disarm, 4000); return; }
+    if (!armed) { leave.classList.add("armed"); leave.textContent = uiText("確定"); leave.setAttribute("aria-label", uiText("再按一次退出隊伍")); armed = setTimeout(disarm, 4000); return; }
     disarm();
     try { onLeave(); } catch {}
   };
@@ -69,40 +74,32 @@ export function mountPartyWindow({root, jobName = () => "", stageName = () => ""
     row.className = "pw-member"; row.dataset.mid = String(member.mid);
     row.classList.toggle("is-me", member.mid === state.me);
     row.classList.toggle("offline", !member.online);
-    const leader = document.createElement("span"); leader.className = "pw-leader";
-    if (member.mid === room.leader) { leader.textContent = "★"; leader.title = uiText("隊長"); leader.setAttribute("aria-label", uiText("隊長")); }
-    else leader.setAttribute("aria-hidden", "true");
+    const icon = document.createElement("img");
+    icon.className = "pw-icon"; icon.alt = ""; icon.width = icon.height = 24;
+    const src = jobIcon(member.look);
+    if (src) icon.src = src;
+    else icon.hidden = true;
     const name = document.createElement("span"); name.className = "pw-name"; name.textContent = `${room.mode==="pvp"?`[${member.team===0?"A":"B"}] `:""}${member.name}`;
+    name.title = name.textContent;
     if (member.mid === state.me) { const me = document.createElement("small"); me.textContent = uiText("（你）"); name.append(me); }
     const job = document.createElement("span"); job.className = "pw-job";
     try { job.textContent = text(jobName(member.look)); } catch { job.textContent = ""; }
     const captain = state.expedition && member.mid === room.leader;
     const key = !member.online ? "offline" : member.hunting ? "hunting" : captain ? "leader" : member.ready ? "ready" : "waiting";
-    // The leader can depart here. Other members can toggle their own readiness.
-    const mine = member.mid === state.me && member.online && typeof onReady === "function";
-    const status = document.createElement(mine ? "button" : "span"); status.className = "pw-state";
+    const status = document.createElement("span"); status.className = "pw-state";
     status.dataset.state = key;
     status.textContent = {offline:uiText("重新連線中"), leader:uiText("隊長"), hunting:member.where===PARTY_PK_ARENA_STAGE?uiText("PK 場中"):uiText("討伐中"), ready:uiText("已準備"), waiting:uiText("未準備")}[key];
-    if (mine && captain) {
-      status.type = "button"; status.classList.add("pw-ready"); status.dataset.partyWindow = "start";
-      status.textContent = state.expedition.departing ? uiText("出發中…") : uiText("出發");
-      status.disabled = !state.expedition.canDepart;
-      status.title = state.expedition.blocked || state.expedition.status;
-      status.onclick = onDepart;
-    } else if (mine) {
-      status.type = "button"; status.classList.add("pw-ready"); status.dataset.partyWindow = "ready";
-      status.textContent = member.ready ? uiText("已準備 ✓") : uiText("準備");
-      status.setAttribute("aria-pressed", String(!!member.ready));
-      status.setAttribute("aria-label", member.ready ? uiText("已準備，按一下取消準備") : uiText("準備"));
-      status.title = member.ready ? uiText("取消準備") : uiText("準備");
-      status.disabled = !state.canReady;
-      status.onclick = () => { try { onReady(); } catch {} };
-    }
     if (isRaidStage(room.trip?.stage) && member.raidTank) {
       job.textContent = uiText("坦克");
       job.classList.add("pw-tank");
     }
-    row.append(leader, name, job, status);
+    if (member.mid === room.leader) {
+      const star = document.createElement("span");
+      star.className = "pw-leader"; star.textContent = "★"; star.setAttribute("aria-label", uiText("隊長"));
+      if (key === "leader") status.prepend(star);
+      else job.prepend(star);
+    }
+    row.append(icon, name, job, status);
     return row;
   }
   function render() {
@@ -126,9 +123,24 @@ export function mountPartyWindow({root, jobName = () => "", stageName = () => ""
         : expedition ? uiText("{0} {1}/{2}・隊員準備 {3}/{4}", label, members.length, limit, ready, total)
         : uiText("{0} {1}/{2}・準備 {3}/{4}", label, members.length, limit, ready, total)
       : `${label} ${members.length}/${limit}`;
-    const refocus = list.contains(document.activeElement);
     list.replaceChildren(...members.map(member => memberRow(member, room)));
-    if (refocus) list.querySelector('button:enabled')?.focus({preventScroll:true});
+    const me = members.find(member => member.mid === state.me);
+    primary.hidden = !me?.online || !(expedition?.leader ? onDepart : onReady);
+    if (expedition?.leader) {
+      primary.dataset.partyWindow = "start";
+      primary.textContent = expedition.departing ? "…" : labels.depart ?? uiText("出發");
+      primary.setAttribute("aria-label", expedition.departing ? uiText("出發中…") : primary.textContent);
+      primary.disabled = !expedition.canDepart;
+      primary.title = expedition.blocked || expedition.status;
+      primary.removeAttribute("aria-pressed");
+    } else {
+      primary.dataset.partyWindow = "ready";
+      primary.textContent = me?.ready ? labels.cancel ?? uiText("取消準備") : labels.ready ?? uiText("準備");
+      primary.setAttribute("aria-label", me?.ready ? uiText("取消準備") : uiText("準備"));
+      primary.disabled = !state.canReady;
+      primary.title = primary.getAttribute("aria-label");
+      primary.setAttribute("aria-pressed", String(!!me?.ready));
+    }
     pick.hidden = !expedition?.leader;
     pick.disabled = !expedition?.canPick;
     reason.textContent = expedition?.blocked ?? "";

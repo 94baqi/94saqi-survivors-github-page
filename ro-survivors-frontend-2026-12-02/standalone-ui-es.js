@@ -356,6 +356,7 @@ export default {
   "隊伍仍保留。隊員按「準備」後，隊長就能在組隊小視窗按「出發」。": "El grupo sigue unido. Cuando los miembros pulsen «Prepararse», el líder podrá pulsar «Salir» en la ventana del grupo.",
   "設定難度": "Ajustar dificultad",
   "開始配對": "Buscar grupo",
+  "選單": "Menú",
   "組隊選單": "Menú de grupo",
   "回到隊友身邊": "Volver con el grupo",
   "退出": "Salir",

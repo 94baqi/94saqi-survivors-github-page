@@ -10385,6 +10385,16 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
         abandonRun: () => abandonStandalonePartyPendingRun(characterId),
         stageName: stage => stage === PARTY_WORLD_BOSS_STAGE || stage === PARTY_SHARED_BOSS_STAGE || extensions.partyTrip(stage) ? worldBossTripName(stage) : Th(stage),
         jobName: look => La(_e(look.promotion ?? look.job), look.gender),
+        windowLabels: {
+          ready: S("Listo","Ready","準備","Pronto","準備"),
+          cancel: S("Cancelar","Cancel","取消準備","Cancelar","解除"),
+          depart: S("Ir","Go","出發","Partir","出発"),
+        },
+        jobIcon: look => {
+          const job = _e(look.promotion ?? look.job);
+          const key = job.rank === 2 ? `job_${job.id === "bard" && look.gender === "f" ? "dancer" : job.id}` : we[job.start]?.icon;
+          return re.icons.get(key);
+        },
         chooseTrip: (done,cancel) => chooseStandalonePartyTrip(characterId,done,cancel),
         chooseRaid: getParty => openSpecialDungeons(characterId,()=>qe(uiText("組隊"),uiText("這個目的地最多 3 人。請改選大型遠征，或先將隊伍減至 3 人。"),[{label:uiText("確定"),primary:true}]),getParty),
         chooseQuickTrip: (done,cancel) => chooseStandaloneQuickTrip(characterId,done,cancel),

@@ -225,7 +225,7 @@ export async function mountSouthGateTown({ lobby, area, three, camera, tileSize,
     const actions=ui.root.querySelector(".town-actions");
     actions.insertBefore(configure,actions.querySelector("#town-exit"));
   }
-  const partyWindow = party ? mountPartyWindow({root:ui.root,jobName:party.jobName,stageName:party.stageName,onOpen:()=>partyUI?.open(),onReady:()=>partyUI?.toggleReady(),onTrip:()=>partyUI?.pickTrip(),onDepart:()=>partyUI?.depart(),onRejoin:()=>partyUI?.rejoin(),onLeave:()=>partyUI?.quit(),guard:()=>{lobby.keys.clear();lobby.movePath=null;}}) : null;
+  const partyWindow = party ? mountPartyWindow({root:ui.root,jobName:party.jobName,jobIcon:party.jobIcon,labels:party.windowLabels,stageName:party.stageName,onOpen:()=>partyUI?.open(),onReady:()=>partyUI?.toggleReady(),onTrip:()=>partyUI?.pickTrip(),onDepart:()=>partyUI?.depart(),onRejoin:()=>partyUI?.rejoin(),onLeave:()=>partyUI?.quit(),guard:()=>{lobby.keys.clear();lobby.movePath=null;}}) : null;
   // A quick-party match lasts one battle: back in the south gate it breaks up
   // instead of staying together like a party the players built themselves.
   const quickEnded = !!party?.resume && isQuickPartyClient(party.resume);

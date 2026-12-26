@@ -240,20 +240,44 @@ try{
     }
   }
   report.partySpeedShownToMembers=true;
-  // The third player readies from the party window's own chip, without the menu.
+  // Readiness belongs in the roster, controls in one equal-width action row.
+  async function partyLayout(page){
+    const layout=await page.locator('#town-party-window').evaluate(panel=>{
+      const controls=[...panel.querySelectorAll('.pw-actions button:not([hidden])')];
+      const box=el=>{const {x,y,width,height}=el.getBoundingClientRect();return {x,y,width,height};};
+      const labels=[...panel.querySelectorAll('.pw-name,.pw-job')];
+      return {
+        buttons:controls.map(box),statuses:[...panel.querySelectorAll('.pw-state')].map(box),
+        clipped:[...controls,...labels].filter(node=>node.scrollWidth>node.clientWidth+1).map(node=>node.textContent),
+      };
+    });
+    assert.deepEqual(layout.clipped,[]);
+    const [first]=layout.buttons;
+    for(const btn of layout.buttons){
+      assert.ok(Math.abs(btn.width-first.width)<1&&btn.height===first.height&&btn.y===first.y,"the party buttons have equal dimensions and share a row");
+    }
+    assert.ok(layout.statuses.every(s=>s.x===layout.statuses[0].x&&s.width===layout.statuses[0].width),"status column stays aligned");
+    return layout.buttons;
+  }
   {
     if(await c.page.locator('[data-party-action="close"]').isVisible())await c.page.locator('[data-party-action="close"]').click();
-    const chip=c.page.locator('#town-party-window .pw-member.is-me [data-party-window="ready"]');
-    await c.page.waitForFunction(()=>{const node=document.querySelector('#town-party-window .pw-member.is-me [data-party-window="ready"]');return node&&!node.disabled;});
-    assert.equal(await c.page.locator('#town-party-window [data-party-window="ready"]').count(),1,"only your own chip is a button");
-    assert.equal(await chip.getAttribute('aria-pressed'),'false');assert.equal((await chip.textContent()).trim(),'準備');
-    await chip.click();
-    await c.page.waitForFunction(()=>document.querySelector('#town-party-window .pw-member.is-me [data-party-window="ready"]')?.getAttribute('aria-pressed')==='true');
-    await c.page.screenshot({path:fileURLToPath(new URL("party-window-ready-chip.png",results)),animations:"disabled"});
-    await chip.click();
-    await c.page.waitForFunction(()=>document.querySelector('#town-party-window .pw-member.is-me [data-party-window="ready"]')?.getAttribute('aria-pressed')==='false');
-    await chip.click();
-    await c.page.waitForFunction(()=>document.querySelector('#town-party-window .pw-member.is-me [data-party-window="ready"]')?.getAttribute('aria-pressed')==='true');
+    const action=c.page.locator('#town-party-window [data-party-window="ready"]');
+    await action.waitFor();
+    assert.equal(await action.count(),1);
+    assert.equal(await action.textContent(),'準備');
+    assert.equal(await action.getAttribute('aria-pressed'),'false');
+    const initial=await partyLayout(c.page);
+    assert.equal(initial.length,3);
+    await action.click();
+    await c.page.locator('.pw-member.is-me .pw-state[data-state="ready"]').waitFor();
+    assert.equal(await action.textContent(),'取消準備');
+    assert.equal(await action.getAttribute('aria-pressed'),'true');
+    assert.deepEqual(await partyLayout(c.page),initial,"readying up does not move or resize the controls");
+    await c.page.screenshot({path:fileURLToPath(new URL("party-window-ready.png",results)),animations:"disabled"});
+    await action.click();
+    await c.page.locator('.pw-member.is-me .pw-state[data-state="waiting"]').waitFor();
+    await action.click();
+    await c.page.locator('.pw-member.is-me .pw-state[data-state="ready"]').waitFor();
     report.partyWindowReady=true;
   }
   await a.page.waitForFunction(()=>!document.querySelector('[data-party-action="start"]').disabled);
@@ -268,6 +292,7 @@ try{
     assert.ok((await panel.locator('.pw-job').allTextContents()).every(text=>text.trim().length>0));
     assert.match(await panel.locator('.pw-trip').textContent(),/^目的地：/);
     if(await person.page.locator('[data-party-action="close"]').isVisible())await person.page.locator('[data-party-action="close"]').click();
+    assert.equal((await partyLayout(person.page)).length,person===a?4:3);
     const size=person.page.viewportSize(),box=await panel.boundingBox();
     assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=size.width+1&&box.y+box.height<=size.height+1);
     if(size.width>600)assert.ok(box.x+box.width>size.width*0.6&&box.y+box.height>size.height*0.6,"party window sits bottom right");
@@ -361,7 +386,9 @@ try{
     await o.locator("#chat-input").fill("離隊時清除");
     const leave=o.locator('#town-party-window [data-party-window="leave"]');await leave.waitFor();
     assert.equal((await leave.textContent()).trim(),'退出');
-    await leave.click();assert.equal((await leave.textContent()).trim(),'確定退出？');
+    const initial=await partyLayout(o);
+    await leave.click();assert.equal((await leave.textContent()).trim(),'確定');
+    assert.deepEqual(await partyLayout(o),initial,"confirming exit does not move the other controls");
     assert.equal(await o.locator('#town-party-window').isVisible(),true,"first tap does not leave");
     await o.screenshot({path:fileURLToPath(new URL("party-window-leave-armed.png",results)),animations:"disabled"});
     await o.waitForFunction(()=>document.querySelector('#town-party-window [data-party-window="leave"]').textContent==='退出',null,{timeout:6000});
