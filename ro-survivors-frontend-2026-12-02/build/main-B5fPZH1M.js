@@ -10170,7 +10170,7 @@ function talkToPresetKafra(characterId) {
 // South Gate services reuse the original panels. standalone-town-services.js places them.
 const SOUTH_GATE_SERVICE_SHEETS = ["npc_vendor","npc_weapons","npc_smith","npc_jeweler","npc_minister","npc_petkeeper","npc_kafra","npc_stylist","npc_librarian","npc_postman","npc_lantern_girl","npc_santa"];
 // The festival host, Santa and Ms008 start their battle from here and come back here.
-function southGateServices(characterId, onBack, specialDungeonParts, postman) {
+function southGateServices(characterId, onBack, specialDungeonParts, postman, modNpcs) {
   const refresh = () => void tc(characterId);
   return [
     { id:"vendor", sheet:"npc_vendor", name:d("Vendedor de minerales"), action:d("Hablar con el vendedor"), open:() => KU(() => {}, characterId) },
@@ -10191,7 +10191,7 @@ function southGateServices(characterId, onBack, specialDungeonParts, postman) {
     { id:"event", avatar:{ classDef:_e(tV), parts:specialDungeonParts }, name:specialDungeonNpcName(), action:d("Hablar con {name}",{name:specialDungeonNpcName()}),
       open:({ solo, getParty }) => openSpecialDungeons(characterId, (_, stage = Ou) => solo(specialDungeonNpcName(), guard => launchSouthGateStage(characterId, onBack, guard, stage, specialDungeonNpcName())), getParty) },
     // MODs bring their own NPCs (townNpcs in extensions/registry.js).
-    ...(st(characterId)?.dev ? [] : extensions.townNpcs).map(npc => ({ id:npc.id, sheet:npc.sheet, name:npc.name, action:npc.action, position:npc.southGate,
+    ...(st(characterId)?.dev ? [] : modNpcs).map(npc => ({ id:npc.id, sheet:npc.sheet, name:npc.name, action:npc.action, position:npc.southGate,
       open:({ solo, getParty }) => npc.open(modNpcContext(characterId, () => enterStandaloneSouthGate(characterId, onBack), solo, getParty)) })),
   ];
 }
@@ -10228,11 +10228,12 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
     gt("loading");
     re.releaseScene(["prt_fild08"]);
     const pet = Zn(character);
-    const [source, parts, , specialDungeonParts, { prepareSouthGateMap, mountSouthGateTown, townArrivalPoint, createPostman }] = await Promise.all([
+    const [source, parts, , specialDungeonParts, { prepareSouthGateMap, mountSouthGateTown, townArrivalPoint, createPostman }, modNpcs] = await Promise.all([
       re.loadMap("prt_fild08"), Ta(Cn(character), characterSpriteLook(character), Qs(character)),
       re.loadSheets(["npc_knight",...SOUTH_GATE_SERVICE_SHEETS,...extensions.townNpcs.map(npc=>npc.sheet),...(pet ? [Wo(oo(pet))] : [])]),
       Ta(eV,aV,sV).catch(() => null),
       loadSouthGateModule(),
+        extensions.presentTownNpcs(),
     ]);
     const { map, area } = prepareSouthGateMap(source, ta, dt);
     Gt.hide();
@@ -10299,7 +10300,7 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
         onError: text => { if (W?.standaloneParty) W.events.onLoot(text); },
         resume,
       },
-      services: southGateServices(characterId, onBack, specialDungeonParts, postman),
+      services: southGateServices(characterId, onBack, specialDungeonParts, postman, modNpcs),
       // 查看裝備: the snapshot and panel the online lobby used for Inspeccionar.
       inspect: { profile: () => { const saved=st(characterId); return saved?WA(saved):null; }, show: (name,look,profile) => QG(name,look,profile), close: () => Ru() },
       onCharacter: () => A3(characterId),
@@ -10777,13 +10778,14 @@ function modNpcContext(characterId, back, solo, getParty) {
 // A MOD's own battle map: the ordinary battle runtime with the saved character,
 // their gear, cards, talents and pet. Nothing is written back to the save.
 // startSkills: false leaves out the skills that talents grant at the start of a run.
+// mood and areas: the light and the minimap sections, as in a stage. Both are optional.
 // mount(game, native) returns the running scene; see docs/extensions.md.
-async function launchModScene(characterId, back, {map, bgm, target, loading, title, startSkills=true, mount}) {
+async function launchModScene(characterId, back, {map, bgm, mood, areas, target, loading, title, startSkills=true, mount}) {
   if (!isStandaloneGame() || W || X0 || towerDefense || standalonePartyLaunch || cloudPlayBlocked) return false;
   const saved=st(characterId);
   if (!saved || saved.dev || !re.manifest.maps[map]) return false;
   const hero=structuredClone(saved.job==="novice" ? {...saved, job:"swordsman"} : saved);
-  const stage={map, bgm, modScene:true, runLength:1e9, bosses:[], jobExp:0, charExp:0, mobExp:0,
+  const stage={map, bgm, mood, areas, modScene:true, runLength:1e9, bosses:[], jobExp:0, charExp:0, mobExp:0,
     waves:[{from:0, to:1e9, pool:[target], perSecond:0, maxAlive:0}]};
   X0=true;
   let game;

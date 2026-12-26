@@ -47,7 +47,7 @@ const mods = [p2p, fullarea, costumes, guide, pkArena, fieldStudy];
 | `gearExtras` | 以怪物 ID 對應額外的 `[{ id, rate }]`，追加至 `gearSources` 複製的裝備清單。來源怪物的掉落維持不變。 |
 | `gearDrops` | 以自己的怪物 ID 對應 `[{ id, rate }]`，使用遊戲既有裝備 ID 與掉落率單位。同一怪物只能選擇一種裝備來源。明列和複製的掉落都會核對遊戲的裝備定義，僅有物品圖示的 ID 無法註冊。 |
 | `soloWaves` | 每筆含 `stage`、從 0 起算的 `wave` 與自己的普通怪物 `monster`。只為這次一般單人遠征複製並擴充怪物池。組隊、回放、無盡之塔、競技場、季節活動及劇情專用關卡沿用原有波次。古城首次救援與劇情續玩也沿用原波次，通關後的一般遠征才會套用 MOD。 |
-| `townNpcs` | 南門的 NPC，每筆含唯一的 `id`、圖集 `sheet`、`name`、`action`（交談提示）、`southGate`（`{ x, y, dir }`）及 `open(context)`。座標以城門中線與出生列為原點，單位為格。`context` 見[自訂戰鬥場景](#自訂戰鬥場景)。 |
+| `townNpcs` | 南門的 NPC，每筆含唯一的 `id`、圖集 `sheet`、`name`、`action`（交談提示）、`southGate`（`{ x, y, dir }`）及 `open(context)`。選填的非同步函式 `available()` 回傳 `false` 時，這次進南門不會出現這個 NPC。座標以城門中線與出生列為原點，單位為格。`context` 見[自訂戰鬥場景](#自訂戰鬥場景)。 |
 | `partyTrips` | 南門隊伍的目的地，每筆含 `stage`、`name`、回傳純文字說明的 `summary(trip)` 與 `enter(context)`。`stage` 也要加入 `standalone-party-protocol.js` 的 `validatePartyTrip`、`partyHuntTrip` 與戰鬥服務的 `grounds`，由服務替全隊保留位置並發票券。`context` 另含這位隊員的 `ticket`，見[自訂戰鬥場景](#自訂戰鬥場景)。 |
 | `composeLook` | 選用的非同步函式，讓 MOD 畫出整個角色，見下方「自訂角色外觀」。 |
 | `hooks` | 使用下表的生命週期函式。掛鉤的回傳值可為同步清理函式。 |
@@ -82,7 +82,7 @@ const mods = [p2p, fullarea, costumes, guide, pkArena, fieldStudy];
 | `solo(title, launch)` | 玩家在隊伍中時提示先離隊，否則呼叫 `launch`。 |
 | `party()` | 南門隊伍的 `leader`（自己是不是隊長）、`members`（人數）、`trip` 與 `setTrip(trip)`。沒有隊伍或隊伍是 PVP 房間時為 `null`。`setTrip` 只有隊長能用，無法送出時回傳 `false`。 |
 | `showDialog(title, html, buttons)` | 遊戲的對話視窗。`html` 會直接插入頁面，請勿放入玩家輸入的文字。 |
-| `launchScene({ map, bgm, target, loading, title, mount })` | 以目前角色的裝備、卡片、天賦與寵物開啟一場戰鬥。`map` 為 `assets/manifest.json` 中的地圖，`target` 為替身敵人的怪物 ID。內建的 `mod_player` 是中型、無屬性的人形。無法開啟時回傳 `false`。 |
+| `launchScene({ map, bgm, mood, areas, target, loading, title, mount })` | 以目前角色的裝備、卡片、天賦與寵物開啟一場戰鬥。`map` 為 `assets/manifest.json` 中的地圖，`target` 為替身敵人的怪物 ID。內建的 `mod_player` 是中型、無屬性的人形。`mood` 與 `areas` 選填，和關卡腳本相同：場地燈光（例如 `"hall"`），以及小地圖的分區與名稱。無法開啟時回傳 `false`。 |
 
 這種戰鬥沒有波次、經驗、掉落與中途存檔，角色存檔不會改變。`mount(game, native)` 在戰鬥建立後執行，回傳的場景物件會成為 `game.modScene`，引擎依下列名稱呼叫，`quit` 以外皆可省略：
 
