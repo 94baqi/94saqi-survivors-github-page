@@ -11,10 +11,11 @@ const siegeLabels={
 };
 // Who each event has now (BOSS_MODES and BOSSES in the game's protocol).
 const maya={name:"蟻后",summons:"兵蟻"};
-const bosses={world:maya,dungeon:maya};
+const phreeoni={name:"皮里恩"};
+const bosses={world:maya,dungeon:phreeoni};
 const bossLabels={
   enabled:"開放活動",schedule:"排程",days:"開放日",times:"開放時刻",startMinute:"開戰時間",
-  interval:"間隔（分）",duration:"每場（分）",auto:"血量模式",hp:"固定血量",crowd:"總血量",
+  interval:"間隔（分）",duration:"每場（分）",auto:"血量模式",hp:"固定血量",crowd:"總血量",prizes:"獎品",
   goal:"目標時間（分）",grow:"太快打完增加（%）",shrink:"太慢打完減少（%）",
   rateFirst:"開場每秒上限（點）",rateMax:"最高每秒上限（點）",rateRamp:"升到最高（分）",
   attack:"攻擊力（%）",size:"體型（%）",
@@ -42,6 +43,7 @@ function format(key,value){
   if(key==="enabled")return value?"開放":"關閉";
   if(key==="schedule")return {repeat:"固定間隔",weekly:"指定星期",manual:"手動一場",dual:"雙場"}[value];
   if(key==="auto")return value?"自動":"固定";
+  if(key==="prizes")return value?"發放":"不發放";
   if(key==="crowd")return value?"隨人數增加":"不隨人數變動";
   if(key==="times")return value.join("、");
   if(key==="days")return dayNames(value);
@@ -136,7 +138,7 @@ export function warDashboard({rpc,denied}){
     const dual=fields.schedule.value==="dual"&&!boss;
     for(const k of usedLabels()){
       if(k==="rightMinute"||k==="rightDuration")continue;
-      if(k==="crowd")r.crowd=fields.crowd.checked;
+      if(k==="crowd"||k==="prizes")r[k]=fields[k].checked;
       else if(k==="auto")r.auto=fields.hpMode.value==="auto";
       // Not in use with a fixed HP: whatever was typed there does not count.
       else if(k in tuningFields&&fields.hpMode.value!=="auto")r[k]=state.rules[k];
@@ -166,7 +168,7 @@ export function warDashboard({rpc,denied}){
     fields.rightDuration.value=dual?r.rightDuration:30;
     const strong=!!boss&&strengthRules.every(k=>k in state.rules);
     tunable=!!boss&&Object.keys({...tuningFields,...rateFields}).every(k=>k in state.rules);
-    for(const [id,shown] of [["boss-crowd",strong],["boss-rate",tunable],["boss-strength",strong],["boss-map",strong&&boss==="world"]]){
+    for(const [id,shown] of [["boss-crowd",strong],["boss-rate",tunable],["boss-strength",strong],["boss-map",strong&&boss==="world"],["boss-prizes",!!boss&&"prizes" in state.rules]]){
       const part=document.getElementById(id);
       part.hidden=!shown;
       for(const input of part.querySelectorAll("input"))input.disabled=!shown;
@@ -180,8 +182,9 @@ export function warDashboard({rpc,denied}){
     if(boss)r={...state.rules,...r};
     else if(capped)r={pvpBurst:state.rules.pvpBurst,pvpRefill:state.rules.pvpRefill,...r};
     fields.crowd.checked=!!r.crowd;
+    fields.prizes.checked=r.prizes!==false;
     for(const k of usedLabels()){
-      if(k==="rightMinute"||k==="rightDuration"||k==="crowd")continue;
+      if(k==="rightMinute"||k==="rightDuration"||k==="crowd"||k==="prizes")continue;
       if(k==="times"){
         slots.replaceChildren();
         r.times.forEach(t=>addSlot(t));
@@ -398,9 +401,9 @@ export function warDashboard({rpc,denied}){
       section.hidden=isBoss;
       for(const input of section.querySelectorAll("input"))input.disabled=isBoss;
     }
-    if(boss){document.getElementById("boss-name").textContent=bosses[boss].name;document.getElementById("boss-summons").textContent=bosses[boss].summons;}
+    if(boss){document.getElementById("boss-name").textContent=bosses[boss].name;document.getElementById("boss-summons").textContent=bosses[boss].summons?"，召喚的"+bosses[boss].summons+"不受影響":"";}
     document.getElementById("boss-health").hidden=!boss;
-    for(const id of ["boss-tuning","boss-rate","boss-strength","boss-map"]){
+    for(const id of ["boss-tuning","boss-rate","boss-strength","boss-map","boss-prizes"]){
       const part=document.getElementById(id);
       part.hidden=true;
       for(const input of part.querySelectorAll("input"))input.disabled=true;
