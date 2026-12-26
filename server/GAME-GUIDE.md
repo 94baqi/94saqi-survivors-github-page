@@ -73,8 +73,8 @@ Wiki 新增要點擊才顯示的內容時，要讓 `scripts/build-guide-corpus.m
 
 | 設定 | 預設 | 用途 |
 | --- | --- | --- |
-| `GUIDE_ACCOUNT_DAILY_LIMIT` | 10 | 每個帳號每日題數 |
-| `GUIDE_DAILY_MODEL_LIMIT` | 500 | 全站每日題數，不能取代供應商帳號的預算上限 |
+| `GUIDE_ACCOUNT_DAILY_LIMIT` | 15 | 每個帳號每日題數 |
+| `GUIDE_DAILY_MODEL_LIMIT` | 1000 | 全站每日題數，不能取代供應商帳號的預算上限 |
 
 - 台灣時間午夜換日。
 - 沒有用到模型就拒答或查無資料的問題不計算。
