@@ -85,6 +85,74 @@ const BOSS_TEXT = {
         text(`Cada partida dura ${minutes} minutos desde su llegada; tu daño cuenta para la Maya de todos.`,`Each run lasts ${minutes} minutes from her arrival; your damage counts towards everyone's Maya.`,`每場從蟻后登場起算 ${minutes} 分鐘；你的傷害會計入全服蟻后。`,`Cada partida dura ${minutes} minutos desde a chegada dela; seu dano conta para a Maya de todos.`,`1回はマヤー出現から${minutes}分。ダメージは全員のマヤーに加算される。`),
     ],
   }),
+  phreeoni: text => ({
+    name: text("Phreeoni", "Phreeoni", "皮里恩", "Phreeoni", "フリオニ"),
+    egg: text("Huevo de Phreeoni", "Phreeoni Egg", "皮里恩寵物蛋", "Ovo de Phreeoni", "フリオニの卵"),
+    card: text("Carta de Phreeoni", "Phreeoni Card", "皮里恩卡片", "Carta Phreeoni", "フリオニカード"),
+    prizes: ({ gear, burrow, rankLimit, card, relic }) => ({
+      burrow: text(`Cada vez que Phreeoni se entierra, hay un ${burrow} de probabilidad de que suelte una pieza de equipo ${gear}.`,
+        `Each time Phreeoni burrows, he has a ${burrow} chance to drop one ${gear} item.`,
+        `每次鑽進沙裡有 ${burrow} 機率掉落一件 ${gear} 裝備。`,
+        `Cada vez que Phreeoni se enterra, há ${burrow} de chance de cair um equipamento ${gear}.`,
+        `砂に潜るたびに${burrow}の確率で${gear}装備が1個ドロップします。`),
+      participation: text(`Si sigues en combate al ganar, recibes el huevo de Phreeoni o una pieza ${gear} si ya lo tienes.`,
+        `Stay in the hunt until the shared HP reaches zero to earn Phreeoni’s egg, or one ${gear} item if you already own him.`,
+        `全服擊敗皮里恩時仍在場，結算可得皮里恩寵物蛋。已持有皮里恩者改得一件 ${gear} 裝備。`,
+        `Se estiver na luta quando Phreeoni cair, receba o ovo dele ou um equipamento ${gear} se já o tiver.`,
+        `全体HPがゼロになった時に参戦中ならフリオニの卵を獲得。所持済みなら${gear}装備を1個獲得。`),
+      contribution: text(`Si estás entre los ${rankLimit} primeros por puntos y sigues en combate al ganar, recibes una pieza de equipo ${gear} de calidad Reliquia adicional.`,
+        `Finish in the top ${rankLimit} by hunt points and stay until victory to earn one extra piece of ${gear} Relic gear.`,
+        `全服擊敗皮里恩時仍在場的累積討伐點前 ${rankLimit} 名，各加發一件 ${gear} 聖物裝備。可與參與獎、最後一擊獎勵疊加。`,
+        `Se ficar entre os ${rankLimit} primeiros em pontos e lutar até a vitória, você ganha mais um equipamento ${gear} de qualidade Relíquia.`,
+        `討伐時に参戦中で累積ポイント上位${rankLimit}位以内なら、${gear}のレリック装備を追加で1個獲得します。`),
+      lastHit: text(`Un premio extra: carta de Phreeoni (${card}) o una de las tres piezas ${gear} de calidad Reliquia (${relic} cada una).`,
+        `One extra reward. Phreeoni Card has a ${card} chance and each of the three ${gear} Relic items has a ${relic} chance.`,
+        `額外抽一份獎品，皮里恩卡片 ${card}，三種 ${gear} 聖物裝備各 ${relic}。`,
+        `Um prêmio extra: Carta Phreeoni (${card}) ou um dos três equipamentos ${gear} de qualidade Relíquia (${relic} cada).`,
+        `追加報酬はフリオニカードが${card}、レリック品質の${gear}装備3種が各${relic}です。`),
+    }),
+    lastHitHint: text(
+      "Solo quien da el último golpe mundial recibe un premio extra. Carta de Phreeoni 10%, Mr. Scream, Western Grace o Anillo de defensa 30% cada uno. El equipo siempre es de calidad Relic.",
+      "Only the player who empties the shared bar earns a bonus. Phreeoni Card 10%, Mr. Scream, Western Grace or Safety Ring 30% each. All last-hit gear is Relic quality.",
+      "全服最後一擊專屬獎勵為皮里恩卡片 10%，整人面具、牛仔帽、防禦戒指各 30%。抽到裝備必為聖物品質。",
+      "Somente o último golpe global rende um prêmio extra. Carta Phreeoni 10%, Máscara Assustadora, Chapéu do Velho Oeste ou Anel de Defesa 30% cada. O equipamento é sempre de qualidade Relíquia.",
+      "全体HPをゼロにした人だけに追加報酬。フリオニカード10%、叫び・ウエスタングレイス・セイフティリング各30%。装備は必ずレリック品質。"),
+
+    drivenOff: text("{name} hace que Phreeoni se entierre en la arena", "{name} drives Phreeoni back under the sand", "{name} 讓皮里恩鑽回沙裡", "{name} faz Phreeoni se enterrar na areia", "{name} がフリオニを砂の中に追い返した"),
+    phase2: text("¡El Phreeoni de todos tiene hambre!", "Everyone's Phreeoni is hungry!", "全服皮里恩餓了！", "O Phreeoni de todos está com fome!", "全員のフリオニが腹を空かせた！"),
+    phase3: text("¡El Phreeoni de todos se vuelve voraz!", "Everyone's Phreeoni turns ravenous!", "全服皮里恩進入暴食！", "O Phreeoni de todos ficou voraz!", "全員のフリオニが暴食状態に！"),
+    low: text("¡Al Phreeoni de todos le queda un 10 %!", "Everyone's Phreeoni is down to 10%!", "全服皮里恩只剩 10%！", "O Phreeoni de todos está com 10%!", "全員のフリオニ、残り 10%！"),
+    defeated: text("¡Phreeoni derrotado por todos!", "Phreeoni defeated by everyone!", "全服已擊敗皮里恩！", "Phreeoni derrotado por todos!", "全員でフリオニを撃破！"),
+    escaped: text("Se acabó el tiempo: Phreeoni desaparece bajo la arena", "Time is up: Phreeoni vanishes under the sand", "時間到：皮里恩潛回沙漠深處", "Acabou o tempo: Phreeoni some sob a areia", "時間切れ：フリオニは砂の奥へ消えた"),
+    retreated: text("Phreeoni desapareció bajo la arena", "Phreeoni vanished under the sand", "皮里恩潛回沙漠深處", "Phreeoni sumiu sob a areia", "フリオニは砂の奥へ消えた"),
+    gone: text("Escapó", "Escaped", "皮里恩已潛回沙漠", "Escapou", "逃走"),
+    pool: text("Phreeoni mundial", "World Phreeoni", "全服皮里恩", "Phreeoni mundial", "ワールドフリオニ"),
+    here: text("¡Phreeoni está aquí!", "Phreeoni is here!", "皮里恩出現中！", "Phreeoni está aqui!", "フリオニ出現中！"),
+    sharedMap: text("Todos luchan contra el mismo Phreeoni. Hasta {n} jugadores por mapa.", "Everyone fights the same Phreeoni. Up to {n} players per map.", "大家在同一張地圖迎戰同一隻皮里恩，每張地圖最多 {n} 人。", "Todos enfrentam o mesmo Phreeoni. Até {n} jogadores por mapa.", "全員が同じマップで同じフリオニと戦います。1マップ最大{n}人。"),
+
+    endings: {
+      time: text("Se acabó el tiempo de esta partida: Phreeoni se entierra en la arena.", "This run is over: Phreeoni burrows back into the sand.", "本場時間到：皮里恩鑽回沙裡。", "O tempo desta partida acabou: Phreeoni se enterra na areia.", "今回の時間切れ：フリオニは砂に潜った。"),
+      escaped: text("Se acabó el tiempo del evento: Phreeoni desaparece bajo la arena.", "The event is over: Phreeoni vanishes under the sand.", "討伐時間結束：皮里恩潛回沙漠深處。", "O evento acabou: Phreeoni some sob a areia.", "討伐時間終了：フリオニは砂の奥へ消えた。"),
+      defeated: text("¡Phreeoni ha caído para todos!", "Phreeoni has fallen for everyone!", "全服已擊敗皮里恩！", "Phreeoni caiu para todos!", "全員でフリオニを撃破！"),
+    },
+
+    startParty: text("cada uno suma el daño que hace al Phreeoni de todos", "everyone's own damage counts towards everyone's Phreeoni", "隊伍裡每個人的傷害各自計入全服血量", "o dano de cada um conta para o Phreeoni de todos", "各自のダメージが全員のフリオニに加算される"),
+    startSolo: text("tu daño cuenta para el Phreeoni de todos", "your damage counts towards everyone's Phreeoni", "你的傷害會計入全服血量", "seu dano conta para o Phreeoni de todos", "あなたのダメージが全員のフリオニに加算される"),
+    burrowed: text("¡Phreeoni se entierra en la arena! +{n} puntos", "Phreeoni burrows into the sand! +{n} points", "皮里恩鑽進沙裡！+{n} 討伐點", "Phreeoni se enterra na areia! +{n} pontos", "フリオニが砂に潜った！ +{n} ポイント"),
+    dropped: text("¡Phreeoni ha soltado un botín!", "Phreeoni dropped loot!", "皮里恩掉落了戰利品！", "Phreeoni deixou cair um espólio!", "フリオニが戦利品を落とした！"),
+    runOver: text("¡Fin de la partida! Phreeoni se entierra en la arena", "Run over! Phreeoni burrows back into the sand", "本場結束！皮里恩鑽回沙裡", "Fim da partida! Phreeoni se enterra na areia", "今回はここまで！ フリオニは砂に潜った"),
+
+    tripSummary: minutes => text(`Dificultad estándar fija a velocidad ×2 · Phreeoni aparece al entrar · ${minutes} minutos por partida · cada uno suma sus puntos`, `Fixed standard difficulty at 2× speed · Phreeoni appears on entry · ${minutes} minutes a run · everyone scores their own points`, `固定標準難度與 2 倍速 · 進場即迎戰皮里恩 · 一場 ${minutes} 分鐘 · 每人各自計點`, `Dificuldade padrão fixa em velocidade 2× · Phreeoni aparece ao entrar · ${minutes} minutos por partida · cada um soma seus pontos`, `難易度は標準・2倍速で固定 · 入場と同時にフリオニ出現 · 1回${minutes}分 · ポイントは各自`),
+    rules: ({ world, minutes }) => [
+      text("Phreeoni aparece en el claro central al entrar.", "Phreeoni appears in the central clearing as soon as you enter.", "進場即在沙漠中央的空地迎戰皮里恩。", "Phreeoni aparece na clareira central assim que você entra.", "入場と同時に砂漠中央の広場にフリオニが出現します。"),
+      world ? text("Todos luchan en el mismo mapa contra el mismo Phreeoni.", "Everyone fights the same Phreeoni on one map.", "大家在同一張地圖打同一隻皮里恩。", "Todos enfrentam o mesmo Phreeoni no mesmo mapa.", "全員が同じマップで同じフリオニと戦います。")
+        : text("Cada jugador o grupo lucha en su propio mapa contra su propio Phreeoni.", "Each player or party fights their own Phreeoni on their own map.", "單人或組隊，在自己的地圖各打各的皮里恩。", "Cada jogador ou grupo enfrenta seu próprio Phreeoni em seu próprio mapa.", "ソロまたはパーティごとに、専用マップで専用のフリオニと戦います。"),
+      text("Cuando abre la boca te aspira. Golpéala de frente para hacer más daño y atragantarlo, y aléjate de la zona roja antes de que muerda.", "When he opens his mouth he sucks you in. Hit it from the front for extra damage and to choke him, and leave the red area before he bites.", "他張口時會把人吸過去。從正面打嘴巴傷害更高，打夠了他會噎住；咬下前一定要離開紅色範圍。", "Quando ele abre a boca, suga você. Ataque-a de frente para causar mais dano e fazê-lo engasgar, e saia da área vermelha antes da mordida.", "口を開けると吸い込まれます。正面から口を攻撃するとダメージが増え、十分に与えるとのどに詰まります。噛みつく前に赤い範囲から離れてください。"),
+      text("Mientras quede vida compartida, Phreeoni se entierra y se recupera al vaciarse su barra.", "While shared HP remains, emptying Phreeoni’s own bar makes him burrow and recover.", "全服血量歸零前，打空皮里恩的血條會讓他鑽進沙裡回滿。", "Enquanto houver vida compartilhada, Phreeoni se enterra e se recupera quando a barra dele esvazia.", "全体HPが残っている間は、フリオニのHPがゼロになると砂に潜って全回復します。"),
+      text("Cada vez que se entierra, deja un cofre con objetos que solo duran esta partida.", "Each burrow drops a chest. Its items last only for this run.", "皮里恩每次鑽沙都會掉落一個寶箱，開箱抽到的道具僅限本場使用。", "Cada vez que Phreeoni se enterra, deixa um baú com itens que só valem nesta partida.", "砂に潜るたびに宝箱を1個落とします。中のアイテムは今回の戦闘でのみ使えます。"),
+      text(`Cada partida dura ${minutes} minutos desde su llegada; tu daño cuenta para el Phreeoni de todos.`, `Each run lasts ${minutes} minutes from his arrival; your damage counts towards everyone's Phreeoni.`, `每場從皮里恩登場起算 ${minutes} 分鐘；你的傷害會計入全服皮里恩。`, `Cada partida dura ${minutes} minutos desde a chegada dele; seu dano conta para o Phreeoni de todos.`, `1回はフリオニ出現から${minutes}分。ダメージは全員のフリオニに加算される。`),
+    ],
+  }),
 };
 // The lines of the boss that an event has now.
 export const bossText = (mode, text) => BOSS_TEXT[BOSS_MODES[mode].boss](text);
@@ -197,7 +265,7 @@ export function createWorldBossRun({ endpoint, pid, name, job, view = null, mode
           batch = { eventId: run.eventId, seq: ++seq, points: pending, rawDamage: pendingDamage, ...burrows ? { burrows } : {} };
           pending = 0; pendingDamage = 0; burrows = 0;
         }
-        const who = { kind: "anon", id: pid, name, job };
+        const who = { kind: "anon", id: pid, name, job, boss: BOSS_MODES[mode].boss };
         const body = batch ? { ...who, run: run.id, ...batch } : who;
         const answer = await askWorldBoss(await endpoint, body, fetchImpl);
         if (run.finished) return;
@@ -280,12 +348,12 @@ export function createWorldBossRun({ endpoint, pid, name, job, view = null, mode
   return run;
 }
 
-// The next ant_nest battle runs as a world boss run when one is armed. Every
+// The next battle on a boss's stage runs as a boss event run when one is armed. Every
 // new hunt is armed before loading. Resumed local saves must never report.
 let armed = null, current = null;
 export function armWorldBossRun(run) { armed = run; }
 export function disarmWorldBossRun() { armed = null; }
-// The next Ant Nest battle is a world run: it starts at the fixed standard
+// The next battle there is a boss event run: it starts at the fixed standard
 // difficulty, without the difficulty dialog, so every player's queen is the same.
 export function worldBossRunArmed() { return armed !== null; }
 export function claimWorldBossRun(game) {
@@ -310,6 +378,8 @@ const clock = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Mat
 const GEAR_NAMES = {
   2234: text => text("Tiara", "Tiara", "后冠", "Diadema", "ティアラ"),
   2235: text => text("Corona", "Crown", "王冠", "Coroa", "王冠"),
+  2248: text => text("Western Grace", "Western Grace", "牛仔帽", "Chapéu do Velho Oeste", "ウエスタングレイス"),
+  2288: text => text("Mr. Scream", "Mr. Scream", "整人面具", "Máscara Assustadora", "叫び"),
   2615: text => text("Anillo de defensa", "Safety Ring", "防禦戒指", "Anel de Defesa", "セイフティリング"),
 };
 export function worldBossRewardName(id, text) {

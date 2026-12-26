@@ -11,7 +11,8 @@ const siegeLabels={
 };
 // Who each event has now (BOSS_MODES and BOSSES in the game's protocol).
 const maya={name:"蟻后",summons:"兵蟻"};
-const bosses={world:maya,dungeon:maya};
+const phreeoni={name:"皮里恩"};
+const bosses={world:maya,dungeon:phreeoni};
 const bossLabels={
   enabled:"開放活動",schedule:"排程",days:"開放日",times:"開放時刻",startMinute:"開戰時間",
   interval:"間隔（分）",duration:"每場（分）",auto:"血量模式",hp:"固定血量",crowd:"總血量",
@@ -398,7 +399,7 @@ export function warDashboard({rpc,denied}){
       section.hidden=isBoss;
       for(const input of section.querySelectorAll("input"))input.disabled=isBoss;
     }
-    if(boss){document.getElementById("boss-name").textContent=bosses[boss].name;document.getElementById("boss-summons").textContent=bosses[boss].summons;}
+    if(boss){document.getElementById("boss-name").textContent=bosses[boss].name;document.getElementById("boss-summons").textContent=bosses[boss].summons?"，召喚的"+bosses[boss].summons+"不受影響":"";}
     document.getElementById("boss-health").hidden=!boss;
     for(const id of ["boss-tuning","boss-rate","boss-strength","boss-map"]){
       const part=document.getElementById(id);

@@ -37,7 +37,7 @@ test("Ant Hell is a special dungeon, not an expedition stage or Ms008 boss", () 
   assert.equal(ANT_NEST_SCRIPT.map, "anthell02");
   assert.equal(ANT_NEST_SCRIPT.bgm, "ant_hell");
   // The special dungeon panel offers Ms008 and both boss events, and the south gate launches whichever is chosen.
-  assert.match(main, /huntModes=\{shared_boss:"world",\[ANT_NEST_STAGE\]:"dungeon"\}/);
+  assert.match(main, /huntModes=\{shared_boss:"world",\[PARTY_WORLD_BOSS_STAGE\]:"dungeon"\}/);
   assert.match(main, /openSpecialDungeons\(characterId, \(_, stage = Ou\) => solo\(specialDungeonNpcName\(\), guard => launchSouthGateStage\(characterId, onBack, guard, stage, specialDungeonNpcName\(\)\)\), getParty\)/);
   assert.match(main, /function specialDungeonGo\(a,stage=Ou\)\{if\(stage===Ou\)return HV\(a\);/);
   assert.equal(antHellText("zh-TW","Nido de hormigas"), "螞蟻地獄");
@@ -159,10 +159,10 @@ test("Maya's phases follow her HP: eggs from 66%, fury from 33%", () => {
     assert.ok(distance >= MAYA_EGGS.spread[0] && distance <= MAYA_EGGS.spread[1], distance);
   }
   // Skills and phases are wired into the boss tables.
-  assert.match(main, /const Ec=\{\s*maya:\[K\("Mandíbulas de la reina"/);
+  assert.match(main, /\n\s*maya:\[K\("Mandíbulas de la reina"/);
   assert.match(main, /antQueenFrom\(2,K\("Puesta de huevos"/);
   assert.match(main, /antQueenFrom\(3,K\("Carga de la reina",9,700,Qa\(640,120,1e3,2\.4,"dust",\{acidTrail:\{secs:3,mult:1\.2\}\}\)\)\)/);
-  assert.match(main, /QF=\{maya:\[\{at:MAYA_PHASES\.eggs,name:"Época de puesta"/);
+  assert.match(main, /\bmaya:\[\{at:MAYA_PHASES\.eggs,name:"Época de puesta"/);
   assert.match(data, /reskin\(e\)\{if\(!Ma\.manifest\.sprites\[e\]\)return!1;/);
 });
 

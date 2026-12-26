@@ -88,7 +88,7 @@ test("one service runs both without mixing points, claims, streams, settings or 
 
 test("titles, addresses, rewards and local claims follow the event", async t => {
   assert.equal(bossTitle("world", zh), "世界王：蟻后");
-  assert.equal(bossTitle("dungeon", zh), "副本王：蟻后");
+  assert.equal(bossTitle("dungeon", zh), "副本王：皮里恩");
   const config = async () => ({ enabled: true, serverUrl: "https://battle.example/" });
   assert.equal(await worldBossServer(config), "https://battle.example/world-boss");
   assert.equal(await worldBossServer(config, "world"), "https://battle.example/shared-boss");
@@ -99,7 +99,7 @@ test("titles, addresses, rewards and local claims follow the event", async t => 
   for (const mode of ["world", "dungeon"]) {
     const { lastHitCard, rankLimit } = BOSS_MODES[mode].rewards, html = worldBossPrizesHtml(zh, undefined, mode);
     assert.match(html, new RegExp(`前 ${rankLimit} 名`));
-    assert.match(html, new RegExp(`蟻后卡片 ${lastHitCard * 100}%`));
+    assert.match(html, new RegExp(`${bossText(mode, zh).card} ${lastHitCard * 100}%`));
   }
   assert.equal(worldBossLastHitItem(BOSSES.maya, () => .1, .2), 4146);
   assert.equal(worldBossLastHitItem(BOSSES.maya, () => .1, .05), 2234);
@@ -113,10 +113,11 @@ test("titles, addresses, rewards and local claims follow the event", async t => 
   for (const mode of ["world", "dungeon"]) {
     const run = createWorldBossRun({ endpoint: "http://127.0.0.1/x", mode, pid: PID, name: "測試", job: "knight", view: won });
     run.joined = true; run.ended = "defeated";
-    run.claimRankReward = async () => ({ rank: 1, id: 2234, quality: 5 });
+    const { id } = BOSSES[BOSS_MODES[mode].boss].gear[0];
+    run.claimRankReward = async () => ({ rank: 1, id, quality: 5 });
     let prize = null;
     await saveWorldBossRewards(run, value => { prize = value; return !!value; });
-    assert.equal(prize?.id, 2234, mode);
+    assert.equal(prize?.id, id, mode);
     assert.match(worldBossResultHtml(run, zh), new RegExp(`<h3>${bossTitle(mode, zh)}</h3>`));
   }
   assert.deepEqual([...kept.keys()].sort(), [`ro-survivors.shared-boss.rank.v1.${PID}`, `ro-survivors.world-boss.rank.v1.${PID}`]);
@@ -143,6 +144,41 @@ test("the boss of each event has its prizes, pictures and every line in five lan
   }
 });
 
+test("a change of boss waits for the hunt in progress, and a page with another boss cannot score", async t => {
+  const dir = mkdtempSync(join(tmpdir(), "boss-change-")), file = join(dir, "dungeon.json");
+  let now = NOON + 2 * MINUTE;
+  const make = () => createWorldBoss({ now: () => now, file, firstPool: 1000, random: () => 0 });
+  const first = make();
+  first.report({ ...who, key: "anon:" + PID, run: "run-before-0001", seq: 1, points: 100 });
+  first.save();
+  // A hunt opened by a service from before the change does not say who it is: Maya.
+  const saved = JSON.parse(readFileSync(file, "utf8"));
+  assert.equal(saved.event.boss, "phreeoni");
+  delete saved.event.boss;
+  writeFileSync(file, JSON.stringify(saved));
+
+  const boss = make(), app = createPartyServer({ worldBoss: boss, now: () => now });
+  t.after(async () => { await app.close(); rmSync(dir, { recursive: true, force: true }); });
+  const base = await app.listen();
+  const post = body => fetch(base + "/world-boss", { method: "POST", headers: { "content-type": "application/json", origin: "http://127.0.0.1:8765" }, body: JSON.stringify({ ...who, ...body }) }).then(r => r.json());
+  const hit = { run: "run-before-0001", seq: 2, points: 50 };
+  now += 2000;
+  // The old page (which names no boss) fights on; the new page waits.
+  let old = await post(hit), fresh = await post({ boss: "phreeoni", run: "run-after-00001", seq: 1, points: 50 });
+  assert.deepEqual([old.active, old.event.boss, old.report.accepted, old.me.points], [true, "maya", 50, 150]);
+  assert.deepEqual([fresh.active, fresh.report.reason, fresh.report.accepted], [false, "closed", 0]);
+  assert.ok(fresh.next > now, "it can say when Phreeoni comes");
+  // Maya's last hunt still gives Maya's prizes.
+  while (!boss.view().event.result) { now += 2000; await post({ ...hit, seq: ++hit.seq }); }
+  assert.equal(boss.view().event.lastHit.reward, 4146);
+
+  now = boss.view().next + 2000;
+  old = await post({ run: "run-before-0002", seq: 1, points: 50 });
+  fresh = await post({ boss: "phreeoni", run: "run-after-00002", seq: 1, points: 50 });
+  assert.deepEqual([old.active, old.report.accepted], [false, 0]);
+  assert.deepEqual([fresh.active, fresh.event.boss, fresh.report.accepted], [true, "phreeoni", 50]);
+});
+
 test("the south gate shows a line for each event", () => {
   const node = () => ({ dataset: {}, children: [], hidden: false, textContent: "", append(...n) { this.children.push(...n); }, appendChild(n) { this.children.push(n); }, setAttribute() {}, remove() { this.removed = true; } });
   const root = node(), feeds = {}, said = [];
@@ -155,12 +191,12 @@ test("the south gate shows a line for each event", () => {
   feeds.dungeon.onState({ now, active: false, next: now + 9.5 * MINUTE, event: null });
   assert.equal(box.hidden, false);
   assert.match(lines[0].textContent, /^世界王：蟻后出現中！ 50%/);
-  assert.match(lines[1].textContent, /^副本王：蟻后將於 .+ 出現/);
+  assert.match(lines[1].textContent, /^副本王：皮里恩將於 .+ 出現/);
   feeds.dungeon.onNotice({ type: "open", event: "f", startsAt: now, endsAt: now + 30 * MINUTE, max: 200 });
   feeds.world.onNotice({ type: "escaped", at: now });
-  assert.match(lines[1].textContent, /^副本王：蟻后出現中！ 100%/);
+  assert.match(lines[1].textContent, /^副本王：皮里恩出現中！ 100%/);
   assert.match(lines[0].textContent, /^世界王 · 蟻后退回巢穴深處/);
-  assert.match(said[0], /^副本王：蟻后出現了/);
+  assert.match(said[0], /^副本王：皮里恩出現了/);
   ticker.destroy();
   assert.ok(feeds.world.closed && feeds.dungeon.closed && box.removed);
 });

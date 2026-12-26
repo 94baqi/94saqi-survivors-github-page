@@ -54,7 +54,7 @@ const topics = [
   { names: ["組隊", "组队", "party"], sections: ["online"] },
   { names: ["好友", "聊天", "密語", "friends"], sections: ["friends"] },
   { names: ["存檔", "存档", "雲端存檔", "帳號", "換機"], sections: ["saves"] },
-  { names: ["世界王", "特殊副本", "蟻后"], sections: ["special"] },
+  { names: ["世界王", "特殊副本", "蟻后", "皮里恩"], sections: ["special"] },
   { names: ["成就", "劇情"], sections: ["more"] },
   { names: ["活動", "節慶"], sections: ["festival"] },
   { names: ["npc", "廣場", "南門"], sections: ["plaza"] },
@@ -77,7 +77,7 @@ const themes = [
   [/詞綴/u, ["affixes", "gear"]], [/卡片|卡$/u, ["cards"]], [/弱點|剋|屬性/u, ["monsters"]],
   [/掉落|掉寶|哪裡|哪裏|在哪|取得|獲得|\b(?:where|drop|get|obtain)\b/iu, ["equip", "cards", "monsters", "collection", "pets"]],
   [/神祇|神格|deity/iu, ["deity"]], [/公會/u, ["guild", "war"]], [/公會戰|攻城|華麗金屬/u, ["war"]],
-  [/世界王|蟻后|螞蟻/u, ["special"]], [/塔/u, ["tower"]], [/雲端|換機|手機|裝置|帳號|登入|備份|匯出|匯入/u, ["saves"]],
+  [/世界王|副本王|蟻后|螞蟻|皮里恩|蘇克拉特/u, ["special"]], [/塔/u, ["tower"]], [/雲端|換機|手機|裝置|帳號|登入|備份|匯出|匯入/u, ["saves"]],
   [/成就|事蹟/u, ["more"]], [/組隊|隊伍|隊員/u, ["online"]], [/pvp|送怪/iu, ["pvp"]], [/好友|密語|聊天/u, ["friends"]],
   [/寶箱|菁英|金幣|難度/u, ["run"]], [/\b(?:str|agi|vit|int|dex|luk)\b|素質|配點/iu, ["stats"]], [/npc|商人|南門|廣場/iu, ["plaza"]],
 ];

@@ -13,7 +13,7 @@ import { createPkArena, mountPkArena } from "./pk-arena.mjs";
 import { pkPower } from "../ro-survivors-frontend-2026-12-02/extensions/pk-arena/protocol.js";
 import { ARENA_CAP } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-arena-protocol.js";
 import {createWorldBoss} from "./world-boss.mjs";
-import {validWorldBossRequest,validWorldBossRankClaim,WORLD_BOSS_STREAM_SECS} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
+import {BOSS_MODES,validWorldBossRequest,validWorldBossRankClaim,WORLD_BOSS_STREAM_SECS} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
@@ -438,7 +438,7 @@ export function createPartyServer({guildWar=null,worldBoss=null,sharedBoss=null,
         const tracked=typeof value.trackRun==="string"&&historyRunId.test(value.trackRun)
           &&(!ask.run||ask.run===value.trackRun)&&boss.registerRun(key,value.trackRun,value.eventId);
         const result=ask.run?boss.report({...ask,key}):null;
-        json(200,{...boss.view(key),...extra(),...tracked?{tracked:true}:{},...result?{report:result}:{}});
+        json(200,{...boss.view(key,undefined,ask.boss),...extra(),...tracked?{tracked:true}:{},...result?{report:result}:{}});
       }catch(error){json(errors[error.code] ?? 500,{error:error.code ?? "internal"});}
       return;
     }
@@ -674,7 +674,7 @@ export function createPartyServer({guildWar=null,worldBoss=null,sharedBoss=null,
         if(member.mid!==room.leader)return reject("leader_only");
         if(room.mode!=="pvp"&&room.members.size>partyTripLimit(room.trip))return reject("party_too_large");
         // The shared pool can close while the party readies up or between runs.
-        if(room.trip.stage===PARTY_WORLD_BOSS_STAGE&&!worldBoss?.view().active)return reject("world_boss_closed");
+        if(room.trip.stage===PARTY_WORLD_BOSS_STAGE&&!worldBoss?.view(null,undefined,BOSS_MODES.dungeon.boss).active)return reject("world_boss_closed");
         const ground=grounds[room.trip.stage];
         if(ground&&!ground.open())return reject(ground.error+"closed");
         if((room.mode==="pvp"&&(room.members.size!==pvpRoomLimit(room)||[0,1].some(team=>[...room.members.values()].filter(m=>m.team===team).length!==pvpTeamSize(room)))) ||

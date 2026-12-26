@@ -17,7 +17,7 @@
 // standalone-world-boss.js. The last-hit hint there states the numbers they share.
 export const BOSS_MODES = Object.freeze({
   world: Object.freeze({ boss: "maya", path: "shared-boss", startMinute: 30, attack: 3, size: 1.5, rewards: Object.freeze({ lastHitCard: .1, rankLimit: 5, burrowLoot: .1 }) }),
-  dungeon: Object.freeze({ boss: "maya", path: "world-boss", startMinute: 0, attack: 1, size: 1, rewards: Object.freeze({ lastHitCard: .1, rankLimit: 5, burrowLoot: .1 }) }),
+  dungeon: Object.freeze({ boss: "phreeoni", path: "world-boss", startMinute: 0, attack: 1, size: 1, rewards: Object.freeze({ lastHitCard: .1, rankLimit: 5, burrowLoot: .1 }) }),
 });
 
 // The multipliers of the current hunt. An older service does not send them.
@@ -65,8 +65,16 @@ export const BOSSES = Object.freeze({
     Object.freeze({ id: 2235, weight: 3 }), // Crown
     Object.freeze({ id: 2615, weight: 3 }), // Safety Ring
   ]) }),
+  phreeoni: Object.freeze({ stage: "sograt_desert", card: 4121, egg: 9151, eggIcon: 9151, gear: Object.freeze([
+    Object.freeze({ id: 2288, weight: 4 }), // Mr. Scream
+    Object.freeze({ id: 2248, weight: 3 }), // Western Grace
+    Object.freeze({ id: 2615, weight: 3 }), // Safety Ring
+  ]) }),
 });
 export const bossOf = mode => BOSSES[BOSS_MODES[mode].boss];
+// A request says which boss the player's game has. Pages from before the first
+// change of boss say nothing, and they all have Maya.
+export const FIRST_BOSS = "maya";
 export const isBossCard = id => Object.values(BOSSES).some(boss => boss.card === id);
 export const isBossGear = id => Object.values(BOSSES).some(boss => boss.gear.some(item => item.id === id));
 // Hunt gear is top-tier whatever stage tier the map has (it is not on the stage
@@ -182,7 +190,8 @@ export function cleanName(value, length = 16) {
 // number and the points earned since the last accepted report. Null if invalid.
 export function validWorldBossRequest(value) {
   if (!value || typeof value !== "object" || !WORLD_BOSS_KINDS.includes(value.kind) || !ID.test(value.id ?? "")) return null;
-  const request = { kind: value.kind, id: value.id, name: cleanName(value.name), job: cleanName(value.job, 24) };
+  const request = { kind: value.kind, id: value.id, name: cleanName(value.name), job: cleanName(value.job, 24),
+    boss: typeof value.boss === "string" && /^[a-z_]{1,24}$/.test(value.boss) ? value.boss : FIRST_BOSS };
   if (value.run === undefined) return request;
   if (!RUN.test(value.run) || !Number.isSafeInteger(value.seq) || value.seq < 1 || value.seq > 1e6) return null;
   if (typeof value.points !== "number" || !Number.isFinite(value.points) || value.points < 0 || value.points > 1e6) return null;
