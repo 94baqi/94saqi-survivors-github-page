@@ -67,10 +67,14 @@ test("phases, quake board and the walk out of every warning follow the design", 
   const board = quakeBoard(0, 0);
   assert.deepEqual(board.map(wave => wave.length), [5, 4]);
   assert.equal(new Set(board.flat().map(spot => [spot.x ?? spot[0], spot.y ?? spot[1]].join())).size, 9);
-  assert.deepEqual([PHREEONI.stone.warning, PHREEONI.stone.secs, PHREEONI.swallow.damage], [4, 3, 8]);
+  assert.deepEqual([PHREEONI.stone.warning, PHREEONI.stone.secs, PHREEONI.swallow.damage], [4, 6, 8]);
   assert.deepEqual([PHREEONI.whirl.warning, PHREEONI.whirl.secs, PHREEONI.whirl.damage, PHREEONI.whirl.dizzy], [1, 6, 1.7, 2]);
   assert.ok(PHREEONI.swallow.pull < 1, "walking away always wins against the draught");
-  assert.equal(typeof phreeoniMouth, "function");
+  // The fan holds his whole body, and the bonus follows it.
+  const { back, half } = PHREEONI.swallow, radius = SOGRAT_MONSTERS.find(({ id }) => id === "phreeoni").radius;
+  assert.ok(back * Math.sin(half) >= radius);
+  const mouth = (x, y) => phreeoniMouth({ player: { x, y } }, { x: 0, y: 0, swallow: { angle: 0, done: false } });
+  assert.deepEqual([mouth(200, 0), mouth(0, 70), mouth(-70, 0), mouth(-150, 0), mouth(0, 150)], [1.5, 1.5, 1.5, 1, 1]);
 });
 
 test("his prizes: three pieces for every class at 4:3:3, and a card no kill can drop", () => {
@@ -88,6 +92,9 @@ test("his prizes: three pieces for every class at 4:3:3, and a card no kill can 
 
 test("the desert's text exists in every game language", () => {
   const keys = Object.keys(SOGRAT_TEXT.en);
+  // The clock tower's own message reads 暫停 (time stops there); his says what happened.
+  assert.equal(extensions.translate("zh-TW", "¡Petrificado! (6 s)"), "石化（6 秒）");
+  assert.match(main, /stoneCurseHit\(game, "¡Petrificado! \(6 s\)"\)/);
   for (const lang of ["zh-TW", "en", "pt-BR", "ja"]) for (const key of keys) assert.ok(SOGRAT_TEXT[lang][key], `${lang}: ${key}`);
   for (const mob of SOGRAT_MONSTERS) for (const lang of ["zh-TW", "ja"]) assert.equal(extensions.translate(lang, mob.name), SOGRAT_TEXT[lang][mob.name]);
 });
