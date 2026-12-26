@@ -17,6 +17,7 @@ import {createWorldBoss} from "../server/world-boss.mjs";
 import {createTownChatRelay} from "../server/town-chat-relay.mjs";
 import {createChatIdentity} from "../ro-survivors-frontend-2026-12-02/standalone-town-chat-protocol.js";
 import {townRealtimeFixture} from "./fixtures/town-realtime.mjs";
+import {observeMvpCues} from "./fixtures/mvp-cues.mjs";
 
 const root=new URL("../",import.meta.url),results=new URL("../test-results/world-boss-party/",import.meta.url);
 await mkdir(results,{recursive:true});
@@ -50,6 +51,7 @@ const chatRelay=await createTownChatRelay({config:town,identity:relayIdentity,he
 const hook=`
 window.__wbParty={
  world:()=>W,run:()=>currentWorldBossRun(),speed:()=>qc,setSpeed:oW,
+ watchMvp(){this.mvp=(${observeMvpCues})(W,H);},
  ownMaya(){ww({pets:{phreeoni:{intimacy:925,name:"小后"}}});},
  cards(){return Pt().cards[4121]??0;},
  rewards(){return {pet:Bc().pets.phreeoni,gear:st(Ht.id).inventory.filter(item=>item.src==="phreeoni")};},
@@ -222,6 +224,7 @@ try{
   }
   await run(leader,()=>window.__wbParty.ownMaya());
   const [finalHost,finalMate]=await startHunt();
+  for(const p of [finalHost,finalMate])await run(p,()=>window.__wbParty.watchMvp());
   // Bind returning players before the next full reporting interval.
   for(const p of [leader,member])await run(p,()=>window.__wbParty.run().flush());
   shift+=2000;
@@ -256,6 +259,8 @@ try{
     assert.equal(stats[0].rawDamage,submitted.reduce((sum,row)=>sum+row.damage,0));
     await p.page.locator('#wb-result [data-reward="participation"]').waitFor({timeout:35000});
     assert.equal(await p.page.locator('#wb-result [data-reward="last-hit"]').count(),p===finalMate?1:0);
+    const expected=p===finalMate?1:0;
+    assert.deepEqual(await run(p,()=>window.__wbParty.mvp),{badges:expected,sounds:expected},p.name);
     const rank=boss.view().event.top.findIndex(row=>row.name===p.name)+1;
     assert.ok(rank===1||rank===2);
     const prize=await run(p,()=>window.__wbParty.run().rankReward);

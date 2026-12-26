@@ -1,5 +1,5 @@
 import { skillFX } from "./soul_linker-JI7_ZzFw.js";
-import { createMvpBadge } from "../standalone-mvp.js";
+import { createMvpBadge } from "../standalone-battle-effects.js";
 import { uiText, uiLabel, loadUiText } from "../standalone-ui-text.js";
 import { BOSSES } from "../standalone-world-boss-protocol.js";
 import { SKILL_TEST, practiceStage, practiceBattle, openPractice, mountPractice } from "../standalone-skill-test.js";
@@ -3354,6 +3354,13 @@ tick(e){var t;hm(this.runCtx);const pyramidX=this.player.x,pyramidY=this.player.
     // The loot reveal or level picker can open on the very same simulation tick.
     const covered = this.state === "reveal" || this.state === "levelup" || this.state === "paused" || this.state === "partywait";
     if (this.mvpPending && !covered) {
+      // A replicated death can precede our private damage receipt. Only the
+      // last hitter gets the badge, sound and shake in either boss event.
+      const hunt = this.wbRun;
+      if (hunt && !hunt.landedLastHit) {
+        if (hunt.over() || hunt.finished || hunt.closed) this.mvpPending = false;
+        return;
+      }
       this.mvpPending = false;
       if (this.player.dead) return;
       this.mvpBadge ??= createMvpBadge(this, skillFX);
