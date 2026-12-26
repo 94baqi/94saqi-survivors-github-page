@@ -631,7 +631,16 @@ try{
   await awayTaker.page.evaluate(()=>{const w=window.__partyTest.world();for(const e of [...w.enemies])if(!e.dead){e.hp=0;w.killEnemy(e);}});
   report.backgroundHostHandoff=true;console.log("Background host handoff passed");
   host=await hostOf(people);
-  const inventories=await Promise.all(people.map(person=>person.page.evaluate(()=>window.__partyTest.character().inventory.length)));
+  // Earlier fights can already have awarded random drops. Track those separately
+  // so a second item from a monster cannot mask a lost or duplicated test drop.
+  const beforeDrops=await Promise.all(people.map(person=>person.page.evaluate(()=>{
+    const w=window.__partyTest.world();
+    return {
+      inventory:window.__partyTest.character().inventory.map(item=>item.itemId),
+      gear:w.runLoot.filter(item=>!item.autoSold).map(item=>item.id),
+      cards:w.runCards.length,eggs:w.runEggs.length,
+    };
+  })));
   // Catalog bindings are module-scoped; expose only the two fixture IDs through the existing test hook.
   const lootCatalog=await host.page.evaluate(()=>window.__partyTest.lootCatalog());
   await c.page.locator('#minimap-toggle').tap();
@@ -653,16 +662,26 @@ try{
   await c.page.locator('#minimap-toggle').tap();
   assert.ok(await c.page.locator('#party-loot-feed').evaluate((feed,y)=>feed.getBoundingClientRect().top>y,lootTop));
   report.sharedLootCornerFeed=true;
-  const receipt=report.sharedReceipts.find(item=>item.kind==='loot');
+  const receipt=report.sharedReceipts.find(item=>item.kind==="loot"&&item.ref===1101&&!item.src);
+  assert.ok(receipt,"the scripted equipment drop was shared");
   await host.page.evaluate(loot=>window.__partyTest.world().coop.link.shareLoot(loot),receipt);await host.page.waitForTimeout(150);
-  for(const person of people){const counts=await person.page.evaluate(()=>{const w=window.__partyTest.world();return[w.runLoot.filter(x=>x.id===1101).length,w.runCards.length,w.runEggs.length];});assert.deepEqual(counts,[1,1,1]);}
+  for(const [index,person]of people.entries()){
+    const before=beforeDrops[index];
+    const drops=await person.page.evaluate(()=>{
+      const w=window.__partyTest.world();
+      return {gear:w.runLoot.filter(item=>!item.autoSold).map(item=>item.id),cards:w.runCards.length,eggs:w.runEggs.length};
+    });
+    assert.deepEqual(drops,{gear:[...before.gear,1101],cards:before.cards+1,eggs:before.eggs+1});
+  }
   report.everyPlayerGetsEveryDrop=true;report.sharedLootReplayOnce=true;
   await host.page.evaluate(()=>window.__partyTest.end(true));
   for(const person of people)await person.page.locator("#gameover:not(.hidden)").waitFor();
   for(const person of people)await person.page.evaluate(()=>{const w=window.__partyTest.world();w.coop.onData(w.coop.host,{k:"over",win:true});});
   for(const [index,person]of people.entries()){
     const saved=await person.page.evaluate(()=>window.__partyTest.character());
-    assert.equal(saved.record.runs,1,"settlement is applied once");assert.equal(saved.inventory.length,inventories[index]+1);
+    assert.equal(saved.record.runs,1,"settlement is applied once");
+    const before=beforeDrops[index];
+    assert.deepEqual(saved.inventory.map(item=>item.itemId).sort(),[...before.inventory,...before.gear,1101].sort());
     assert.deepEqual(await person.page.evaluate(()=>window.__partyErrors),[]);
   }
   report.localSettlementOnce=true;
