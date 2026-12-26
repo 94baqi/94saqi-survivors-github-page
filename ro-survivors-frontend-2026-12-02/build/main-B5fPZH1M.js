@@ -3342,7 +3342,18 @@ tick(e){var t;hm(this.runCtx);const pyramidX=this.player.x,pyramidY=this.player.
     if (e.def.boss === "mvp" && !this.player.dead && !er) this.mvpPending = true;
     this.rareBossDown(e);
   }
+  // Runs before the 3D scene is drawn: an error here would freeze the picture
+  // while the run plays on to its settlement. Give up on the badge instead.
   renderMvp(dt) {
+    if (this.mvpFailed) return;
+    try { this.drawMvp(dt); } catch (error) {
+      this.mvpFailed = true;
+      this.mvpPending = false;
+      this.mvpBadge = null;
+      pE("mvp", error);
+    }
+  }
+  drawMvp(dt) {
     // Scheduled, scripted and replicated bosses all appear in the HUD.
     if (!this.mvpPrepared && this.bosses.length && this.bosses.some(b => b.def.boss === "mvp")) {
       this.mvpPrepared = true;

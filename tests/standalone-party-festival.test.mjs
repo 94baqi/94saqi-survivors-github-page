@@ -113,6 +113,23 @@ test("an MVP defeat cues one badge and sound even when the party echoes the kill
   }
 });
 
+test("a broken MVP effect is dropped instead of stopping every later frame",t=>{
+  const {game,enemy}=fixture(),boss=enemy();
+  native.pE=t.mock.fn();
+  t.after(()=>{delete native.pE;});
+  const update=t.mock.fn(()=>{throw new TypeError("missing clip");});
+  game.shake=()=>{};
+  game.mvpBadge={restart(){throw new TypeError("missing clip");},update};
+  game.killEnemy(boss);
+  game.state="playing";
+  for(let frame=0;frame<3;frame++)game.renderMvp(.05);
+  assert.equal(native.pE.mock.callCount(),1);
+  assert.equal(update.mock.callCount(),0);
+  assert.equal(game.mvpPending,false);
+  assert.equal(game.mvpBadge,null);
+  assert.equal(game.bossKills,1);
+});
+
 test("world and dungeon MVP cues wait for the winning player’s private receipt",t=>{
   const play=t.mock.method(native.H,"play");
   for(const mode of ["world","dungeon"])for(const won of [false,true]) {
