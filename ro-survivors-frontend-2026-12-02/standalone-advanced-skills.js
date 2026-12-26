@@ -958,7 +958,7 @@ export function registerAdvancedSkills(registry, Weapon, { text, ring, decal, so
       };
       // These STRs belong to individual recipients. Reuse this cast's existing
       // eligibility checks, including its line-of-sight and extra-target rules.
-      const perRecipient = animation && !visualOnly && ["advanced_lex_aeterna",
+      const perRecipient = animation && !visualOnly && !animation.legacy?.(this.id) && ["advanced_lex_aeterna",
         "advanced_strip_armor", "advanced_soul_burn", "advanced_tarot"].includes(this.id);
       const hit = (target, ratio, status, from = origin, roll) => {
         if (visualOnly) return;

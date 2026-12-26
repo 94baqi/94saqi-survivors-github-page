@@ -94,15 +94,29 @@ for (const [id, options] of Object.entries(composites)) {
   skillAnimations[id] = spec;
 }
 
-export function animationFor(id, quality) {
-  const spec = skillAnimations[id];
-  return quality === "low" && spec?.reduced ? { ...spec, ...spec.reduced } : spec;
+export function animationFor(id, quality, manifest) {
+  const current = skillAnimations[id];
+  const spec = manifest?.legacySkillAnimations?.[id] ?? current;
+  if (quality !== "low" || !current?.reduced) return spec;
+  const custom = manifest?.customSkillClips;
+  if (!custom) return { ...spec, ...current.reduced };
+
+  // A fork may supply just one of the two axe layers, or just the high
+  // quality timeline. Prefer its matching low variant only when provided.
+  const result = { ...spec };
+  for (const [layer, low] of Object.entries(current.reduced)) {
+    if (low && custom.includes(spec[layer]) && !custom.includes(low)) continue;
+    result[layer] = low;
+  }
+  return result;
 }
 
 const folder = "assets/str/skills/";
 export function createSkillAnimations(scene, Container, makeStr, quality, flyFalcon, Sprite) {
   const pending = new Map();
-  const resolve = id => animationFor(id, quality());
+  // The scene is constructed before the startup manifest arrives.
+  const resolve = id => animationFor(id, quality(), scene.manifest);
+  const legacy = id => !!scene.manifest?.legacySkillAnimations?.[id];
 
   // Use the existing STR texture cache and player. The extra timelines are
   // fetched only for equipped skills, including a remote player's first cast.
@@ -143,11 +157,11 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
 
   // A first cast can beat its texture requests. Wait on the visual clock only.
   // Never schedule gameplay work or retain a view in a network callback.
-  function clip(name, x, y, scale, duration = 0, loop = false, roll, onFrame) {
+  function clip(name, x, y, scale, duration = 0, loop = false, roll, onFrame, fitDuration = false) {
     const key = "str_" + name;
     const view = new Container();
     view.position.set(x, y);
-    let player, waited = 0, elapsed = 0;
+    let player, waited = 0, elapsed = 0, speed = 1;
     request(name);
     const effect = {
       view, upright: true, animation: name,
@@ -170,12 +184,13 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
             player.data = { ...player.data, layers };
           }
           view.addChild(player.view);
+          // Only old custom clips were authored to fit the cast duration.
+          if (fitDuration && duration && !loop) speed = player.end * 1000 / player.data.fps / duration;
         }
-        // Damage pulses have their own clock. Never stretch or compress a STR
-        // to fit a skill level, a cooldown or the last scheduled hit.
+        // The visual clock never schedules damage pulses.
         elapsed += ms;
         if (onFrame) onFrame(elapsed * player.data.fps / 1000);
-        return player.update(ms);
+        return player.update(ms * speed);
       },
     };
     effect.update(0);
@@ -236,6 +251,7 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
   function play(game, id, x, y, radius, duration = 0, loop = false, roll, target) {
     const spec = resolve(id);
     if (!spec || !game.fxRoom?.()) return;
+    if (id === "heavens_drive" && duration && legacy(id)) return; // Old art plays per tick.
     const scale = spec.scale ?? radius / spec.size;
     // Consume each screen cue once, even when a long render step skips its frame.
     let next = 0;
@@ -246,7 +262,7 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
       }
     });
     function add(name, actor, ground, repeat = false, onFrame) {
-      const effect = clip(name, actor?.x ?? x, actor?.y ?? y, scale, duration, repeat, roll, onFrame);
+      const effect = clip(name, actor?.x ?? x, actor?.y ?? y, scale, duration, repeat, roll, onFrame, legacy(id));
       if (actor) effect.anchor = actor;
       if (spec.body && name === spec.name) bodyLight(effect, actor, spec.body);
       effect.upright = !ground;
@@ -262,15 +278,17 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
 
   function impact(id, x, y) {
     const spec = resolve(id);
+    // The old single-stage effects already include the impact.
+    if (legacy(id) && !spec.hit && skillAnimations[id].hit) return;
     return clip(spec.hit ?? spec.name, x, y, spec.scale ?? .6);
   }
 
   function follow(game, id, actor, radius) {
-    play(game, id, actor.x, actor.y, radius, 0, false, undefined, actor);
+    play(game, id, actor.x, actor.y, radius, 0, false, undefined, legacy(id) ? undefined : actor);
   }
 
   function waitingTrap(game, x, y, duration) {
-    if (!game.fxRoom?.()) return;
+    if (legacy("claymore_trap") || !game.fxRoom?.()) return;
     const trap = clip(skillAnimations.claymore_trap.waiting, x, y, 1, duration, true);
     game.addFx(trap);
     return trap;
@@ -354,7 +372,7 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
     const effect = clip(spec.projectile ?? spec.name, 0, 0, 1, Infinity, true);
     const view = new Container();
     view.addChild(effect.view);
-    const trail = Sprite && (id === "shield_boomerang" || id === "spear_boomerang")
+    const trail = Sprite && !legacy(id) && (id === "shield_boomerang" || id === "spear_boomerang")
       ? flightTrail(view, effect, id === "shield_boomerang") : null;
     if (arrow) {
       arrow.rotation = Math.PI; // The client's a2 frame faces left.
@@ -470,7 +488,7 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
       play(game, id, at.x, at.y, radius, 0, false, roll, at);
       return true;
     }
-    if (id === "advanced_spider_web") {
+    if (id === "advanced_spider_web" && !legacy(id)) {
       play(game, id, at.x, at.y, radius, 2000, true);
       return true;
     }
@@ -479,5 +497,6 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
     return true;
   }
 
-  return { request, clip, preload, play, impact, follow, waitingTrap, cone, movingView, pitch, arrow, volley, axeView, advanced };
+  advanced.legacy = legacy;
+  return { legacy, request, clip, preload, play, impact, follow, waitingTrap, cone, movingView, pitch, arrow, volley, axeView, advanced };
 }
