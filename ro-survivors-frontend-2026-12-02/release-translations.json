@@ -1,4 +1,22 @@
 {
+  "2.11.0": {
+    "en": [
+      "[New] Dungeon boss: Phreeoni takes over from Maya in the Sograt Desert. Hit his open mouth from the front for extra damage, and deal enough to make him choke. Leave the red area before he bites. Maya is still the world boss.",
+      "[New] Phreeoni's prizes: Phreeoni Card (weapon, +10% damage, DEX +5), a pet egg, Mr. Scream, Western Grace and Safety Ring. They are earned the same way, at the same rates, as the previous dungeon boss's."
+    ],
+    "es": [
+      "[Nuevo] Jefe de mazmorra: Phreeoni sustituye a Maya en el Desierto de Sograt. Golpea de frente su boca abierta para hacerle más daño y, si es suficiente, se atragantará. Sal de la zona roja antes de que muerda. Maya sigue siendo el jefe mundial.",
+      "[Nuevo] Premios de Phreeoni: carta de Phreeoni (arma, +10% de daño, DEX +5), un huevo de mascota, Mr. Scream, Western Grace y Anillo de defensa. Se consiguen igual y con las mismas probabilidades que los del jefe de mazmorra anterior."
+    ],
+    "pt-BR": [
+      "[Novo] Chefe de masmorra: Phreeoni assume o lugar da Maya no Deserto de Sograt. Acerte de frente a boca aberta para causar mais dano e, com dano suficiente, ele engasga. Saia da área vermelha antes da mordida. Maya continua sendo o chefe mundial.",
+      "[Novo] Prêmios do Phreeoni: carta de Phreeoni (arma, +10% de dano, DEX +5), um ovo de mascote, Máscara Assustadora, Chapéu do Velho Oeste e Anel de Defesa. São obtidos da mesma forma e com as mesmas chances do chefe de masmorra anterior."
+    ],
+    "ja": [
+      "[新規] ダンジョンボス：マヤーに代わり、フリオニがソグラト砂漠に登場します。開いた口を正面から攻撃するとダメージが増え、十分に与えるとむせます。噛みつかれる前に赤い範囲から離れてください。ワールドボスは引き続きマヤーです。",
+      "[新規] フリオニの報酬：フリオニカード（武器、ダメージ +10%、DEX +5）、ペットの卵、叫び、ウエスタングレイス、セイフティリング。入手方法と確率はこれまでのダンジョンボスと同じです。"
+    ]
+  },
   "2.10.0": {
     "en": [
       "[New] Turtle Island (T4, Lv. 84–90): defeat the Pharaoh in Sphinx Dungeon B5 and reach GS 690 to face the Turtle General solo or with a party.",
