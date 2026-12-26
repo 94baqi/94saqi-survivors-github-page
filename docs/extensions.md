@@ -92,7 +92,7 @@ const mods = [p2p, fullarea, costumes, guide, pkArena, fieldStudy];
 | `update(dt)` | 每張畫面一次，`dt` 為秒。選卡片時也會執行。 |
 | `follow(enemy, dt, ms)` | 每次模擬更新時，對每個敵人執行一次。回傳真值代表位置由場景決定，略過怪物行動。 |
 | `pick(clientX, clientY)` | 滑鼠點擊或輕觸。回傳真值時，這次點擊不會讓角色走路。 |
-| `drawMinimap(context, project, scale)` | 繪製小地圖標記。`project(x, y)` 將地圖座標換成畫布座標。 |
+| `drawMinimap(context, project, scale)` | 在地圖的小地圖圖片上繪製標記。圖片不適合這一區時，也可以先畫出地形再畫標記。`project(x, y)` 將地圖座標換成畫布座標。 |
 | `quit()`、`quitLabel` | 暫停選單的離開按鈕。 |
 | `destroy()` | 離開戰鬥時。移除自己的 DOM、監聽器與連線。 |
 
