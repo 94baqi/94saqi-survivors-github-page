@@ -904,7 +904,7 @@ body.in-shared-hunt #hud.has-battle-controls #speed-btn { display: none; }
 }
 
 .raid-tank-option {
-  display:flex; align-items:center; flex-wrap:wrap; gap:3px 8px;
+  display:flex; flex:none; align-items:center; flex-wrap:wrap; gap:3px 8px;
   min-height:42px; padding:5px 10px; box-sizing:border-box; cursor:pointer;
   border:1px solid #b8c6dd; border-radius:5px; background:#f8faff; color:#263b56;
   text-shadow:none; font-size:14px;

@@ -340,6 +340,8 @@ Supabase 的[預設寄信服務](https://supabase.com/docs/guides/auth/auth-smtp
 
 `ro-survivors-frontend-2026-12-02/sw.js` 裡的 `SHELL`、`ASSETS`、`PRECACHE` 在 git 中是佔位值，由 `scripts/precache.py` 依實際檔案計算：本機伺服器 `serve_local.py` 每次送出 `sw.js` 時計算，部署時寫進發布的副本。修改遊戲檔案不必更新 `sw.js`，也不要提交算好的值，`npm run check:light` 會擋下。新增的頂層 `.js`、`.css`、`.json` 會自動列入離線快取。
 
+介面文字以繁體中文原文為鍵：用 `uiText()` 包起來，再加進 `standalone-ui-en.js`、`standalone-ui-es.js`、`standalone-ui-ja.js` 和 `standalone-ui-pt-br.js`。漏翻時 `npm test` 會指出來。
+
 ## MOD 與插件開發
 
 [擴充開發指南](docs/extensions.md) 說明如何註冊怪物、單人波次、裝備掉落、翻譯與場景掛鉤。內附預設停用的範例 MOD。執行 `npm run test:startup` 可驗證範例並量測首頁讀取量。
