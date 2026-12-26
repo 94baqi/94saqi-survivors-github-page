@@ -9,7 +9,7 @@ import {
   PHREEONI, phreeoniPhase, quakeBoard, phreeoniMouth,
 } from "../ro-survivors-frontend-2026-12-02/standalone-phreeoni.js";
 import { ANT_NEST_SCRIPT } from "../ro-survivors-frontend-2026-12-02/standalone-ant-hell.js";
-import { BOSSES, BOSS_MODES, defaultLoot, worldBossGear, worldBossBurrowItem, worldBossLastHitItem } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
+import { BOSSES, BOSS_MODES, defaultLoot, worldBossGear, worldBossBurrowItem, worldBossLastHitItem, worldBossPoints } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
 
 const assets = new URL("../ro-survivors-frontend-2026-12-02/assets/", import.meta.url);
 const read = path => readFileSync(new URL(path, assets)), json = path => JSON.parse(read(path));
@@ -26,7 +26,9 @@ test("the dungeon boss is Phreeoni in his desert, and the world boss is still Ma
   assert.deepEqual(SOGRAT_WORLD_LAYOUT.bosses, [{ t: 0, id: "phreeoni" }]);
   assert.equal(SOGRAT_WORLD_LAYOUT.runLength, 900);
   // One bar is always 1000 points, so his HP has to be the queen's.
-  assert.equal(SOGRAT_SCRIPT.bossHp.phreeoni, ANT_NEST_SCRIPT.bossHp.maya);
+  // A bar twice as thick, and the same points for the same damage.
+  assert.equal(SOGRAT_SCRIPT.bossHp.phreeoni, ANT_NEST_SCRIPT.bossHp.maya * 2);
+  assert.equal(worldBossPoints(500, SOGRAT_SCRIPT.bossHp.phreeoni, BOSSES.phreeoni.bar), worldBossPoints(500, ANT_NEST_SCRIPT.bossHp.maya));
 });
 
 test("every shipped file of the desert is covered by the client import provenance", () => {

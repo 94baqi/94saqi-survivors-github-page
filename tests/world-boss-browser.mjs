@@ -317,7 +317,7 @@ try {
     const {w, maya}=await t.battle(c);
     if (!document.querySelector("#wb-hud")) throw Error("World boss HUD did not mount");
     if (maya.hpFloor !== 1) throw Error("Maya can die in a world boss run");
-    // Half her bar is 500 points; emptying it makes her burrow and come back for a bonus.
+    // His bar is twice as thick: half of it is 1000 points. Emptying it makes her burrow and come back for a bonus.
     maya.hp = maya.maxHp * .5; t.run(w, 2);
     maya.hp = 0; t.run(w, 2);
     const burrowed = { dead: maya.dead, full: maya.hp === maya.maxHp, hidden: maya.hiddenUntil > w.time };
@@ -339,7 +339,7 @@ try {
     return { burrowed, maxHp: maya.maxHp, hud: document.querySelector("#wb-hud").textContent, share: maya.worldShare, hungry: hungry() };
   });
   const after = boss.view();
-  // Half a bar (500), the other half and the burrow bonus (700): about 1200 points,
+  // Half a bar (1000), the other half and the burrow bonus (1200): about 2200 points,
   // capped to 600 points in one full report at the maximum rate.
   if (fight.burrowed.dead || !fight.burrowed.full || !fight.burrowed.hidden) throw Error("Maya did not burrow: " + JSON.stringify(fight));
   const { drops } = fight.burrowed;
@@ -413,7 +413,7 @@ try {
   const stats = contributions.find(row => row.eventId === after.event.id && row.name === "世界王測試");
   assert.equal(stats.result, "escaped");
   assert.ok(stats.rawDamage >= fight.maxHp - 1);
-  assert.ok(Math.abs(stats.rawPoints - stats.rawDamage / fight.maxHp * 1000 - 200) < .01);
+  assert.ok(Math.abs(stats.rawPoints - stats.rawDamage / fight.maxHp * 2000 - 200) < .01);
   assert.ok(stats.clippedReports >= 1 && stats.clippedPoints > 599);
 
   // A new event: everyone else finishes the pool. Their happenings show in the

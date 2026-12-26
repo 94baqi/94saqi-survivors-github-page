@@ -167,9 +167,9 @@ try{
   report.copies=await Promise.all([host,mate].map(p=>run(p,()=>{const m=window.__wbParty.maya();return{floor:m.hpFloor,scale:m.def.scale,maxHp:Math.round(m.maxHp)};})));
   for(const copy of report.copies)assert.equal(copy.floor,1,"every copy keeps her alive: "+JSON.stringify(report.copies));
 
-  // Each player's own damage: the host takes 30% of her bar, the member 20%.
-  await run(host,()=>{const m=window.__wbParty.maya();m.hp-=m.maxHp*.3;});
-  await run(mate,()=>{const m=window.__wbParty.maya();m.hp-=m.maxHp*.2;});
+  // Each player's own damage: the host takes 300 points off his bar of 2000, the member 200.
+  await run(host,()=>{const m=window.__wbParty.maya();m.hp-=m.maxHp*.15;});
+  await run(mate,()=>{const m=window.__wbParty.maya();m.hp-=m.maxHp*.1;});
   const name={[host.name]:"host",[mate.name]:"mate"};
   const points=()=>Object.fromEntries((boss.view().event.top??[]).map(row=>[name[row.name],row.points]));
   for(let i=0;i<80&&!(points().host>=290&&points().mate>=190);i++)await new Promise(r=>setTimeout(r,250));
@@ -180,7 +180,7 @@ try{
   // each of the two gets half of the burrow bonus.
   const before=await Promise.all([host,mate].map(p=>run(p,()=>window.__wbParty.run().earned)));
   // Emptying it is also the host's own damage: what was left of her bar.
-  const rest=await run(host,()=>{const m=window.__wbParty.maya();return (m.hp-1)/m.maxHp*1000;});
+  const rest=await run(host,()=>{const m=window.__wbParty.maya();return (m.hp-1)/m.maxHp*2000;});
   await run(host,()=>{const m=window.__wbParty.maya();m.hp=0;});
   await mate.page.waitForFunction(()=>{const m=window.__wbParty.maya();return m&&m.hp>m.maxHp*.9;},null,{timeout:15000});
   await new Promise(r=>setTimeout(r,500));
@@ -203,9 +203,9 @@ try{
     const first=samples.filter(row=>row.name===p.name);
     const damage=first.reduce((sum,row)=>sum+row.damage,0);
     const rawShare=damage/report.copies[0].maxHp;
-    assert.ok(Math.abs(rawShare - (p === host ? .8 : .2)) < .02, "each client reports only their own HP damage");
+    assert.ok(Math.abs(rawShare - (p === host ? .9 : .1)) < .02, "each client reports only their own HP damage");
     const points=first.reduce((sum,row)=>sum+row.points,0);
-    assert.ok(Math.abs(points-rawShare*1000-100)<.01,"each member's half bonus adds points but no damage");
+    assert.ok(Math.abs(points-rawShare*2000-100)<.01,"each member's half bonus adds points but no damage");
   }
   await mate.page.screenshot({path:fileURLToPath(new URL("member-result.png",results))});
 
