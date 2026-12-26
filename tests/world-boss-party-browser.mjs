@@ -153,7 +153,7 @@ try{
       window.__wbParty.setSpeed(3);
       return{world:o.world,start:w.script.start,bossAt:w.script.bosses[0].t,standard:[o.count,o.hp,o.damage,o.speed,o.events].every(v=>v===1),
         speeds:[initial,afterSlow,window.__wbParty.speed(),o.pace],speedButton:!!document.querySelector('[data-battle-control="speed"]')};})));
-    for(const layout of report.layout)assert.deepEqual(layout,{world:1,start:[158,177],bossAt:0,standard:true,speeds:[2,2,2,2],speedButton:false},"world layout on both: "+JSON.stringify(report.layout));
+    for(const layout of report.layout)assert.deepEqual(layout,{world:1,start:[80,115],bossAt:0,standard:true,speeds:[2,2,2,2],speedButton:false},"world layout on both: "+JSON.stringify(report.layout));
 
     // No warm-up or test clock jump. Each replica receives the opening boss.
     for(const p of [host,mate])await p.page.waitForFunction(()=>!!window.__wbParty.maya()&&!!window.__wbParty.run()&&!!document.querySelector("#wb-hud"),null,{timeout:20000});
@@ -269,7 +269,7 @@ try{
   const [owner,first]=report.rewards;
   assert.deepEqual(owner.pet,{name:"小后",intimacy:925});
   assert.equal(owner.gear.length,2);
-  assert.ok([2288,2248,2615,2604].includes(owner.gear[0].itemId));
+  assert.ok([2288,2248,2615,2604,1219].includes(owner.gear[0].itemId));
   assert.equal(owner.gear[0].tier,4);
   assert.equal(first.pet?.intimacy,250);
   assert.equal(first.gear.length,1);

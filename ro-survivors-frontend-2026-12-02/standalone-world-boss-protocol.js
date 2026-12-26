@@ -71,6 +71,7 @@ export const BOSSES = Object.freeze({
     Object.freeze({ id: 2248, weight: 3 }), // Western Grace
     Object.freeze({ id: 2615, weight: 3 }), // Safety Ring
     Object.freeze({ id: 2604, weight: 3 }), // Glove
+    Object.freeze({ id: 1219, weight: 2 }), // Gladius: rarer, as not every class can use it
   ]) }),
 });
 export const bossOf = mode => BOSSES[BOSS_MODES[mode].boss];
