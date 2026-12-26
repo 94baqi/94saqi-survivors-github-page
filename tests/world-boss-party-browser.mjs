@@ -17,6 +17,7 @@ import {createWorldBoss} from "../server/world-boss.mjs";
 import {createTownChatRelay} from "../server/town-chat-relay.mjs";
 import {createChatIdentity} from "../ro-survivors-frontend-2026-12-02/standalone-town-chat-protocol.js";
 import {townRealtimeFixture} from "./fixtures/town-realtime.mjs";
+import {observeMvpCues} from "./fixtures/mvp-cues.mjs";
 
 const root=new URL("../",import.meta.url),results=new URL("../test-results/world-boss-party/",import.meta.url);
 await mkdir(results,{recursive:true});
@@ -50,18 +51,7 @@ const chatRelay=await createTownChatRelay({config:town,identity:relayIdentity,he
 const hook=`
 window.__wbParty={
  world:()=>W,run:()=>currentWorldBossRun(),speed:()=>qc,setSpeed:oW,
- watchMvp(){
-   const counts=this.mvp={badges:0,sounds:0};
-   const layer=W.numberLayer, add=layer.addChild.bind(layer), play=H.play.bind(H);
-   layer.addChild=(...views)=>{
-     if(views.some(view=>view.label==="MVP"))counts.badges++;
-     return add(...views);
-   };
-   H.play=(id,...args)=>{
-     if(id==="mvp")counts.sounds++;
-     return play(id,...args);
-   };
- },
+ watchMvp(){this.mvp=(${observeMvpCues})(W,H);},
  ownMaya(){ww({pets:{phreeoni:{intimacy:925,name:"小后"}}});},
  cards(){return Pt().cards[4121]??0;},
  rewards(){return {pet:Bc().pets.phreeoni,gear:st(Ht.id).inventory.filter(item=>item.src==="phreeoni")};},
