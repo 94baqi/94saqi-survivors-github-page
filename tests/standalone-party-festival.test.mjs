@@ -113,6 +113,35 @@ test("an MVP defeat cues one badge and sound even when the party echoes the kill
   }
 });
 
+test("world boss MVP waits for a private last hit and never plays for a bystander",t=>{
+  const play=t.mock.method(native.H,"play");
+  for(const mode of ["world","dungeon"])for(const won of [false,true]) {
+    const {game,enemy}=fixture(),boss=enemy(mode==="world"?"maya":"phreeoni");
+    const restart=t.mock.fn(),shake=t.mock.fn();
+    game.mvpBadge={restart,update(){return false;}};
+    game.shake=shake;
+    const hunt=game.wbRun={mode,over:()=>null,landedLastHit:false};
+    game.netKill(boss);
+    play.mock.resetCalls();
+    game.renderMvp(.05);
+    if(mode==="world"){
+      assert.equal(restart.mock.callCount(),0);
+      assert.equal(play.mock.callCount(),0);
+    }
+    hunt.over=()=>"defeated";
+    hunt.landedLastHit=won;
+    game.renderMvp(.05);
+    game.netKill(boss);
+    game.renderMvp(.05);
+    const show=mode==="dungeon"||won;
+    assert.equal(game.bossKills,1);
+    assert.equal(game.mvpPending,false);
+    assert.equal(restart.mock.callCount(),Number(show));
+    assert.equal(shake.mock.callCount(),Number(show));
+    assert.deepEqual(play.mock.calls.map(c=>c.arguments[0]),show?["mvp"]:[]);
+  }
+});
+
 test("the paired festival bosses award one ball only after both deaths",()=>{
   const f=fixture(),a=f.enemy("rice_cake_boy","pair"),b=f.enemy("spring_rabbit","pair");
   f.game.netKill(a);assert.deepEqual(balls(f.game),[]);

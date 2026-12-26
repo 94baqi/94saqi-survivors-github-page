@@ -3354,6 +3354,13 @@ tick(e){var t;hm(this.runCtx);const pyramidX=this.player.x,pyramidY=this.player.
     // The loot reveal or level picker can open on the very same simulation tick.
     const covered = this.state === "reveal" || this.state === "levelup" || this.state === "paused" || this.state === "partywait";
     if (this.mvpPending && !covered) {
+      // A replicated death can precede our private damage receipt. Only the
+      // winner gets the shared hunt's badge, sound and camera shake.
+      const hunt = this.wbRun;
+      if (hunt && hunt.mode !== "dungeon" && !hunt.landedLastHit) {
+        if (hunt.over() || hunt.finished || hunt.closed) this.mvpPending = false;
+        return;
+      }
       this.mvpPending = false;
       if (this.player.dead) return;
       this.mvpBadge ??= createMvpBadge(this, skillFX);
