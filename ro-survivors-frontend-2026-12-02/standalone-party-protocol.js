@@ -59,6 +59,8 @@ export function validatePartyProfile(value) {
   }
   for (const key of ["headTop","headMid","headLow","weapon","shield","offhand","cart"]) {
     const id = look.equip?.[key];
+    // The Sun God Helm is a server-issued overlay, never ordinary headgear.
+    if (id === 5022) continue;
     if (id === undefined) continue;
     if (!Number.isSafeInteger(id) || id < (key === "cart" ? 0 : 1) || id > 9999999) return null;
     result.look.equip[key] = id;

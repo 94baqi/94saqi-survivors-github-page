@@ -5,6 +5,7 @@ setEmblemTranslator(uiText);
 // Guild data lives in the signed-in account service, never the local save.
 // Town advertises invite availability separately from the guild nameplate.
 export let guildService, guildArtifactRules;
+export function requestBattlePass(){return guildService?.battlePass();}
 
 const errors = {
   denied:"你沒有這項權限。", changed:"會籍或邀請已變更，請確認最新名單。",
@@ -896,7 +897,7 @@ export function installGuilds({getClient, getPublicClient, getOwner, whispers, r
     const leader=g.rank===0;
     const list=el("div",null,"guild-artifacts");
     list.append(el("p","免費租用 2 小時，每人限一件。到期或離會自動歸還，會長可隨時收回。"),
-      el("small","五種裝備都可重複鍛造、多人同時租用。南門所有玩家都看得到外觀，只有租用者在一般單人和組隊遠征中享有加成。"));
+      el("small",uiText("五種裝備都可重複鍛造、多人同時租用。南門所有玩家都看得到外觀，租用者在一般單人、組隊遠征、公會戰和 PK 場享有加成，公平 PvP 只顯示外觀。")));
     const time=new Intl.DateTimeFormat("zh-TW",{timeZone:"Asia/Taipei",hourCycle:"h23",hour:"2-digit",minute:"2-digit"});
     const prices=Object.values(recipes);
     const common=pool.filter(({id})=>prices.length && prices[0][id] &&
@@ -1225,6 +1226,16 @@ export function installGuilds({getClient, getPublicClient, getOwner, whispers, r
   }
   guildService = {
     currentArtifact:()=>rental?.current(),
+    // The socket needs a fresh, opaque, one-use pass. Never send an account
+    // token, a guild membership ID, or a client-selected artifact.
+    async battlePass() {
+      const member=guild()?.member_id;
+      if(!member||!ready())return;
+      try {
+        const pass=await rpc("ro_guild_war_pass");
+        if(member===guild()?.member_id&&ready())return pass;
+      }catch { /* Guests and unverified accounts play without a rental. */ }
+    },
     readingChanged() {
       watch();
       if (town?.readingGuild()) void load();

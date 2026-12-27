@@ -39,6 +39,7 @@ export function guildDatabase(accounts,channels,reviewer,warAdmin) {
     pg("","-f","server/guild-rename.sql");
     pg("","-f","server/guild-admin-overview.sql");
     pg("","-f","server/guild-artifact-chest.sql");
+    pg("","-f","server/guild-battle-artifacts.sql");
     pg("","-f","tests/fixtures/guild-artifact-ledger.sql");
     pg("","-f","tests/guilds.sql");
     pg("","-f","tests/guild-directory.sql");

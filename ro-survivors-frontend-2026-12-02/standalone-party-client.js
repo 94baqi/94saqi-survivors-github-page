@@ -203,6 +203,12 @@ export async function openParty({serverUrl,profile,code=null,trip=PARTY_DEFAULT_
         // Before the room update: a member at the gate reports being back from any older hunt.
         if(message.hunt){room=message.room;hunted(message.hunt);}
         update(message.room);status("online");
+        if(message.battlePass && room.mode==="pvp" && room.pvpRules==="fair"){
+          const current=socket;
+          void import("./standalone-guilds.js").then(m=>m.requestBattlePass()).then(token=>{
+            if(token&&current===socket&&online())raw({t:"battlePass",token});
+          }).catch(()=>{});
+        }
         reportsAway=message.away===true;if(documentImpl?.visibilityState==="hidden")reportAway();
         if(callbacks&&room.phase!=="lobby")raw({t:"runReady"});
         else if(!callbacks&&afterRun&&room.phase==="finished")raw({t:"lobby"});
