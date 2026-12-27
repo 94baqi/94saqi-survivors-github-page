@@ -148,6 +148,7 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
   }
 
   function preload(id) {
+    if (quality() === "off") return;
     const spec = resolve(id);
     if (!spec) return;
     return Promise.all([spec.name, spec.bottom, spec.second, spec.caster, spec.field,
@@ -448,6 +449,7 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
   }
 
   function volley(game, x, y, angle, reach, half, makeArrow) {
+    if (quality() === "off") return;
     const count = quality() === "low" ? 5 : 9;
     for (let i=0; i<count; i++) {
       const direction = angle + half*(2*i/(count-1)-1);

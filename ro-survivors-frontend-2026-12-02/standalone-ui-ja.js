@@ -1,6 +1,10 @@
 // Japanese interface text, keyed by the source string passed to uiText().
 // Loaded by standalone-ui-text.js when this language is selected.
 export default {
+  "略過動畫": "演出をスキップ",
+  "神器材料寶箱": "神器素材の宝箱",
+  "已開啟 {0} 箱，材料已存入公會。": "宝箱を{0}個開けました。素材はギルドに保管されました。",
+  "本次獲得 {0}。": "獲得した素材：{0}。",
   "反射傷害": "反射ダメージ",
   "」？": "」",
   "」。": "」",

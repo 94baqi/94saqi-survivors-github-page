@@ -1,6 +1,10 @@
 // Brazilian Portuguese interface text, keyed by the source string passed to uiText().
 // Loaded by standalone-ui-text.js when this language is selected.
 export default {
+  "略過動畫": "Pular animação",
+  "神器材料寶箱": "Baú de materiais de artefatos",
+  "已開啟 {0} 箱，材料已存入公會。": "Baús abertos ×{0}. Os materiais foram guardados na guilda.",
+  "本次獲得 {0}。": "Você recebeu {0}.",
   "反射傷害": "Dano refletido",
   // Guilds
   "」？": "”?",

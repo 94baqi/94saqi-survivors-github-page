@@ -1,6 +1,10 @@
 // English interface text, keyed by the source string passed to uiText().
 // Loaded by standalone-ui-text.js when this language is selected.
 export default {
+  "略過動畫": "Skip animation",
+  "神器材料寶箱": "Artifact Material Chest",
+  "已開啟 {0} 箱，材料已存入公會。": "Opened {0} chest(s). Materials are in guild storage.",
+  "本次獲得 {0}。": "Received {0}.",
   "反射傷害": "Reflected damage",
   "」？": "”?",
   "」。": "”.",

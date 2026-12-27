@@ -424,6 +424,8 @@ insert into ro_guard.guild_emblem_reviewers(owner_id) values (:'reviewer'::uuid)
 
 `ro_guild_snapshot` 回傳的 `guild.artifact_chest` 包含價格、獎池、保底進度、庫存及最近 5 筆紀錄。`ro_guild_action('artifact_chest', …)` 接收本次會籍 `member_id`、箱數 `count`（1 或 10）、畫面單價 `cost` 與已開箱總數 `opened`。服務鎖定同一筆公會資料，核對會長、單價與開箱總數後才抽取、扣款並寫入紀錄。兩個分頁同時確認或重送舊請求時，只有第一筆會成交。未收到結果時請重新讀取公會快照查核。
 
+**開箱公告。** 帳號資料庫套用 [chat-history.sql](chat-history.sql) 與 [guild-artifact-chest.sql](guild-artifact-chest.sql) 後，執行 [guild-chest-announcement.sql](guild-chest-announcement.sql)。可重複執行，不補發舊紀錄。每次新增開箱紀錄時，同一筆交易會寫入一則公會訊息，十連按獎池順序合計材料數量。公告沿用入會時間限制與最近 100 則公會訊息上限。開箱原有的私有通知會讓在線會員重新讀取公會資料，通知本身不含玩家 ID 或材料。只更新公告時無須重啟戰鬥服或發布主站。
+
 **鍛造及租借。** 同一支 `ro_guild_action` 處理下列操作，均需傳入 `member_id` 和 `item`。資料庫先鎖定公會，再核對會籍和權限。
 
 | 操作 | 參數 | 權限與效果 |

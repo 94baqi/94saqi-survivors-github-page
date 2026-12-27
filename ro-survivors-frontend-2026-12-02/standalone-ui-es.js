@@ -1,6 +1,10 @@
 // Spanish interface text, keyed by the source string passed to uiText().
 // Loaded by standalone-ui-text.js when this language is selected.
 export default {
+  "略過動畫": "Omitir animación",
+  "神器材料寶箱": "Cofre de materiales de artefactos",
+  "已開啟 {0} 箱，材料已存入公會。": "Cofres abiertos ×{0}. Los materiales se guardaron en el gremio.",
+  "本次獲得 {0}。": "Has obtenido {0}.",
   "反射傷害": "Daño reflejado",
   "」？": "”?",
   "」。": "”.",
