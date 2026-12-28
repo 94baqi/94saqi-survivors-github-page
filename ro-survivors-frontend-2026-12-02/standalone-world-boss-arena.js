@@ -15,7 +15,7 @@ const STALE_MS = 5000, ACTS_MS = 200, PICK_MS = 500, TREMOR_VIEW = 1000, MAYA_NI
 // How long to wait for the event's own result before giving up on a closed map.
 const GIVE_UP_MS = 15000;
 // After these the service would only refuse again.
-const FINAL = new Set(["replaced", "version", "closed", "ended", "full", "unauthorized", "bad_request"]);
+const FINAL = new Set(["battle_expired", "replaced", "version", "closed", "ended", "full", "unauthorized", "bad_request"]);
 
 export function worldBossArenaUrl(endpoint) {
   try {
@@ -104,7 +104,7 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, party 
     try { socket = new WebSocketImpl(url); } catch { return again(); }
     ws = socket;
     socket.binaryType = "arraybuffer";
-    socket.onopen = () => socket.send(JSON.stringify({ t: "hello", v: ARENA_PROTOCOL, kind: "anon", id: run.pid, profile: { name: arenaName(run.name), look }, ...party ? { party } : {} }));
+    socket.onopen = () => socket.send(JSON.stringify({ t: "hello", v: ARENA_PROTOCOL, kind: "anon", id: run.pid, entry:run.entry, profile: { name: arenaName(run.name), look }, ...party ? { party } : {} }));
     socket.onmessage = event => {
       if (ws !== socket || destroyed) return;
       if (typeof event.data !== "string") { const next = decodeArenaFrame(event.data); if (next) receiveFrame(next); return; }
@@ -114,7 +114,7 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, party 
     socket.onclose = event => {
       if (ws !== socket) return;
       ws = null; me = null; frame = null; clear();
-      if (FINAL.has(event.reason)) { final = event.reason; closedAt = clock(); }
+      if (FINAL.has(event.reason)) { final = event.reason==="battle_expired" ? "replaced" : event.reason; closedAt = clock(); }
       again();
     };
   }

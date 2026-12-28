@@ -450,6 +450,21 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
       ...event.lastHit ? { lastHitReward: event.lastHit.reward } : {} };
   }
 
+  // Eligibility for the personal participation drop. An active, verified
+  // entry may contribute only support, so zero damage remains eligible.
+  function claimParticipation({key,run,eventId,claimId}, at=now()) {
+    tick(at);
+    if(event?.result!=="defeated"||event.id!==eventId||!event.prizes)return {status:"ineligible"};
+    const owner=resolve(key);
+    const receipts=event.participation??=[];
+    const prior=receipts.find(row=>resolve(row.key)===owner);
+    if(prior)return {status:prior.run===run&&prior.claimId===claimId?"replayed":"claimed"};
+    receipts.push({key:owner,run,claimId});
+    dirty=true;
+    try{saveSnapshot();}catch{receipts.pop();return {status:"unavailable"};}
+    return {status:"granted"};
+  }
+
   // Keep check, draw and snapshot synchronous. Only retries of the original
   // settlement can recover its receipt. Public views never include it.
   function claimRankReward({ key, run, eventId, claimId }, at = now()) {
@@ -500,5 +515,5 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
     return true;
   }
 
-  return { mode, manage, view, report, claimRankReward, link, tick, save, subscribe, history, registerRun, get pool() { return pool; }, get strength() { return strengthOf(ctl.rules); } };
+  return { mode, manage, view, report, claimRankReward, claimParticipation, link, tick, save, subscribe, history, registerRun, get defeated() { return event?.result === "defeated"; }, get pool() { return pool; }, get strength() { return strengthOf(ctl.rules); } };
 }

@@ -367,9 +367,9 @@ export function createWorldBossArena({ worldBoss, now = Date.now, random = Math.
     unused(token) { const ticket = tickets.get(token); return !!ticket && !ticket.used && ticket.until > now(); },
     // token: this member's ticket from reserve(). An unknown one (the service was
     // restarted, or the ticket is from an earlier event) joins like anyone else.
-    join({ key, profile, send, close, token = null }) {
+    join({ key, profile, send, close, token = null, eventId = null }) {
       const { active, id } = event(true);
-      if (!active) return { error: "closed" };
+      if (!active || eventId && id !== eventId) return { error: "closed" };
       seats.get(key)?.close("replaced");
       const known = tickets.get(token), ticket = known?.party.event === id ? known : null;
       ticket?.player?.close("replaced");
@@ -409,7 +409,7 @@ export function createWorldBossArena({ worldBoss, now = Date.now, random = Math.
   };
 }
 
-export function mountWorldBossArena(arena, { identity, allowedOrigin, limited, clientAddress, joinsPerMinute = 240 }) {
+export function mountWorldBossArena(arena, { entry, identity, allowedOrigin, limited, clientAddress, joinsPerMinute = 240 }) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 4096, perMessageDeflate: false });
   const ticker = setInterval(() => arena.tick(), ARENA_TICK_MS);
   ticker.unref();
@@ -461,7 +461,10 @@ export function mountWorldBossArena(arena, { identity, allowedOrigin, limited, c
         if (!key) return dismiss("unauthorized");
         if (ws.readyState !== WebSocket.OPEN) return;
         clearTimeout(timer);
-        const result = arena.join({ key, profile, token: typeof message.party === "string" ? message.party : null,
+        const denied = entry?.attach(ws,message.entry,"world",clientAddress(request),who.id);
+        if (denied) return dismiss(denied);
+        const result = arena.join({ key, profile, eventId:entry?.lookup(message.entry,"world",clientAddress(request))?.eventId,
+          token: typeof message.party === "string" ? message.party : null,
           send(data) {
             if (ws.readyState !== WebSocket.OPEN) return;
             // A stalled connection must not pile up frames. It can rejoin.
@@ -470,6 +473,7 @@ export function mountWorldBossArena(arena, { identity, allowedOrigin, limited, c
           },
           close(reason) { leave(); dismiss(reason); } });
         if (result.error) return dismiss(result.error);
+        entry?.joined(message.entry);
         player = result.player;
       }, () => dismiss("unauthorized"));
     });
