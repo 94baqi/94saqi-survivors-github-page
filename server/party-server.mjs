@@ -16,7 +16,7 @@ import { pkPower } from "../ro-survivors-frontend-2026-12-02/extensions/pk-arena
 import { ARENA_CAP } from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-arena-protocol.js";
 import {createWorldBoss} from "./world-boss.mjs";
 import { NAMES as ITEM_NAMES } from "./pk-arena-data.mjs";
-import {BOSS_MODES,validWorldBossRequest,validWorldBossRankClaim,WORLD_BOSS_STREAM_SECS} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
+import {BOSSES,validWorldBossRequest,validWorldBossRankClaim,WORLD_BOSS_STREAM_SECS} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
@@ -68,8 +68,9 @@ export function createPartyServer({battleEntry=null,guildWar=null,artifactServic
   const protection = entry ? {battleEntry:{accounts:entry.accountsEnabled}} : {};
   function currentEvent(mode) {
     const boss = mode==="world" ? sharedBoss : worldBoss;
-    const view = boss?.view(null,undefined,BOSS_MODES[mode].boss);
-    return view?.active ? view.event.id : null;
+    // A restored hunt keeps its original boss until the next event.
+    const view = boss?.view();
+    return view?.active ? view.event : null;
   }
   const clientAddress = partyClientAddress(trustedProxies,log);
   const allowedOrigin = origin => listed(origin) || allowLocal && /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/.test(origin ?? "");
@@ -463,7 +464,7 @@ export function createPartyServer({battleEntry=null,guildWar=null,artifactServic
         if(entry&&(claim||ask.run||value.trackRun||value.liveRun||value.entry)){
           const mode=hunt.path==="/world-boss"?"dungeon":"world";
           const ip=clientAddress(request);
-          if(!entry.report(value,mode,ip,{final:boss.defeated,claim})){
+          if(!entry.report(value,mode,ip,{final:boss.defeated,claim,boss:ask.boss})){
             // A shared map may be reconnecting. Keep the original unsent batch
             // for retry, but never count damage while its transport is absent.
             const seat=entry.lookup(value.entry,mode,ip);
@@ -724,7 +725,7 @@ export function createPartyServer({battleEntry=null,guildWar=null,artifactServic
       }else if(packet.t==="ready"){
         if(entry&&room.trip.stage===PARTY_WORLD_BOSS_STAGE&&packet.ready===true){
           const seat=entry.lookup(packet.entry,"dungeon",ip);
-          if(!seat||seat.eventId!==currentEvent("dungeon"))return reject("battle_expired");
+          if(!seat||seat.eventId!==currentEvent("dungeon")?.id)return reject("battle_expired");
           if(seat.member&&seat.member!==member.token)return reject("battle_device");
           seat.member=member.token;
           member.dungeon={entry:seat.token,run:seat.run,eventId:seat.eventId,pid:seat.pid};
@@ -737,13 +738,14 @@ export function createPartyServer({battleEntry=null,guildWar=null,artifactServic
         if(member.mid!==room.leader)return reject("leader_only");
         if(room.mode!=="pvp"&&room.members.size>partyTripLimit(room.trip))return reject("party_too_large");
         // The shared pool can close while the party readies up or between runs.
-        if(room.trip.stage===PARTY_WORLD_BOSS_STAGE&&!worldBoss?.view(null,undefined,BOSS_MODES.dungeon.boss).active)return reject("world_boss_closed");
+        const dungeon=room.trip.stage===PARTY_WORLD_BOSS_STAGE?currentEvent("dungeon"):null;
+        if(room.trip.stage===PARTY_WORLD_BOSS_STAGE&&BOSSES[dungeon?.boss]?.stage!==room.trip.stage)return reject("world_boss_closed");
         const ground=grounds[room.trip.stage];
         if(ground&&!ground.open())return reject(ground.error+"closed");
         if((room.mode==="pvp"&&(room.members.size!==pvpRoomLimit(room)||[0,1].some(team=>[...room.members.values()].filter(m=>m.team===team).length!==pvpTeamSize(room)))) ||
            room.members.size<partyRoomMinimum(room) || [...room.members.values()].some(other=>!other.ready || !live(other)))return reject("not_ready");
-        if(entry&&room.trip.stage===PARTY_WORLD_BOSS_STAGE){
-          const eventId=currentEvent("dungeon");
+        if(entry&&dungeon){
+          const eventId=dungeon.id;
           for(const other of room.members.values()){
             const seat=entry.lookup(other.dungeon?.entry,"dungeon",other.ws?.entryIp);
             if(!seat||seat.eventId!==eventId||seat.member!==other.token){

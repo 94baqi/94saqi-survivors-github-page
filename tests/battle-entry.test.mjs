@@ -2,7 +2,11 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {EventEmitter,once} from "node:events";
 import {randomUUID} from "node:crypto";
+import {mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 import {WebSocket} from "ws";
+import {BOSS_MODES} from "../ro-survivors-frontend-2026-12-02/standalone-world-boss-protocol.js";
 import {battleEntryFromEnv,createBattleEntry} from "../server/battle-entry.mjs";
 import {createPartyServer} from "../server/party-server.mjs";
 import {createWorldBoss} from "../server/world-boss.mjs";
@@ -73,18 +77,31 @@ test("production defaults to admission checks and rejects partial verification s
   assert.throws(()=>battleEntryFromEnv({...production,GUILD_WAR_PUBLIC_KEY:"bad"}),/account/);
 });
 
-async function service(t) {
-  let time=Date.UTC(2026,11,11,4,5);
+async function service(t,rotation=null) {
+  let time=rotation ? Date.UTC(2026,11,11,5,BOSS_MODES[rotation.mode].startMinute)-5000 : Date.UTC(2026,11,11,4,5);
   const now=()=>time;
   const account=randomUUID(), valid=randomUUID(), passes=new Set();
-  const worldBoss=createWorldBoss({now,mode:"dungeon",times:"always",minutes:60,firstPool:100});
-  const sharedBoss=createWorldBoss({now,mode:"world",times:"always",minutes:60});
+  let dir;
+  function hunt(mode) {
+    const options={now,mode,times:"always",minutes:60,firstPool:100};
+    if(rotation?.mode!==mode)return createWorldBoss(options);
+    // A service update restores the previous boss five seconds before rollover.
+    dir=mkdtempSync(join(tmpdir(),"battle-rotation-"));
+    options.file=join(dir,"hunt.json");
+    const first=createWorldBoss(options);
+    first.view();first.save();
+    const saved=JSON.parse(readFileSync(options.file));
+    saved.event.boss=rotation.previous;
+    writeFileSync(options.file,JSON.stringify(saved));
+    return createWorldBoss(options);
+  }
+  const worldBoss=hunt("dungeon"), sharedBoss=hunt("world");
   const pkArena=createPkArena({now});
   const app=createPartyServer({worldBoss,sharedBoss,sharedBossArena:createWorldBossArena({worldBoss:sharedBoss}),
     pkArena,rateNow:now,battleEntry:{redeem:async pass=>pass===valid?account:null},
     guildWar:{arena:createGuildWar({now:()=>1000}),redeem:async token=>passes.delete(token)?{seat:"war-seat",guild:"guild",name:"Guild",emblem:1,entry_seat:account}:null}});
   const url=await app.listen(), sockets=[];
-  t.after(async()=>{for(const ws of sockets)ws.terminate();await app.close();});
+  t.after(async()=>{for(const ws of sockets)ws.terminate();await app.close();if(dir)rmSync(dir,{recursive:true,force:true});});
   async function post(path,data) {
     const res=await fetch(url+"/"+path,{method:"POST",headers:{"content-type":"application/json",origin:host},body:JSON.stringify(data)});
     return res.json();
@@ -101,6 +118,37 @@ async function service(t) {
     device:async()=>(await post("battle-entry",{action:"device"})).device,
     enter:async(device,mode,letter,pass)=>post("battle-entry",{...candidate(device,mode,letter),pass})};
 }
+
+for (const mode of ["world","dungeon"]) test(mode+" admission follows the live boss across a rotation",async t=>{
+  const {boss:next,path}=BOSS_MODES[mode], previous=BOSS_MODES[mode==="world"?"dungeon":"world"].boss;
+  const {post,enter,device,open,advance}=await service(t,{mode,previous});
+  const d=await device(), join=boss=>post("battle-entry",{...candidate(d,mode),boss});
+  assert.equal((await join(next)).error,"battle_closed");
+  const old=await join(previous);
+  assert.ok(old.entry);
+  assert.equal((await enter(d,"pk")).error,"battle_device");
+  if(mode==="world"){
+    const hello={t:"hello",v:ARENA_PROTOCOL,kind:"anon",id:old.pid,profile,entry:old.entry};
+    assert.equal((await open(path,hello)).reply.t,"welcome");
+  }
+  const hit={kind:"anon",id:old.pid,entry:old.entry,eventId:old.eventId,run:old.run,seq:1,points:20,name:profile.name,job:"knight",boss:previous};
+  assert.equal((await post(path,{...hit,boss:next})).error,"battle_expired");
+  assert.equal((await post(path,hit)).report.accepted,20);
+  advance(7000);
+  // The previous admission is still inside the disconnect grace period.
+  const other=await device();
+  const request={...candidate(other,mode,"b"),boss:next};
+  assert.equal((await post("battle-entry",{...request,boss:previous})).error,"battle_closed");
+  assert.equal((await post("battle-entry",{...request,eventId:old.eventId})).error,"battle_closed");
+  const fresh=await post("battle-entry",request);
+  assert.ok(fresh.entry);
+  assert.notEqual(fresh.eventId,old.eventId);
+  assert.equal((await post(path,{...hit,seq:2,boss:next,eventId:fresh.eventId})).error,"battle_expired");
+  assert.equal((await post(path+"/participation",{...hit,eventId:fresh.eventId,claimId:"a".repeat(24)})).error,"battle_expired");
+  const state=await post(path,{kind:"anon",id:fresh.pid,boss:next});
+  assert.equal(state.event.boss,next);
+  assert.equal(state.event.players,0);
+});
 
 test("guest Phreeoni reports, participation and rank are bound to one entry, mode, event and run",async t=>{
   const {url,post,device,enter}=await service(t);

@@ -357,7 +357,8 @@ export function createWorldBoss({ now = Date.now, times = WORLD_BOSS_DEFAULT_TIM
   // plays: the boss in the caller's game. A hunt for another one is not open to
   // them: after a change of boss an old page waits instead of fighting for nothing,
   // and a new page waits for the last hunt of the old boss to end.
-  function view(key = null, at = now(), plays = event?.boss) {
+  function view(key = null, at = now(), plays) {
+    // A tick can open a different boss. Resolve the default after the rollover.
     tick(at);
     plays ??= event?.boss;
     const scheduleChanges=[],next=forecast(at,scheduleChanges);

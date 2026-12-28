@@ -1,3 +1,4 @@
+import { BOSS_MODES } from "./standalone-world-boss-protocol.js";
 import { uiText } from "./standalone-ui-text.js";
 
 // The signed random device code is shared by guest and account tabs of one
@@ -76,7 +77,7 @@ export async function enterBattle(base, mode, config, eventId) {
     const fingerprint = await similarity();
     for (let i=0; i<3; i++) {
       const pass = mode!=="guild" && config.accounts ? await (await import("./cloud-save.js")).requestEntryPass() : null;
-      const result = await request(base,{action:"enter",mode,device:code,fingerprint,pass,eventId,proof});
+      const result = await request(base,{action:"enter",mode,boss:BOSS_MODES[mode]?.boss,device:code,fingerprint,pass,eventId,proof});
       if (result.entry) return result;
       if (result.error==="battle_invalid_device" && !i) code=await device(base,code);
       else if (result.error==="battle_verify" && !proof && result.sitekey) proof=await verify(result.sitekey);

@@ -49,8 +49,8 @@ python3 serve_local.py --port 0 --party-server http://127.0.0.1:8787
 
 服務同時執行兩個獨立活動，時段、全服血量、討伐點、排行、獎勵、快照與後台設定都分開：
 
-- **世界王蟻后**　多人同圖。路徑 `/shared-boss`，環境變數 `SHARED_BOSS_*`，快照 `SHARED_BOSS_FILE`（Compose 為 `/data/shared-boss.json`）。
-- **副本王皮里恩**　單人或組隊各自進入副本。路徑 `/world-boss`、環境變數 `WORLD_BOSS_*` 與快照都沿用，升級後紀錄與後台設定不變。
+- **世界王**　多人同圖。路徑 `/shared-boss`，環境變數 `SHARED_BOSS_*`，快照 `SHARED_BOSS_FILE`（Compose 為 `/data/shared-boss.json`）。
+- **副本王**　單人或組隊各自進入副本。路徑 `/world-boss`、環境變數 `WORLD_BOSS_*` 與快照都沿用，升級後紀錄與後台設定不變。
 
 兩個活動各有公開的歷史紀錄，存在快照旁的 `<快照檔名>.history.sqlite`，只收錄已結束的場次，不公開玩家識別碼。備份時要連同快照一起保存。升級前已結束但還沒收錄的最後一場會自動補進去。
 

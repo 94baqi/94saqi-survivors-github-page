@@ -114,12 +114,15 @@ export function createBattleEntry({secret = randomBytes(32), sitekey, verify, re
     if (busy === "battle_verify") { if (!verified) return challenge(); }
     else if (busy) return denied(busy);
     if (seats.size >= 12000) return denied("capacity");
-    const boss = mode === "world" || mode === "dungeon";
-    const eventId = boss ? currentEvent(mode) : null;
-    if (boss && (!eventId || value.eventId && value.eventId !== eventId)) return denied("battle_closed");
+    const hunt = mode === "world" || mode === "dungeon";
+    const event = hunt ? currentEvent(mode) : null;
+    if (hunt && (!event || value.eventId != null && value.eventId !== event.id ||
+        value.boss != null && value.boss !== event.boss)) return denied("battle_closed");
     const token = opaque();
-    const seat = {mode, token, account, device:id, net, fingerprint, until:now()+HOLD, eventId};
-    if (boss) {
+    const seat = {mode, token, account, device:id, net, fingerprint, until:now()+HOLD};
+    if (event) {
+      seat.eventId = event.id;
+      seat.boss = event.boss;
       seat.pid = sign(account ? "account:"+account : "guest:"+id).slice(0,32);
       seat.run = randomBytes(12).toString("hex");
     }
@@ -128,7 +131,7 @@ export function createBattleEntry({secret = randomBytes(32), sitekey, verify, re
     if (account) accounts.set(account,seat);
     if (!networks.has(net)) networks.set(net,new Set());
     networks.get(net).add(seat);
-    return {entry:token, ...boss ? {pid:seat.pid, run:seat.run, eventId} : {}};
+    return {entry:token, ...event ? {pid:seat.pid, run:seat.run, eventId:event.id} : {}};
   }
   // A guild can spend two minutes assembling before requesting its membership
   // passes. Only this waiting connection may turn the reservation into a seat.
@@ -171,9 +174,9 @@ export function createBattleEntry({secret = randomBytes(32), sitekey, verify, re
     const seat = seats.get(token);
     if (seat) seat.joined = true;
   }
-  function report(value, mode, ip, {final = false, claim = false} = {}) {
+  function report(value, mode, ip, {final = false, claim = false, boss} = {}) {
     const seat = lookup(value.entry,mode,ip);
-    if (!seat || seat.pid !== value.id || seat.eventId !== value.eventId ||
+    if (!seat || seat.pid !== value.id || seat.eventId !== value.eventId || (!claim && seat.boss !== boss) ||
         (value.run ?? value.trackRun ?? value.liveRun) !== seat.run ||
         (mode === "world" && (!seat.joined || !seat.socket && !final))) return false;
     if (mode === "dungeon") {
