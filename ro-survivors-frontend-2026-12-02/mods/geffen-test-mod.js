@@ -1,4 +1,4 @@
-/* RO Survivors「密穴測試場」MOD v5（MOD Loader 格式）
+/* RO Survivors「密穴測試場」MOD v7（MOD Loader 格式）
  * 廣場 NPC「密穴測試場」：點擊要輸入密碼 → 設定 → 進入「吉芬地下密穴 2 樓」真正的地圖；選了蛇王則改在「龍之城燈籠祭」。
  * 功能：技能測試場的「寶箱 5 樣(+10)」「開場 15 張升級卡」（選了技能才有）＋怪物種類／數量自選（原始數值或關卡強化數值）；
  *       全數擊敗後自動吸取掉落物並走遊戲正式結算，經驗／裝備／卡片／寶石照正常規則帶出。
@@ -411,15 +411,18 @@ function panel() {
     ".rogt-chart{width:100%;display:block;max-height:150px}.rogt-chart rect{fill:#6f8fd8;stroke:#3a5bb4;stroke-width:1}.rogt-chart text{fill:#6c7896;font-size:8px;text-anchor:middle}" +
     ".rogt-ta{width:100%;box-sizing:border-box;margin-top:8px;padding:8px;border-radius:10px;border:1px solid var(--ro-line);background:#fff;color:var(--ro-text);font:12px/1.5 system-ui,sans-serif;resize:none}.rogt-pw{width:min(360px,94vw)}.rogt-input{width:100%;box-sizing:border-box;padding:9px 11px;border:1px solid var(--ro-line);border-radius:10px;font:inherit;font-size:var(--fs-lg);color:var(--ro-text);background:#fff}.rogt-win .ro-title small{font-weight:600;color:var(--ro-muted);font-size:var(--fs-sm)}.rogt-mons{display:flex;flex-direction:column;gap:5px;max-height:300px;overflow:auto;padding:2px 4px 2px 2px;margin-bottom:6px}.rogt-mon{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:10px;background:#fff;border:1px solid var(--ro-line)}.rogt-mi b{color:var(--ro-blue-3)}.rogt-mi small{display:block;color:var(--ro-muted);font-size:var(--fs-sm)}.rogt-tag{font-style:normal;font-size:11px;font-weight:800;padding:0 6px;border-radius:8px;color:#fff;background:#6f8fd8;margin-left:4px}.rogt-tag.mvp{background:#c0562b}.rogt-cnt{display:flex;align-items:center;gap:3px;flex-shrink:0}.rogt-cnt button{min-width:28px;height:26px;padding:0 5px;border:1px solid var(--ro-line);border-radius:7px;background:linear-gradient(#fff,#e2e8f7);color:var(--ro-blue-3);font:inherit;font-weight:800;cursor:pointer}.rogt-cnt input{width:52px;box-sizing:border-box;padding:3px 4px;text-align:center;border:1px solid var(--ro-line);border-radius:7px;font:inherit;color:var(--ro-text);background:#fff}.rogt-quick{display:flex;align-items:center;gap:8px;margin-bottom:6px}.rogt-quick .ro-btn{margin:0;padding:4px 10px}.rogt-chk{display:flex;align-items:center;gap:6px;color:var(--ro-text);font-size:var(--fs-md);cursor:pointer}.rogt-ok{color:#2e7d32}.rogt-btn{pointer-events:auto;padding:2px 10px;border:1px solid var(--ro-line);border-radius:8px;background:linear-gradient(#fff,#e2e8f7);color:var(--ro-blue-3);font:inherit;font-weight:800;cursor:pointer}.rogt-fl{display:flex;gap:4px;margin:4px 0 6px;flex-wrap:wrap}.rogt-fl .ro-btn{margin:0;padding:3px 10px}.rogt-win .rogt-modes{margin-bottom:8px}.rogt-hud{align-items:center}";
 
+  // 進場鉤子：主支常改這行的空格與結尾符號（逗號／分號），所以用寬鬆比對
+  var HK = cap(/(W\.standaloneParty\s*=\s*localParty)(\s*[,;])/, "進場鉤子");
   var edits = [
     ["async function " + YV + "(a,e,t=" + NR + "(),s=\"prontera\"", "window.__roGTpt=" + PT + ";async function " + YV + "(a,e,t=" + NR + "(),s=\"prontera\""],
-    ["W.standaloneParty=localParty,", "W.standaloneParty=localParty,window.__roGT&&window.__roGT.hook&&window.__roGT.hook(W,a,s," + REFS + "),"],
+    [HK[0], HK[1] + ",window.__roGT&&window.__roGT.hook&&window.__roGT.hook(W,a,s," + REFS + ")" + HK[2]],
     ['ce.addNpc("captain","npc_knight"', '(window.__roGT=window.__roGT||{}).ce=ce,ce.addNpc("gefftest","npc_guard","密穴測試場","與密穴測試場交談",-775,285,3,()=>window.__roGT.open(e,' + REFS + ')),ce.addNpc("captain","npc_knight"']
   ];
   // 測試場戰鬥不寫中途存檔，否則關網頁後會變成「未完成的關卡」，能帶著測試設定接著打正式地圖
-  var SAVE = "W?.guildWar||W?.isSkillTest)return false;";
-  if (main.split(SAVE).length === 2) edits.push([SAVE, "W?.guildWar||W?.isSkillTest||W?.__rogt)return false;"]);
+  // 對不上就直接報錯，不要默默失去保護
+  var SAVE = cap(/function \w+\(\)\{if\(W\?\.raid\|\|[^)]*W\?\.isSkillTest\)return false;/, "中途存檔函式")[0];
+  edits.push([SAVE, SAVE.replace("W?.isSkillTest)", "W?.isSkillTest||W?.__rogt)")]);
   edits.forEach(function (e) { var c = main.split(e[0]).length - 1; if (c !== 1) throw new Error("主程式錨點出現 " + c + " 次（需恰好 1 次）：" + e[0].slice(0, 50)); });
 
-  ROMODS.register({ id: "gefftest", name: "密穴測試場", version: "5", data: { main: edits, css: css, js: "(" + panel.toString() + ")();" } });
+  ROMODS.register({ id: "gefftest", name: "密穴測試場", version: "7", data: { main: edits, css: css, js: "(" + panel.toString() + ")();" } });
 })();
