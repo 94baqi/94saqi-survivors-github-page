@@ -1,4 +1,26 @@
 {
+  "2.15.1": {
+    "en": [
+      "[Change] The cost of a Card Gacha draw has gone from 10 cards to 40 loose cards and 500,000 Kafra Points. Each draw gives you 1 random card.",
+      "[Improvement] Sort cards by quantity, GS for your current class or tier. Use “Fill” to add copies of the same card up to 40 in total. Tap a card image to preview its effects.",
+      "[Improvement] “Exclude MVPs” removes any MVP cards you’ve selected for the draw. You can still draw MVP cards at the same odds."
+    ],
+    "es": [
+      "[Cambio] El coste de cada tirada de la Máquina de cartas pasa de 10 cartas a 40 cartas sueltas y 500.000 puntos Kafra. Recibes 1 carta al azar.",
+      "[Mejora] Ordena las cartas por cantidad, GS de tu clase actual o nivel T. Pulsa «Llenar» para añadir copias de la misma carta hasta llegar a 40. Toca la imagen de una carta para ver sus efectos.",
+      "[Mejora] Al marcar «Excluir MVP», se quitan de la selección las cartas MVP que habías elegido. Puedes seguir obteniendo cartas MVP con la misma probabilidad."
+    ],
+    "pt-BR": [
+      "[Ajuste] O custo de cada sorteio na Máquina de cartas passou de 10 cartas para 40 cartas não equipadas e 500.000 pontos Kafra. Você recebe 1 carta aleatória.",
+      "[Melhoria] Ordene as cartas por quantidade, GS da sua classe atual ou nível T. Toque em “Encher” para adicionar cópias da mesma carta até completar 40. Toque na imagem de uma carta para ver seus efeitos.",
+      "[Melhoria] A opção “Excluir MVP” retira da seleção as cartas MVP que você já escolheu. A chance de ganhar cartas MVP continua a mesma."
+    ],
+    "ja": [
+      "[調整] カードガチャの費用がカード10枚から、装備に挿していないカード40枚と50万カプラポイントに変わりました。ランダムで1枚獲得できます。",
+      "[改善] 所持枚数、現在の職業でのGS、ティアのいずれかでカードを並べ替えられます。「補充」で合計40枚まで同じカードを追加できます。カードの画像をタップすると効果を確認できます。",
+      "[改善] 「MVPを除外」にチェックを入れると、選択済みのMVPカードが投入リストから外れます。MVPカードは引き続き同じ確率で出現します。"
+    ]
+  },
   "2.15.0": {
     "en": [
       "[New] Nameless Island Abbey (Lv 95–99) is a large expedition for 1–5 players with no entry requirements. Explore 3 floors, face the MVP Beelzebub and collect 8 new cards.",
