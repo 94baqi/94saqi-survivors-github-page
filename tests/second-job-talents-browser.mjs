@@ -168,23 +168,97 @@ export async function verifySecondJobTalents(page) {
       check(detecting.timer === 0, "kill order", detecting.timer);
 
       const auto = final("divest_weapon.b");
-      const divest = setup("divest_weapon", auto);
-      const target = spawn();
-      divest.timer = 9;
-      seed(42);
-      for (let i = 0; i < 100 && target.weakUntil <= game.time; i++) {
-        game.damageEnemy(target, 1, { src: game.basicAttack });
+      const loggedBonus = () => game.dmgLog.get("divest_weapon")?.get("Despojo reflejo") ?? 0;
+      const normalDivest = setup("divest_weapon", auto);
+      const ordinary = spawn();
+      normalDivest.update(.01, game);
+      check(ordinary.hp === ordinary.maxHp && ordinary.weak === .35 && normalDivest.timer > 0,
+        "scheduled disarm has no damage", ordinary.hp);
+
+      // The two strongest enemies get the debuff, but the extra hit belongs to
+      // the basic attack's target even when it was not selected for disarming.
+      for (const critical of [false, true]) {
+        const divest = setup("divest_weapon", auto);
+        const target = spawn(), second = spawn(100, 0, 2e6), third = spawn(120, 0, 2e6);
+        divest.timer = 9;
+        game.applyStatus(target, { src: "detecting", mark: .25, markTime: 5 });
+        game.stats.critChance = critical ? .5 : 0;
+        const before = loggedBonus();
+        let hit, lost;
+        seed(42);
+        try {
+          window.__roCritRoll = critical ? 0 : 1;
+          for (let i = 0; i < 100 && second.weakUntil <= game.time; i++) {
+            const hp = target.hp;
+            hit = {};
+            game.damageEnemy(target, 100, { src: game.basicAttack, combo: hit });
+            lost = hp - target.hp;
+          }
+        } finally { delete window.__roCritRoll; }
+        const bonus = Math.round(hit.last * .6);
+        check(hit.crit === critical && lost === hit.last + bonus && loggedBonus() - before === bonus,
+          "60% of resolved basic damage, crit " + critical, [hit.last, hit.crit, lost, loggedBonus() - before]);
+        check(second.weakUntil === game.time + 8 && second.weak === .35 && third.weak === .35 &&
+          target.weakUntil <= game.time && divest.timer === 9 && second.hp === second.maxHp && third.hp === third.maxHp,
+          "extra disarm during cooldown, single bonus hit", [second.weakUntil, third.weak, divest.timer]);
+        const last = loggedBonus();
+        for (let i = 0; i < 50; i++) game.damageEnemy(target, 1, { src: game.basicAttack });
+        check(loggedBonus() === last, "respect auto-cast interval", loggedBonus() - last);
       }
-      check(target.weakUntil === game.time + 8 && target.weak === .35 && divest.timer === 9 &&
-        hits.every(hit => hit.src === game.basicAttack), "extra disarm during cooldown",
-        [target.weakUntil, target.weak, divest.timer]);
+      for (const [rank, src, part] of [[0, game.basicAttack], [1, "back_stab"], [1, game.basicAttack, "splash"]]) {
+        setup("divest_weapon", auto, rank);
+        const target = spawn(), before = loggedBonus();
+        seed(42);
+        for (let i = 0; i < 100; i++) game.damageEnemy(target, 1, {src, part});
+        check(loggedBonus() === before && target.weakUntil <= game.time, "no bonus " + [rank,src,part],
+          [loggedBonus() - before, target.weakUntil]);
+      }
+      setup("divest_weapon", auto);
+      const lone = spawn(80, 0, 150);
+      const beforeKill = loggedBonus(), kills = game.kills;
+      seed(42);
+      for (let i = 0; i < 100 && !lone.dead; i++) {
+        lone.hp = lone.maxHp;
+        game.damageEnemy(lone, 100, { src: game.basicAttack, final: true });
+      }
+      check(lone.dead && game.kills === kills + 1 && loggedBonus() - beforeKill === 60,
+        "100 + 60 can finish the same target exactly once", [lone.hp, game.kills - kills, loggedBonus() - beforeKill]);
+
+      setup("divest_weapon", auto);
+      const inRaid = spawn(), beforeRaid = loggedBonus(), raid = game.raid;
+      try {
+        game.raid = { outgoing: amount => Math.round(amount * .8), damage: amount => amount };
+        seed(42);
+        for (let i = 0; i < 100 && inRaid.weakUntil <= game.time; i++) {
+          game.damageEnemy(inRaid, 100, { src: game.basicAttack, final: true });
+        }
+        check(loggedBonus() - beforeRaid === 48, "raid penalty applies only to the original 80 damage",
+          loggedBonus() - beforeRaid);
+      } finally { game.raid = raid; }
+
+      // Other auto-casts still scale the skill's own damage, not the basic hit.
+      const cross = setup("holy_cross", final("holy_cross.a"));
+      const mob = spawn();
+      cross.fire(game);
+      resolveHits();
+      const full = hits[0]?.raw;
+      hits.length = 0;
+      seed(42);
+      for (let i = 0; i < 100 && !hits.some(hit => hit.src === cross.id); i++) {
+        game.damageEnemy(mob, 1, { src: game.basicAttack });
+        resolveHits();
+      }
+      const triggered = hits.filter(hit => hit.src === cross.id);
+      check(triggered.length === 2 && triggered.every(hit => Math.abs(hit.raw / full - .6) < 1e-6),
+        "holy cross auto-cast keeps its skill multiplier", [full, triggered.map(hit => hit.raw)]);
+
       const original = t.settings.lang;
       try {
         for (const lang of ["zh-TW", "en", "es", "pt-BR", "ja"]) {
           t.settings.lang = lang;
           const text = auto.desc(1);
-          check(text.includes("12%") && !text.includes("60%") && final("holy_cross.a").desc(1).includes("60%") &&
-            (lang !== "zh-TW" || text.includes("額外觸發")), "auto talent description " + lang, text);
+          check(text.includes("12%") && text.includes("60%") && final("holy_cross.a").desc(1).includes("60%") &&
+            (lang !== "zh-TW" || text.includes("該次普攻傷害的 60%")), "auto talent description " + lang, text);
         }
       } finally { t.settings.lang = original; }
       return { checks, failures };
