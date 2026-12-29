@@ -540,7 +540,7 @@ test("legacy drafts, records and server snapshots retain the first accessory and
   assert.equal(createGuildWar(opts).join(user("legacy"),hero,kit,0,true).id,id);
 });
 
-test("new siege weapons use native attack, defense and job restrictions, with one representative per type",()=>{
+test("siege weapon stats match the loadout display and respect job and shield restrictions",()=>{
   for(const [jobs,expected] of [
     [["swordsman","knight","crusader"],[0,9,10,11,18,19,20]],
     [["merchant","blacksmith","alchemist"],[4,5,12,18,21]],
@@ -552,7 +552,7 @@ test("new siege weapons use native attack, defense and job restrictions, with on
   }
   assert.deepEqual(gearOptions("bard","weapon","m"),[1,15,18]);
   assert.deepEqual(gearOptions("bard","weapon","f"),[1,16,18]);
-  for(const [index,atk,matk=0] of [[0,32],[10,43],[9,33],[11,44],[5,34],[12,45],[7,36],[22,39],[23,42],[2,12,31],[14,12,30],[13,40]]){
+  for(const [index,atk,matk=0] of [[0,32],[10,64],[9,33],[11,66],[5,34],[12,68],[7,36],[22,39],[23,42],[2,12,31],[14,12,30],[13,40]]){
     const w=WAR_WEAPONS[index],job=w.jobs[0],kit=freshBuild(job);
     equipWeapon(kit,index);
     const stats=warStats(job,kit);

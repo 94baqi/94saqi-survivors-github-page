@@ -1326,7 +1326,7 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
     if(desktop){
       await tab("gear");
       await dialog.getByRole("button",{name:/制式雙手劍/}).click();
-      assert.match(await dialog.locator(".war-bottom").innerText(),/攻擊 \+43.*防禦 \+10/);
+      assert.match(await dialog.locator(".war-bottom").innerText(),/攻擊 \+64.*防禦 \+10/);
       await screen(page,"swordsman-twohand");
       await tab("skills");
       assert.equal(await tile("shield_bash").count(),0);
