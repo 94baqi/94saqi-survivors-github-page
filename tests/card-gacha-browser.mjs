@@ -42,7 +42,7 @@ try {
         window.dispatchEvent(new Event("ro-local-save-imported"));
       },
       ready: () => ce?.npcs.some(n => n.id === "card-gacha") && gi("lobby-ui") && !gi("loading"),
-      pool: () => cardGachaPool(Zt),
+      pool: async () => (await import("../standalone-card-gacha.js")).cardGachaPool(Zt),
       cardIds: () => Object.values(Zt).map(card => card.id),
       mvpCards: () => Object.values(Zt).filter(card => Xe[card.monster]?.boss === "mvp").map(card => card.id),
       read: () => Lw(xa(Ir)),
@@ -53,6 +53,8 @@ try {
   const shot = name => page.screenshot({path:results+name+".png",animations:"disabled"});
   await page.goto(url,{waitUntil:"domcontentloaded"});
   await ready();
+  assert.equal(await page.evaluate(() => performance.getEntriesByType("resource")
+    .some(entry => entry.name.includes("standalone-card-gacha."))), false, "the title screen skips the machine");
   await page.locator("#sp-play").click();
   await page.locator("#charselect:not(.hidden)").waitFor();
   await page.evaluate(()=>window.gachaTest.make());

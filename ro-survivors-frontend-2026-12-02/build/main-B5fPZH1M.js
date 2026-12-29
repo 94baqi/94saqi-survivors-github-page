@@ -78,7 +78,6 @@ import { FlowField } from "../standalone-flow-field.js";
 import { DARK_SET_CARDS, darkSetText } from "../standalone-glast-heim.js";
 import { createIdlePause } from "../standalone-idle-ticker.js";
 import { createStandaloneCollectionStore, showStandaloneCollection, createStandaloneWikiSection } from "../standalone-content.js";
-import { cardGachaName, cardGachaPool, showCardGacha } from "../standalone-card-gacha.js";
 import { mountBattleControls, mountMinimapToggle, pickSkillDeity, wantsAutoDeity, wantsAutoSell } from "../standalone-battle-controls.js";
 import { mountSkillToggles, skillToggleNote } from "../standalone-skill-toggle.js";
 installPartyPickerTaps();
@@ -5542,40 +5541,18 @@ function openCollection(characterId,onBack) {
   return showStandaloneCollection({characterId,onBack,...collectionAdapters});
 }
 
-function cardGachaService(lobby) {
-  const name = cardGachaName(S);
-  const action = S("Usar la máquina de cartas", "Use Card Gacha", "使用卡片轉蛋機", "Usar máquina de cartas", "カードガチャを使う");
-  function open() {
-    const key = xa(Ir), slot = saveKey(Ir), revision = Qr();
-    showCardGacha({
-      tr: S, showDialog: qe, escape: Tc, cardName: jt, cardImage: menuCard, cardDetails: rd,
-      definitions: Zt, pool: cardGachaPool(Zt),
-      isMvp: id => Xe[Zt[id].monster]?.boss === "mvp",
-      playSound: () => H.ui("ef_coin", .5),
-      readStash: () => ce === lobby && !cloudPlayBlocked && slot === saveKey(Ir) &&
-        key === xa(Ir) && revision === Qr() ? Lw(key) : null,
-      saveStash: stash => jw(key, stash),
-    });
-  }
-  return { id: "card-gacha", sheet: "npc_vending", name, action, open };
-}
-
-function mountCardGacha(lobby) {
-  const { id, sheet, name, action, open } = cardGachaService(lobby);
-  lobby.addNpc(id, sheet, name, action, -322, 550, 0, open);
-  const npc = lobby.npcs.find(n => n.id === id);
-  if (!npc) return;
-  npc.label.classList.add("card-gacha-label");
-  npc.label.setAttribute("role", "button");
-  npc.label.setAttribute("aria-label", action);
-  npc.label.tabIndex = 0;
-  npc.label.onclick = () => lobby.moveTo(npc.x, npc.y);
-  npc.label.onkeydown = event => {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    event.preventDefault();
-    event.stopPropagation();
-    npc.label.click();
-  };
+async function loadCardGacha() {
+  const {cardGachaService} = await import("../standalone-card-gacha.js");
+  return cardGachaService(S, () => {
+    const lobby=ce, key=xa(Ir), slot=saveKey(Ir), revision=Qr();
+    return {
+      showDialog:qe, escape:Tc, cardName:jt, cardImage:menuCard, cardDetails:rd, definitions:Zt,
+      isMvp:id=>Xe[Zt[id].monster]?.boss==="mvp", playSound:()=>H.ui("ef_coin",.5),
+      readStash:()=>ce===lobby && !cloudPlayBlocked && slot===saveKey(Ir) &&
+        key===xa(Ir) && revision===Qr() ? Lw(key) : null,
+      saveStash:stash=>jw(key,stash),
+    };
+  });
 }
 
 function VU(a){const e=st(a);if(!e)return;const t=k_.filter(l=>Ae[l]&&Ao(e,Ae[l]));let s="",n=!1;const o=()=>{var h;const l=Pt(),c=t.map(m=>{const f=l.inventory.reduce((g,y)=>g+(y.itemId===m&&y.owner===a?1:0),0);return`<div class="ore-row"><img src="${Ee(m)}" alt=""><div class="cand-info"><b>${Rl(kt(m))}</b><small>${d("Arma de inicio")}</small></div><span class="qty-tag">${d("tienes {n}",{n:Wd(f)})}</span><div class="ore-buy"><button class="ro-btn small" data-weapon="${m}"${n||l.kafra<Ml?" disabled":""}>${Wd(Ml)} ${d("Puntos Kafra")}</button></div></div>`}).join(""),u=t.length?d("¿Has vendido el arma con la que empezaste? Te hago otra igual para {who} por {price}.",{who:`<b>${Rl(e.name)}</b>`,price:`<b>${Wd(Ml)} ${d("Puntos Kafra")}</b>`}):d("No tengo ningún arma que pueda llevar {who}.",{who:`<b>${Rl(e.name)}</b>`});qe(d(YA),`<p>${u}</p>${c?`<div class="ore-list">${c}</div>`:""}${s?`<p>${s}</p>`:""}<p class="muted">${Xc(l.kafra,Wd)}</p>`,[{label:d("Cerrar"),primary:!0}]);for(const m of document.querySelectorAll("#npc-text [data-weapon]"))m.onclick=()=>r(Number(m.dataset.weapon));
@@ -10862,7 +10839,7 @@ function talkToPresetKafra(characterId) {
 // South Gate services reuse the original panels. standalone-town-services.js places them.
 const SOUTH_GATE_SERVICE_SHEETS = ["npc_vendor","npc_weapons","npc_smith","npc_jeweler","npc_minister","npc_petkeeper","npc_vending","npc_kafra","npc_stylist","npc_librarian","npc_postman","npc_lantern_girl","npc_santa"];
 // The festival host, Santa and Ms008 start their battle from here and come back here.
-function southGateServices(lobby, characterId, onBack, specialDungeonParts, postman, modNpcs) {
+function southGateServices(gacha, characterId, onBack, specialDungeonParts, postman, modNpcs) {
   const refresh = () => void tc(characterId);
   return [
     { id:"vendor", sheet:"npc_vendor", name:d("Vendedor de minerales"), action:d("Hablar con el vendedor"), open:() => KU(() => {}, characterId) },
@@ -10872,7 +10849,7 @@ function southGateServices(lobby, characterId, onBack, specialDungeonParts, post
     { id:"chronicle", sheet:"npc_minister", name:d("Cronista de hazañas"), action:d("Hablar con el cronista"), alert:() => AI().length > 0,
       open:() => RG(() => ce?.setNpcAlert("chronicle", false)) },
     { id:"petkeeper", sheet:"npc_petkeeper", name:d("Cuidadora de pets"), action:d("Hablar con la cuidadora"), open:() => f9(refresh) },
-    cardGachaService(lobby),
+    gacha,
     { id:"presets", sheet:"npc_kafra", name:d("Kafra de presets"), action:d("Hablar con la Kafra"), alert:() => !presetKafraSeen, open:() => talkToPresetKafra(characterId) },
     { id:"stylist", sheet:"npc_stylist", name:d("Estilista"), action:d("Hablar con el estilista"), open:() => b9(characterId, refresh) },
     { id:"librarian", sheet:"npc_librarian", name:d("Bibliotecario"), action:d("Hablar con el bibliotecario"), open:() => i3() },
@@ -10922,12 +10899,12 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
     re.releaseScene(["prt_fild08"]);
     const pet = Zn(character);
     const arrivalGear = townGuildGear(character);
-    const [source, parts, , specialDungeonParts, { prepareSouthGateMap, mountSouthGateTown, townArrivalPoint, createPostman }, modNpcs] = await Promise.all([
+    const [source, parts, , specialDungeonParts, { prepareSouthGateMap, mountSouthGateTown, townArrivalPoint, createPostman }, modNpcs, gacha] = await Promise.all([
       re.loadMap("prt_fild08"), Ta(Cn(character), characterSpriteLook(character), arrivalGear),
       re.loadSheets(["npc_knight",...SOUTH_GATE_SERVICE_SHEETS,...extensions.townNpcs.map(npc=>npc.sheet),...(pet ? [Wo(oo(pet))] : [])]),
       Ta(eV,aV,sV).catch(() => null),
       loadSouthGateModule(),
-        extensions.presentTownNpcs(),
+      extensions.presentTownNpcs(), loadCardGacha(),
     ]);
     const { map, area } = prepareSouthGateMap(source, ta, dt);
     Gt.hide();
@@ -11012,7 +10989,7 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
         onError: text => { if (W?.standaloneParty) W.events.onLoot(text); },
         resume,
       },
-      services: southGateServices(lobby, characterId, onBack, specialDungeonParts, postman, modNpcs),
+      services: southGateServices(gacha, characterId, onBack, specialDungeonParts, postman, modNpcs),
       // 查看裝備: the snapshot and panel the online lobby used for Inspeccionar.
       inspect: { profile: () => { const saved=st(characterId); return saved?WA(saved):null; }, show: (name,look,profile) => QG(name,look,profile), close: () => Ru() },
       onCharacter: () => A3(characterId),
@@ -11901,10 +11878,10 @@ function RV(a){if(towerDefense)return towerDefense.escape();if(gi("npc-dialog"))
   }
   LG(a,{onBack:()=>void tc(a),backLabel:inSouthGate ? uiText("返回南門組隊聊天") : d("Volver a Prontera")});
 }async function os(a){if(Db())return T3();W&&cl();const e=st(a);if(!e)return jc();const t=document.querySelector("#loading .loading-text");if(t.textContent=d("Entrando en Prontera…"),gt("loading"),!ce&&await PR(a))return;!ce&&!W&&re.releaseScene([Hf]);const s=Zn(e);
-  let n,o;
+  let n,o,gacha;
   for (;;) {
     try {
-      [n,o] = await Promise.all([re.loadMap(Hf),Ta(Cn(e),characterSpriteLook(e),townGuildGear(e)),re.loadSheets(s?[Wo(oo(s))]:[])]);
+      [n,o,,gacha] = await Promise.all([re.loadMap(Hf),Ta(Cn(e),characterSpriteLook(e),townGuildGear(e)),re.loadSheets(s?[Wo(oo(s))]:[]),isStandaloneGame()?loadCardGacha():null]);
       break;
     } catch (error) {
       if (!isStandaloneGame()) throw error;
@@ -11916,7 +11893,7 @@ function RV(a){if(towerDefense)return towerDefense.escape();if(gi("npc-dialog"))
   }
   Gt.hide(),Ws();const i=ce=new mU(n,Oc(e),o,e.name,Es);setupTownAuras(i,e,townGuildGear(e));ce.setPet(Zn(e)&&oo(Zn(e)));const r=ce.world3d.whenReady();r.then(()=>{if(ce===i){ve("loading");mountTownExtensions(Hf,a)}}),e.dev||r.then(()=>ce===i&&i.goOnline(e.name,i.look,WA(e))),e.dev||(Dv=window.setInterval(()=>{if(ce!==i||XB()<CV)return;Ws(),WB(),Yc(),playEntryMusic(),Gt.welcome(),qe(d("Ausente"),`<p>${d("Has estado 5 minutos sin moverte y has salido del juego. Pulsa Jugar para volver; si el servidor está lleno, entrarás por la cola.")}</p>`,[{label:d("Aceptar"),primary:!0}]);const l=document.getElementById("npc-dialog");l.classList.add("over-splash"),od().then(()=>l.classList.remove("over-splash"))},TV)),Fv=!1,ce.ipLimitHook=l=>{if(ce!==i)return;Ws(),Yc(),playEntryMusic(),Gt.welcome();const c=l.startsWith("wait:");(l==="max"||c)&&qe(d("Otra cuenta de tu red"),c?`<p>${d("Otra cuenta de tu misma red (la misma conexión a internet) ha entrado hace poco. Para evitar granjas de cuentas, entre una cuenta y la siguiente tienen que pasar {m} minutos.",{m:10})}</p>`:`<p>${d("Desde tu misma red (la misma conexión a internet) ya hay {n} cuentas jugando, el máximo a la vez.",{n:3})}</p><p><b>${d("Entrarás solo cuando una de ellas lleve {m} minutos fuera del juego.",{m:5})}</b></p>`,[{label:d("Aceptar"),primary:!0}]),Ov(jc)},ce.partyHooks={describe:l=>GV(a,l),start:l=>UV(a,l),blocked:l=>L3(a,l),view:l=>KV(a,l)},pc=a,document.body.classList.add("in-lobby"),ce.addNpc("vendor","npc_vendor",d("Vendedor de minerales"),d("Hablar con el vendedor"),475,584,3,()=>KU(()=>{},a)),ce.addNpc("armory","npc_weapons",d(YA),d("Hablar con el armero"),362,720,3,()=>VU(a)),ce.addNpc("smith","npc_smith",d("Herrero Hollgrehenn"),d("Hablar con el herrero"),652,408,3,()=>WU(a,()=>void tc(a))),ce.addNpc("jeweler","npc_jeweler",d(XU),d("Hablar con el joyero"),560,496,3,()=>QU(a,()=>void tc(a))),ce.addNpc("captain","npc_knight",d("Capitán de expediciones"),d("Hablar con el capitán"),141,378,0,()=>OV(a)),ce.setNpcAlert("captain",$G(e)),ce.addNpc("chronicle","npc_minister",d("Cronista de hazañas"),d("Hablar con el cronista"),-153,384,6,()=>RG(()=>ce==null?void 0:ce.setNpcAlert("chronicle",!1))),ce.setNpcAlert("chronicle",AI().length>0),ce.addNpc("petkeeper","npc_petkeeper",d("Cuidadora de pets"),d("Hablar con la cuidadora"),-250,352,6,()=>f9(()=>void tc(a))),ce.addNpc("festival","npc_lantern_girl",d("Anfitriona del Festival"),d("Hablar con la anfitriona"),377,135,0,()=>x9(e.dev?null:isStandaloneGame()?localFestivalControls:{info:cT,roll:(l,c)=>$B(l,a,c),craft:EB,lit:dT,light:uT},()=>FV(a))),ce.addNpc(XMAS_NPC.id,XMAS_NPC.sprite,d(XMAS_NPC.name),d(XMAS_NPC.talk),XMAS_NPC.x,XMAS_NPC.y,XMAS_NPC.dir,()=>xmasPanel(a)),e.dev||(ce.addNpc("presets","npc_kafra",d("Kafra de presets"),d("Hablar con la Kafra"),-362,720,5,()=>talkToPresetKafra(a)),ce.setNpcAlert("presets",!presetKafraSeen)),ce.addNpc("stylist","npc_stylist",d("Estilista"),d("Hablar con el estilista"),-475,584,5,()=>b9(a,()=>void tc(a))),ce.addNpc("librarian","npc_librarian",d("Bibliotecario"),d("Hablar con el bibliotecario"),-211,910,0,()=>i3());ce.addNpc("tower","npc_tower",d("Guardián de la Torre"),d("Hablar con el guardián"),-652,408,7,()=>m9(a,(l,c)=>{const u=st(a);u&&(Ws(),Zi(u,void 0,{...An},"endless",null,1,null,l??null,c??null))}));{const l=ce;Ta(eV,aV,sV).then(c=>{ce===l&&l.addAvatarNpc("event",_e(tV),c,specialDungeonNpcName(),d("Hablar con {name}",{name:specialDungeonNpcName()}),259,257,0,()=>zV(a))}).catch(()=>{})}document.getElementById("lobby-char").onclick=()=>A3(a),Ah(a)&&j3(e,null),document.getElementById("lobby-switch").onclick=()=>{Ws(),jc()};
   if (isStandaloneGame()) ce.addNpc("skilltest", "npc_librarian", uiText("技能測試場"), uiText("與技能測試場交談"), 320, 440, 3, () => offerPractice(a));
-  if (isStandaloneGame()) mountCardGacha(ce);
+  gacha?.mount(ce);
   const townEntry = document.getElementById("lobby-town");
   townEntry.hidden = !isStandaloneGame();
   townEntry.onclick = () => {

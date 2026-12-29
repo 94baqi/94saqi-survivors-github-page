@@ -50,7 +50,42 @@ export const cardGachaRules = tr => tr(
   "カード10枚で1枚抽選。MVPカードを含め、すべて同じ確率です。天井はありません。"
 );
 
-export function showCardGacha(options) {
+let styles;
+export function cardGachaService(tr, getOptions) {
+  if (!styles) {
+    styles = document.createElement("link");
+    styles.rel = "stylesheet";
+    styles.href = new URL("./standalone-card-gacha.css", import.meta.url).href;
+    document.head.append(styles);
+  }
+  const id = "card-gacha", sheet = "npc_vending";
+  const name = cardGachaName(tr);
+  const action = tr("Usar la máquina de cartas", "Use Card Gacha", "使用卡片轉蛋機", "Usar máquina de cartas", "カードガチャを使う");
+  function open() {
+    const options = getOptions();
+    showCardGacha({ ...options, tr, pool: cardGachaPool(options.definitions) });
+  }
+  // The south gate mounts services itself. Only the fountain plaza needs this label.
+  function mount(lobby) {
+    lobby.addNpc(id, sheet, name, action, -322, 550, 0, open);
+    const npc = lobby.npcs.find(n => n.id === id);
+    if (!npc) return;
+    npc.label.classList.add("card-gacha-label");
+    npc.label.setAttribute("role", "button");
+    npc.label.setAttribute("aria-label", action);
+    npc.label.tabIndex = 0;
+    npc.label.onclick = () => lobby.moveTo(npc.x, npc.y);
+    npc.label.onkeydown = event => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      event.stopPropagation();
+      npc.label.click();
+    };
+  }
+  return { id, sheet, name, action, open, mount };
+}
+
+function showCardGacha(options) {
   const { tr, showDialog, cardName, cardImage, cardDetails, escape, definitions, pool, readStash, isMvp } = options;
   const title = cardGachaName(tr);
   const close = { label: tr("Cerrar", "Close", "關閉", "Fechar", "閉じる") };
