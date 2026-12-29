@@ -28,6 +28,8 @@ import { registerMonkAssassinWeaponDrops } from "../standalone-weapon-drops.js";
 import { ANT_NEST_STAGE, ANT_NEST_SCRIPT } from "../standalone-ant-hell.js";
 import { SOGRAT_STAGE, SOGRAT_SCRIPT } from "../standalone-phreeoni.js";
 
+export { yE as InstancedBufferGeometry, bn as InstancedBufferAttribute };
+
 // The gear panel and the issued siege equipment use the same type weights.
 // The caller chooses the tier, quality, starter rules and refinement.
 export const offhandTypes={assassin:["단검","검"]};
