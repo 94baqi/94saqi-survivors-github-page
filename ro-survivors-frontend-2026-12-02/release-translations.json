@@ -1,4 +1,22 @@
 {
+  "2.14.1": {
+    "en": [
+      "[Change] World Boss, Dungeon Boss, PK Arena and Guild War share one entry limit. Only one character per account or browser can fight at a time. Your spot is held for 60 seconds after a disconnect. Players sharing a network may need to complete a human verification check.",
+      "[Improvement] Update the game before entering. Guests can still join World Boss, Dungeon Boss and PK Arena. Guild War requires guild membership."
+    ],
+    "es": [
+      "[Cambio] Jefe mundial, jefe de mazmorra, Arena PK y guerra de gremios comparten un límite de un personaje por cuenta o navegador a la vez. Si te desconectas, se reserva tu plaza durante 60 segundos. Si compartes red, quizá debas completar una verificación.",
+      "[Mejora] Actualiza el juego antes de entrar. Los invitados pueden seguir luchando contra ambos jefes y en la Arena PK. Para la guerra de gremios debes pertenecer a un gremio."
+    ],
+    "pt-BR": [
+      "[Ajuste] Chefe mundial, chefe de masmorra, Arena PK e guerra de guildas compartilham o limite de um personagem por conta ou navegador de cada vez. Se você se desconectar, sua vaga fica reservada por 60 segundos. Quem compartilha a rede pode precisar passar por uma verificação.",
+      "[Melhoria] Atualize o jogo antes de entrar. Visitantes ainda podem enfrentar os dois chefes e participar da Arena PK. A guerra de guildas exige participação em uma guilda."
+    ],
+    "ja": [
+      "[調整] ワールドボス、ダンジョンボス、PK 場、ギルド戦を通じて、同じアカウントまたはブラウザーから同時に参戦できるのは1キャラクターまでです。切断後は60秒間、参加枠を確保します。同じ回線を使っている場合は認証を求められることがあります。",
+      "[改善] 入場前にゲームを更新してください。ゲストも引き続き両ボスと PK 場に参加できます。ギルド戦にはギルドへの所属が必要です。"
+    ]
+  },
   "2.14.0": {
     "en": [
       "[New] Visit the Chronicler of Deeds in the Fountain Plaza or at the South Gate and choose “Skill seals”. Slots cost 10, 20 and 30 deed points in that order. You can also seal starting skills granted by talents.",
