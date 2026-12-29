@@ -123,10 +123,10 @@ try {
   await member.page.keyboard.press("Escape");
   if (await member.page.locator("#sd-close").isVisible()) await member.page.locator("#sd-close").click();
   await panel(leader);
-  for (const p of both) await wait(p, () => /世界王：蟻后/.test(document.querySelector(".party-window, #town-party-window, .pw-trip")?.textContent ?? document.body.innerText));
+  for (const p of both) await wait(p, () => /世界王：皮里恩/.test(document.querySelector(".party-window, #town-party-window, .pw-trip")?.textContent ?? document.body.innerText));
   await openParty(member);
   report.trip = await member.page.locator(".standalone-party .party-trip-text").innerText();
-  assert.match(report.trip, /世界王：蟻后[\s\S]*整隊進入同一張多人地圖/);
+  assert.match(report.trip, /世界王：皮里恩[\s\S]*整隊進入同一張多人地圖/);
 
   await depart(both, leader);
   strangers = await visitors(3, "Near", 10);

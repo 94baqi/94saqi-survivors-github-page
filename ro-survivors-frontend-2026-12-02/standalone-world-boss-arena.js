@@ -1,4 +1,4 @@
-// The shared world boss map in the browser: everyone's Maya moves, casts and
+// The shared world boss map in the browser: everyone's boss moves, casts and
 // burrows as the battle service says (server/world-boss-arena.mjs), and the
 // other players appear around her. Small monsters, loot and level-ups stay
 // personal, and damage still counts through the normal hunt reports. Without a
@@ -11,7 +11,7 @@ import {
 import { WORLD_BOSS_PACE, WORLD_BOSS_REPORT_SECS } from "./standalone-world-boss-protocol.js";
 
 export const ARENA_TOUCH_AVATARS = 15;
-const STALE_MS = 5000, ACTS_MS = 200, PICK_MS = 500, TREMOR_VIEW = 1000, MAYA_NID = 1;
+const STALE_MS = 5000, ACTS_MS = 200, PICK_MS = 500, TREMOR_VIEW = 1000, BOSS_NID = 1;
 // How long to wait for the event's own result before giving up on a closed map.
 const GIVE_UP_MS = 15000;
 // After these the service would only refuse again.
@@ -35,13 +35,13 @@ export function arenaName(name) {
 // party: this member's ticket when a party came in together (server/party-server.mjs).
 // native: the game's own avatars, labels and boss casts (build/main).
 export function mountWorldBossArena({ game: g, boss, run, endpoint, look, party = null, native, text = (es, en) => en, touch = false, WebSocketImpl = globalThis.WebSocket, clock = () => performance.now() }) {
-  const people = new Map(), byNid = new Map([[MAYA_NID, boss]]), limit = touch ? ARENA_TOUCH_AVATARS : ARENA_NEAR;
+  const people = new Map(), byNid = new Map([[BOSS_NID, boss]]), limit = touch ? ARENA_TOUCH_AVATARS : ARENA_NEAR;
   const url = worldBossArenaUrl(endpoint);
   let ws = null, me = null, destroyed = false, final = "", closedAt = 0, askedAt = -Infinity, failures = 0, retry = 0, placed = false;
   let frame = null, frameAt = -Infinity, points = 0, acts = [], actsAt = -Infinity, sentAt = -Infinity, sentKey = "", pickedAt = -Infinity;
   let burrows = [], phasesDone = 0, helps = [], helpedAt = -Infinity;
   const mates = new Map();
-  boss.nid = MAYA_NID;
+  boss.nid = BOSS_NID;
 
   const live = () => !destroyed && me !== null && frame?.active === true && clock() - frameAt < STALE_MS;
   const status = () => live() ? "live" : final || destroyed ? "off" : frameAt === -Infinity ? "joining" : "lost";
@@ -181,13 +181,14 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, party 
   // Choosing a card does not stop the fight. Only a pause or a hidden tab does.
   const active = () => g.state === "playing" || g.state === "levelup";
   const watching = () => active() && !boss.dead && !boss.removed && !(boss.hiddenUntil > g.time);
-  function cast({ i, seed, x, y, to }) {
+  function cast({ i, seed, x, y, to, aims }) {
     // Nothing can land on a player who has paused or finished.
     if (!watching() || !ARENA_SKILLS[i]) return;
     boss.x = boss.netX = x; boss.y = boss.netY = y; boss.netVx = boss.netVy = 0;
     const spread = ARENA_SKILLS[i].spread;
     to.forEach((slot, n) => {
-      const aim = spot(slot);
+      let cursor = n;
+      const aim = aims?.[n] ? () => aims[ARENA_SKILLS[i].landings ? cursor++ : n] ?? aims[n] : spot(slot);
       if (n && (!spread || Math.hypot(aim().x - g.player.x, aim().y - g.player.y) > TREMOR_VIEW)) return;
       native.cast(boss, i, seed + n, aim);
     });
@@ -197,7 +198,7 @@ export function mountWorldBossArena({ game: g, boss, run, endpoint, look, party 
     if (!player || player.dead || person.state !== ARENA_ALIVE || !active()) return;
     player.attack();
     if (shot === 0 || !native.room()) return;
-    person.avatar.cast([skill, level, shot === "m" ? { e: [MAYA_NID] } : Array.isArray(shot) ? { x: shot[0], y: shot[1], r: shot[2] } : { r: shot }], byNid);
+    person.avatar.cast([skill, level, shot === "m" ? { e: [BOSS_NID] } : Array.isArray(shot) ? { x: shot[0], y: shot[1], r: shot[2] } : { r: shot }], byNid);
   }
 
   const onSkillCast = g.onSkillCast.bind(g);

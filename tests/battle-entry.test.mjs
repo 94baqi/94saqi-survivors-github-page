@@ -120,7 +120,7 @@ async function service(t,rotation=null) {
 }
 
 for (const mode of ["world","dungeon"]) test(mode+" admission follows the live boss across a rotation",async t=>{
-  const {boss:next,path}=BOSS_MODES[mode], previous=BOSS_MODES[mode==="world"?"dungeon":"world"].boss;
+  const {boss:next,path}=BOSS_MODES[mode], previous=next==="phreeoni"?"maya":"phreeoni";
   const {post,enter,device,open,advance}=await service(t,{mode,previous});
   const d=await device(), join=boss=>post("battle-entry",{...candidate(d,mode),boss});
   assert.equal((await join(next)).error,"battle_closed");
@@ -191,11 +191,11 @@ test("a support guest with a live Phreeoni heartbeat can claim without damage",a
   assert.equal((await post("world-boss/participation",claim)).status,"replayed");
 });
 
-test("Maya requires a live map seat, supports reconnect and never broadcasts its proof",async t=>{
+test("The world boss requires a live map seat, supports reconnect and never broadcasts its proof",async t=>{
   const {device,enter,open,post,advance}=await service(t);
   const d=await device(), access=await enter(d,"world");
   const hello={t:"hello",v:ARENA_PROTOCOL,kind:"anon",id:access.pid,profile};
-  const damage={kind:"anon",id:access.pid,entry:access.entry,eventId:access.eventId,run:access.run,seq:1,points:50,name:profile.name,job:"knight",boss:"maya"};
+  const damage={kind:"anon",id:access.pid,entry:access.entry,eventId:access.eventId,run:access.run,seq:1,points:50,name:profile.name,job:"knight",boss:BOSS_MODES.world.boss};
   assert.equal((await post("shared-boss",damage)).error,"battle_expired");
   assert.equal((await open("shared-boss",hello)).reply.error,"battle_expired");
   hello.entry=access.entry;

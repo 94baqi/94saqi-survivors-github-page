@@ -18,9 +18,9 @@ const map = json(folder + "map.json"), provenance = json(folder + "import-proven
 const main = readFileSync(new URL("../build/main-B5fPZH1M.js", assets), "utf8");
 const data = readFileSync(new URL("../build/soul_linker-JI7_ZzFw.js", assets), "utf8");
 
-test("the dungeon boss is Phreeoni in his desert, and the world boss is still Maya", () => {
+test("both hunts feature Phreeoni on Sograt Desert", () => {
   assert.equal(BOSS_MODES.dungeon.boss, "phreeoni");
-  assert.equal(BOSS_MODES.world.boss, "maya");
+  assert.equal(BOSS_MODES.world.boss, "phreeoni");
   assert.equal(SOGRAT_STAGE, "sograt_desert");
   assert.doesNotMatch(main, /\{id:"sograt_desert"/, "not an expedition stage");
   assert.deepEqual(SOGRAT_WORLD_LAYOUT.bosses, [{ t: 0, id: "phreeoni" }]);
