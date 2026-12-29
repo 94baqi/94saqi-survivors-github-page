@@ -183,12 +183,33 @@ try {
   await town();
   assert.deepEqual(await snapshot(),before);
   await page.evaluate(()=>window.practiceTest.setup());
-  await select.click();
+  await page.locator(".practice-option[data-skill=heavens_drive]").click();
   await page.locator(".practice-actions .primary").click();
   await card.waitFor();
-  await choose();
-  await page.evaluate(()=>window.practiceTest.tick(10));
-  assert.equal(await page.evaluate(()=>window.practiceTest.world().enemies[0].maxHp),50_000_000);
+  // With 15 area cards the lone Poring should still take all five pulses of the first cast.
+  const pulses = await page.evaluate(()=>{
+    const t = window.practiceTest, game = t.world();
+    t.stop();
+    for(let i=0;i<15;i++) {
+      const area = [...document.querySelectorAll(".practice-card strong")].find(el=>el.textContent==="範圍");
+      area.closest("button").click();
+    }
+    // Count direct hits separately from the deity's bleed damage.
+    const damage = game.damageEnemy;
+    let hits = 0;
+    game.damageEnemy = function(target, amount, hit) {
+      const hp = target.hp;
+      const result = damage.call(this,target,amount,hit);
+      if(hit?.src==="heavens_drive" && !hit.part && target.hp<hp) hits++;
+      return result;
+    };
+    t.tick(200);
+    const target = game.enemies[0];
+    return {maxHp:target.maxHp, hits, loss:target.maxHp-target.hp, total:game.total};
+  });
+  assert.equal(pulses.maxHp,50_000_000);
+  assert.equal(pulses.hits,5);
+  assert.equal(pulses.loss,pulses.total);
   await page.keyboard.press("Escape");
   assert.equal(await page.locator("#btn-quit").innerText(),"結束測試並返回廣場");
   await page.locator("#btn-quit").click();

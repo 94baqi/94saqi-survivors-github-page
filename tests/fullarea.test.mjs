@@ -42,7 +42,9 @@ function cast(id) {
   return { ticks, impacts, queries, hits, center, edge, outside, area, tr };
 }
 
-for (const [id, count, damage] of [["storm_gust", 10, 12], ["lord_of_vermilion", 12, 18], ["meteor_storm", 4, 34]]) {
+for (const [id, count, damage] of [
+  ["storm_gust", 10, 12], ["lord_of_vermilion", 12, 18], ["meteor_storm", 4, 34], ["heavens_drive", 5, 24],
+]) {
   test(id + " checks the full cast circle on every tick and retains the impact origin", () => {
     const { ticks, impacts, queries, hits, center, edge, outside, area, tr } = cast(id);
     assert.equal(ticks.length, count);
@@ -69,13 +71,14 @@ test("?nomod=fullarea disables only the cast-centered hits", async () => {
     assert.ok(registry.ids.includes("p2p"));
     assert.ok(!registry.ids.includes("fullarea"));
     assert.equal(registry.groundHitRadius("storm_gust", 150, 70), 0);
+    assert.equal(registry.groundHitRadius("heavens_drive", 110, 55), 0);
   } finally {
     location.search = "";
   }
 });
 
 test("other ground skills still hit only around the visual impact", () => {
-  const { ticks, impacts, queries } = cast("heavens_drive");
+  const { ticks, impacts, queries } = cast("ore_discovery");
   for (const tick of ticks) tick();
   assert.ok(queries.length);
   assert.deepEqual(queries, impacts);
