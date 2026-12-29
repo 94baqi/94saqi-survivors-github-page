@@ -85,6 +85,51 @@ export function cardGachaService(tr, getOptions) {
   return { id, sheet, name, action, open, mount };
 }
 
+// The exchange is already saved. Only the live dialog may reveal its result.
+function revealCard(reward, options, showResult) {
+  const { tr, showDialog, escape, machineImage, cardImage, cardName, isMvp, playSound } = options;
+  playSound("ef_coin");
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return showResult();
+
+  const mvp = isMvp(reward);
+  const skip = tr("Toca para omitir", "Tap to skip", "點擊跳過", "Toque para pular", "タップでスキップ");
+  const sparks = Array.from({ length: 16 }, (_, i) =>
+    `<i style="--angle:${i * 22.5}deg"></i>`).join("");
+  showDialog(cardGachaName(tr), `<button type="button" class="card-gacha cg-stage${mvp ? " cg-mvp" : ""}" aria-label="${skip}">
+    <span class="cg-sky"></span>
+    <span class="cg-floor"></span>
+    <span class="cg-machine"><img src="${escape(machineImage)}" alt=""></span>
+    <span class="cg-capsule">
+      <span class="cg-lid"></span><span class="cg-base"></span><span class="cg-lock">✦</span>
+    </span>
+    <span class="cg-flash"></span>
+    <span class="cg-rays"></span>
+    <span class="cg-sparks">${sparks}</span>
+    <span class="cg-prize">
+      <span class="cg-back">✧</span>
+      <img src="${escape(cardImage(reward))}" alt="">
+    </span>
+    ${mvp ? '<span class="cg-emblem">MVP</span>' : ""}
+    <span class="cg-caption">${escape(cardName(reward))}</span>
+    <span class="cg-skip">${skip} »</span>
+  </button>`, []);
+
+  const stage = document.querySelector("#npc-text .cg-stage");
+  const active = () => stage.isConnected && stage.closest("#npc-dialog:not(.hidden)");
+  const finish = () => { if (active()) showResult(); };
+  stage.onclick = finish;
+  stage.onanimationstart = event => {
+    if (!active()) return;
+    if (event.animationName === "cg-lid") playSound("peco_egg_crash");
+    if (event.animationName === "cg-caption" && mvp) playSound("ef_blessing");
+  };
+  stage.focus({ preventScroll: true });
+  // No timer can reopen a dismissed panel. Missing CSS also falls through to the result.
+  const timeline = stage.getAnimations?.().find(a => a.animationName === "cg-sequence");
+  if (timeline) timeline.finished.then(finish, finish);
+  else finish();
+}
+
 function showCardGacha(options) {
   const { tr, showDialog, cardName, cardImage, cardDetails, escape, definitions, pool, readStash, isMvp } = options;
   const title = cardGachaName(tr);
@@ -209,11 +254,12 @@ function showCardGacha(options) {
       confirm.disabled = true;
       const reward = drawCard(payment, options);
       if (!reward) return fail();
-      showDialog(title, `<section class="card-gacha cg-result" data-reward="${reward}">
-        <div>${tr("¡Carta obtenida!", "Card received!", "獲得卡片！", "Carta recebida!", "カード獲得！")}
-        ${isMvp(reward) ? "<strong>MVP</strong>" : ""}</div>${cardDetails(reward)}</section>`,
-        [close, { label: tr("Elegir cartas", "Choose again", "繼續選卡", "Escolher cartas", "もう一度選ぶ"), primary: true, run: () => showCardGacha(options) }]);
-      options.playSound();
+      revealCard(reward, options, () => {
+        showDialog(title, `<section class="card-gacha cg-result${isMvp(reward) ? " cg-mvp" : ""}" data-reward="${reward}">
+          <div>${tr("¡Carta obtenida!", "Card received!", "獲得卡片！", "Carta recebida!", "カード獲得！")}
+          ${isMvp(reward) ? "<strong>MVP</strong>" : ""}</div>${cardDetails(reward)}</section>`,
+          [close, { label: tr("Elegir cartas", "Choose again", "繼續選卡", "Escolher cartas", "もう一度選ぶ"), primary: true, run: () => showCardGacha(options) }]);
+      });
     };
   }
   choose();

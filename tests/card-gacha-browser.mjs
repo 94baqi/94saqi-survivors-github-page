@@ -25,7 +25,7 @@ try {
   });
   browser = await chromium.launch({...(existsSync(chrome)?{executablePath:chrome}:{}),headless:true,
     args:["--enable-unsafe-swiftshader"]});
-  const context = await browser.newContext({viewport:{width:1280,height:850},serviceWorkers:"block",locale:"zh-TW"});
+  const context = await browser.newContext({viewport:{width:1280,height:850},serviceWorkers:"block",locale:"zh-TW",hasTouch:true,reducedMotion:"no-preference"});
   page = await context.newPage();
   page.setDefaultTimeout(12000);
   const errors = [];
@@ -146,6 +146,59 @@ try {
   await op(4001,"max").click();
   assert.ok(await primary.isDisabled());
   await page.keyboard.press("Escape");
+  // Control only the synchronous draw in this test. Freeze the reveal so a slow
+  // browser can inspect the saved card and exercise skip before it finishes.
+  const stage = page.locator(".cg-stage");
+  const drawForPreview = async id => {
+    await seed({4002:10,94147:1});
+    await prompt.click();
+    await op(4002,"max").click();
+    await primary.click();
+    assert.ok(pool.includes(id));
+    await primary.evaluate((btn, roll) => {
+      const random = Math.random;
+      try {
+        Math.random = () => roll;
+        btn.click();
+      } finally { Math.random = random; }
+      const scene = document.querySelector(".cg-stage");
+      for (const anim of scene?.getAnimations({subtree:true}) ?? []) anim.pause();
+    }, (pool.indexOf(id) + .5) / pool.length);
+    assert.deepEqual((await read()).cards, {[id]:1,94147:1});
+  };
+
+  await page.setViewportSize({width:390,height:844});
+  await drawForPreview(4147);
+  await stage.getByText("MVP").waitFor();
+  assert.ok(await stage.evaluate(s => {
+    const names = s.getAnimations({subtree:true}).map(a => a.animationName);
+    return ["cg-shake","cg-drop","cg-lid","cg-base","cg-flip","cg-emblem"].every(n => names.includes(n));
+  }));
+  const saved = await read();
+  await stage.tap();
+  await page.locator('.cg-result.cg-mvp[data-reward="4147"]').waitFor();
+  assert.deepEqual(await read(),saved);
+  await page.keyboard.press("Escape");
+
+  await page.setViewportSize({width:844,height:390});
+  await drawForPreview(4001);
+  assert.ok(await stage.isVisible());
+  assert.equal(await stage.locator(".cg-emblem").count(),0);
+  assert.ok(await stage.evaluate(s => {
+    const box = s.querySelector(".cg-skip").getBoundingClientRect();
+    return box.top >= 0 && box.bottom <= innerHeight;
+  }));
+  await page.keyboard.press("Escape");
+  await prompt.click();
+  await picker.waitFor();
+  assert.deepEqual((await read()).cards,{4001:1,94147:1});
+  await page.keyboard.press("Escape");
+
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await page.setViewportSize({width:1280,height:850});
+  await drawForPreview(4147);
+  assert.equal(await stage.count(),0);
+  await page.locator('.cg-result.cg-mvp[data-reward="4147"]').waitFor();
   assert.deepEqual(errors,[]);
   console.log("Card gacha plaza, selection, draw and reload passed");
 } catch (error) {

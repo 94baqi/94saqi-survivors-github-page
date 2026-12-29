@@ -5547,7 +5547,7 @@ async function loadCardGacha() {
     const lobby=ce, key=xa(Ir), slot=saveKey(Ir), revision=Qr();
     return {
       showDialog:qe, escape:Tc, cardName:jt, cardImage:menuCard, cardDetails:rd, definitions:Zt,
-      isMvp:id=>Xe[Zt[id].monster]?.boss==="mvp", playSound:()=>H.ui("ef_coin",.5),
+      isMvp:id=>Xe[Zt[id].monster]?.boss==="mvp", machineImage:Tt("npc_vending"), playSound:id=>H.ui(id,.5),
       readStash:()=>ce===lobby && !cloudPlayBlocked && slot===saveKey(Ir) &&
         key===xa(Ir) && revision===Qr() ? Lw(key) : null,
       saveStash:stash=>jw(key,stash),
