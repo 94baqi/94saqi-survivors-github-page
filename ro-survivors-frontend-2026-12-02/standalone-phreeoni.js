@@ -50,8 +50,8 @@ export const SOGRAT_WAVES = Object.freeze([
   { from: 0, to: 1e9, pool: Object.freeze(["hode", "hode", "scorpion", "scorpion", "frilldora", "magnolia"]), perSecond: 2.5, maxAlive: 60 },
 ].map(Object.freeze));
 
-// Cells of the exported map (it starts at native column 94, 76 rows from the north).
-const HERO_AT = Object.freeze([80, 115]);
+// Start 12 cells west of the fixed spawn, even on a late join after the boss has moved.
+const HERO_AT = Object.freeze([SOGRAT_BOSS_AT[0] - 12, SOGRAT_BOSS_AT[1]]);
 export const SOGRAT_SCRIPT = {
   ...ANT_NEST_SCRIPT,
   map: "moc_fild17", bgm: SOGRAT_STAGE, start: [...HERO_AT], waves: SOGRAT_WAVES, mobLevels: SOGRAT_MOB_LEVELS,
