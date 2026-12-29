@@ -1,3 +1,4 @@
+import { cardGachaName, cardGachaRules } from "./standalone-card-gacha.js";
 import { advancedSkillsFor } from "./standalone-advanced-skills.js";
 import { extensions } from "./extensions/index.js";
 import { ALICE_PET, KNIGHTS_ID, KNIGHTS_STAGE, PRISON_ID } from "./standalone-glast-heim.js";
@@ -104,6 +105,7 @@ export function createWikiLibrary(data) {
     box(t("南門左側｜角色服務","West side · Character services", "Oeste · Serviços para personagens","Lado oeste · Servicios de personaje","西側 · キャラクターのサービス"),'<div class="wk-npcs">' +
       npc("npc_minister",t("事蹟記錄者","Chronicler", "Cronista de Feitos","Cronista","年代記作家"),t("查成就，花事蹟點數解鎖技能封印、重抽、放逐、專注與復活。","View achievements and spend points on skill seals, rerolls, banish, focus and revival.", "Veja as conquistas e use os pontos para selar habilidades, sortear de novo, banir, focar ou reviver.","Consulta los logros y gasta puntos en sellar habilidades, repetir, descartar, enfocar y revivir.","実績を確認し、ポイントをスキル封印、引き直し、除外、集中、復活に使えます。"),"more") +
       npc("npc_petkeeper",t("寵物管理員","Pet Keeper", "Cuidadora de Mascotes","Cuidadora de pets","ペット飼育係"),t("購買寵物配件、進化忠誠的寵物。","Buy accessories or evolve loyal pets.", "Compre acessórios ou evolua mascotes leais.","Compra accesorios o evoluciona mascotas leales.","アクセサリーを買ったり、親密なペットを進化させたりできます。"),"pets") +
+      npc("npc_vending",cardGachaName(tr),cardGachaRules(tr)) +
       npc("npc_stylist",t("造型師","Stylist", "Estilista","Estilista","スタイリスト"),t("免費更換髮型、髮色與服裝染色。","Change hairstyle, hair color and dye for free.", "Mude o penteado, a cor do cabelo e a tintura de graça.","Cambia gratis de peinado, color de pelo y tinte.","髪型、髪色、服の色を無料で変えられます。")) +
       npc("npc_kafra",t("預設組合卡普拉","Preset Kafra", "Kafra de Presets","Kafra de configuraciones","プリセットカプラ"),data.presetHelp()) +
       npc("npc_librarian",t("圖書館員","Librarian", "Bibliotecário","Bibliotecario","司書"),t("首頁的 Wiki 按鈕也能開啟這本百科。","You can also open this guide from the title screen.", "Este guia também fica disponível na tela inicial.","También puedes abrir esta guía desde la pantalla de título.","このガイドはタイトル画面からも開けます。"),"home") + "</div>") +
