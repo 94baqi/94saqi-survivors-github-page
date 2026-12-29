@@ -1747,7 +1747,7 @@ function timeStopSkill(game, boss, target) {
   return startTimeStop(game, boss, target, bossAttackRate(boss));
 }
 
-function stoneCurseHit(game, notice = "Petrificación (3 s)") {
+function stoneCurseHit(game, notice = "Petrificación (3 s)", secs) {
   const {x, y} = game.player;
   const effect = xt("str_stonecurse", x, y);
   if (effect) {
@@ -1756,7 +1756,7 @@ function stoneCurseHit(game, notice = "Petrificación (3 s)") {
     game.addFx(effect);
   }
   H.play("ef_stonecurse", .65, 1);
-  game.events.onAnnounce(d(notice));
+  game.events.onAnnounce(secs ? d(notice).replace("{secs}", secs) : d(notice));
 }
 
 // Six diameters meet at the locked target. The gaps between the twelve
@@ -2510,7 +2510,7 @@ const phreeoniNative = {
   petrify(game, secs) {
     if (game.player.dead || game.buffValue("immune") > 0 || game.pickShieldUntil > game.time) return false;
     petrify(game, secs);
-    stoneCurseHit(game, "¡Petrificado! (6 s)");
+    stoneCurseHit(game, "¡Petrificado! ({secs} s)", secs);
     return true;
   },
   swirl(game, wind) {
@@ -2679,15 +2679,9 @@ function antQueenFury(){
     return 1.2;
   };
 }
-function antQueenFrom(phase,skill){skill.can=(game,boss)=>mayaPhase(boss.worldShare??boss.hp/boss.maxHp,1)>=phase;return skill}
-// A hunt of either event (standalone-world-boss.js): the world boss on a shared map
-// (run.arena) or the dungeon boss in this player's or party's own copy. The queen
-// cannot die while the shared pool lasts. Damage on her becomes hunt points; when her bar empties she
-// burrows and returns at full HP. Her phases follow the shared pool. A run lasts
-// WORLD_BOSS_RUN_SECS from her arrival; then, or when the event runs out of time,
-// she burrows away for good and the run goes to the result screen.
-// A world run only counts at the standard difficulty: every multiplier at 1,
-// normal mode, fixed 2x pace and no tier-3 checks (a resumed practice save may differ).
+function antQueenFrom(phase,skill){skill.can=(game,boss) =>(boss.huntPhase??mayaPhase(boss.worldShare??boss.hp/boss.maxHp,1))>=phase;return skill}
+// Hunts use standard difficulty at fixed 2x speed. Bar damage scores points,
+// while shared HP determines phases and victory (standalone-world-boss.js).
 function worldBossStandard(game){const o=game.difficulty??{};return Fi.every(f=>(o[f.key]??1)===1)&&o.easy!==1&&o.pace===WORLD_BOSS_PACE&&Br.every(b=>o[b.key]!==1)}
 // Use the normal quiet pickup path for personal rewards. This runs once,
 // immediately before the regular battle save, never through the party channel.
@@ -2755,7 +2749,7 @@ function joinWorldBossArena(game,boss,run){
     face:player=>Ev(player.facingX,player.facingY)&7,
     frame:()=>run.partyChat?.frame(),
     leave:()=>run.partyChat?.clearBubbles(),
-    cast:(enemy,index,seed,aim)=>nA(game,enemy,index,seed,aim),
+    cast:(enemy,index,seed,aim,move)=>nA(game,enemy,index,seed,aim,undefined,move),
     room:()=>game.fxRoom(!0),
     // The same description of a skill that party members send each other.
     act(weapon){
@@ -2805,6 +2799,8 @@ function worldBossHunt(game,boss){
     const event=run.ours()?run.state?.event:null;
     if(strengthFrom!==undefined&&(!event||event===strengthFrom))return;
     strengthFrom=event;
+    boss.huntSkills=event?.skills;
+    boss.huntPhase=event?.phase;
     const next=bossStrength(run.mode,event),attack=next.attack/strength.attack,size=next.size/strength.size;
     strength=next;
     if(attack!==1)boss.damage=Math.round(boss.damage*attack);
@@ -3052,12 +3048,12 @@ const raidBlinkCast=wp(RAID_BLINK.radius,RAID_BLINK.warning,RAID_BLINK.damage,"d
 // The boss stays in its circle until it strikes, in fury too.
 const raidBlink=K("Salto abisal",RAID_BLINK.cooldown,RAID_BLINK.range,(game,boss,aim)=>raidBlinkCast(game,boss,aim)*bossAttackRate(boss));
 const raidSkills=game=>game.raid?.scale?.blink?[raidBlink]:[];
-class $p{constructor(e,t=[],s=1,n=!1,o=!1,i=1){w(this,"skills");w(this,"ready");w(this,"phases",null);w(this,"phase",0);w(this,"gcd",2.5);w(this,"haste",1);w(this,"enraged",!1);w(this,"decorated",!1);this.e=e,this.gcdMult=s,this.cadence=i,this.skills=[...Ec[e.def.id]??[],...t].filter(r=>!(n&&ph.has(r.run))&&!(o&&UT.has(r.run))),this.ready=this.skills.map(()=>ge()*3)}update(e,t){var u;const s=this.e;if(s.dead||!this.skills.length)return;const n=e.bossTarget(s);this.decorated||(this.decorated=!0,(u=Uy[s.def.id])==null||u.call(Uy,e,s)),this.phases??(this.phases=aA(e,s.def.id));const o=this.phases[this.phase];if(o&&(s.worldShare??s.hp/s.maxHp)<=o.at&&s.hiddenUntil<=e.time&&n){this.cast(e,-1-this.phase,n),o.haste&&(this.haste=o.haste),this.phase++,this.gcd=3;return}this.gcd-=t;for(let h=0;h<this.ready.length;h++)this.ready[h]-=t;if(this.gcd>0||s.busyUntil>e.time||s.castLockUntil>e.time||s.stopped(e.time)||!n)return;const i=n.pos(),r=ye(i.x-s.x,i.y-s.y),l=this.skills.map((h,m)=>m).filter(h=>(h<s.skillCap||s.skillCap>0&&tz.has(this.skills[h]))&&this.ready[h]<=0&&r<=this.skills[h].range&&!(e.noSummons&&ph.has(this.skills[h].run))&&(!this.skills[h].can||this.skills[h].can(e,s)));if(!l.length)return;const c=l[Math.floor(ge()*l.length)];this.cast(e,c,n);
+class $p{constructor(e,t=[],s=1,n=!1,o=!1,i=1){w(this,"skills");w(this,"ready");w(this,"phases",null);w(this,"phase",0);w(this,"gcd",2.5);w(this,"haste",1);w(this,"enraged",!1);w(this,"decorated",!1);this.e=e,this.gcdMult=s,this.cadence=i,this.skills=[...Ec[e.def.id]??[],...t].filter(r=>!(n&&ph.has(r.run))&&!(o&&UT.has(r.run))),this.ready=this.skills.map(()=>ge()*3)}update(e,t){var u;const s=this.e;if(s.dead||!this.skills.length)return;const n=e.bossTarget(s);this.decorated||(this.decorated=!0,(u=Uy[s.def.id])==null||u.call(Uy,e,s)),this.phases??(this.phases=aA(e,s.def.id));const o=this.phases[this.phase];if(o&&(s.huntPhase ? s.huntPhase>this.phase+1 : (s.worldShare??s.hp/s.maxHp)<=o.at)&&s.hiddenUntil<=e.time&&n){this.cast(e,-1-this.phase,n),o.haste&&(this.haste=o.haste),this.phase++,this.gcd=3;return}this.gcd-=t;for(let h=0;h<this.ready.length;h++)this.ready[h]-=t;if(this.gcd>0||s.busyUntil>e.time||s.castLockUntil>e.time||s.stopped(e.time)||!n)return;const i=n.pos(),r=ye(i.x-s.x,i.y-s.y),l=this.skills.map((h,m)=>m).filter(h=>(h<s.skillCap||s.skillCap>0&&tz.has(this.skills[h]))&&this.ready[h]<=0&&r<=this.skills[h].range&&!(e.noSummons&&ph.has(this.skills[h].run))&&(!this.skills[h].can||this.skills[h].can(e,s)));if(!l.length)return;const c=l[Math.floor(ge()*l.length)];this.cast(e,c,n);
     // Time Stop uses the same 10s recharge on both difficulties. The Fury
     // tick already doubles recovery, so do not also apply challenge cadence.
-    const skill = this.skills[c];
-    this.ready[c] = skill.run === timeStopSkill ? skill.cd : skill.cd / this.cadence;
-    this.gcd=(s.def.boss==="mvp"?2.2:3)*this.gcdMult*this.haste/this.cadence}enrage(e){this.enraged||!this.e.def.group||!JF.has(this.e.def.group)||(this.enraged=!0,this.haste=Math.min(this.haste,.55),qf(e,this.e,"¡Furia!"))}cast(e,t,s){var o;const n=Math.floor(ge()*2147483648);nA(e,this.e,t,n,s.pos,t>=0?this.skills[t]:void 0),(o=e.coop)==null||o.bossCast(this.e,t,n,s.mid)}}function nA(a,e,t,s,n,o){var l;const i=Ec[e.def.id],r=o??(t>=0?(i==null?void 0:i[t])??(a.t3Boss?(l=S1[e.def.id])==null?void 0:l[t-((i==null?void 0:i.length)??0)]:raidSkills(a)[t-((i==null?void 0:i.length)??0)]):aA(a,e.def.id)[-1-t]);r&&(qf(a,e,r.name),e.busyUntil=a.time+r.run(a,e,{aim:n,rnd:GT(s)})/bossAttackRate(e))}const Ep={hp:1.75,dmg:1.5,cadence:1.2},Mo={chance:.1,r:160,heal:.3,buff:.22,secs:5},Au={every:10,buff:.25,armor:.25,secs:5},Ky={from:2e4,to:11e5},hz={min:900,far:1100,max:1500,step:400,tries:16},pz=4/3,oA="t3_totem",mz="t3_caster",fz=700,gz=.9,yz=[],iA=60,bz=7,vz=6,wz=70,kz=.8;let Cp=0;const xz=.25;function Tp(a){const e=a.revUntil>0,t=a.totUntil>0;if(!e&&!t){a.t3Dmg&&(a.damage=a.t3Dmg),a.t3Dmg=0;return}a.t3Dmg||(a.t3Dmg=a.damage),a.damage=Math.round(a.t3Dmg*(e?1+Mo.buff:1)*(t?1+Au.buff:1))}const pyramidStateAdapters={
+    const skill = this.skills[c], cadence = this.cadence * (s.huntSkills?.casting ?? 1);
+    this.ready[c] = skill.run === timeStopSkill ? skill.cd : (s.huntSkills?.moves[c]?.cd ?? skill.cd) / cadence;
+    this.gcd=(s.def.boss==="mvp"?2.2:3)*this.gcdMult*this.haste/cadence}enrage(e){this.enraged||!this.e.def.group||!JF.has(this.e.def.group)||(this.enraged=!0,this.haste=Math.min(this.haste,.55),qf(e,this.e,"¡Furia!"))}cast(e,t,s){var o;const n=Math.floor(ge()*2147483648);nA(e,this.e,t,n,s.pos,t>=0?this.skills[t]:void 0),(o=e.coop)==null||o.bossCast(this.e,t,n,s.mid)}}function nA(a,e,t,s,n,o,move=e.huntSkills?.moves[t]){var l;const i=Ec[e.def.id],r=o??(t>=0?(i==null?void 0:i[t])??(a.t3Boss?(l=S1[e.def.id])==null?void 0:l[t-((i==null?void 0:i.length)??0)]:raidSkills(a)[t-((i==null?void 0:i.length)??0)]):aA(a,e.def.id)[-1-t]);r&&(qf(a,e,r.name),e.busyUntil=a.time+r.run(a,e,{aim:n,rnd:GT(s),move})/bossAttackRate(e))}const Ep={hp:1.75,dmg:1.5,cadence:1.2},Mo={chance:.1,r:160,heal:.3,buff:.22,secs:5},Au={every:10,buff:.25,armor:.25,secs:5},Ky={from:2e4,to:11e5},hz={min:900,far:1100,max:1500,step:400,tries:16},pz=4/3,oA="t3_totem",mz="t3_caster",fz=700,gz=.9,yz=[],iA=60,bz=7,vz=6,wz=70,kz=.8;let Cp=0;const xz=.25;function Tp(a){const e=a.revUntil>0,t=a.totUntil>0;if(!e&&!t){a.t3Dmg&&(a.damage=a.t3Dmg),a.t3Dmg=0;return}a.t3Dmg||(a.t3Dmg=a.damage),a.damage=Math.round(a.t3Dmg*(e?1+Mo.buff:1)*(t?1+Au.buff:1))}const pyramidStateAdapters={
   getHitUntil:enemy=>B2.get(enemy),setHitUntil:(enemy,until)=>B2.set(enemy,until),
   applyBuffDamage:Tp,revengeSpeed:1+Mo.buff,
   addCasterBrain:(game,enemy)=>game.addBrain(enemy,pz)
