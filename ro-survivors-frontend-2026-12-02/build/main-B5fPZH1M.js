@@ -12,7 +12,6 @@ import { loadPortrait } from "../standalone-entry-media.js";
 import { collisionLoader, EnemyCollisions } from "../standalone-collision.js";
 import { requireSheets } from "../standalone-map-assets.js";
 import { extensions, loadLocalExtensions } from "../extensions/index.js";
-import {mountDuelBattle} from "../standalone-duel.js";
 import {isDuel} from "../standalone-duel-protocol.js";
 import {createPvpCharacterSnapshots} from "../standalone-pvp-character.js";
 import {pvpCharacterBattle,PVP_FAIR_UI_ENABLED} from "../standalone-pvp-protocol.js";
@@ -10499,6 +10498,7 @@ function openStandalonePvpBuild(characterId,callbacks={}){
 // The co-op constructor needs the chat factory synchronously, but the title screen does not.
 let createNativePartyChat;
 async function loadStandalonePartyBattle(launch){
+  if(isDuel(launch.room))launch.mountDuelBattle=(await import("../standalone-duel.js")).mountDuelBattle;
   createNativePartyChat ??= (await import("../standalone-party-chat.js")).createNativePartyChat;
   if(standalonePartyLaunch!==launch||launch.cancelled||launch.client.closed)throw Error("Party launch cancelled");
   const original=st(launch.characterId),fighter=launch.fighter??(launch.build?standalonePvpBuilds.character(original,launch.build):original);
@@ -10637,7 +10637,7 @@ function createStandaloneCoop(game, character, members) {
     const leave=()=>{cl();launch.onReturn();};
     game.perksLeft=pvpCharacterBattle(launch.room)?{...character.pvpPerks,revive:0}:{reroll:0,reroll_card:0,banish:0,banish_up:0,focus:0,revive:0};
     game.perksMax={...game.perksLeft};
-    (isDuel(launch.room)?mountDuelBattle:mountPvpBattle)({game,coop,native:{
+    (launch.mountDuelBattle??mountPvpBattle)({game,coop,native:{
       skill:(cards,done)=>{game.pendingLevelUps=1;game.state="levelup";Gw(game,cards,pick=>{game.choose(pick);done();});},
       chest:(cards,done)=>{game.openingCost=0;game.state="levelup";_b(game,cards,0,pick=>{if(!pick)return;game.chooseChest(pick);done();});},
       ...pvpNative(game),
