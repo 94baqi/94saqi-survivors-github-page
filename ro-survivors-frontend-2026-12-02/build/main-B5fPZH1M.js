@@ -4326,6 +4326,16 @@ function rd(a,e=""){const t=Zt[a];return t?`<div class="tip-item"><img class="ti
     ${R7(t.bonuses)}${cardSetNote(t)}
     ${t.uniquePerCharacter?`<div class="muted">${uniqueCardNote(t)}</div>`:""}
   </div></div>${e}`:""}let Mi=null,d0=null;
+function bindAlbumCardTips(panel, key, getCount) {
+  if (tt) return;
+  tn(panel, `[data-${key}]`, element => {
+    const id = Number(element.dataset[key]), n = getCount(id) ?? 0;
+    return rd(id, `<div class="muted">${d("Tienes {n} en el álbum", {n})}</div>${AM(id, n)}`);
+  });
+  return () => {
+    if (panel.contains(d0)) { ll(); d0 = null; }
+  };
+}
 function itemTipElement() {
   if (!Mi) {
     Mi = document.createElement("div");
@@ -5326,7 +5336,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
     if (key === Vh) { dd = parts; ud = -1; }
   };
   let Yg=0;const U3=()=>{for(const Z of["cp-avatar","cp-cos-avatar"]){const ae=Se(Z);ae.getContext("2d").imageSmoothingEnabled=!1,ae.onclick=()=>{Yg=(Yg+1)%8,ud=-1},ae.title=d("Clic para girar")}let I=!1;const P=performance.now(),X=Z=>{if(I)return;const ae=Math.floor((Z-P)/120);if(Xg&&ae!==ud){ud=ae;const pe=Xg,de=pe.getContext("2d");de.clearRect(0,0,pe.width,pe.height),dd&&Ui(de,dd,dd.weapon||dd.shield?"ready":"walk",Yg,ae,pe.width/2,pe.height*.76,1.5)}requestAnimationFrame(X)};requestAnimationFrame(X),s=()=>I=!0},Ja=()=>{r(),z(),J(),ht(),De(),yl(),zh(),Uh()};Hd&&window.removeEventListener("ro-save-replaced",Hd);const Xh=()=>{var P;if((P=document.getElementById("charpanel"))!=null&&P.classList.contains("hidden"))return;const I=st(a);I&&(t=I,Ja())};Hd=Xh,window.addEventListener("ro-save-replaced",Xh),tn(Se("cp-inventory"),"[data-uid], [data-ore]",I=>{if(I.dataset.ore){const Z=Number(I.dataset.ore);return`<div class="tip-item"><img class="tip-icon" src="${Ee(Z)}" alt=""><div><b>${ot(kt(Z))}</b>
-        <div class="muted">${d(mb[Z]??"")}</div></div></div>`}const P=h(I.dataset.uid);if(!P||!Ae[P.itemId])return"";const X=nu(t).get(P.uid);return gl(P,Jn(t,P.uid)?`<div class="worn-note">${d("Equipado")}</div>`:X?`<div class="worn-note">${d("lo lleva {who}",{who:ot(X)})}</div>`:Ao(t,Ae[P.itemId])?"":`<div class="error">${d("Tu job no puede usar este objeto.")}</div>`,t)}),tn(Se("cp-cards"),"[data-card]",I=>{const P=Number(I.dataset.card);return rd(P,`<div class="muted">${d("Tienes {n} en el álbum",{n:t.cards[P]??0})}</div>${AM(P,t.cards[P]??0)}`)});const K3=()=>{inventorySkills.close();window.removeEventListener("ro-save-replaced",Xh),Hd===Xh&&(Hd=null),s(),po(),ll(),ve("cp-sock"),ve("charpanel")};Se("cp-back").onclick=()=>{K3(),e.onBack()},Se("cp-reset").onclick=()=>{const I=i(),P=Object.keys(t.talents).filter(X=>{var Z;return((Z=It[X])==null?void 0:Z.job)===I});P.length&&ga(d("Reiniciar talentos"),d("¿Reiniciar todos los talentos? Recuperas todos los puntos."),d("Reiniciar"),()=>{for(const X of P)delete t.talents[X];n(),Ja()})},Se("cp-spec-reset").onclick=()=>{const I=chosenSpecializations(t);if(!I.length)return;const P=d("Reiniciar especialización"),X=Mt()?0:Sb,Z=Ho(),ae=specializationLimit(t)===2 ? S(
+        <div class="muted">${d(mb[Z]??"")}</div></div></div>`}const P=h(I.dataset.uid);if(!P||!Ae[P.itemId])return"";const X=nu(t).get(P.uid);return gl(P,Jn(t,P.uid)?`<div class="worn-note">${d("Equipado")}</div>`:X?`<div class="worn-note">${d("lo lleva {who}",{who:ot(X)})}</div>`:Ao(t,Ae[P.itemId])?"":`<div class="error">${d("Tu job no puede usar este objeto.")}</div>`,t)}),bindAlbumCardTips(Se("cp-cards"),"card",id=>t.cards[id]);const K3=()=>{inventorySkills.close();window.removeEventListener("ro-save-replaced",Xh),Hd===Xh&&(Hd=null),s(),po(),ll(),ve("cp-sock"),ve("charpanel")};Se("cp-back").onclick=()=>{K3(),e.onBack()},Se("cp-reset").onclick=()=>{const I=i(),P=Object.keys(t.talents).filter(X=>{var Z;return((Z=It[X])==null?void 0:Z.job)===I});P.length&&ga(d("Reiniciar talentos"),d("¿Reiniciar todos los talentos? Recuperas todos los puntos."),d("Reiniciar"),()=>{for(const X of P)delete t.talents[X];n(),Ja()})},Se("cp-spec-reset").onclick=()=>{const I=chosenSpecializations(t);if(!I.length)return;const P=d("Reiniciar especialización"),X=Mt()?0:Sb,Z=Ho(),ae=specializationLimit(t)===2 ? S(
       `¿Reiniciar las especializaciones por ${X} Puntos Kafra? Recuperas tus puntos de talento y puedes volver a elegir dos ramas. Tienes ${Z}.`,
       `Reset specializations for ${X} Kafra Points? Points spent in your specializations are refunded and you can choose two branches again. You have ${Z}.`,
       `花費 ${X} 點卡普拉點數重置專精？兩條專精的點數會返還，可以重新選擇專精。目前有 ${Z} 點。`,
@@ -5678,12 +5688,12 @@ function openCollection(characterId,onBack) {
   return showStandaloneCollection({characterId,onBack,...collectionAdapters});
 }
 
-async function loadCardGacha() {
+async function loadCardGacha(job) {
   const {cardGachaService} = await import("../standalone-card-gacha.js");
   return cardGachaService(S, () => {
     const lobby=ce, key=xa(Ir), slot=saveKey(Ir), revision=Qr();
     return {
-      showDialog:qe, escape:Tc, cardName:jt, cardImage:menuCard, cardDetails:rd, definitions:Zt,
+      showDialog:qe, escape:Tc, cardName:jt, cardImage:menuCard, cardDetails:rd, bindAlbumCardTips, cardScore:id=>Wl(id,job), definitions:Zt,
       isMvp:id=>Xe[Zt[id].monster]?.boss==="mvp", machineImage:Tt("npc_vending"), playSound:id=>H.ui(id,.5),
       readStash:()=>ce===lobby && !cloudPlayBlocked && slot===saveKey(Ir) &&
         key===xa(Ir) && revision===Qr() ? Lw(key) : null,
@@ -11041,7 +11051,7 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
       re.loadSheets(["npc_knight",...SOUTH_GATE_SERVICE_SHEETS,...extensions.townNpcs.map(npc=>npc.sheet),...(pet ? [Wo(oo(pet))] : [])]),
       Ta(eV,aV,sV).catch(() => null),
       loadSouthGateModule(),
-      extensions.presentTownNpcs(), loadCardGacha(),
+      extensions.presentTownNpcs(), loadCardGacha(saved.job),
     ]);
     const { map, area } = prepareSouthGateMap(source, ta, dt);
     Gt.hide();
@@ -12047,7 +12057,7 @@ function RV(a){if(towerDefense)return towerDefense.escape();if(gi("npc-dialog"))
   let n,o,gacha;
   for (;;) {
     try {
-      [n,o,,gacha] = await Promise.all([re.loadMap(Hf),Ta(Cn(e),characterSpriteLook(e),townGuildGear(e)),re.loadSheets(s?[Wo(oo(s))]:[]),isStandaloneGame()?loadCardGacha():null]);
+      [n,o,,gacha] = await Promise.all([re.loadMap(Hf),Ta(Cn(e),characterSpriteLook(e),townGuildGear(e)),re.loadSheets(s?[Wo(oo(s))]:[]),isStandaloneGame()?loadCardGacha(e.job):null]);
       break;
     } catch (error) {
       if (!isStandaloneGame()) throw error;
