@@ -324,13 +324,20 @@ async function verifyProgression(a,b,war){
   const beforeDeath=await progress();
   const source=await a.evaluate(()=>window.__warGame().guildWar.me);
   const victim=war.arena.tick().entities.find(q=>q[0]===killer);
-  for(let i=0;i<Math.ceil(victim[3]/PVP_HIT);i++){
+  // Time advances between hits, so the target may regenerate HP from loot.
+  // Stop on the first death to avoid advancing the respawn timer.
+  const target=war.arena.player(killer);
+  for(let i=0;i<Math.ceil(target.mhp/PVP_HIT)*2 && target.hp>0;i++){
     war.advance(2000);war.arena.blow(source,[[killer,PVP_HIT/PVP_RATIO,victim[6]]]);
   }
+  assert.equal(target.deaths,1,"the server recorded the first death");
   await b.waitForFunction(()=>window.__warGame().player.dead,null,{timeout:5000});
   await b.locator("#guild-war-respawn").filter({hasText:"第 1 次陣亡"}).waitFor();
   await b.evaluate(()=>window.__warConnection.close());
-  await b.waitForFunction(()=>!window.__warGame().player.dead,null,{timeout:15000});
+  await b.waitForFunction(()=>{
+    const game=window.__warGame();
+    return game?.guildWar?.waiting===false && !game.player.dead;
+  },null,{timeout:15000});
   assert.deepEqual(await progress(),beforeDeath);
   console.log("Respawn preserved skill ranks, deity, treasure and unspent currency.");
   return b.evaluate(()=>[...window.__warGame().runItems.slots].filter(([slot])=>slot!=="skill"));
