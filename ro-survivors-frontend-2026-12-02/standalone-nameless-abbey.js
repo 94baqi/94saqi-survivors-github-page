@@ -112,7 +112,7 @@ export const PULSE_STRIKE = Object.freeze({ radii: [200, 370, 540], beat: 750, w
 const soulSkills = new Set(["soul_strike", "napalm", "advanced_napalm_vulcan"]);
 
 // No penalties: the battle service refuses card tables with negative HP.
-export function registerAbbeyCards(define, { int, crit, meat, cast, hpPct, extra, text }) {
+export function registerAbbeyCards(define, { int, crit, meat, cast, haste, hpPct, extra, text }) {
   const percent = amount => Math.round(amount * 100) + "%";
   const magic = extra("magicDamage", amount => text(
     `Daño mágico +${percent(amount)}`, `Magic damage +${percent(amount)}`,
@@ -121,9 +121,9 @@ export function registerAbbeyCards(define, { int, crit, meat, cast, hpPct, extra
     `Daño a monstruos semihumanos y jugadores +${percent(amount)}`, `Damage to Demi-Human monsters and players +${percent(amount)}`,
     `對人類系魔物和玩家的傷害 +${percent(amount)}`, `Dano a monstros Semi-Humanos e jogadores +${percent(amount)}`,
     `人間型モンスターとプレイヤーへのダメージ +${percent(amount)}`));
-  define(4145, "beelzebub", "accessory", [cast(.15), magic(.05)]);
+  define(4145, "beelzebub", "accessory", [cast(.15), haste(.05), magic(.05)]);
   define(4441, "fallen_bishop", "shoes", [magic(.06)]);
-  define(4440, "necromancer", "weapon", [int(1), magic(.05)]);
+  define(4440, "necromancer", "weapon", [int(4), magic(.05)]);
   define(4435, "zombie_slaughter", "shoes", [
     human(.03),
     extra("killHeal", amount => text(
