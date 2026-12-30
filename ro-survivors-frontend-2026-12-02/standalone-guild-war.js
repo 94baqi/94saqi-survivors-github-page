@@ -3,7 +3,7 @@ import {uiText} from "./standalone-ui-text.js";
 import { warRanking } from "./standalone-guild-war-ranking.js";
 import { mountWarHistory } from "./standalone-guild-war-history.js";
 import {partyServerURL} from "./standalone-party-client.js";
-import {WAR_JOBS,WAR_CARDS,STANDARD,WAR_STAGE,WAR_GUARDIANS,WAR_MONSTERS,WAR_WEAPONS,WAR_PROTOCOL,WAR_RESTART_MS,DEFENDER_PRIORITY_MS,METAL_REGEN,METAL_PROTECTION_MS,freshBuild,warBuild,warStats,
+import {WAR_ATTRIBUTES,warBudget,warSpent,warBaseStats,warStatCost,characterAllocation,WAR_JOBS,WAR_CARDS,STANDARD,WAR_STAGE,WAR_GUARDIANS,WAR_MONSTERS,WAR_WEAPONS,WAR_PROTOCOL,WAR_RESTART_MS,DEFENDER_PRIORITY_MS,METAL_REGEN,METAL_PROTECTION_MS,freshBuild,warBuild,warStats,
   SLOTS,warAppearance,gearOptions,warSlots,warCards,cardType,cardList,cardCapacity,warSkillSelection,equipWeapon,equipOffhand,validWarTalents,guaranteedChests,chestLimit} from "./standalone-guild-war-rules.js";
 import {mountNativeWar,metalWaitText} from "./standalone-guild-war-view.js";
 import {warLoadout,WAR_RECORD_SLOTS} from "./standalone-guild-war-loadout.js";
@@ -30,7 +30,7 @@ const statusText={
   cancelled:"管理員已取消本場，不計分，城主維持不變。",
   upgrade:"前端與戰鬥服務版本不同，請重新整理或等候伺服器更新。",
   membership:"會籍已變更，請重新確認。",unavailable:"戰鬥服務暫時無法驗證會籍。",
-  build:"請確認職業天賦、技能、裝備與插槽。", ended:"上一場已結束，請重新開啟公會戰。",
+  build:"請確認素質、職業天賦、技能、裝備與插槽。", ended:"上一場已結束，請重新開啟公會戰。",
   switched:"本場已代表另一公會參戰。",replaced:"已在其他視窗出戰。",
   restarting:"華麗金屬已被擊破，請等倒數結束再進場。",
   defender_priority:"守方優先進場，請等進場倒數結束。",
@@ -162,10 +162,11 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
   const close=()=>scene?void leave("close"):root.close();
   get(".ro-title button").onclick=close;
   document.body.append(root);
-  const memory=warLoadout(member,job,undefined,gender),saved=memory.read();
+  const source=characterAllocation(current);
+  const memory=warLoadout(member,job,undefined,gender,current),saved=memory.read();
   const advancedJob=def.advancements?.[gender]===current?.advancedJob?current?.advancedJob:undefined;
   let admission=null,entryConfig;
-  let build=saved?.build??freshBuild(job),page="talents",endpoint,round,arena,socket,retry,timeout,entryEpoch,disposed=false;
+  let build=saved?.build??freshBuild(job,current),page="stats",endpoint,round,arena,socket,retry,timeout,entryEpoch,disposed=false;
   // Keep the last visit's kit editable for the rest of this round. A new
   // round or a change of advancement starts from the character's own tree.
   let enteredStart=build.advancedJob===advancedJob?saved?.start:null;
@@ -174,7 +175,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
   let treeJob=job,branch=build.spec??0,closeTalents,cards,refreshCardOptions,serverCards=legacyCards;
   const supported=id=>serverCards.has(id);
   const selection=()=>warSkillSelection(job,build,gender);
-  const readyPage=()=>enteredStart!=null||!selection().needsConfirmation?"summary":"talents";
+  const readyPage=()=>enteredStart!=null||!selection().needsConfirmation?"summary":"stats";
   const remember=()=>memory.save(build,enteredStart);
   const preview=()=>native.preview(profile,{...build,weaponId:WAR_WEAPONS[build.gear.weapon].id});
   const characterTree=readCharacterTalents();
@@ -376,19 +377,22 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     content.replaceChildren();content.scrollTop=0;
     nav.replaceChildren();tools.replaceChildren(status);
     notify("");
-    const pages={talents:uiText("① 職業天賦"),skills:uiText("② 出戰技能"),gear:uiText("③ 制式裝備"),cards:uiText("④ 選擇卡片"),records:uiText("紀錄"),score:uiText("戰況")};
+    const pages={stats:uiText("① 素質配點"),talents:uiText("② 職業天賦"),skills:uiText("③ 出戰技能"),gear:uiText("④ 制式裝備"),cards:uiText("⑤ 選擇卡片"),records:uiText("紀錄"),score:uiText("戰況")};
+    const short={stats:uiText("素質"),talents:uiText("天賦"),skills:uiText("技能"),gear:uiText("裝備"),cards:uiText("卡片")};
     for(const [key,title] of Object.entries(pages)){
       const b=button(title,()=>step(key),page===key);
-      if(title.includes(" ")){
-        const [number,label]=title.split(" ");
+      if(short[key]){
         b.setAttribute("aria-label",title);
-        b.replaceChildren(text("span",number+" ","war-step-number"),label);
+        b.replaceChildren(text("span",title,"war-step-full"),text("span",short[key],"war-step-short"));
       }
       b.dataset.warTab=key;
       b.setAttribute("aria-pressed",String(key===page));
       nav.append(b);
     }
-    if(page==="talents"){
+    if(page==="stats"){
+      renderStats();
+      tools.append(button(uiText("職業天賦"),()=>step("talents"),true));
+    }else if(page==="talents"){
       renderTalents();
       tools.append(button(uiText("選擇技能"),()=>step("skills"),true));
     }else if(page==="skills"){
@@ -507,6 +511,84 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     dialog.showModal();
     buttons.lastElementChild.focus();
   }
+  function renderStats(){
+    const total=warBudget(build.level),rows=[];
+    const labels={str:uiText("力量"),agi:uiText("敏捷"),vit:uiText("體質"),int:uiText("智力"),dex:uiText("靈巧"),luk:uiText("幸運")};
+    const panel=text("div",null,"war-stats"),top=text("div",null,"war-stat-budget");
+    const remaining=text("strong"),meter=text("progress"),count=text("span");
+    meter.max=total;
+    meter.setAttribute("aria-label",uiText("已用素質點數"));
+    top.append(text("b",uiText("角色 Lv.{0}",build.level)),remaining,count,meter);
+    const controls=text("div",null,"war-stat-tools");
+    const restore=button(uiText("帶入角色素質"),()=>replace(source.stats));
+    const reset=button(uiText("重置配點"),()=>replace(warBaseStats()));
+    controls.append(restore,reset);
+    panel.append(top);
+    for(const key of WAR_ATTRIBUTES){
+      const code=key.toUpperCase(),row=text("div",null,"war-stat-row");
+      row.dataset.warStat=key;
+      const label=text("label"),bar=text("div",null,"war-stat-track"),fill=text("i");
+      label.append(text("b",code),text("span",labels[key]));
+      bar.append(fill);
+      const box=text("div",null,"war-stat-field"),input=text("input"),cost=text("span",null,"war-stat-cost");
+      input.type="number";input.inputMode="numeric";input.min="1";input.max="99";
+      label.htmlFor=input.id="war-stat-"+key;
+      input.onfocus=()=>input.select();
+      input.onkeydown=e=>{
+        if(e.key==="Enter"){e.preventDefault();input.blur();}
+        if(e.key==="Escape"){e.preventDefault();input.value=build.stats[key];input.blur();}
+      };
+      const minus=button("−",()=>set(build.stats[key]-1)),plus=button("+",()=>set(build.stats[key]+1));
+      minus.setAttribute("aria-label",uiText("減少 {0}",code));
+      plus.setAttribute("aria-label",uiText("增加 {0}",code));
+      const max=button(uiText("最大"),()=>set(available()));
+      max.setAttribute("aria-label",uiText("盡量提高 {0}",code));
+      max.classList.add("war-stat-max");
+      function available(){
+        let left=total-warSpent(build.stats),n=build.stats[key];
+        while(n<99&&left>=warStatCost(n)){left-=warStatCost(n);n++;}
+        return n;
+      }
+      function set(requested){
+        const limit=available();
+        const value=Number.isInteger(requested)?Math.max(1,Math.min(limit,requested)):build.stats[key];
+        build.stats[key]=value;
+        remember();
+        refresh();
+        if(requested>limit)notify(uiText("{0} 目前最高可配到 {1}。",code,limit));
+      }
+      input.onchange=()=>set(input.valueAsNumber);
+      box.append(minus,input,plus);
+      row.append(label,bar,box,cost,max);
+      panel.append(row);
+      rows.push(left=>{
+        const n=build.stats[key];
+        input.value=n;
+        fill.style.width=n/99*100+"%";
+        minus.disabled=n===1;
+        plus.disabled=max.disabled=n===99||left<warStatCost(n);
+        cost.textContent=n===99?uiText("已滿"):uiText("需 {0} 點",warStatCost(n));
+      });
+    }
+    panel.append(controls);
+    content.append(panel);
+    function replace(stats){
+      build.stats={...stats};
+      remember();
+      refresh();
+    }
+    function refresh(){
+      const used=warSpent(build.stats),left=total-used;
+      remaining.textContent=uiText("剩餘 {0} 點",left);
+      count.textContent=uiText("已用 {0} / {1}",used,total);
+      meter.value=used;
+      for(const update of rows)update(left);
+      restore.disabled=WAR_ATTRIBUTES.every(k=>build.stats[k]===source.stats[k]);
+      reset.disabled=!used;
+      notify(restore.disabled?uiText("已帶入角色素質，只在公會戰生效。"):uiText("配點只在公會戰生效，可於紀錄儲存。"));
+    }
+    refresh();
+  }
   function renderTalents(){
     // The character tab supplies the translated instructions, reset controls
     // and responsive tree layout. Only this copy can change the war draft.
@@ -602,8 +684,9 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       return [weaponName(kit),uiText("天賦 {0} 點",points),
         uiText("技能 {0}/{1}",warSkillSelection(job,kit,gender).equipped.length,def.limit),uiText("卡片 {0}/{1}",warCards(kit).length,cardCapacity(warSlots(kit.gear)))].join(" · ");
     };
+    const statLine=kit=>WAR_ATTRIBUTES.map(k=>k.toUpperCase()+" "+kit.stats[k]).join(" · ");
     const currentKit=text("div",null,"war-current-kit");
-    currentKit.append(text("b",uiText("目前配置")),text("span",describe(build)));
+    currentKit.append(text("b",uiText("目前配置")),text("span",describe(build)),text("span",statLine(build),"war-record-stats"));
     content.append(currentKit,list);
     tools.append(button(uiText("返回準備"),()=>step(readyPage()),true));
     const hint=uiText("紀錄只存於此瀏覽器，每個職業各有 {0} 格。",WAR_RECORD_SLOTS);
@@ -625,11 +708,15 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       const info=text("div",null,"war-record-info"),actions=text("div",null,"war-record-actions");
       if(entry?.build){
         const stamp=new Date(entry.at).toLocaleString("zh-TW",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit",hour12:false});
-        info.append(text("b",entry.name),text("time",stamp),text("small",describe(entry.build)));
+        info.append(text("b",entry.name),text("time",stamp),text("small",describe(entry.build)),text("small",statLine(entry.build),"war-record-stats"));
         const load=button(uiText("載入"),()=>edit("load"),true);
         if(entry.build.advancedJob&&entry.build.advancedJob!==advancedJob){
           load.disabled=true;
           info.append(text("span",uiText("需對應的進階二轉或覺醒職業")));
+        }
+        if(entry.overBudget){
+          load.disabled=true;
+          info.append(text("span",uiText("素質點數不足，還差 {0} 點。",warSpent(entry.build.stats)-warBudget(build.level)),"war-shortfall"));
         }
         actions.append(load);
       }else{
@@ -768,6 +855,8 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
       summary.append(text("h3",label),row);
     }
     const slots=warSlots(build.gear);
+    group(uiText("素質配點 · Lv.{0} · 剩餘 {1} 點",build.level,warBudget(build.level)-warSpent(build.stats)),
+      WAR_ATTRIBUTES.map(k=>({name:k.toUpperCase()+" "+build.stats[k]})));
     group(uiText("職業天賦"),native.trees.lineage(job).map(id=>({
       name:uiText("{0} {1} 點",native.jobName(id,gender),native.trees.spent(build.talents,id)),
     })));
@@ -1048,6 +1137,8 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     const stats=warStats(job,build);
     // Only issued pieces are applied here. Monster cards are applied
     // once using the game's own card definitions in the native loadout.
+    // Keep the same pre-skill ATK as the server. Both sides add the native
+    // melee/ranged attribute bonuses after applying this initial attack.
     const issued=warStats(job,{...build,cards:[],offhandCards:[],accessory2Cards:[]});
     const {equipped,fixed}=selection();
     const kit={...build,equippedCards:warCards(build),equipped,fixed,stage:WAR_STAGE,pool:[...Object.keys(WAR_MONSTERS),...Object.keys(WAR_GUARDIANS)],
@@ -1056,7 +1147,9 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
         s.atk+=issued.attack;s.matk+=100+(issued.matk??0);s.def+=issued.def;
         s.damageMult+=issued.damageMult??0;
         s.armor+=issued.armor??0;s.damageReduction+=issued.damageReduction??0;
-        s.speedMult+=issued.speedMult??0;s.haste+=issued.haste-1;
+        s.speedMult+=issued.speedMult??0;
+        // The character already supplies AGI haste, as in the combat service.
+        s.haste+=issued.haste-1-.01*issued.agi;
         s.critChance+=issued.critChance??0;s.areaMult+=issued.areaMult??0;
         s.flee+=issued.flee??0;s.regen+=issued.regen??0;
       }};

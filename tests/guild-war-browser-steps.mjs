@@ -346,6 +346,7 @@ async function verifyHunter(page,screen){
   const load=dialog.locator("[data-war-import]");
   const rank=id=>dialog.locator('[data-t="'+id+'"] .rank').textContent();
   const reset=dialog.locator("[data-war-reset]");
+  await dialog.locator('[data-war-tab="talents"]').click();
   await reset.waitFor();
   assert.ok(await load.isHidden(),"the character tree needs no manual import");
   await dialog.getByText(/已套用角色天賦/).waitFor();
@@ -1165,7 +1166,87 @@ async function checkWarCardSync(page,dialog,war){
   }
 }
 
+async function verifyWarStats(page){
+  const before=await save(page),size=page.viewportSize();
+  const hero={id:"test-stats",name:"晨星",job:"swordsman",promotion:"knight",level:90,
+    stats:{str:80,agi:54,vit:46,int:12,dex:38,luk:20},equipped:{},inventory:[],look:{gender:"m",hair:1,hairColor:0,cloth:0},talents:{}};
+  const dialog=page.locator("#guild-war"),tab=id=>dialog.locator('[data-war-tab="'+id+'"]').click();
+  const str=dialog.locator("#war-stat-str"),record=dialog.locator('[data-war-record="1"]');
+  const action=name=>record.getByRole("button",{name,exact:true}).click();
+  const open=async()=>{
+    await page.evaluate(hero=>{window.__warFixture=hero;},hero);
+    await page.locator("#guild-war-open").click();
+    await tab("stats");
+  };
+  const close=async()=>{
+    await dialog.getByRole("button",{name:"返回公會"}).click();
+    await dialog.waitFor({state:"hidden"});
+  };
+  const capture=async name=>{
+    await page.mouse.move(0,0);
+    await page.evaluate(()=>document.fonts.ready);
+    if(process.env.GUILD_SCREENSHOTS)await dialog.screenshot({path:process.env.GUILD_SCREENSHOTS+"/"+name+".png",animations:"disabled"});
+    assert.ok(await dialog.evaluate(el=>[el,...el.querySelectorAll(".war-stat-row,.war-record-stats")].every(e=>e.scrollWidth<=e.clientWidth+1)),name);
+  };
+  await page.setViewportSize({width:1280,height:900});
+  await open();
+  for(const [k,n] of Object.entries(hero.stats))assert.equal(await dialog.locator("#war-stat-"+k).inputValue(),String(n));
+  assert.match(await dialog.locator(".war-stat-budget").innerText(),/剩餘 63 點/);
+  await capture("stats-desktop");
+  await dialog.locator('[data-war-stat="str"] .war-stat-max').click();
+  assert.equal(await str.inputValue(),"86");
+  assert.ok(await dialog.getByRole("button",{name:"增加 STR"}).isDisabled());
+  await dialog.getByRole("button",{name:"減少 STR"}).click();
+  assert.equal(await str.inputValue(),"85");
+  await dialog.getByRole("button",{name:"重置配點"}).click();
+  assert.equal(await str.inputValue(),"1");
+  await dialog.getByRole("button",{name:"帶入角色素質"}).click();
+  await str.fill("85");
+  await str.press("Enter");
+  assert.match(await dialog.locator(".war-stat-budget").innerText(),/剩餘 14 點/);
+  await page.setViewportSize({width:390,height:740});
+  await capture("stats-mobile");
+  await page.setViewportSize({width:320,height:640});
+  await capture("stats-narrow");
+  await page.setViewportSize({width:390,height:740});
+  await tab("gear");
+  await dialog.locator('[data-slot="weapon"][data-variant="10"]').click();
+  await tab("records");
+  await action("儲存目前配置");
+  await record.getByLabel("配置名稱").fill("雙手劍攻城");
+  await action("確認儲存");
+  assert.match(await record.innerText(),/STR 85/);
+  await page.setViewportSize({width:1280,height:900});
+  await capture("stats-record");
+  await close();
+  await open();
+  assert.equal(await str.inputValue(),"85");
+  await dialog.getByRole("button",{name:"重置配點"}).click();
+  await tab("records");
+  await action("載入");
+  await action("確認載入");
+  assert.equal(await str.inputValue(),"85");
+  await dialog.getByText(/已載入「雙手劍攻城」/).waitFor();
+  await capture("stats-loaded");
+  assert.deepEqual(await page.evaluate(()=>window.__warFixture),hero);
+  await close();
+  hero.level=1;hero.id="test-low";hero.stats={str:9,agi:9,vit:9,int:1,dex:1,luk:1};
+  await open();
+  assert.equal(await str.inputValue(),"9");
+  assert.match(await dialog.locator(".war-stat-budget").innerText(),/剩餘 0 點/);
+  await tab("records");
+  assert.ok(await record.getByRole("button",{name:"載入",exact:true}).isDisabled());
+  assert.match(await record.innerText(),/還差 1018 點/);
+  await capture("stats-shortfall");
+  await close();
+  await page.evaluate(()=>{delete window.__warFixture;});
+  await page.setViewportSize(size);
+  assert.deepEqual(await save(page),before);
+}
+
 export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
+  await verifyWarStats(a);
+  if(process.argv.includes("--war-stats"))return;
   assert.equal(guildDB.rpc("ro_guild_war_pass",bob),null);
   // The same castle crest is visible to a guild leader and a guildless visitor.
   for (const page of [a,b]) {
@@ -1420,6 +1501,13 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
       : await page.locator(".war-ranks").getAttribute("title");
     assert.match(health,/華麗金屬.*\/ 182000/);
     assert.deepEqual(details.slots,skills);
+    const {level,stats,me}=await page.evaluate(()=>{
+      const {level,stats}=window.__warHero();
+      return {level,stats,me:window.__warGame().guildWar.me};
+    });
+    assert.equal(level,60);
+    assert.deepEqual(stats,{str:29,agi:30,vit:31,int:30,dex:30,luk:30});
+    assert.deepEqual(war.arena.player(me).build.stats,stats);
     assert.equal(await page.locator("#battle-controls [data-battle-control=speed]:visible").count(),0);
     assert.equal(await page.locator("#battle-controls [data-battle-control]").count(),4);
     assert.ok(await page.evaluate(()=>window.__warGame().stats.ext.mayaCounter>0));

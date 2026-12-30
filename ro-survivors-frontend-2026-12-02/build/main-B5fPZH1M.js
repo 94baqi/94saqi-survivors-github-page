@@ -11373,9 +11373,10 @@ function expeditionProgressionEvents() {
 
 function warCharacter({name,look},build) {
   const hero=pvpCharacter({id:"dev",name,slot:0,look},{
-    job:look.promotion??look.job,stats:{str:30,vit:30,agi:30,int:30,dex:30,luk:30},
+    job:look.promotion??look.job,stats:build.stats,
     talents:build.talents,spec:build.spec,weapon:build.weaponId,shield:build.gear.shield!==undefined,
   });
+  hero.level=build.level;
   // The war tree shares the character's talent cap, but not the PvE stat multipliers.
   const route=glastAdvancement(hero)?.id;
   hero.warTalentIds=advancedTalentIdsFor({...hero,advancedJob:route});
