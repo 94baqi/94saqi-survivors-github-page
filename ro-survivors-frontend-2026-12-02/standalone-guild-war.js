@@ -3,7 +3,7 @@ import {uiText} from "./standalone-ui-text.js";
 import { warRanking } from "./standalone-guild-war-ranking.js";
 import { mountWarHistory } from "./standalone-guild-war-history.js";
 import {partyServerURL} from "./standalone-party-client.js";
-import {WAR_ATTRIBUTES,warBudget,warSpent,warBaseStats,warStatCost,characterAllocation,WAR_JOBS,WAR_CARDS,STANDARD,WAR_STAGE,WAR_GUARDIANS,WAR_MONSTERS,WAR_WEAPONS,WAR_PROTOCOL,WAR_RESTART_MS,DEFENDER_PRIORITY_MS,METAL_REGEN,METAL_PROTECTION_MS,freshBuild,warBuild,warStats,
+import {WAR_ATTRIBUTES,warBudget,warSpent,warBaseStats,characterAllocation,WAR_JOBS,WAR_CARDS,STANDARD,WAR_STAGE,WAR_GUARDIANS,WAR_MONSTERS,WAR_WEAPONS,WAR_PROTOCOL,WAR_RESTART_MS,DEFENDER_PRIORITY_MS,METAL_REGEN,METAL_PROTECTION_MS,freshBuild,warBuild,warStats,
   SLOTS,warAppearance,gearOptions,warSlots,warCards,cardType,cardList,cardCapacity,warSkillSelection,equipWeapon,equipOffhand,validWarTalents,guaranteedChests,chestLimit} from "./standalone-guild-war-rules.js";
 import {mountNativeWar,metalWaitText} from "./standalone-guild-war-view.js";
 import {warLoadout,WAR_RECORD_SLOTS} from "./standalone-guild-war-loadout.js";
@@ -512,82 +512,36 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     buttons.lastElementChild.focus();
   }
   function renderStats(){
-    const total=warBudget(build.level),rows=[];
-    const labels={str:uiText("力量"),agi:uiText("敏捷"),vit:uiText("體質"),int:uiText("智力"),dex:uiText("靈巧"),luk:uiText("幸運")};
-    const panel=text("div",null,"war-stats"),top=text("div",null,"war-stat-budget");
-    const remaining=text("strong"),meter=text("progress"),count=text("span");
-    meter.max=total;
-    meter.setAttribute("aria-label",uiText("已用素質點數"));
-    top.append(text("b",uiText("角色 Lv.{0}",build.level)),remaining,count,meter);
-    const controls=text("div",null,"war-stat-tools");
+    // Use the translated character tab, but never its live nodes or save handlers.
+    const tab=document.querySelector("#cp-tab-stats").cloneNode(true);
+    tab.className="war-stats";
+    for(const node of [tab,...tab.querySelectorAll("[id]")])node.id=node.id.replace(/^cp-/,"war-");
+    const hero=preview(),reset=tab.querySelector("#war-stat-reset");
     const restore=button(uiText("帶入角色素質"),()=>replace(source.stats));
-    const reset=button(uiText("重置配點"),()=>replace(warBaseStats()));
-    controls.append(restore,reset);
-    panel.append(top);
-    for(const key of WAR_ATTRIBUTES){
-      const code=key.toUpperCase(),row=text("div",null,"war-stat-row");
-      row.dataset.warStat=key;
-      const label=text("label"),bar=text("div",null,"war-stat-track"),fill=text("i");
-      label.append(text("b",code),text("span",labels[key]));
-      bar.append(fill);
-      const box=text("div",null,"war-stat-field"),input=text("input"),cost=text("span",null,"war-stat-cost");
-      input.type="number";input.inputMode="numeric";input.min="1";input.max="99";
-      label.htmlFor=input.id="war-stat-"+key;
-      input.onfocus=()=>input.select();
-      input.onkeydown=e=>{
-        if(e.key==="Enter"){e.preventDefault();input.blur();}
-        if(e.key==="Escape"){e.preventDefault();input.value=build.stats[key];input.blur();}
-      };
-      const minus=button("−",()=>set(build.stats[key]-1)),plus=button("+",()=>set(build.stats[key]+1));
-      minus.setAttribute("aria-label",uiText("減少 {0}",code));
-      plus.setAttribute("aria-label",uiText("增加 {0}",code));
-      const max=button(uiText("最大"),()=>set(available()));
-      max.setAttribute("aria-label",uiText("盡量提高 {0}",code));
-      max.classList.add("war-stat-max");
-      function available(){
-        let left=total-warSpent(build.stats),n=build.stats[key];
-        while(n<99&&left>=warStatCost(n)){left-=warStatCost(n);n++;}
-        return n;
-      }
-      function set(requested){
-        const limit=available();
-        const value=Number.isInteger(requested)?Math.max(1,Math.min(limit,requested)):build.stats[key];
-        build.stats[key]=value;
-        remember();
-        refresh();
-        if(requested>limit)notify(uiText("{0} 目前最高可配到 {1}。",code,limit));
-      }
-      input.onchange=()=>set(input.valueAsNumber);
-      box.append(minus,input,plus);
-      row.append(label,bar,box,cost,max);
-      panel.append(row);
-      rows.push(left=>{
-        const n=build.stats[key];
-        input.value=n;
-        fill.style.width=n/99*100+"%";
-        minus.disabled=n===1;
-        plus.disabled=max.disabled=n===99||left<warStatCost(n);
-        cost.textContent=n===99?uiText("已滿"):uiText("需 {0} 點",warStatCost(n));
-      });
-    }
-    panel.append(controls);
-    content.append(panel);
-    function replace(stats){
-      build.stats={...stats};
-      remember();
-      refresh();
-    }
-    function refresh(){
-      const used=warSpent(build.stats),left=total-used;
-      remaining.textContent=uiText("剩餘 {0} 點",left);
-      count.textContent=uiText("已用 {0} / {1}",used,total);
-      meter.value=used;
-      for(const update of rows)update(left);
+    reset.before(restore);
+    content.append(tab);
+    const panel=native.createStatPanel({
+      tab,read:()=>hero,calculate:()=>native.statPreview(hero,battleKit()),
+      onChange:update,
+    });
+    function render(direction){
+      panel.render(direction);
+      const used=warSpent(build.stats),total=warBudget(build.level);
+      reset.disabled=used===0;
       restore.disabled=WAR_ATTRIBUTES.every(k=>build.stats[k]===source.stats[k]);
-      reset.disabled=!used;
-      notify(restore.disabled?uiText("已帶入角色素質，只在公會戰生效。"):uiText("配點只在公會戰生效，可於紀錄儲存。"));
+      notify([uiText("角色 Lv.{0}",build.level),uiText("剩餘 {0} 點",total-used),uiText("已用 {0} / {1}",used,total)].join(" · "));
     }
-    refresh();
+    function update(direction){
+      build.stats={...hero.stats};
+      remember();
+      render(direction);
+    }
+    function replace(stats){
+      hero.stats={...stats};
+      update();
+    }
+    reset.onclick=()=>confirm(reset.textContent,native.statResetPrompt,uiText("重置"),()=>replace(warBaseStats()));
+    render();
   }
   function renderTalents(){
     // The character tab supplies the translated instructions, reset controls
@@ -1129,11 +1083,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     else{header();step(readyPage());if(detail)notify(detail);}
   }
   function fail(reason){void leave("error",reason);}
-  function launch(packet) {
-    if(scene){
-      arena?.reconnect(packet);
-      return;
-    }
+  function battleKit(){
     const stats=warStats(job,build);
     // Only issued pieces are applied here. Monster cards are applied
     // once using the game's own card definitions in the native loadout.
@@ -1141,7 +1091,7 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
     // melee/ranged attribute bonuses after applying this initial attack.
     const issued=warStats(job,{...build,cards:[],offhandCards:[],accessory2Cards:[]});
     const {equipped,fixed}=selection();
-    const kit={...build,equippedCards:warCards(build),equipped,fixed,stage:WAR_STAGE,pool:[...Object.keys(WAR_MONSTERS),...Object.keys(WAR_GUARDIANS)],
+    return {...build,equippedCards:warCards(build),equipped,fixed,stage:WAR_STAGE,pool:[...Object.keys(WAR_MONSTERS),...Object.keys(WAR_GUARDIANS)],
       mhp:stats.mhp,weaponId:WAR_WEAPONS[build.gear.weapon].id,
       applyEquipment(s){
         s.atk+=issued.attack;s.matk+=100+(issued.matk??0);s.def+=issued.def;
@@ -1153,6 +1103,13 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
         s.critChance+=issued.critChance??0;s.areaMult+=issued.areaMult??0;
         s.flee+=issued.flee??0;s.regen+=issued.regen??0;
       }};
+  }
+  function launch(packet) {
+    if(scene){
+      arena?.reconnect(packet);
+      return;
+    }
+    const kit=battleKit();
     const quit=()=>void leave("close");
     const send=msg=>{if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify(msg));};
     let roster,frame;
