@@ -251,6 +251,10 @@ def build(source, manifest, catalog, check):
                 if not key and playable in ("taekwon", "star_gladiator") and item["wtype"] == "너클":
                     counts["unarmed"] += 1
                     continue
+                # The client only has katar art for the Assassin line. The game also
+                # lets the Thief and Rogue use some, drawn as their own dagger.
+                if not key and playable in ("thief", "rogue") and item["wtype"] == "카타르":
+                    key = "단검"
                 if key not in pairs:
                     raise ValueError(f"No native pair for {job}/{gender}/{item['id']}")
                 rows[category][str(item["id"])] = resolve(category, job, gender, key, pairs)

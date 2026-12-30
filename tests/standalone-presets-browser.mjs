@@ -64,6 +64,21 @@ window.__presetTest={
    return {branches:chosenSpecializations(hero),talents:hero.talents,learned:loadout.learned,
      advanced:loadout.advancedSkills,seals:hero.sealedSkills,kafra:Ho(),capacity:Yu(wa(),skillSealPerk.id)};
  },
+ // Four katars were daggers before: old saves and presets can pair one with a shield or a second weapon.
+ oldKatars(){
+   const id="preset-assassin";
+   io({...OI("assassin",true),id,slot:2,name:"刺客",job:"assassin",promotion:"assassin",level:99,jobLevel:50,
+     look:{gender:"m",hair:1,hairColor:0,cloth:0},record:II(),createdAt:Date.now()});
+   const hero=st(id),ids={dagger:1207,katar:1265,shield:2104};
+   for(const [uid,item] of Object.entries(ids))hero.inventory.push({...Lh(item,ig(item,4)),uid,quality:4,tier:4,affixes:[]});
+   io(hero);
+   const worn=(weapon,shield)=>{const c=st(id);c.equipped={weapon,shield};io(c);const {equipped,inventory}=st(id);
+     return [equipped.weapon,equipped.shield,Object.keys(ids).every(uid=>inventory.some(item=>item.uid===uid))];};
+   const preset=(weapon,shield)=>{const c=st(id),notes=w9(c,{...v9(c),e:{weapon:[weapon,ids[weapon]],shield:[shield,ids[shield]]}});
+     return [st(id).equipped.weapon,st(id).equipped.shield,notes.length];};
+   return {saves:[worn("katar","shield"),worn("dagger","katar"),worn("dagger","shield")],
+     presets:[preset("katar","shield"),preset("dagger","katar"),preset("dagger","shield")]};
+ },
  async expedition(){
    cl();
    await Zi(st("preset-knight"),undefined,An,"prontera");
@@ -257,6 +272,11 @@ try {
   assert.deepEqual(await load(4), current, "old job presets cannot change the new job's build or seals");
   await close();
   report.specializationsAndSeals = true;
+  assert.deepEqual(await page.evaluate(() => window.__presetTest.oldKatars()), {
+    saves: [["katar", undefined, true], ["dagger", undefined, true], ["dagger", "shield", true]],
+    presets: [["katar", undefined, 1], ["dagger", undefined, 1], ["dagger", "shield", 0]],
+  }, "the main weapon stays, the other piece goes back to the bag");
+  report.oldKatarSavesAndPresets = true;
 
   await open("preset-bob");
   // A full browser storage disk must show failure, never a false success.
