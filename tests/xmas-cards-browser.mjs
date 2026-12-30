@@ -383,6 +383,26 @@ try {
   });
   assert.equal(await clocks.count(), 0);
 
+  // Give each of the other six effects a distinct deadline to catch crossed timers.
+  await page.evaluate(() => {
+    const t = window.xmasCardTest, g = t.world();
+    g.pvp = null;
+    Object.assign(g.stats.ext, { timeholderMatk: 1, marionette: 1, punkSpeed: 1,
+      clockGuard: 1, xmasPumpkin: 1, xmasGiftHeal: 1 });
+    Object.assign(g, { timeholderReadyAt: g.time + 10, marionetteReadyAt: g.time + 8,
+      punkReadyAt: g.time + 6, clockReadyAt: g.time + 4, xmasPumpkinReadyAt: g.time + 3,
+      xmasGiftAt: g.time + 19 });
+    t.hud();
+  });
+  const coolingCards = () => clocks.evaluateAll(nodes => Object.fromEntries(
+    nodes.filter(node => node.textContent).map(node => [node.dataset.cardCooldown, node.textContent])
+  ));
+  assert.deepEqual(await coolingCards(), {
+    4625: "10s", 4113: "8s", 4313: "6s", 4299: "4s", 4109: "3s", 4243: "19s",
+  });
+  await advance(78);
+  assert.deepEqual(await coolingCards(), { 4625: "2s", 4243: "11s" });
+
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ registry: Object.keys(registry.out).length, drops: drops.mobDrops.length, balls, combat }));
 } finally {
