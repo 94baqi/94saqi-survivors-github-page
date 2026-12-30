@@ -27,9 +27,6 @@ const weapons=[
   [1252,"拳刃"],[1550,"魔法書"],[1901,"樂器"],[1950,"長鞭"],
   [1110,"單手劍"],[1202,"短劍"],[1302,"戰斧"],[1502,"戰鎚"],
   [1104,"單手劍"],[13150,"步槍"],[13156,"霰彈槍"],
-  // The Assassin already has 1252. This one is for the Thief and the Rogue.
-  // Saved builds store positions in this list, so new entries go last.
-  [1250,"拳刃"],
 ].map(([id,name])=>{
   const item=items[id], attack=basic(item.wtype);
   if(!skills[attack]||attack==="atk_fist")throw Error("Unknown attack for "+id);

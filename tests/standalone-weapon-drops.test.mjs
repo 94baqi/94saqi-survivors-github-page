@@ -39,16 +39,15 @@ test("every collectible knuckle and katar drops and allows the right jobs", () =
   }
 });
 
-test("the katars open to every Thief job are katars, drawn with art each job has", () => {
+test("the four katars that used to count as daggers are katars for the Assassin line only", () => {
   const { weapons } = manifest.equipment;
   for (const id of [1250, 1253, 1261, 1265]) {
     const { wtype, jobs } = weapon(id);
     assert.equal(wtype, "카타르", `${id}`);
-    assert.deepEqual(jobs, ["thief"], "second jobs inherit it");
+    assert.deepEqual(jobs, ["assassin"], `${id}`);
     for (const gender of ["m", "f"]) {
       assert.match(weapons.assassin[gender][id], /_katar\.json$/);
-      // The original client has no katar art for these two.
-      for (const job of ["thief", "rogue"]) assert.equal(weapons[job][gender][id], weapons[job][gender][1201]);
+      for (const job of ["thief", "rogue"]) assert.equal(weapons[job][gender][id], undefined);
     }
   }
 });

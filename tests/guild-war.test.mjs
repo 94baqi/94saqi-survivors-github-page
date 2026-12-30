@@ -548,14 +548,14 @@ test("new siege weapons use native attack, defense and job restrictions, with on
     [["swordsman","knight","crusader"],[0,9,10,11,18,19,20]],
     [["merchant","blacksmith","alchemist"],[4,5,12,18,21]],
     [["mage","wizard"],[2,18]],[["sage"],[2,14,18]],
-    [["archer","hunter"],[1,18]],[["thief"],[1,3,17,24]],[["rogue"],[1,3,17,24]],
+    [["archer","hunter"],[1,18]],[["thief"],[1,3,17]],
     [["assassin"],[3,13,17]],[["gunslinger"],[7,22,23]],
   ])for(const job of jobs)for(const gender of ["m","f"]){
     assert.deepEqual(gearOptions(job,"weapon",gender),expected,job);
   }
   assert.deepEqual(gearOptions("bard","weapon","m"),[1,15,18]);
   assert.deepEqual(gearOptions("bard","weapon","f"),[1,16,18]);
-  for(const [index,atk,matk=0] of [[0,32],[10,43],[9,33],[11,44],[5,34],[12,45],[7,36],[22,39],[23,42],[2,12,31],[14,12,30],[13,40],[24,40]]){
+  for(const [index,atk,matk=0] of [[0,32],[10,43],[9,33],[11,44],[5,34],[12,45],[7,36],[22,39],[23,42],[2,12,31],[14,12,30],[13,40]]){
     const w=WAR_WEAPONS[index],job=w.jobs[0],kit=freshBuild(job);
     equipWeapon(kit,index);
     const stats=warStats(job,kit);
@@ -579,7 +579,7 @@ function checkBasic(arena,id,advance,skills){
 
 test("each added weapon gets its native attack and legal shield pairing on the battle server",()=>{
   for(const [job,index,attack] of [["hunter",18,"atk_dagger"],["wizard",18,"atk_dagger"],["swordsman",19,"atk_axe"],
-    ["knight",20,"atk_blunt"],["merchant",21,"atk_sword"],["thief",17,"atk_sword"],["thief",24,"atk_katar"],["rogue",24,"atk_katar"],["gunslinger",22,"atk_gun"],["gunslinger",23,"atk_gun"]]){
+    ["knight",20,"atk_blunt"],["merchant",21,"atk_sword"],["thief",17,"atk_sword"],["gunslinger",22,"atk_gun"],["gunslinger",23,"atk_gun"]]){
     let at=0;const arena=createGuildWar({now:()=>at,random:()=>.5});
     const profile={name:"測試",look:{job,gender:"f",equip:{shield:2103,offhand:1110}}};
     const kit=freshBuild(job);
