@@ -682,7 +682,8 @@ async function verifyDualWeapons(page,war,screen){
 }
 
 async function verifyWarGuns(page,war,screen){
-  war.nextHour();
+  // Use the same match and account as the assassin, with a different character.
+  const start=war.arena.start;
   const character={id:"test-gunslinger",name:"槍手",job:"gunslinger",equipped:{},inventory:[],
     look:{gender:"m",hair:1,hairColor:0,cloth:0},talents:{}};
   await page.evaluate(hero=>{window.__warFixture=hero;},character);
@@ -703,6 +704,12 @@ async function verifyWarGuns(page,war,screen){
   await checkSockets(dialog,[],16);
   await dialog.locator("#war-enter").click();
   await page.locator("#guild-war-hud[data-hp]").waitFor({timeout:50000});
+  assert.equal(war.arena.start,start);
+  const me=await page.evaluate(()=>window.__warGame().guildWar.me);
+  const player=war.arena.roster().find(row=>row.id===me);
+  assert.equal(player.name,character.name);
+  assert.equal(player.look.job,character.job);
+  assert.equal(await page.locator("#hud-name > span").textContent(),character.name);
   assert.deepEqual(await page.evaluate(()=>{
     const g=window.__warGame();
     return [g.weaponBasic,g.look.equip,g.stats.def];

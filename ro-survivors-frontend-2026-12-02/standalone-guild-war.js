@@ -32,6 +32,7 @@ const statusText={
   membership:"會籍已變更，請重新確認。",unavailable:"戰鬥服務暫時無法驗證會籍。",
   build:"請確認素質、職業天賦、技能、裝備與插槽。", ended:"上一場已結束，請重新開啟公會戰。",
   switched:"本場已代表另一公會參戰。",replaced:"已在其他視窗出戰。",
+  locked:"請先離開原戰場，再以新配置進場。",
   restarting:"華麗金屬已被擊破，請等倒數結束再進場。",
   defender_priority:"守方優先進場，請等進場倒數結束。",
   restarted:"華麗金屬已被擊破，戰場已重開，請重新進場。",
@@ -1254,7 +1255,6 @@ export function openGuildWar({profile,guild,member,native,current,emblem,ticket,
             if(scene){stop();return recoverCapture();}
             void loadStatus(true);
           }
-          if(packet.error==="locked")return fail(packet.job===job?uiText("請先離開原戰場，再以新配置進場。"):uiText("請換回本場原職業。"));
           return fail(labels[packet.error]??uiText("無法加入公會戰。"));
         }
         if(packet.t==="cancelled"){

@@ -671,10 +671,10 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     const look=warAppearance(job,clean.look,build.gear);
     const old=seats.get(user.seat);
     if(old&&old.guild!==user.guild)return {error:"switched"};
-    // A fresh deployment can change equipment and talents after leaving.
-    // An existing connection or an automatic resume must use its original kit.
-    const changed=old&&JSON.stringify(old.build)!==JSON.stringify(build);
-    if(old&&(old.look.job!==job||(changed&&(reconnect||(!old.offline&&players.has(old.id)))))){
+    // Different jobs can have identical issued kits. Rebuild either way on
+    // fresh entry, but never switch a live or automatically resumed loadout.
+    const changed=old&&(old.look.job!==job||JSON.stringify(old.build)!==JSON.stringify(build));
+    if(changed&&(reconnect||(!old.offline&&players.has(old.id)))){
       return {error:"locked",build:old.build,job:old.look.job};
     }
     return {user,clean,job,look,build,old,changed};
@@ -749,7 +749,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     let p=old;
     if(!p||p.waiting) {
       const stats=warStats(job,build,cards.active);
-      p={id:old?.id??++serial,life:old?.life??0,name:clean.name,guild:user.guild,build,stats,mhp:stats.mhp,
+      p={id:old?.id??++serial,life:old?.life??0,guild:user.guild,build,stats,mhp:stats.mhp,
         deaths:old?.deaths??0,revive:stats.revives||0};
       beginLife(p,at);
       seats.set(user.seat,p);
@@ -772,7 +772,8 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
       p.gems={};
       p.boxes={};
     }
-    // Display layers and eligible skills always follow the admitted equipment.
+    // The seat belongs to the account. Identity follows the current character.
+    p.name=clean.name;
     p.look=look;
     p.skills=warSkillSelection(job,build,clean.look.gender).equipped;
     p.offline=0;p.ready=false;p.seq=0;p.lastPacket=at;p.lastMove=at;
@@ -877,8 +878,8 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
     if(reconnect&&(!old||old.waiting))return {error:"restarted"};
     // Draw once per successful admission, including reconnects and returns after death.
     const corner=drawCorner();
-    // Persist new builds and roll sequences together before welcoming any member.
-    const needsSave=seatsToJoin.some(seat=>seat.changed||seat.old?.rollSeed===undefined);
+    // Save name-only switches too, even when both characters use the same kit.
+    const needsSave=seatsToJoin.some(({old,clean,changed})=>old?.rollSeed===undefined||changed||old.name!==clean.name);
     const joined=seatsToJoin.map((seat,i)=>admit(seat,at,corner,i));
     if(needsSave)persist();
     return failed?{error:"unavailable"}:{joined};

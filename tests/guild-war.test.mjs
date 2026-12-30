@@ -1369,7 +1369,7 @@ function lethalHits(arena,attacker,victim,advance,seq=0){
   return seq;
 }
 
-test("leaving allows a new kit without refilling health or changing the job, guild or life",t=>{
+test("leaving allows a new job and kit without refilling health or changing guild or life",t=>{
   const dir=mkdtempSync(join(tmpdir(),"war-loadout-"));
   let at=0;
   const options={file:join(dir,"war.json"),now:()=>at,random:()=>0};
@@ -1386,14 +1386,29 @@ test("leaving allows a new kit without refilling health or changing the job, gui
   at+=1000;
   const hp=arena.tick().entities.find(row=>row[0]===b.id)[3];
   assert.ok(hp>0&&hp<b.spawn[3]);
+  const hunter={name:"獵人",look:{job:"archer",promotion:"hunter",gender:"f"}};
+  const bow={...freshBuild("hunter"),skills:["double_strafe"]};
+  const switchJob=(reconnect=false)=>arena.join(user("b"),hunter,bow,0,reconnect);
   assert.equal(enter(revised).error,"locked");
+  assert.equal(switchJob().error,"locked");
   arena.leave(b.id);
   assert.equal(enter(revised,true).error,"locked");
+  assert.equal(switchJob(true).error,"locked");
   assert.equal(enter({...revised,cards:[4147,4147]}).error,"build");
   assert.equal(arena.join(user("b","a"),hero,revised,0).error,"switched");
-  assert.equal(arena.join(user("b"),{name:"獵人",look:{job:"hunter",gender:"m"}},freshBuild("hunter"),0).error,"locked");
+  assert.equal(arena.roster().find(row=>row.id===b.id).name,hero.name);
+  const switched=switchJob();
+  assert.equal(switched.id,b.id);
+  assert.equal(switched.profile.name,hunter.name);
+  assert.equal(switched.profile.look.job,"hunter");
+  assert.deepEqual(switched.progress.kit,["atk_bow","double_strafe"]);
+  assert.equal(switched.spawn[3],Math.ceil(hp/b.spawn[3]*warStats("hunter",bow).mhp));
+  assert.deepEqual(switched.rollKit,b.rollKit);
+  assert.deepEqual(switchJob(true).profile,switched.profile);
+  arena.leave(b.id);
   const next=enter(revised);
   assert.equal(next.id,b.id);
+  assert.equal(next.profile.name,hero.name);
   assert.equal(next.spawn[6],b.spawn[6]);
   assert.equal(next.rollSeed,b.rollSeed);
   assert.deepEqual(next.rollKit,b.rollKit);
@@ -1408,7 +1423,30 @@ test("leaving allows a new kit without refilling health or changing the job, gui
   assert.equal(enter(revised,true).spawn[3],next.spawn[3]);
 });
 
-test("changing cards cannot refresh a spent revive or skip a death timer",()=>{
+test("identical gear still applies the new job's card bonus and a same-job character's name",t=>{
+  const dir=mkdtempSync(join(tmpdir(),"war-switch-"));
+  const file=join(dir,"war.json");
+  const arena=createGuildWar({file,now:()=>1000});
+  t.after(()=>{arena.close();rmSync(dir,{recursive:true,force:true});});
+  // The same rod and Rideword card are valid on both jobs.
+  const kit={...freshBuild("mage"),cards:[4185]};
+  const enter=(job,name)=>arena.join(user("seat"),{name,look:{job,gender:"m"}},kit,0);
+  const saved=()=>new Map(JSON.parse(readFileSync(file,"utf8")).seats).get("seat");
+  const mage=enter("mage","法師甲");
+  assert.equal(enter("priest","牧師甲").error,"locked");
+  arena.leave(mage.id);
+  const priest=enter("priest","牧師甲");
+  assert.equal(priest.id,mage.id);
+  assert.equal(saved().stats.armor,warStats("mage",kit).armor+1);
+  arena.leave(priest.id);
+  const other=enter("priest","牧師乙");
+  assert.equal(other.id,mage.id);
+  assert.equal(other.profile.name,"牧師乙");
+  assert.equal(arena.roster()[0].name,other.profile.name);
+  assert.equal(saved().name,other.profile.name);
+});
+
+test("changing characters or cards cannot refresh a spent revive or skip a death timer",()=>{
   let at=0;
   const arena=createLedger({now:()=>at,random:()=>0});
   const enter=cards=>arena.join(user("b"),hero,{...build(),cards},0);
@@ -1420,9 +1458,10 @@ test("changing cards cannot refresh a spent revive or skip a death timer",()=>{
   const bare=enter([]);
   assert.equal(bare.spawn[6],2);
   arena.leave(bare.id);
-  const equipped=enter([4144]);
+  const hunter={name:"追風獵人",look:{job:"hunter",gender:"m"}};
+  const equipped=arena.join(user("b"),hunter,{...freshBuild("hunter"),cards:[4144]},0);
   hit(equipped);
-  arena.tick();
+  assert.ok(arena.tick().events.some(e=>e.kind==="kill"&&e.victim===hunter.name));
   arena.leave(equipped.id);
   assert.deepEqual(enter([]),{error:"respawning",retryAfterMs:7000});
   at+=7000;
