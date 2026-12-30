@@ -29,6 +29,8 @@ window.phoneFixture = {
   addDetails() {
     W.runItems.slots.set("potion",{item:"p_hp",quality:1,vals:[.15]});
     W.addBuff("slow",.1,20,"bash");
+    W.stats.ext.xmasHowl = 1;
+    W.xmasHowlReadyAt = W.time + 60;
     yt.update();
   },
   populate() {
@@ -395,7 +397,7 @@ try {
   }
   await checkToggle(empty,page.locator(".phone-hint"));
   await page.evaluate(()=>window.phoneFixture.addDetails());
-  for (const slot of [skill,potion,buff]) await checkToggle(slot);
+  for (const slot of [skill,potion,buff,'[data-card-cooldown="4324"]']) await checkToggle(slot);
   await tap(skill);
   const skillText=await tip.innerText();
   await page.waitForTimeout(1100);

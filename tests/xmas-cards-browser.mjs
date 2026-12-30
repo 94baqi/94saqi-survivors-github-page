@@ -29,7 +29,7 @@ const cardRoll = "o&&ge()<u&&";
 assert.equal(source.split(cardRoll).length, 2);
 // Test-only handles, added to the response in this isolated context only.
 const hook = `
-window.xmasCardTest={We,OI,II,io,st,Zi,An,cl,hide:()=>Gt.hide(),world:()=>W,Zt,Pt,Yo,Lh,ig,hl,K5,
+window.xmasCardTest={We,OI,II,io,st,Zi,An,cl,hide:()=>Gt.hide(),world:()=>W,hud:()=>yt.update(),Zt,Pt,Yo,Lh,ig,hl,K5,
   cardName:jt,cardImage:Ca,socketCard:vb,cardScore:Wl,balls:xmasFestivalControls,hooks:ns,app:Es};`;
 
 const chrome = process.env.CHROME_PATH ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -299,6 +299,89 @@ try {
   assert.deepEqual(combat.meat, [50]);
   assert.equal(combat.cookie, 50);
   assert.ok(combat.saved?.xmasStormReadyAt > 0 && combat.saved?.xmasHowlReadyAt > 0, "Saved cooldowns");
+
+  // Use socketed gear and the real combat hooks. Stop the ticker so only game time
+  // can change the counters, even while the player is reading a tooltip.
+  await page.evaluate(async () => {
+    const t = window.xmasCardTest;
+    t.cl();
+    const hero = t.st("xmas-cards");
+    hero.cards = { 4318: 2, 4324: 1, 4144: 2 };
+    for (const [slot, item, ...cards] of [["weapon", 1105, 4318, 4318], ["acc1", 2607, 4144, 4324], ["acc2", 2607, 4144]]) {
+      const gear = { ...t.Lh(item, t.ig(item, 4)), quality: 4, tier: 4, refine: 0, affixes: [] };
+      hero.inventory.push(gear);
+      hero.equipped[slot] = gear.uid;
+      cards.forEach((id, index) => {
+        const error = t.socketCard(hero, gear.uid, index, id);
+        if (error) throw Error(error);
+      });
+    }
+    t.io(hero);
+    await t.Zi(t.st(hero.id), undefined, t.An, "prontera");
+    await t.world().world3d.whenReady();
+    t.hud();
+  });
+  const clocks = page.locator("#card-cooldowns [data-card-cooldown]");
+  assert.deepEqual(await clocks.allTextContents(), ["×2", "", ""]);
+  await page.evaluate(() => {
+    const t = window.xmasCardTest, g = t.world();
+    g.time = 10;
+    g.god = false;
+    g.pickShieldUntil = 0;
+    g.hurtPlayer(g.stats.maxHp * 2, null, true);
+    t.hud();
+  });
+  assert.deepEqual(await clocks.allTextContents(), ["", "", ""]);
+  assert.equal(await clocks.locator("span:visible").count(), 0, "Ready skills and the last revive show only card art");
+  await page.evaluate(() => {
+    const t = window.xmasCardTest, g = t.world();
+    const enemy = g.spawnEnemy("poring", 1, false, { x: g.player.x + 60, y: g.player.y });
+    enemy.hp = enemy.maxHp = 1e6;
+    g.rebuildGrid();
+    const random = Math.random;
+    Math.random = () => 0;
+    try { g.damageEnemy(enemy, 100, { src: "atk_sword", final: true }); } finally { Math.random = random; }
+    g.hp = g.stats.maxHp;
+    g.hurtPlayer(Math.ceil(g.hp * .8), enemy, true);
+    t.hud();
+  });
+  assert.deepEqual(await clocks.allTextContents(), ["", "8s", "60s"]);
+  const storm = page.locator('[data-card-cooldown="4318"]');
+  await storm.hover({timeout: 5000});
+  const tip = page.locator("#skill-tip");
+  assert.match(await tip.innerText(), /冰暴騎士卡片[\s\S]*剩餘 8 秒[\s\S]*暴風雪/);
+  const advance = time => page.evaluate(time => {
+    const t = window.xmasCardTest;
+    t.world().time = time;
+    t.hud();
+  }, time);
+  await advance(17.99);
+  assert.deepEqual(await clocks.allTextContents(), ["", "1s", "53s"]);
+  await advance(18);
+  assert.deepEqual(await clocks.allTextContents(), ["", "", "52s"]);
+  assert.match(await tip.innerText(), /冷卻完成/);
+  await page.evaluate(async () => {
+    const t = window.xmasCardTest, g = t.world();
+    g.hurtPlayer(g.stats.maxHp * 2, null, true);
+    const snapshot = JSON.parse(JSON.stringify(g.snapshot()));
+    t.cl();
+    await t.Zi(t.st("xmas-cards"), snapshot, t.An, "prontera");
+    await t.world().world3d.whenReady();
+    t.hud();
+  });
+  assert.deepEqual(await clocks.allTextContents(), ["", "", "52s"], "Resume preserves revives and cooldowns");
+  assert.equal(await clocks.first().getAttribute("data-state"), "spent");
+  assert.match(await clocks.first().locator("img").evaluate(img => getComputedStyle(img).filter), /grayscale\(1\)/);
+  await advance(70);
+  assert.deepEqual(await clocks.allTextContents(), ["", "", ""]);
+  assert.equal(await clocks.locator("span:visible").count(), 0);
+  assert.equal(await clocks.first().getAttribute("data-state"), "spent");
+  await page.evaluate(() => {
+    const t = window.xmasCardTest;
+    t.world().pvp = { remaining: () => 60 };
+    t.hud();
+  });
+  assert.equal(await clocks.count(), 0);
 
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ registry: Object.keys(registry.out).length, drops: drops.mobDrops.length, balls, combat }));
