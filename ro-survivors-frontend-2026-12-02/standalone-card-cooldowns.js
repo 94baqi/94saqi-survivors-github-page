@@ -2,7 +2,23 @@ import { CLOCK, PUNK, TIMEHOLDER } from "./standalone-clock-tower-cards.js";
 import { MARIONETTE_MIRROR } from "./standalone-mirror-image.js";
 import { ANTONIO_GIFT, GARM_HOWL, PUMPKIN, STORM_GUST, XMAS_CARDS } from "./standalone-xmas-cards.js";
 
-export const OSIRIS_CARD = 4144;
+let styles;
+export function loadStyles() {
+  return styles ??= new Promise((resolve, reject) => {
+    const link = document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = new URL("./standalone-card-cooldowns.css", import.meta.url).href;
+    link.onload = resolve;
+    link.onerror = () => {
+      link.remove();
+      styles = null;
+      reject(new Error("Failed to load card cooldown styles"));
+    };
+    document.head.append(link);
+  });
+}
+
+const OSIRIS_CARD = 4144;
 
 // Each trigger has one clock, even when several sockets contribute to it.
 // The dodge and guard hooks also run in PvP. Guild war uses server-side timers.
@@ -38,7 +54,7 @@ export function createCardCooldownHud(game, root, { name, image, text, tip }) {
       const { id, bonus, until, seconds, periodic } = effect;
       const revives = id === OSIRIS_CARD;
       const active = !game.guildWar && (!game.pvp || effect.pvp) &&
-        (revives ? game.loadout?.hasOsiris && game.stats.revives > 0 : game.stats.ext[bonus]);
+        (revives ? game.stats.revives > 0 && game.loadout?.hasCard?.(id) : game.stats.ext[bonus]);
       let slot = slots.get(id);
       if (!active) {
         if (slot) {

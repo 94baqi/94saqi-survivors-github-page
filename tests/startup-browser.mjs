@@ -71,6 +71,7 @@ try {
     // 129: the Abyss Lake stage and its cards (standalone-abyss-lake.js). The rules of its raid load with the run.
     assert.ok(!paths.includes("/standalone-abyss-raid.js"), "raid rules load when the run starts");
     assert.ok(!paths.includes("/standalone-dark-lord-raid.js"), "raid battles load when the run starts");
+    assert.ok(!paths.some(path => /^\/standalone-card-cooldowns\.(js|css)$/.test(path)), "card cooldowns load with the battle HUD");
     assert.ok(!paths.includes("/standalone-raid-threat.js"), "threat rings load with the raid HUD");
     // 130: battle pacing (standalone-battle-pace.js) is shared by the engine and the renderer.
     // 131: the Sphinx Dungeon B5 stage and its cards (standalone-sphinx.js).
