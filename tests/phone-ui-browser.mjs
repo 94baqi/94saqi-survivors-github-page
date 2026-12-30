@@ -400,6 +400,10 @@ try {
   const card='[data-card-cooldown="4324"]', cardToggle="#card-cooldowns-toggle";
   for (const slot of [skill,potion,buff,card]) await checkToggle(slot);
   const buffBefore = await bounds(buff);
+  for (const selector of [card, cardToggle]) {
+    const box = await bounds(selector);
+    assert.deepEqual([box.width, box.height], [buffBefore.width, buffBefore.height], selector+" matches the phone buff icons");
+  }
   await tap(card);
   await tap(cardToggle);
   assert.equal(await tip.isVisible(),false);

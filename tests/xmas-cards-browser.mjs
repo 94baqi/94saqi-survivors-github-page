@@ -346,9 +346,14 @@ try {
     try { g.damageEnemy(enemy, 100, { src: "atk_sword", final: true }); } finally { Math.random = random; }
     g.hp = g.stats.maxHp;
     g.hurtPlayer(Math.ceil(g.hp * .8), enemy, true);
+    g.addBuff("slow", .1, 20, "bash");
     t.hud();
   });
   assert.deepEqual(await clocks.allTextContents(), ["", "8s", "60s"]);
+  const iconSize = el => [el.offsetWidth, el.offsetHeight];
+  const buffSize = await page.locator("#active-buffs .buff").first().evaluate(iconSize);
+  assert.deepEqual(await clocks.last().evaluate(iconSize), buffSize, "Cards match desktop buff icons");
+  assert.equal(await toggle.evaluate(el => el.offsetHeight), buffSize[1]);
   const storm = page.locator('[data-card-cooldown="4318"]');
   await storm.hover({timeout: 5000});
   const tip = page.locator("#skill-tip");

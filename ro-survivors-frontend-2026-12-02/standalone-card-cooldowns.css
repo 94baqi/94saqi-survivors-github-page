@@ -1,4 +1,6 @@
-/* Keep card clocks in a stable order as temporary buffs appear and expire. */
+/* Match the adjacent buff icons on desktop and phone. */
+#buffs { --card-size: 30px; }
+.phone-ui #buffs { --card-size: 26px; }
 #card-cooldowns:not([hidden]), #active-buffs { display: contents; }
 #card-cooldowns[hidden], #card-cooldowns-toggle[hidden] { display: none; }
 #card-cooldowns-toggle {
@@ -7,7 +9,7 @@
   align-self: center;
   flex: none;
   width: 24px;
-  height: 32px;
+  height: var(--card-size);
   padding: 0;
   border: 1px solid #d3e1ff;
   border-radius: 8px;
@@ -19,8 +21,8 @@
 }
 #card-cooldowns-toggle::before {
   content: "";
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border: solid currentColor;
   border-width: 0 0 2px 2px;
   transform: translateX(2px) rotate(45deg);
@@ -28,7 +30,7 @@
 #card-cooldowns-toggle[aria-expanded="false"]::before { transform: translateX(-2px) rotate(225deg); }
 #card-cooldowns-toggle:is(:hover, :focus-visible) { border-color: #fff1bf; background: #31588c; }
 #card-cooldowns-toggle:focus-visible { outline: 2px solid #ffdf87; }
-@media (pointer: coarse) { #card-cooldowns-toggle { width: 32px; } }
+@media (pointer: coarse) { #card-cooldowns-toggle { width: var(--card-size); } }
 html:not(.phone-ui) #buffs:has(#card-cooldowns:not(:empty)) {
   flex-wrap: wrap;
   align-items: center;
@@ -42,16 +44,16 @@ html:not(.phone-ui) #hud:has(> #boss-bar:not(.hidden)) #buffs:has(#card-cooldown
 #card-cooldowns > div {
   position: relative;
   isolation: isolate;
-  width: 36px;
-  height: 40px;
+  width: var(--card-size);
+  height: var(--card-size);
   overflow: hidden;
   border: 1px solid #fff1bf;
   border-radius: 7px;
   background: #22375b;
   box-shadow: 0 0 0 1px #624b2f, 0 2px 4px #0c172b70;
   cursor: help;
-  font-size: 13px;
-  line-height: 16px;
+  font-size: 12px;
+  line-height: 14px;
   font-weight: 900;
   font-variant-numeric: tabular-nums;
 }
@@ -70,7 +72,7 @@ html:not(.phone-ui) #hud:has(> #boss-bar:not(.hidden)) #buffs:has(#card-cooldown
   right: 0;
   bottom: 0;
   min-width: 16px;
-  padding: 0 3px;
+  padding: 0 1px;
   color: white;
   background: #132747f2;
   border-top-left-radius: 6px;
@@ -91,5 +93,5 @@ html:not(.phone-ui) #hud:has(> #boss-bar:not(.hidden)) #buffs:has(#card-cooldown
 #card-cooldowns [data-state="ready"] span { background: #08643f; }
 #card-cooldowns [data-state="spent"] { border-color: #a6b3c6; }
 #card-cooldowns [data-state="spent"] img { filter: grayscale(1) brightness(.6); }
-.phone-ui #card-cooldowns > div { width: 30px; height: 32px; font-size: 12px; line-height: 14px; }
+.phone-ui #card-cooldowns > div { font-size: 11px; line-height: 13px; }
 .st-head img.card-art { width: 30px; height: 40px; padding: 0; image-rendering: auto; border-radius: 4px; }
