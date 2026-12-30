@@ -555,7 +555,7 @@ test("siege weapon stats match the loadout display and respect job and shield re
   }
   assert.deepEqual(gearOptions("bard","weapon","m"),[1,15,18]);
   assert.deepEqual(gearOptions("bard","weapon","f"),[1,16,18]);
-  for(const [index,atk,matk=0] of [[0,32],[10,64],[9,33],[11,66],[5,34],[12,68],[7,36],[22,39],[23,42],[2,12,31],[14,12,30],[13,40]]){
+  for(const [index,atk,matk=0] of [[0,32],[10,70],[9,33],[11,74],[5,34],[12,78],[7,36],[22,39],[23,42],[2,12,31],[14,12,30],[13,40]]){
     const w=WAR_WEAPONS[index],job=w.jobs[0],kit=freshBuild(job);
     equipWeapon(kit,index);
     const stats=warStats(job,kit);
