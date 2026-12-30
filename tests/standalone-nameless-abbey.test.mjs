@@ -185,13 +185,13 @@ test("every boss skill leaves ground to stand on", () => {
 test("the eight abbey cards use their client IDs, slots and effects", () => {
   const cards = {}, stat = key => amount => [key, amount];
   registerAbbeyCards((id, monster, slot, bonuses) => { cards[id] = [monster, slot, ...bonuses]; }, {
-    int: stat("int"), crit: stat("crit"), meat: stat("meat"), cast: stat("cast"), hpPct: stat("hpPct"),
+    int: stat("int"), crit: stat("crit"), meat: stat("meat"), cast: stat("cast"), haste: stat("haste"), hpPct: stat("hpPct"),
     extra: (key, describe) => amount => [key, amount, describe(amount)], text: (...languages) => languages,
   });
   assert.deepEqual(Object.fromEntries(Object.entries(cards).map(([id, [monster, slot, ...bonuses]]) =>
     [id, [monster, slot, ...bonuses.map(([key, amount]) => key + ":" + amount)]])), {
-    4145: ["beelzebub", "accessory", "cast:0.15", "magicDamage:0.05"], 4441: ["fallen_bishop", "shoes", "magicDamage:0.06"],
-    4440: ["necromancer", "weapon", "int:1", "magicDamage:0.05"], 4435: ["zombie_slaughter", "shoes", "humanDamage:0.03", "killHeal:3", "hpPct:0.03"],
+    4145: ["beelzebub", "accessory", "cast:0.15", "haste:0.05", "magicDamage:0.05"], 4441: ["fallen_bishop", "shoes", "magicDamage:0.06"],
+    4440: ["necromancer", "weapon", "int:4", "magicDamage:0.05"], 4435: ["zombie_slaughter", "shoes", "humanDamage:0.03", "killHeal:3", "hpPct:0.03"],
     4436: ["ragged_zombie", "accessory", "humanDamage:0.05", "crit:0.03"], 4437: ["hell_poodle", "accessory", "crit:0.02", "meat:0.2"],
     4438: ["banshee", "headgear", "soulDamage:0.15"], 4439: ["flame_skull", "shield", "controlResist:0.3"],
   });
