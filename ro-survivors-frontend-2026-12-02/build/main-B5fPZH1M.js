@@ -418,8 +418,8 @@ function attackCritChance(game, source, hit) {
     ? stats.ext.blessCrit : 0;
   return critWithBonus(stats, game.buffValue("crit") + (hit?.critBonus ?? 0) + blessing);
 }
-function K5(character) {
-  const stats = Ia(Oc(character)), loadout = yg(character), job = character.promotion ?? character.job;
+function K5(character, loadout = yg(character)) {
+  const stats = Ia(Oc(character)), job = character.promotion ?? character.job;
   loadout.applyStats(stats);
   Q0(stats);
   Nm(stats, _e(job).rank, job);
@@ -4825,6 +4825,87 @@ function EG(a,e,t){
   selectStage(initial);
 }
 const Se=a=>document.getElementById(a),ot=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),ma=a=>`${Math.round(a*100)}%`,k0=[{id:"all",name:"Todo",slots:null},{id:"weapon",name:"Armas",slots:["weapon"]},{id:"head",name:"Cabeza",slots:["head_top","head_mid","head_low"]},{id:"armor",name:"Armadura",slots:["armor"]},{id:"shield",name:"Escudo",slots:["shield"]},{id:"garment",name:"Capa",slots:["garment"]},{id:"shoes",name:"Calzado",slots:["shoes"]},{id:"acc",name:"Accesorios",slots:["acc"]}],ZM="mats",CG=[Ut.phracon,Ut.emveretarcon,Ut.oridecon,Ut.elunium,Ut.enrichedOridecon,Ut.enrichedElunium],x0=[{id:"all",name:"Todo",slot:null},{id:"weapon",name:"Arma",slot:"weapon"},{id:"headgear",name:"Casco",slot:"headgear"},{id:"armor",name:"Armadura",slot:"armor"},{id:"shield",name:"Escudo",slot:"shield"},{id:"garment",name:"Capa",slot:"garment"},{id:"shoes",name:"Calzado",slot:"shoes"},{id:"accessory",name:"Accesorio",slot:"accessory"}];let S0="all",e$="all",M0=!1,t$=!1;const TG=[{id:"gs",name:"Puntuación"},{id:"quality",name:"Calidad"},{id:"tier",name:"Tier"},{id:"new",name:"Llegada"}];let zd="gs",pi=0,Da="weapon";function AG(a,e){const s=Math.max(...da.map(({id:h})=>e[h])),n=Math.min(ul,Math.max(20,Math.ceil(s/10)*10)),o=(h,m)=>{const f=(h*60-90)*Math.PI/180;return[Math.cos(f)*m,Math.sin(f)*m]},i=h=>da.map((m,f)=>o(f,h(f)).map(g=>g.toFixed(1)).join(",")).join(" "),r=[1,2/3,1/3].map(h=>`<polygon class="ring${h===1?" outer":""}" points="${i(()=>78*h)}"/>`).join(""),l=da.map((h,m)=>{const[f,g]=o(m,78);return`<line class="spoke" x1="0" y1="0" x2="${f.toFixed(1)}" y2="${g.toFixed(1)}"/>`}).join(""),c=h=>m=>78*Math.min(h[da[m].id],n)/n,u=da.map(({id:h,name:m},f)=>{const[g,y]=o(f,100),p=e[h]-a[h];return`<text x="${g.toFixed(1)}" y="${(y-3).toFixed(1)}"><tspan class="lbl">${m}</tspan><tspan class="num" x="${g.toFixed(1)}" dy="13">${a[h]}${p?`<tspan class="bon"> +${p}</tspan>`:""}</tspan></text>`}).join("");return`<svg viewBox="-135 -112 270 228" role="img" aria-label="${d("Estadísticas")}">${r}${l}<polygon class="total" points="${i(c(e))}"/><polygon class="base" points="${i(c(a))}"/>${u}<text class="scale" x="133" y="112">${d("escala")} 0–${n}</text></svg>`}let Hd=null;
+// Character and siege use the same controls, costs, radar and stat breakdown.
+// The owner supplies a character and decides where point changes are written.
+function createStatPanel({tab,read,calculate,onChange}){
+  const radar=tab.querySelector(".radar"),rows=tab.querySelector('[id$="-prim"]');
+  const left=tab.querySelector(".status-left b"),derived=tab.querySelector(".stat-grid");
+  const strip=tab.querySelector(".stat-strip");
+  let previous=new Map();
+  function adjust(key,amount){
+    const {level,stats}=read(),before=stats[key];
+    for(let i=0;i<Math.abs(amount);i++){
+      if(amount>0&&bu(level,stats,key))stats[key]++;
+      else if(amount<0&&stats[key]>el)stats[key]--;
+      else break;
+    }
+    if(stats[key]===before)return;
+    H.ui(amount>0?"ef_blessing":"player_clothes",.25);
+    onChange(Math.sign(amount));
+  }
+  function render(direction=0){
+    const hero=read(),{level,stats}=hero,totals=calculate(hero);
+    left.textContent=String(_r(level,stats));
+    radar.innerHTML=AG(stats,totals);
+    rows.innerHTML=da.map(({id,name,desc})=>{
+      const value=stats[id],bonus=totals[id]-value,cost=value<ul?lw(value):0;
+      return `<div class="prim-row" title="${ot(desc)}"><b class="prim-name">${name}</b><span class="prim-val">${value}${bonus?`<span class="prim-bonus"> +${bonus}</span>`:""}</span>
+        <button type="button" class="prim-btn" data-s="${id}" data-d="-1" aria-label="− ${name}" ${value>el?"":"disabled"}>−</button>
+        <button type="button" class="prim-btn" data-s="${id}" data-d="1" aria-label="+ ${name}" ${bu(level,stats,id)?"":"disabled"}>+</button>
+        <span class="prim-cost">${cost?`${d("coste")} ${cost}`:d("máx.")}</span></div>`;
+    }).join("");
+    for(const button of rows.querySelectorAll(".prim-btn")){
+      const key=button.dataset.s,step=Number(button.dataset.d);
+      button.onclick=()=>adjust(key,step);
+      button.oncontextmenu=event=>{event.preventDefault();adjust(key,step*10);};
+    }
+    const values=zA(totals),effect=direction>0?"up":"down";
+    derived.innerHTML=values.map(([name,value])=>{
+      const changed=direction!==0&&previous.has(name)&&previous.get(name)!==value;
+      const label=statLabel(name,totals);
+      return changed?`<span class="hit ${effect}">${label}</span><b class="hit ${effect}">${direction>0?"▲":"▼"} ${value}</b>`
+        :`<span>${label}</span><b>${value}</b>`;
+    }).join("");
+    previous=new Map(values);
+    strip.innerHTML=statChips(hero,totals);
+  }
+  return {render,adjust};
+}
+function statChips(hero,stats){
+  const weapon=T1(hero),pierce=stats.pierceChance+_E(weapon);
+  const signed=value=>(value<0?"":"+")+ma(value);
+  const chips=[
+    ["HP",String(Math.round(stats.maxHp))],["Daño",signed(stats.damageMult-1)],
+    ["Celeridad",`${Math.round(stats.haste*100)} (-${ma(1-Hr(stats.haste))} ${d("de enfriamiento")})`],
+    ["Velocidad",signed(stats.speedMult-1)],
+    ["DEF",`${Qe(stats.def,1)} (-${ma(Jr(stats.def))} ${d("de daño")})`],
+    ["Armadura",String(Math.round(stats.armor*10)/10)],
+    ["Daño recibido",ma(-Math.min(.6,stats.damageReduction))],
+    ["Crítico",ey(stats.critChance,"pct")],
+    ...(pierce>0||Xv.has(weapon??"")?[["Perforación",ma(pierce)]]:[]),
+    ["Flee",ma(Math.min(.5,stats.flee))],["Área",signed(stats.areaMult-1)],
+    ["EXP",signed(stats.expMult-1)],["Zeny",signed(stats.zenyMult-1)],["Descubrimiento",signed(stats.discovery)],
+  ];
+  const bonuses=[
+    ["Daño crítico",stats.critMult-1.6,`×${Qe(stats.critMult,2)}`],
+    ["Doble casteo",stats.doubleChance,ma(stats.doubleChance)],
+    ["Daño a jefes y élites",stats.bossEliteMult-1,signed(stats.bossEliteMult-1)],
+    ["Daño a jefes y no-muertos",stats.bossUndeadMult-1,signed(stats.bossUndeadMult-1)],
+    ["Alcance cuerpo a cuerpo",stats.reachMult-1,signed(stats.reachMult-1)],
+    ["Daño con poca vida",stats.lowHpDamage,signed(stats.lowHpDamage)],
+    ["Regeneración",stats.regen,`${Qe(stats.regen,2)} HP/s`],
+    ["Aturdir al golpear",stats.stunChance,ma(stats.stunChance)],
+    ["Robo de vida",stats.lifesteal,ma(stats.lifesteal)],
+    ["Rapidez de casteo",stats.castHaste||stats.ext.darkIllusion||0,
+      `${Math.round(stats.castHaste*100)} (-${ma(1-Hr(stats.castHaste)*variableCastFactor(stats.ext))})`],
+  ];
+  for(const [name,value,label] of bonuses)if(Math.abs(value)>1e-6)chips.push([name,label]);
+  if(stats.revives)chips.push(["Revivir",`${stats.revives}×`]);
+  const missing=hero.pvpWeapon?null:bb(hero);
+  return chips.map(([name,label])=>`<div class="stat-chip"><span>${d(name)}</span><b>${label}</b></div>`).join("")
+    +(missing?`<div class="error stat-missing">${d("¡Sin {what} no puedes atacar!",{what:d(missing)})}</div>`:"");
+}
+
 // Both the character screen and the siege draft use the same talent screen.
 // Only the owning screen decides where a point change is saved.
 function createTalentPanel({read,board,tooltip,reset,specReset,onChange,onJob,onBranch,onSpec,onDevJob,locked=false,siege=false}) {
@@ -5065,7 +5146,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       {label: d("Dejarlas"), run: () => equip(false)},
       {label: d("Pasar cartas"), primary: true, run: () => equip(true)}
     ]);
-  },z=()=>{const I=["head_top","head_mid","armor","garment","acc1"],P=["head_low","weapon","shield","shoes","acc2"];Se("cp-slots-left").innerHTML=I.map(Ce=>$(u(Ce))).join(""),Se("cp-slots-right").innerHTML=P.map(Ce=>$(u(Ce))).join(""),document.querySelectorAll("#charpanel .equip-slot").forEach(Ce=>{Ce.onclick=()=>{Da=Ce.dataset.slot,q=j=null,z()}});const X=[...new Set(Object.values(t.equipped))];let Z=0;for(const Ce of X){const wt=h(Ce);if(wt)for(const ha of wt.cards)ha&&Z++}const ae=Se("cp-strip-all");ae.textContent=d("Quitar todas las cartas"),ae.classList.toggle("hidden",!Z),ae.onclick=()=>ga(d("Quitar todas las cartas"),d(Z===1?"Se va a quitar 1 carta del equipo que llevas puesto. Vuelve a tu álbum.":"Se van a quitar {n} cartas de todo el equipo que llevas puesto. Vuelven a tu álbum.",{n:Z}),d("Quitar cartas"),()=>{let Ce=0;for(const wt of X)Ce+=fy(t,wt);Ce&&(H.ui("ef_coin",.4),n(),Ja())});const pe=hl(t);Se("cp-gs").innerHTML=`<span>${d("Gearscore")}</span><b>${pe}</b>`;const de=t.inventory.some(Ce=>Ce.isNew&&Lo(t,Ce));document.querySelectorAll('#charpanel .tab-btn[data-tab="equip"], #charpanel .tab-btn[data-tab="inv"]').forEach(Ce=>Ce.classList.toggle("has-new",de)),Wh(),candidates=N(),D(),R();const le=L(),Ge=T1(t),Pe=le.pierceChance+_E(Ge),Je=[["HP",`${Math.round(le.maxHp)}`],["Daño",`+${ma(le.damageMult-1)}`],["Celeridad",`${Math.round(le.haste*100)} (-${ma(1-Hr(le.haste))} ${d("de enfriamiento")})`],["Velocidad",`+${ma(le.speedMult-1)}`],["DEF",`${Qe(le.def,1)} (-${ma(Jr(le.def))} ${d("de daño")})`],["Armadura",`${Math.round(le.armor*10)/10}`],["Daño recibido",`-${ma(Math.min(.6,le.damageReduction))}`],["Crítico",ey(le.critChance,"pct")],...Pe>0||Xv.has(Ge??"")?[["Perforación",ma(Pe)]]:[],["Flee",ma(Math.min(.5,le.flee))],["Área",`+${ma(le.areaMult-1)}`],["EXP",`+${ma(le.expMult-1)}`],["Zeny",`+${ma(le.zenyMult-1)}`],["Descubrimiento",`+${ma(le.discovery)}`]],Ye=[["Daño crítico",le.critMult-1.6,`×${Qe(le.critMult,2)}`],["Doble casteo",le.doubleChance,ma(le.doubleChance)],["Daño a jefes y élites",le.bossEliteMult-1,`+${ma(le.bossEliteMult-1)}`],["Daño a jefes y no-muertos",le.bossUndeadMult-1,`+${ma(le.bossUndeadMult-1)}`],["Alcance cuerpo a cuerpo",le.reachMult-1,`+${ma(le.reachMult-1)}`],["Daño con poca vida",le.lowHpDamage,`+${ma(le.lowHpDamage)}`],["Regeneración",le.regen,`${Qe(le.regen,2)} HP/s`],["Aturdir al golpear",le.stunChance,ma(le.stunChance)],["Robo de vida",le.lifesteal,ma(le.lifesteal)],["Rapidez de casteo",le.castHaste||le.ext.darkIllusion||0,`${Math.round(le.castHaste*100)} (-${ma(1-Hr(le.castHaste)*variableCastFactor(le.ext))})`]];for(const[Ce,wt,ha]of Ye)Math.abs(wt)>1e-6&&Je.push([Ce,ha]);le.revives&&Je.push(["Revivir",`${le.revives}×`]);const $t=bb(t);Se("cp-stats").innerHTML=Je.map(([Ce,wt])=>`<div class="stat-chip"><span>${d(Ce)}</span><b>${wt}</b></div>`).join("")+($t?`<div class="error stat-missing">${d("¡Sin {what} no puedes atacar!",{what:d($t)})}</div>`:"")};let Y="",G=0;const O=I=>{const P=h(I);!P||!P.cards.length||(Y=I,G=Math.max(0,P.cards.indexOf(null)),A(!1),gt("cp-sock"))},A=(I=!0)=>{var $t;const P=h(Y),X=P&&Ae[P.itemId];if(!P||!X)return ve("cp-sock");const Z=Se("cp-sock-body"),ae=I?Z.scrollTop:0,pe=I?(($t=Z.querySelector(".sock-cards"))==null?void 0:$t.scrollTop)??0:0,de=LE(X.slot),le=Object.entries(t.cards).map(([Ce,wt])=>({id:Number(Ce),n:wt})).filter(({id:Ce,n:wt})=>{var ha;return wt>0&&((ha=Zt[Ce])==null?void 0:ha.compound)===de}).map(Ce=>({...Ce,s:Wl(Ce.id,t.job)})).sort((Ce,wt)=>wt.s-Ce.s),Ge=P.cards[G],activeSockets=activeCardSlots(P,t),Pe=P.cards.map((Ce,wt)=>`<button class="sock${wt===G?" sel":""}${Ce?" filled":""}" data-i="${wt}">${Ce?`<img src="${menuCard(Ce)}"><span>${ot(jt(Ce))}</span><small>GS ${activeSockets[wt]?Wl(Ce,t.job):0}</small>`:`<span class="sock-empty">◇</span><span>${d("Hueco {n}",{n:wt+1})}</span><small>${d("vacío")}</small>`}</button>`).join("");Se("cp-sock-body").innerHTML=`<div class="eq-item"><img class="big" src="${Ee(P.itemId)}"><div class="eq-info">
+  },z=()=>{const I=["head_top","head_mid","armor","garment","acc1"],P=["head_low","weapon","shield","shoes","acc2"];Se("cp-slots-left").innerHTML=I.map(Ce=>$(u(Ce))).join(""),Se("cp-slots-right").innerHTML=P.map(Ce=>$(u(Ce))).join(""),document.querySelectorAll("#charpanel .equip-slot").forEach(Ce=>{Ce.onclick=()=>{Da=Ce.dataset.slot,q=j=null,z()}});const X=[...new Set(Object.values(t.equipped))];let Z=0;for(const Ce of X){const wt=h(Ce);if(wt)for(const ha of wt.cards)ha&&Z++}const ae=Se("cp-strip-all");ae.textContent=d("Quitar todas las cartas"),ae.classList.toggle("hidden",!Z),ae.onclick=()=>ga(d("Quitar todas las cartas"),d(Z===1?"Se va a quitar 1 carta del equipo que llevas puesto. Vuelve a tu álbum.":"Se van a quitar {n} cartas de todo el equipo que llevas puesto. Vuelven a tu álbum.",{n:Z}),d("Quitar cartas"),()=>{let Ce=0;for(const wt of X)Ce+=fy(t,wt);Ce&&(H.ui("ef_coin",.4),n(),Ja())});const pe=hl(t);Se("cp-gs").innerHTML=`<span>${d("Gearscore")}</span><b>${pe}</b>`;const de=t.inventory.some(Ce=>Ce.isNew&&Lo(t,Ce));document.querySelectorAll('#charpanel .tab-btn[data-tab="equip"], #charpanel .tab-btn[data-tab="inv"]').forEach(Ce=>Ce.classList.toggle("has-new",de)),Wh(),candidates=N(),D(),R();};let Y="",G=0;const O=I=>{const P=h(I);!P||!P.cards.length||(Y=I,G=Math.max(0,P.cards.indexOf(null)),A(!1),gt("cp-sock"))},A=(I=!0)=>{var $t;const P=h(Y),X=P&&Ae[P.itemId];if(!P||!X)return ve("cp-sock");const Z=Se("cp-sock-body"),ae=I?Z.scrollTop:0,pe=I?(($t=Z.querySelector(".sock-cards"))==null?void 0:$t.scrollTop)??0:0,de=LE(X.slot),le=Object.entries(t.cards).map(([Ce,wt])=>({id:Number(Ce),n:wt})).filter(({id:Ce,n:wt})=>{var ha;return wt>0&&((ha=Zt[Ce])==null?void 0:ha.compound)===de}).map(Ce=>({...Ce,s:Wl(Ce.id,t.job)})).sort((Ce,wt)=>wt.s-Ce.s),Ge=P.cards[G],activeSockets=activeCardSlots(P,t),Pe=P.cards.map((Ce,wt)=>`<button class="sock${wt===G?" sel":""}${Ce?" filled":""}" data-i="${wt}">${Ce?`<img src="${menuCard(Ce)}"><span>${ot(jt(Ce))}</span><small>GS ${activeSockets[wt]?Wl(Ce,t.job):0}</small>`:`<span class="sock-empty">◇</span><span>${d("Hueco {n}",{n:wt+1})}</span><small>${d("vacío")}</small>`}</button>`).join("");Se("cp-sock-body").innerHTML=`<div class="eq-item"><img class="big" src="${Ee(P.itemId)}"><div class="eq-info">
         <div class="eq-name"><b style="color:${c(P)}">${ot(l(P))}</b>${y(m(P))}</div>${Am(P,t)}</div></div>
       <div class="sock-row">${Pe}</div>
       <div class="sock-hint">${Ge?`${d("Hueco {n}: elige otra carta para cambiarla o",{n:G+1})} <button class="ro-btn small" id="cp-sock-remove">${d("Quitar carta")}</button>${P.cards.filter(Ce=>Ce).length>1?` <button class="ro-btn small" id="cp-sock-strip">${d("Quitar todas")}</button>`:""}`:d("Elige la carta para el hueco {n}.",{n:G+1})}</div>
@@ -5338,10 +5419,11 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       yl();
     });
     Wh(n5(wardrobe, he, previewId));
-  }),Fh=(I,P)=>{let X=!1;for(let Z=0;Z<Math.abs(P);Z++){if(P>0&&bu(t.level,t.stats,I))t.stats[I]++;else if(P<0&&t.stats[I]>el)t.stats[I]--;else break;X=!0}X&&(H.ui(P>0?"ef_blessing":"player_clothes",.25),n(),r(),zh(Math.sign(P)),z())};let Ug=new Map;const zh=(I=0)=>{const P=L(),X=_r(t.level,t.stats);Se("cp-prim-left").textContent=String(X),Se("cp-radar").innerHTML=AG(t.stats,P);const Z=Se("cp-prim");Z.innerHTML=da.map(({id:de,name:le,desc:Ge})=>{const Pe=t.stats[de],Je=P[de]-Pe,Ye=Pe<ul?lw(Pe):0;return`<div class="prim-row" title="${ot(Ge)}"><b class="prim-name">${le}</b><span class="prim-val">${Pe}${Je?`<span class="prim-bonus"> +${Je}</span>`:""}</span>
-        <button class="prim-btn" data-s="${de}" data-d="-1" ${Pe>el?"":"disabled"}>−</button>
-        <button class="prim-btn" data-s="${de}" data-d="1" ${bu(t.level,t.stats,de)?"":"disabled"}>+</button>
-        <span class="prim-cost">${Ye?`${d("coste")} ${Ye}`:d("máx.")}</span></div>`}).join(""),Z.querySelectorAll(".prim-btn").forEach(de=>{const le=de.dataset.s,Ge=Number(de.dataset.d);de.onclick=()=>Fh(le,Ge),de.oncontextmenu=Pe=>{Pe.preventDefault(),Fh(le,Ge*10)}});const ae=zA(P),pe=I>0?"up":"down";Se("cp-derived").innerHTML=ae.map(([de,le])=>I!==0&&Ug.has(de)&&Ug.get(de)!==le?`<span class="hit ${pe}">${statLabel(de,P)}</span><b class="hit ${pe}">${I>0?"▲":"▼"} ${le}</b>`:`<span>${statLabel(de,P)}</span><b>${le}</b>`).join(""),Ug=new Map(ae)};
+  });
+  const {adjust:Fh,render:zh}=createStatPanel({
+    tab:Se("cp-tab-stats"),read:()=>t,calculate:L,
+    onChange(direction){n();r();zh(direction);z();}
+  });
   const talentPanel=createTalentPanel({
     read:()=>t,board:Se("cp-trees"),tooltip:Se("tooltip"),reset:Se("cp-reset"),specReset:Se("cp-spec-reset"),
     onChange(){n();r();Uh();z();zh();},
@@ -11410,9 +11492,10 @@ function expeditionProgressionEvents() {
 
 function warCharacter({name,look},build) {
   const hero=pvpCharacter({id:"dev",name,slot:0,look},{
-    job:look.promotion??look.job,stats:{str:30,vit:30,agi:30,int:30,dex:30,luk:30},
+    job:look.promotion??look.job,stats:build.stats,
     talents:build.talents,spec:build.spec,weapon:build.weaponId,shield:build.gear.shield!==undefined,
   });
+  hero.level=build.level;
   // The war tree shares the character's talent cap, but not the PvE stat multipliers.
   const route=glastAdvancement(hero)?.id;
   hero.warTalentIds=advancedTalentIdsFor({...hero,advancedJob:route});
@@ -11422,6 +11505,24 @@ function warCharacter({name,look},build) {
     if(build.secondarySpec!=null)hero.secondarySpec=build.secondarySpec;
   }
   return hero;
+}
+
+// Preview and battle must apply the same issued equipment, cards and talents.
+function guildWarLoadout(hero,build){
+  const base=yg(hero);
+  return {...base,pet:null,petLook:null,learned:build.equipped,missingWeapon:null,
+    starts:build.fixed.map(id=>base.starts.find(entry=>entry.skill===id)),
+    advancedCatalog:base.advancedSkills,
+    applyStats(stats){
+      base.applyStats(stats);
+      for(const id of build.equippedCards)for(const bonus of Zt[id].bonuses)bonus.apply(stats,1);
+      build.applyEquipment(stats);
+    }};
+}
+function guildWarStatPreview(hero,build){
+  const totals=K5(hero,guildWarLoadout(hero,build));
+  totals.maxHp=build.mhp;
+  return totals;
 }
 
 function magicWardFx(game, actor) {
@@ -11835,15 +11936,7 @@ function launchGuildWar({session,build,create,quit,active,takeParty}) {
       re.loadMap(stage.map),requireSheets(re,[...sheets]),re.loadBattle(),
     ]);
     if(closed||!active())return;
-    const base=yg(hero);
-    const loadout={...base,pet:null,petLook:null,learned:build.equipped,missingWeapon:null,
-      starts:build.fixed.map(id=>base.starts.find(entry=>entry.skill===id)),
-      advancedCatalog:base.advancedSkills,
-      applyStats(stats){
-        base.applyStats(stats);
-        for(const id of build.equippedCards)for(const bonus of Zt[id].bonuses)bonus.apply(stats,1);
-        build.applyEquipment(stats);
-      }};
+    const loadout=guildWarLoadout(hero,build);
     const noop=()=>{};
     const events={...expeditionProgressionEvents(),onDrop:noop,onGameOver:noop,onBanhammer:noop,
       onBosses:bosses=>yt?.bosses(bosses),onLoot:(message,value)=>yt?.toast(message,value),onAnnounce:message=>yt?.announce(message)};
@@ -11959,6 +12052,8 @@ async function LV(){var c;const offline=isStandaloneGame(),interfaceText=loadUiT
           trees:{...standalonePvpBuilds.adapter,
             skillLeft:(hero,job)=>UP(hero.job,hero.jobLevel,hero.talents,job),spent:rb},
           preview:warCharacter,createTalentPanel,renderTowerSkills,
+          createStatPanel,statPreview:guildWarStatPreview,
+          statResetPrompt:d("¿Reiniciar las estadísticas? Recuperas todos los puntos de estado."),
           importTalents(hero,original,spec,secondarySpec){
             const fresh={...hero,spec,secondarySpec,talents:{}};
             return PE(Object.entries(original),fresh.job,fresh.jobLevel,Mv(fresh));

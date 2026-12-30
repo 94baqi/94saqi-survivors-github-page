@@ -6,7 +6,7 @@ import {existsSync,readFileSync,writeFileSync,renameSync} from "node:fs";
 import {validGuildPixels} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-emblem.js";
 import {createHash,randomInt} from "node:crypto";
 import {CENTER,HOUR,WAR_RESTART_MS,DEFENDER_PRIORITY_MS,CELL,HALL,WAR_MAP,WAR_PROTOCOL,WAR_GUARDIANS,WAR_MONSTERS,WAR_WEAPONS,warAppearance,warBuild,warStats,
-  freshBuild,restoreWarAccessories,gearOptions,skillFits,equipWeapon,equipOffhand,warSkillSelection,warXpNext,guaranteedChests,chestLimit}
+  characterAllocation,freshBuild,restoreWarAccessories,gearOptions,skillFits,equipWeapon,equipOffhand,warSkillSelection,warXpNext,guaranteedChests,chestLimit}
   from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 import {PARTY_LIMIT,validatePartyProfile} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
@@ -41,7 +41,7 @@ const kinds=Object.keys(WAR_MONSTERS);
 // A previous deployment allowed unlearned skills. Keep the seat, point
 // allocation and HP ratio. Only replace slots invalidated by the new rules.
 function migrateSeat(p,catalog){
-  const {job,gender}=p.look, old=p.build, next=freshBuild(job);
+  const {job,gender}=p.look, old=p.build, next=freshBuild(job,old);
   next.skills=old.skills;
   next.talents=old.talents??{};
   next.spec=old.spec??null;
@@ -311,6 +311,12 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
       if(!Number.isSafeInteger(p.deaths)||p.deaths<0)throw Error("Invalid guild war death count");
       if(!Object.hasOwn(p.build.gear,"accessory2")){
         restoreWarAccessories(p.build);
+        dirty=true;
+      }
+      // A pre-v12 seat has no allocation. It is offline until a new client
+      // submits its character's build. Preserve HP ratio and all timers.
+      if(!Object.hasOwn(p.build,"stats")&&!Object.hasOwn(p.build,"level")){
+        Object.assign(p.build,characterAllocation());
         dirty=true;
       }
       const normalized=warBuild(p.look.job,p.build,p.look.gender,cards.active);

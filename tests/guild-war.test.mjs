@@ -12,7 +12,7 @@ import {warLoadout} from "../ro-survivors-frontend-2026-12-02/standalone-guild-w
 import {sniperTree} from "./fixtures/guild-war-sniper.mjs";
 import {warNoticeText} from "../ro-survivors-frontend-2026-12-02/standalone-town-war-news.js";
 import {warStanding} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-ranking.js";
-import {freshBuild,warBuild,warStats,STANDARD,WAR_JOBS,WAR_CARDS,WAR_MONSTERS,WAR_WEAPONS,WAR_ACTIONS,WAR_TALENTS,warSkillPool,warSkillSelection,gearOptions,warSlots,skillFits,equipWeapon,equipOffhand,warCards,cardType,cardList,cardCapacity,validWarTalents,HOUR,METAL_HP,WAR_RESTART_MS,METAL_PROTECTION_MS,PVP_RATIO,WAR_PROTOCOL,CENTER,CELL} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
+import {freshBuild,warBaseStats,warBuild,warStats,STANDARD,WAR_JOBS,WAR_CARDS,WAR_MONSTERS,WAR_WEAPONS,WAR_ACTIONS,WAR_TALENTS,warSkillPool,warSkillSelection,gearOptions,warSlots,skillFits,equipWeapon,equipOffhand,warCards,cardType,cardList,cardCapacity,validWarTalents,HOUR,METAL_HP,WAR_RESTART_MS,METAL_PROTECTION_MS,PVP_RATIO,WAR_PROTOCOL,CENTER,CELL} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 
 const hero={name:"守衛",look:{job:"swordsman",gender:"m",equip:{weapon:1252}},cards:[4147],level:99};
 const user=(id,guild=id)=>({seat:id,guild,name:guild,emblem:1});
@@ -95,7 +95,7 @@ test("war loadout survives a fresh module and is isolated by membership and job"
   loadout.save(draft,123);
   assert.equal(loadout.read().start,123,"a confirmed partial kit is retained on reentry");
   const key=[...data.keys()][0];
-  for(const bad of [{...kit,cards:[4147,4147]},{...kit,skills:["unknown"]},{...kit,level:20},{...kit,gear:{}}]){
+  for(const bad of [{...kit,cards:[4147,4147]},{...kit,skills:["unknown"]},{...kit,level:100},{...kit,gear:{}}]){
     data.set(key,JSON.stringify({build:bad,start:0}));
     assert.equal(loadout.read(),null);
   }
@@ -140,7 +140,7 @@ test("five guild war records keep independent builds without copying the round o
   assert.equal(reload("two","hunter",storage,"m").readRecord(1),null);
   assert.equal(reload("one","archer",storage,"m").readRecord(1),null);
   for(const i of [0,-1,1.5,6,"1"])assert.throws(()=>memory.saveRecord(i,"bad",kit),RangeError);
-  assert.throws(()=>memory.saveRecord(1,"bad",{...kit,level:20}));
+  assert.throws(()=>memory.saveRecord(1,"bad",{...kit,level:100}));
   assert.equal(memory.readRecord(1).name,"測試1");
   memory.saveRecord(2,"",freshBuild("hunter"));
   assert.equal(memory.readRecord(2).name,"配置 2");
@@ -543,6 +543,8 @@ test("legacy drafts, records and server snapshots retain the first accessory and
   assert.equal(createGuildWar(opts).join(user("legacy"),hero,kit,0,true).id,id);
 });
 
+// Compare weapon damage with the same STR and DEX as the original reference kits.
+const referenceHero={level:60,stats:warBaseStats(30)};
 test("siege weapon stats match the loadout display and respect job and shield restrictions",()=>{
   for(const [jobs,expected] of [
     [["swordsman","knight","crusader"],[0,9,10,11,18,19,20]],
@@ -556,7 +558,7 @@ test("siege weapon stats match the loadout display and respect job and shield re
   assert.deepEqual(gearOptions("bard","weapon","m"),[1,15,18]);
   assert.deepEqual(gearOptions("bard","weapon","f"),[1,16,18]);
   for(const [index,atk,matk=0] of [[0,32],[10,70],[9,33],[11,74],[5,34],[12,78],[7,36],[22,39],[23,42],[2,12,31],[14,12,30],[13,40]]){
-    const w=WAR_WEAPONS[index],job=w.jobs[0],kit=freshBuild(job);
+    const w=WAR_WEAPONS[index],job=w.jobs[0],kit=freshBuild(job,referenceHero);
     equipWeapon(kit,index);
     const stats=warStats(job,kit);
     assert.equal(stats.attack,100+atk,w.name);
@@ -593,7 +595,7 @@ test("each added weapon gets its native attack and legal shield pairing on the b
 });
 
 test("assassins may mix daggers and one-handed swords, preserving both hands' cards and using the main attack",()=>{
-  const kit=freshBuild("assassin"),profile={name:"雙刃",look:{job:"assassin",gender:"f"}};
+  const kit=freshBuild("assassin",referenceHero),profile={name:"雙刃",look:{job:"assassin",gender:"f"}};
   equipWeapon(kit,3);
   equipOffhand(kit,"offhand",3);
   kit.cards=[4291,4625];
@@ -618,7 +620,7 @@ test("assassins may mix daggers and one-handed swords, preserving both hands' ca
 });
 
 test("assassins can equip a second dagger, keep four sockets per hand and trade only the offhand for a shield",()=>{
-  const kit=freshBuild("assassin"), dagger=3;
+  const kit=freshBuild("assassin",referenceHero), dagger=3;
   assert.equal(cardCapacity(warSlots(kit.gear)),16);
   equipWeapon(kit,dagger);
   kit.cards=[4146,4625,4291,4004,4021,4123,4006,4002,4010];
