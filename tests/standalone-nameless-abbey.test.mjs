@@ -9,6 +9,7 @@ import {
   registerAbbeyCards, abbeyDamageFactor, controlTime,
 } from "../ro-survivors-frontend-2026-12-02/standalone-nameless-abbey.js";
 import { ABYSS_GEAR, ABYSS_LEVELS, ABYSS_MONSTERS, ABYSS_STAGE } from "../ro-survivors-frontend-2026-12-02/standalone-abyss-lake.js";
+import { ICE_MONSTERS, ICE_STAGE } from "../ro-survivors-frontend-2026-12-02/standalone-ice-dungeon.js";
 import { PRISON_GEAR } from "../ro-survivors-frontend-2026-12-02/standalone-glast-heim.js";
 import { usesSweptMovement } from "../ro-survivors-frontend-2026-12-02/standalone-pyramid.js";
 import { ABBEY_RAID, PARTY_STAGES } from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
@@ -108,6 +109,20 @@ test("five steps above Abyss Lake, with the same party levels and local names fo
     for (const lang of ["en", "zh-TW", "pt-BR", "ja"]) for (const key of [name, ABBEY_HINT]) assert.ok(abbeyText(lang, key), `${lang} ${key}`);
     assert.ok(["undead", "demon"].includes(traits[id][0]), id);
     assert.ok(gear[id].length && gear[id].every(({ id, rate }) => manifest.items[id] && rate > 0), id);
+  }
+});
+
+test("abbey EXP exceeds Ice Dungeon for every ordinary monster and each corresponding boss", () => {
+  assert.ok(stage.mobExp > ICE_STAGE.mobExp);
+  const iceMax = Math.max(...ICE_MONSTERS.filter(m => !m.boss).map(m => m.exp * ICE_STAGE.mobExp));
+  for (const mob of monsters.filter(m => !m.boss)) {
+    assert.ok(mob.exp * stage.mobExp > iceMax, mob.id);
+  }
+  // Bosses award their own EXP without the ordinary monster multiplier.
+  for (const [i, { id }] of stage.bosses.entries()) {
+    const boss = monsters.find(m => m.id === id);
+    const iceBoss = ICE_MONSTERS.find(m => m.id === ICE_STAGE.bosses[i].id);
+    assert.ok(boss.exp > iceBoss.exp, id);
   }
 });
 
