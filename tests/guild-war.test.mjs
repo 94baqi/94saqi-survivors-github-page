@@ -1387,7 +1387,8 @@ test("leaving allows a new job and kit without refilling health or changing guil
   const hp=arena.tick().entities.find(row=>row[0]===b.id)[3];
   assert.ok(hp>0&&hp<b.spawn[3]);
   const hunter={name:"獵人",look:{job:"archer",promotion:"hunter",gender:"f"}};
-  const bow={...freshBuild("hunter"),skills:["double_strafe"]};
+  const marksman={level:90,stats:{str:12,agi:54,vit:46,int:38,dex:85,luk:20}};
+  const bow={...freshBuild("hunter",marksman),skills:["double_strafe"]};
   const switchJob=(reconnect=false)=>arena.join(user("b"),hunter,bow,0,reconnect);
   assert.equal(enter(revised).error,"locked");
   assert.equal(switchJob().error,"locked");
@@ -1397,8 +1398,11 @@ test("leaving allows a new job and kit without refilling health or changing guil
   assert.equal(enter({...revised,cards:[4147,4147]}).error,"build");
   assert.equal(arena.join(user("b","a"),hero,revised,0).error,"switched");
   assert.equal(arena.roster().find(row=>row.id===b.id).name,hero.name);
+  assert.equal(arena.join(user("b"),hunter,{...bow,level:1},0).error,"build");
   const switched=switchJob();
   assert.equal(switched.id,b.id);
+  assert.equal(arena.player(b.id).build.level,marksman.level);
+  assert.deepEqual(arena.player(b.id).build.stats,marksman.stats);
   assert.equal(switched.profile.name,hunter.name);
   assert.equal(switched.profile.look.job,"hunter");
   assert.deepEqual(switched.progress.kit,["atk_bow","double_strafe"]);
@@ -1409,6 +1413,7 @@ test("leaving allows a new job and kit without refilling health or changing guil
   const next=enter(revised);
   assert.equal(next.id,b.id);
   assert.equal(next.profile.name,hero.name);
+  assert.deepEqual(arena.player(b.id).build.stats,revised.stats);
   assert.equal(next.spawn[6],b.spawn[6]);
   assert.equal(next.rollSeed,b.rollSeed);
   assert.deepEqual(next.rollKit,b.rollKit);
