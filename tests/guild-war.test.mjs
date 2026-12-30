@@ -247,6 +247,8 @@ test("guild war uses the current Tower pools and all distinct monster cards, inc
   // Eight Nameless Island Abbey cards.
   assert.deepEqual([4145,4435,4436,4437,4438,4439,4440,4441].map(id=>WAR_CARDS[id].slot),
     ["accessory","shoes","accessory","accessory","headgear","shield","weapon","shoes"]);
+  assert.deepEqual(WAR_CARDS[4145], {slot:"accessory",mvp:true,stats:{castHaste:.15,haste:.05,magicDamage:.05}});
+  assert.deepEqual(WAR_CARDS[4440], {slot:"weapon",stats:{int:4,magicDamage:.05}});
   assert.equal(Object.keys(WAR_CARDS).length,208);
 });
 

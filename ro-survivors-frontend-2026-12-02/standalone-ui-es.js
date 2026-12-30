@@ -1855,6 +1855,7 @@ export default {
   "約五人強度的 3 倍": "Unas 3 veces la fuerza de cinco jugadores",
   "約五人強度的 4 倍": "Unas 4 veces la fuerza de cinco jugadores",
   "{0} · 普怪 HP ×{1} · 頭目 HP ×{2} · 普怪傷害 ×{3} · 頭目傷害 ×{4} · 戰利品 ×{5}": "{0} · HP de monstruos ×{1} · HP de jefes ×{2} · Daño de monstruos ×{3} · Daño de jefes ×{4} · Botín ×{5}",
+  "經驗增加": "Más EXP",
   " · 頭目多判定 {0} 次掉寶": " · Tiradas extra de botín por jefe: {0}",
   " · 每隻頭目都會瞬移": " · Todos los jefes se teletransportan",
   "{0}（{1}） · {2} 倍速 · {3} 層樓 · 會掉寶，陣亡也能保留": "{0} ({1}) · velocidad ×{2} · {3} pisos · El botín se conserva aunque caigas",
