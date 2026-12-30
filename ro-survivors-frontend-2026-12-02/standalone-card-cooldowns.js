@@ -45,8 +45,39 @@ function statusText(text, revives, value) {
     : text("Recarga completa", "Cooldown complete", "冷卻完成", "Recarga concluída", "再使用可能");
 }
 
+// The same button stays in place when the icons fold away. The rest of the
+// buff bar remains interactive, and combat keeps its own timers running.
+function setupToggle(root, text, tip) {
+  const toggle = document.getElementById("card-cooldowns-toggle");
+  const key = "ro-survivors:card-cooldowns-open";
+  function setOpen(open) {
+    root.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.title = open
+      ? text("Ocultar recargas de cartas", "Hide card cooldowns", "收合卡片冷卻", "Ocultar recargas das cartas", "カードのクールタイムを隠す")
+      : text("Mostrar recargas de cartas", "Show card cooldowns", "展開卡片冷卻", "Mostrar recargas das cartas", "カードのクールタイムを表示");
+    toggle.setAttribute("aria-label", toggle.title);
+    if (!open && tip.querySelector("[data-card-status]")) tip.classList.add("hidden");
+  }
+  let open = true;
+  try { open = localStorage.getItem(key) !== "0"; } catch { /* Storage unavailable. */ }
+  setOpen(open);
+  toggle.hidden = true;
+  toggle.onclick = event => {
+    event.stopPropagation();
+    setOpen(root.hidden);
+    try { localStorage.setItem(key, root.hidden ? "0" : "1"); } catch { /* Current battle only. */ }
+  };
+  toggle.onpointerdown = toggle.onpointerup = toggle.ondblclick = event => event.stopPropagation();
+  toggle.onkeydown = event => {
+    if (event.key === " " || event.key === "Enter") event.stopPropagation();
+  };
+  return toggle;
+}
+
 export function createCardCooldownHud(game, root, { name, image, text, tip }) {
   root.replaceChildren();
+  const toggle = setupToggle(root, text, tip);
   const slots = new Map();
 
   return function update() {
@@ -60,6 +91,7 @@ export function createCardCooldownHud(game, root, { name, image, text, tip }) {
         if (slot) {
           slot.el.remove();
           slots.delete(id);
+          if (!slots.size) toggle.hidden = true;
           if (tip.querySelector(`[data-card-status="${id}"]`)) tip.classList.add("hidden");
         }
         continue;
@@ -70,6 +102,7 @@ export function createCardCooldownHud(game, root, { name, image, text, tip }) {
         el.setAttribute("role", "img");
         el.innerHTML = `<img src="${image(id)}" alt=""><span></span>`;
         root.append(el);
+        toggle.hidden = false;
         slot = { el, label: el.lastElementChild, name: name(id) };
         slots.set(id, slot);
       }

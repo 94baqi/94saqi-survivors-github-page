@@ -322,6 +322,9 @@ try {
     t.hud();
   });
   const clocks = page.locator("#card-cooldowns [data-card-cooldown]");
+  const toggle = page.locator("#card-cooldowns-toggle");
+  assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+  assert.equal(await toggle.getAttribute("aria-label"), "收合卡片冷卻");
   assert.deepEqual(await clocks.allTextContents(), ["×2", "", ""]);
   await page.evaluate(() => {
     const t = window.xmasCardTest, g = t.world();
@@ -355,11 +358,20 @@ try {
     t.world().time = time;
     t.hud();
   }, time);
+  await toggle.click();
+  assert.equal(await tip.isVisible(), false);
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+  assert.equal(await toggle.getAttribute("aria-label"), "展開卡片冷卻");
+  assert.equal(await clocks.first().isVisible(), false);
   await advance(17.99);
+  await toggle.press("Enter");
+  assert.equal(await clocks.first().isVisible(), true);
+  await storm.hover();
   assert.deepEqual(await clocks.allTextContents(), ["", "1s", "53s"]);
   await advance(18);
   assert.deepEqual(await clocks.allTextContents(), ["", "", "52s"]);
   assert.match(await tip.innerText(), /冷卻完成/);
+  await toggle.click();
   await page.evaluate(async () => {
     const t = window.xmasCardTest, g = t.world();
     g.hurtPlayer(g.stats.maxHp * 2, null, true);
@@ -369,6 +381,10 @@ try {
     await t.world().world3d.whenReady();
     t.hud();
   });
+  assert.equal(await toggle.getAttribute("aria-expanded"), "false", "Resume keeps the card row folded");
+  assert.equal(await storm.isVisible(), false);
+  await toggle.click();
+  assert.equal(await storm.isVisible(), true);
   assert.deepEqual(await clocks.allTextContents(), ["", "", "52s"], "Resume preserves revives and cooldowns");
   assert.equal(await clocks.first().getAttribute("data-state"), "spent");
   assert.match(await clocks.first().locator("img").evaluate(img => getComputedStyle(img).filter), /grayscale\(1\)/);
@@ -382,6 +398,7 @@ try {
     t.hud();
   });
   assert.equal(await clocks.count(), 0);
+  assert.equal(await toggle.isVisible(), false, "No empty toggle without active cards");
 
   // Give each of the other six effects a distinct deadline to catch crossed timers.
   await page.evaluate(() => {
