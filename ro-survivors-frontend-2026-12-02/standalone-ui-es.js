@@ -1624,7 +1624,7 @@ export default {
   "8 秒內傷害 +12%、暴擊率增加 8 個百分點。": "Durante 8 s, gana 12% de daño y 8 puntos porcentuales de crítico.",
   "5 秒內獲得 12% 減傷，受擊時反射攻擊者基礎攻擊的 35%。": "Durante 5 s, gana 12% de reducción de daño y refleja el 35% del ataque base de quien te golpee.",
   "隱身 3 秒，期間移動速度 +20%。": "Te oculta 3 s y da 20% de velocidad.",
-  "以 65% 威力追加施放一個已學攻擊技能。尚無其他攻擊技能時會直接打擊目標。": "Repite una habilidad de ataque aprendida al 65%. Usa un golpe directo hasta que aprendas otra.",
+  "依取得順序，以 65% 威力追加施放第一個啟用中的攻擊技能（普通攻擊與進階二轉技能除外）。若沒有符合的技能或該招無法施放，則直接打擊目標。": "Repite al 65% de potencia la primera habilidad de ataque aprendida que esté habilitada. Excluye los ataques básicos y las habilidades avanzadas. Si ninguna cumple los requisitos o la elegida no se puede usar, golpea directamente.",
   "以手推車撞擊敵群，中心目標受到額外 50% 傷害。": "Un carro embiste al grupo. El objetivo central recibe 50% más de daño.",
   "7 秒內移動速度 +20%、冷卻加速 +10。": "Durante 7 s, gana 20% de velocidad y 10 de celeridad.",
   "7 秒內傷害 +40%。": "Durante 7 s, daño +40%.",
