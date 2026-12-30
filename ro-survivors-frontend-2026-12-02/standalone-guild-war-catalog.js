@@ -373,7 +373,7 @@ export const WAR_TALENTS = {
   "taekwon.0.mild_wind": {"job":"taekwon","branch":0,"row":0,"max":5,"points":0},
   "taekwon.0.tornado_dmg": {"job":"taekwon","branch":0,"row":0,"max":5,"points":0},
   "taekwon.0.wind": {"job":"taekwon","branch":0,"row":1,"max":3,"points":5},
-  "taekwon.0.tornado_cd": {"job":"taekwon","branch":0,"row":1,"max":3,"points":5},
+  "taekwon.0.tornado_cd": {"job":"taekwon","branch":0,"row":1,"max":3,"start":"tornado_kick","points":5},
   "taekwon.0.round_dmg": {"job":"taekwon","branch":0,"row":1,"max":3,"points":5},
   "taekwon.0.dizzy": {"job":"taekwon","branch":0,"row":2,"max":3,"points":10,"req":"taekwon.0.tornado_cd"},
   "taekwon.0.round_area": {"job":"taekwon","branch":0,"row":2,"max":2,"points":10,"req":"taekwon.0.round_dmg"},

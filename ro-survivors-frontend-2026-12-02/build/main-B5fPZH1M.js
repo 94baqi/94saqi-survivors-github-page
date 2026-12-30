@@ -3983,6 +3983,11 @@ canUseRunWeapon(weapon) {
 }
 updateRunWeapons(dt) {
   for (const weapon of this.weapons) {
+    // The normal kick can trigger 30px beyond its damage radius. Wait for
+    // a target inside the circle before spending the opening cooldown.
+    if (this.level === 1 && weapon.id === "tornado_kick" && weapon.timer <= dt &&
+        this.loadout.starts.some(start => start.skill === weapon.id) &&
+        !this.nearestEnemy(weapon.radiusNow(this,weapon.mod(this)))) continue;
     if (this.canUseRunWeapon(weapon)) weapon.update(dt,this);
     else weapon.timer = Math.max(0,weapon.timer - dt);
   }
