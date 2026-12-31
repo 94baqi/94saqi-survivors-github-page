@@ -63,14 +63,14 @@ test("the stage keeps the festivals' schedule, one step above the Ice Dungeon", 
   assert.deepEqual(NEW_YEAR_SCRIPT.bosses.map(boss => boss.t), [...new Set(XMAS_SCRIPT.bosses.map(boss => boss.t))].filter(t => t !== 720));
   // The firebird is the MVP. The samurai is the rare boss, on the Snow Festival's terms.
   assert.equal(NEW_YEAR_SCRIPT.bosses.at(-1).id, "kasa");
-  assert.equal(defs.get("kasa").hp, ICE_MONSTERS.find(def => def.id === "ktullanux").hp * 1.25);
+  assert.equal(defs.get("kasa").hp, ICE_MONSTERS.find(def => def.id === "ktullanux").hp * 1.25 * 1.15);
   assert.deepEqual(rare, { ...XMAS_SCRIPT.rare, id: "incantation_samurai" });
   assert.ok(defs.get(rare.id).hp > defs.get("kasa").hp && defs.get(rare.id).damage > defs.get("kasa").damage);
   assert.deepEqual(NEW_YEAR_SCRIPT.waves.map(({ from, to, perSecond, maxAlive }) => [from, to, perSecond, maxAlive]),
     XMAS_SCRIPT.waves.map(({ from, to, perSecond, maxAlive }) => [from, to, perSecond, maxAlive]));
   assert.ok(Math.abs(NEW_YEAR_SCRIPT.mobCurve.mult / ICE_STAGE.mobCurve.mult - 1.16) < 1e-9);
   const hp = curve => curve.mult * curve.hpMult;
-  assert.ok(Math.abs(hp(NEW_YEAR_SCRIPT.mobCurve) / hp(ICE_STAGE.mobCurve) - 1.25) < 1e-9);
+  assert.ok(Math.abs(hp(NEW_YEAR_SCRIPT.mobCurve) / hp(ICE_STAGE.mobCurve) - 1.25 * 1.15) < 1e-9);
   for (const id of bosses) assert.equal(NEW_YEAR_SCRIPT.bossHp[id], defs.get(id).hp, id);
   // The run starts on open ground.
   const map = json(folder + "map.json"), walk = read(folder + map.collision.file), [sx, sy] = NEW_YEAR_SCRIPT.start;

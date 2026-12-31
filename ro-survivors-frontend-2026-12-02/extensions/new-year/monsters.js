@@ -10,15 +10,16 @@ export const NEW_YEAR_MONSTERS = Object.freeze([
   { id: "antique_firelock", name: "Firelock Soldier", level: 97, hp: 3900, speed: 60, damage: 45, exp: 31, radius: 18,
     ranged: { range: 380, cd: 2.8, warn: 0, windup: .3, radius: 0, fx: "fx_arrow", arrow: 540 } },
   { id: "amatsu_kapha", name: "Kapha", sprite: "kapha", level: 98, hp: 5600, speed: 108, damage: 54, exp: 34, radius: 18 },
-  // Bosses sit one step above the Ice Dungeon's (5.4M, 6.5M and 15.6M HP).
-  { id: "miyabi_ningyo", name: "Miyabi Doll", level: 96, hp: 6_200_000, speed: 122, damage: 210, exp: 3000, radius: 34, scale: 1.8, boss: "mini" },
-  { id: "shinobi", name: "Shinobi", level: 97, hp: 6_500_000, speed: 140, damage: 218, exp: 3200, radius: 34, scale: 1.8, boss: "mini" },
-  { id: "tengu", name: "Tengu", level: 98, hp: 7_000_000, speed: 126, damage: 228, exp: 3400, radius: 38, scale: 1.7, boss: "mini" },
-  { id: "event_ricecake", name: "Rice Cake", level: 98, hp: 7_400_000, speed: 110, damage: 235, exp: 3600, radius: 40, scale: 2.8, boss: "mini" },
-  // 25% more HP than Ktullanux.
-  { id: "kasa", name: "Kasa", level: 99, hp: 19_500_000, speed: 124, damage: 315, exp: 9000, radius: 46, scale: 1.4, boss: "mvp" },
+  // Bosses sit above the Ice Dungeon's (5.4M, 6.5M and 15.6M HP). All of them, like the regulars,
+  // got another 15% HP after the first playtests.
+  { id: "miyabi_ningyo", name: "Miyabi Doll", level: 96, hp: 7_130_000, speed: 122, damage: 210, exp: 3000, radius: 34, scale: 1.8, boss: "mini" },
+  { id: "shinobi", name: "Shinobi", level: 97, hp: 7_475_000, speed: 140, damage: 218, exp: 3200, radius: 34, scale: 1.8, boss: "mini" },
+  { id: "tengu", name: "Tengu", level: 98, hp: 8_050_000, speed: 126, damage: 228, exp: 3400, radius: 38, scale: 1.7, boss: "mini" },
+  { id: "event_ricecake", name: "Rice Cake", level: 98, hp: 8_510_000, speed: 110, damage: 235, exp: 3600, radius: 40, scale: 2.8, boss: "mini" },
+  // 1.25 times Ktullanux's HP, and those 15%.
+  { id: "kasa", name: "Kasa", level: 99, hp: 22_425_000, speed: 124, damage: 315, exp: 9000, radius: 46, scale: 1.4, boss: "mvp" },
   // The rare boss, as far above the MVP as Garm in the Snow Festival.
-  { id: "incantation_samurai", name: "Samurai Specter", level: 99, hp: 32_000_000, speed: 130, damage: 355, exp: 12000, radius: 46, scale: 1.2, boss: "mvp" },
+  { id: "incantation_samurai", name: "Samurai Specter", level: 99, hp: 36_800_000, speed: 130, damage: 355, exp: 12000, radius: 46, scale: 1.2, boss: "mvp" },
 ].map(def => Object.freeze(def.ranged ? { ...def, ranged: Object.freeze(def.ranged) } : def)));
 
 // Race, element and size, for the cards and skills that care.

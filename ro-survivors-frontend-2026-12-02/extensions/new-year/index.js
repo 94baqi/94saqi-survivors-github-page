@@ -30,14 +30,14 @@ const rare = { id: "incantation_samurai", t: MIDNIGHT + 6, chance: .2 };
 // Kept mutable like the engine's own stage scripts.
 export const NEW_YEAR_SCRIPT = {
   map: MAP, bgm: "new_year", waves, runLength: 1020, mvpTime: 180, season: true,
-  // A run gives as much EXP per minute as the Nameless Island Abbey (Lv 95–99) at the same difficulty.
+  // As much EXP per minute as the Nameless Island Abbey (Lv 95–99) at the same difficulty, set before the last 15% HP.
   jobCap: 100, jobExp: 4, mobExp: 4,
   // The foot of the bridge to the lake shrine, between its stone lanterns, in GAT cells of the cropped map.
   start: [140, 189],
   bosses, rare, bossLull: 15,
   ramp: { hp: .104, damage: .3, gems: .25, full: 450, early: { hp: .24, until: 60 } },
-  // One step above the Ice Dungeon: 25% more HP and 16% more damage.
-  mobCurve: { ...ICE_STAGE.mobCurve, mult: ICE_STAGE.mobCurve.mult * 1.16, hpMult: ICE_STAGE.mobCurve.hpMult * 1.25 / 1.16 },
+  // Above the Ice Dungeon: 16% more damage and 25% more HP, plus another 15% HP after the first playtests.
+  mobCurve: { ...ICE_STAGE.mobCurve, mult: ICE_STAGE.mobCurve.mult * 1.16, hpMult: ICE_STAGE.mobCurve.hpMult * 1.25 * 1.15 / 1.16 },
   bossHp: Object.fromEntries([...bosses, rare].map(({ id }) => [id, NEW_YEAR_MONSTERS.find(def => def.id === id).hp])),
   mobDmg: .75, gemExp: .42,
 };
