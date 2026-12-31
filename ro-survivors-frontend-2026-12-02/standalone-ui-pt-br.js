@@ -283,7 +283,7 @@ export default {
   "離開": "Sair",
   "廣場": " da praça",
   "南門活動範圍小地圖": "Minimapa do Portão Sul",
-  "在線包含南門與組隊出團的連線玩家": "Inclui jogadores no Portão Sul e em expedições em grupo",
+  "在線包含所有登入中的玩家，單人遠征與噴泉廣場也計入": "Inclui todos os jogadores conectados às suas contas, também em expedições solo e na Praça da Fonte",
   "在線": "Online",
   "南門": "Portão Sul",
   "人": "",
