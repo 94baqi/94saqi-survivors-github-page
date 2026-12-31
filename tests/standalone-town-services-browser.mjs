@@ -61,10 +61,10 @@ const PANELS={
   vendor:['#shop','#shop-close'],armory:['#npc-dialog','#npc-options button:last-child'],smith:['#smith','#smith-close'],
   jeweler:['#jeweler','#jw-close'],chronicle:['#chronicle','#chr-close'],petkeeper:['#petkeeper','#pk-close'],
   presets:['#presets','#ps-close'],stylist:['#stylist','#st-close'],librarian:['#wiki','#wk-close'],
-  festival:['#festival','#festival-close'],event:['#special-dungeons','#sd-close'],
+  festival:['#stages','#stg-close'],'new-year':['#festival','#festival-close'],event:['#special-dungeons','#sd-close'],
 };
 // The battle NPCs start their stage from here and their settlement comes back here.
-const BATTLES={festival:['#festival','#festival-play'],event:['#special-dungeons','#sd-go']};
+const BATTLES={festival:['#stages','#stg-go'],event:['#special-dungeons','#sd-go']};
 async function verifySmith(page){
   const rows=page.locator('#smith-list .cand'),go=page.locator('#smith-go');
   const save=()=>page.evaluate(()=>window.__servicesTest.smithSave());
@@ -262,7 +262,7 @@ try{
   }
   await page.evaluate(()=>window.__servicesTest.arrive(0,0));await page.waitForTimeout(300);
   report.npcs=await page.evaluate(()=>window.__servicesTest.npcs());
-  assert.deepEqual(report.npcs.map(npc=>npc.id).sort(),['armory','captain','card-gacha','chronicle','costume-designer','event','festival','jeweler','librarian','new-year','petkeeper','pk-arena','postman','presets','smith','stylist','vendor','xmas']);
+  assert.deepEqual(report.npcs.map(npc=>npc.id).sort(),['armory','captain','card-gacha','chronicle','costume-designer','event','festival','jeweler','librarian','new-year','petkeeper','pk-arena','postman','presets','smith','stylist','vendor']);
   // East and west arcs mirror each other across the gate path.
   const at=Object.fromEntries(report.npcs.map(npc=>[npc.id,npc])),axis=(at.chronicle.x+at.captain.x)/2;
   const machine=at['card-gacha'];
@@ -271,7 +271,13 @@ try{
     assert.ok(Math.abs((axis-at[west].x)-(at[east].x-axis))<1&&Math.abs(at[west].y-at[east].y)<1,`${west} mirrors ${east}`);
   }
   assert.equal(await page.locator('#south-gate-town').getAttribute('data-players'),'1','NPCs are scenery, not players');
+  // The festival NPCs have something new: an exclamation mark until the player talks to each of them.
+  const newsAlert=id=>page.locator(`[data-town-service="${id}"] .npc-alert`);
+  for(const id of ['festival','new-year'])await newsAlert(id).locator('.emote-loop > span:not([hidden])').first().waitFor();
   await page.screenshot({path:fileURLToPath(new URL('south-gate-services.png',results)),animations:'disabled'});
+  await page.evaluate(()=>window.__servicesTest.near('festival'));await page.waitForTimeout(600);
+  await page.screenshot({path:fileURLToPath(new URL('festival-npcs.png',results)),animations:'disabled'});
+  await page.evaluate(()=>window.__servicesTest.arrive(0,0));await page.waitForTimeout(300);
   for(const [id,[panel,close]]of Object.entries(PANELS)){
     if(id==='smith')await page.evaluate(()=>window.__servicesTest.seedSmith());
     if(id==='postman'){
@@ -359,13 +365,40 @@ try{
     if(id==='festival'){
       await page.evaluate(()=>window.__servicesTest.gs=299);
       await page.locator('[data-town-service="festival"]').click();
-      await page.locator(go).click();
+      await page.locator('#stages:not(.hidden)').waitFor();
+      // The host's list: the Snow Festival first in view, the Lantern Festival with its gearscore gate.
+      report.festivalList=await page.locator('#stg-list .stg-card b').allTextContents();
+      assert.deepEqual(report.festivalList,['燈籠節','薑餅城雪夜祭']);
+      assert.equal(await page.locator('#stages .ro-title').textContent(),'節慶主持人');
+      assert.equal(await page.locator('#stg-list .sel b').textContent(),'薑餅城雪夜祭');
+      assert.ok(await page.locator(go).isEnabled());
+      for(const [name,width,height]of [['desktop',1280,900],['phone',390,844],['landscape',844,390]]){
+        await page.setViewportSize({width,height});await page.waitForTimeout(250);
+        const box=await page.locator('#stg-festival').boundingBox();
+        assert.ok(box&&box.x>=0&&box.x+box.width<=width&&box.y+box.height<=height,`${name}: the panel button is on screen`);
+        assert.equal((await page.locator(go).boundingBox()).y,box.y,`${name}: both actions share a row`);
+        await page.screenshot({path:fileURLToPath(new URL(`festival-list-${name}.png`,results)),animations:'disabled'});
+      }
+      await page.setViewportSize({width:1280,height:900});
+      await page.locator('#stg-list .stg-card',{hasText:'燈籠節'}).click();
+      assert.ok(await page.locator(go).isDisabled());
+      assert.match(await page.locator('#stg-detail .stg-req.no').textContent(),/300.*299/);
+      // Each festival's capsules and collection stay open to a player who cannot enter yet.
+      await page.locator('#stg-festival').click();
+      await page.locator('#festival:not(.hidden) .festival-window:not(.xmas)').waitFor();
+      await page.locator('#festival-play').click();
       assert.match(await page.locator('#npc-dialog:not(.hidden) #npc-text').textContent(),/300.*299/);
       assert.equal(await page.locator('#npc-dialog .diff').count(),0);
       await page.locator('#npc-options button.primary').click();
+      await page.locator('[data-town-service="festival"]').click();
+      assert.equal(await page.locator('#stg-list .sel b').textContent(),'燈籠節','the list remembers the last festival');
+      await page.locator('#stg-list .stg-card',{hasText:'薑餅城雪夜祭'}).click();await page.locator('#stg-festival').click();
+      await page.locator('#festival:not(.hidden) .festival-window.xmas').waitFor();await page.locator('#festival-close').click();
+      for(const npc of ['festival','new-year'])assert.equal(await newsAlert(npc).count(),0,`${npc}: talking clears the news`);
       await page.evaluate(()=>window.__servicesTest.gs=300);
     }
     await page.locator(`[data-town-service="${id}"]`).click();await page.locator(`${panel}:not(.hidden)`).waitFor({timeout:20000});
+    if(id==='festival')await page.locator('#stg-list .stg-card',{hasText:'燈籠節'}).click();
     await page.locator(go).click();
     // Louyang asks for a difficulty first; the arena starts straight away.
     const started=page.waitForFunction(()=>window.__servicesTest.world()?.southGateReturn,null,{timeout:60000});

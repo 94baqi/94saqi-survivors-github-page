@@ -134,11 +134,11 @@ export const NEW_YEAR_ITEM_NAMES = Object.freeze({
 export const NEW_YEAR_WIKI = Object.freeze({
   // The shrine maiden's entry in the south gate list.
   npc: [
-    "在城門正下方偏左，節慶主持人的對面。開轉蛋、製作御守，或前往天津町參加跨年祭。",
-    "Just left of the gate path, across from the host. Open capsules or visit Amatsu.",
-    "À esquerda do caminho do portão, em frente à anfitriã. Abra cápsulas ou visite Amatsu.",
-    "A la izquierda del camino de la puerta, frente a la anfitriona. Abre cápsulas o visita Amatsu.",
-    "門の道の左側、案内人の向かいです。カプセルを開けたり、アマツに行ったりできます。",
+    "在節慶主持人右側。開轉蛋、製作御守，或前往天津町參加跨年祭。",
+    "To the right of the host. Open capsules or visit Amatsu.",
+    "À direita da anfitriã. Abra cápsulas ou visite Amatsu.",
+    "A la derecha de la anfitriona. Abre cápsulas o visita Amatsu.",
+    "案内人の右側です。カプセルを開けたり、アマツに行ったりできます。",
   ],
   // The stage's note in the expedition list.
   stage: [

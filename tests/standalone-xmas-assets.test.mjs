@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { PARTY_STAGES, validatePartyTrip, PARTY_DEFAULT_TRIP, FESTIVAL_BALLS } from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 import { syncPartyFestivalBalls } from "../ro-survivors-frontend-2026-12-02/standalone-party-combat.js";
 import {
-  XMAS_MONSTERS, XMAS_WAVES, XMAS_SCRIPT, XMAS_BOSS_IDS, XMAS_GEAR_ROLES, XMAS_GEAR_DROPS, XMAS_STAGE_ENTRY, XMAS_NAMES_ZH, XMAS_TEXTS, XMAS_NPC,
+  XMAS_MONSTERS, XMAS_WAVES, XMAS_SCRIPT, XMAS_BOSS_IDS, XMAS_GEAR_ROLES, XMAS_GEAR_DROPS, XMAS_STAGE_ENTRY, XMAS_NAMES_ZH, XMAS_TEXTS,
   XMAS_WEATHER, XMAS_ICE, XMAS_STOCKING, XMAS_BALLS, XMAS_BALL_IDS, XMAS_BALL_BOSSES, XMAS_COSMETICS, XMAS_ITEM_NAMES, XMAS_PANEL,
   extendFestivalTables, registerXmasItemNames, registerXmasGearDrops, registerXmasTexts, applyXmasWeather, xmasOnIce, xmasIceStep,
   xmasIceFriction, xmasWhiteout,
@@ -103,7 +103,7 @@ test("Snow Festival waves only spawn Lutie residents with client sprites", () =>
   const defined = new Map(XMAS_MONSTERS.map(monster => [monster.id, monster]));
   for (const monster of provenance.monsters) {
     assert.equal(manifest.sprites[monster.id], `sprites/xmas/${monster.id}.json`);
-    assert.ok(defined.has(monster.id) || monster.id === XMAS_NPC.sprite, monster.id);
+    assert.ok(defined.has(monster.id), monster.id);
   }
   for (const wave of XMAS_WAVES) {
     for (const id of wave.pool) assert.ok(NATIVE_REGULARS.includes(id), id);
@@ -113,7 +113,6 @@ test("Snow Festival waves only spawn Lutie residents with client sprites", () =>
     assert.ok(manifest.sprites[id], id);
     assert.ok(XMAS_NAMES_ZH[defined.get(id).name], id);
   }
-  assert.ok(manifest.sprites[XMAS_NPC.sprite]);
   // Tier 4 gear: every regular drops a Biolab first job's table, copied so neither can change the other.
   assert.deepEqual(Object.keys(XMAS_GEAR_DROPS).sort(), [...NATIVE_REGULARS].sort());
   const table = {};
@@ -292,7 +291,7 @@ test("the Christmas gifts extend the Lantern Festival's gacha without changing i
   assert.match(main, /Fc=\[25761,25764,25759\]/);
   assert.match(main, /extendFestivalTables\(\{items:Fc,fragments:vi,names:Xs,cards:oR,bosses:sR\}\)/);
   assert.match(main, /function x9\(a,e,t="gacha",cfg=null\)\{const BL=\(cfg==null\?void 0:cfg\.balls\)\?\?Xl/);
-  assert.match(main, /function xmasPanel\(a\)\{x9\(isStandaloneGame\(\)\?xmasFestivalControls:null,\(\)=>xmasTrip\(a\),"gacha",XMAS_PANEL\)\}/);
+  assert.ok(main.includes('if (stage === XMAS_STAGE) x9(isStandaloneGame() ? xmasFestivalControls : null, () => depart(stage), "gacha", XMAS_PANEL);'));
   assert.match(data, /for\(const c of\[\.\.\.XMAS_COSMETICS,\.\.\.FESTIVAL_COSMETICS\]\)As\(c\.ball,c\.slot,\[c\.id\]\);/);
   assert.match(data, /registerXmasItemNames\(\{"zh-TW":JL,"pt-BR":YL,ja:XL\}\)/);
 });
@@ -332,14 +331,21 @@ test("the Snow Festival can be played in a party, and every member gets the boss
   const replica = { standaloneParty: true, localStageLoot: true, script: { season: true }, runBalls: [3] };
   syncPartyFestivalBalls(replica, [3, 3, 4, 5]);
   assert.deepEqual(replica.runBalls, [3, 3, 4, 5]);
-  assert.match(main, /function xmasTrip\(a\)\{festivalTrip\(a,XMAS_STAGE\)\}function festivalTrip\(a,stage\)\{const e=st\(a\);if\(e\)\{if\(ce!=null&&ce\.inParty\(\)\)return U1\(e,stage\);/);
+  assert.match(main, /function festivalTrip\(a,stage\)\{const e=st\(a\);if\(e\)\{if\(ce!=null&&ce\.inParty\(\)\)return U1\(e,stage\);/);
   // A boss killed by another player still drops its ball for this member (the Lantern Festival's too).
   assert.match(main, /netKill\(e\)\{e\.netDeadSent=!0,e\.dead\|\|\(this\.zenyPayout\(e\),this\.replicaDeath\(e\)\);if\(!e\.netPaid\)this\.seasonBall\(e\);this\.payKill\(e\)\}/);
 });
 
-test("Santa also stands at the south gate, beside the Lantern Festival host, with the same panel", () => {
-  assert.match(main, /const SOUTH_GATE_SERVICE_SHEETS = \[[^\]]*"npc_lantern_girl","npc_santa",\.\.\.FESTIVAL_SHEETS\];/);
-  assert.equal(XMAS_NPC.sprite, "npc_santa");
-  assert.ok(main.includes('{ id:"xmas", sheet:XMAS_NPC.sprite, name:d(XMAS_NPC.name), action:d(XMAS_NPC.talk),'));
-  assert.ok(main.includes('x9(xmasFestivalControls, () => solo(d(XMAS_NPC.name), guard => launchSouthGateStage(characterId, onBack, guard, XMAS_STAGE, d(XMAS_NPC.name))), "gacha", XMAS_PANEL)'));
+test("the Festival Host lists the Lantern and Snow Festivals; Santa's NPC is gone", () => {
+  assert.match(main, /const festivalHostStages = new Map\(\[\["louyang", Xl\], \[XMAS_STAGE, XMAS_BALL_IDS\]\]\);/);
+  // Both squares open the same list, and each square starts the battle its own way.
+  assert.ok(main.includes('()=>openFestivalHost(a,stage=>festivalTrip(a,stage),'));
+  assert.ok(main.includes('open:({ solo }) => openFestivalHost(characterId, stage => solo(d("Anfitriona del Festival"), guard => launchSouthGateStage(characterId, onBack, guard, stage,'));
+  assert.ok(!main.includes("npc_santa") && !main.includes("XMAS_NPC"));
+  assert.equal(manifest.sprites.npc_santa, undefined);
+  assert.deepEqual(provenance.npcs, []);
+  for (const text of ["Gacha y colección", "Gacha y colección / Partir"]) for (const lang of ["en", "zh-TW", "pt-BR", "ja"]) assert.ok(XMAS_TEXTS[text][lang], `${text} ${lang}`);
+  // Something new shows an exclamation mark in both squares until the player talks to the NPC.
+  assert.ok(main.includes('ce.setNpcAlert("festival",npcHasNews("festival"))') && main.includes('ce.setNpcAlert(npc.id,npcHasNews(npc.id))'));
+  assert.ok(main.includes('alert:() => npcHasNews("festival")') && main.includes('alert:() => npcHasNews(festival.npc.id)'));
 });

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "manifestHash": "310f96eefd2d34463676b4e128430976f6f6b56ee6b984714c0c9c4604278380",
+  "manifestHash": "62af3488679e3c78a53d3145bc33635b236e70519e60a834a38840d6d16c1d71",
   "silentMaps": [
     "prt_fild08",
     "prontera",
@@ -572,8 +572,8 @@
         ]
       },
       {
-        "file": "packs/entry-faces-61008a3a2881dc31.bin",
-        "sha256": "61008a3a2881dc315b633152d4347bd0e126c9aa7fe15d816b74a49f59dd1519",
+        "file": "packs/entry-faces-910728c15025095e.bin",
+        "sha256": "910728c15025095e7bead75962954b1521b30bc29169a13d89ba014bcc02d856",
         "keys": [
           "npc_lady2",
           "npc_lantern_girl",
@@ -590,7 +590,6 @@
           "npc_princess",
           "npc_princess_traveler",
           "npc_royalguard",
-          "npc_santa",
           "npc_shrine_maiden",
           "npc_smith",
           "npc_stylist",
@@ -673,18 +672,18 @@
           "strouf",
           "summon_mandragora",
           "sword_fish",
-          "t3_caster"
-        ]
-      },
-      {
-        "file": "packs/entry-faces-eb784bd5841619c7.bin",
-        "sha256": "eb784bd5841619c72faade02fe313ebbdb5b253116cb77f1b1321f28970b8aee",
-        "keys": [
+          "t3_caster",
           "t3_totem",
           "tarou",
           "tarou_bite",
           "tarou_burrow",
-          "tarou_plague",
+          "tarou_plague"
+        ]
+      },
+      {
+        "file": "packs/entry-faces-4171ac8197c9a89a.bin",
+        "sha256": "4171ac8197c9a89a63b3f9a6d69ef2cc2aa92e4a2f3a3702d922b318715007f1",
+        "keys": [
           "tengu",
           "the_paper",
           "thief_bug",
@@ -1892,23 +1891,23 @@
     }
   },
   "startup": {
-    "entries": 441,
+    "entries": 439,
     "packs": [
       {
-        "file": "packs/startup-4a62953c832fc550.bin",
-        "sha256": "4a62953c832fc5507d75c9903cd7e206e25e5c53354d0a0e6a971ef76ced99f2"
+        "file": "packs/startup-2419f84cf7a7b672.bin",
+        "sha256": "2419f84cf7a7b67206b2b2d9fceb42ad63b8485e03b1bb1e1a0a60c5bbbdf291"
       },
       {
-        "file": "packs/startup-35e67fa0b2e7c1e7.bin",
-        "sha256": "35e67fa0b2e7c1e7b11631bb1bb733b3dd84583ff52282e729656cc7ba98635c"
+        "file": "packs/startup-3b96f27ddc6bea40.bin",
+        "sha256": "3b96f27ddc6bea4026cdc3efc251ba8e65e048b960de927cfa27e30c37185202"
       },
       {
-        "file": "packs/startup-e783176bef2dc2d4.bin",
-        "sha256": "e783176bef2dc2d453250330b20cdce7ec71013963825a20e6b0e55f72113b3a"
+        "file": "packs/startup-0d86eeda729662fb.bin",
+        "sha256": "0d86eeda729662fb15f8bdf4bcd20d5245c53f3e97e91d60e4b178864f5b0260"
       },
       {
-        "file": "packs/startup-8a31a7150657ff03.bin",
-        "sha256": "8a31a7150657ff03e0727f0441870e85c882b1f586a1bc80a204c998a7c127ef"
+        "file": "packs/startup-98973beb83a6bace.bin",
+        "sha256": "98973beb83a6bace6f379d8a10c874d13c5ace12e636ede5300b327e87529e06"
       }
     ]
   },
