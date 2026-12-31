@@ -1,6 +1,6 @@
 import { guildService, guildArtifactRules, requestBattlePass } from "../standalone-guilds.js";
 import { poisonDamageFactor } from "../standalone-skill-damage.js";
-import { skillFX, characterBodyJob, InstancedBufferGeometry, InstancedBufferAttribute } from "./soul_linker-JI7_ZzFw.js";
+import { smithSkillPool, rollEquipmentSkillAffix, skillFX, characterBodyJob, InstancedBufferGeometry, InstancedBufferAttribute } from "./soul_linker-JI7_ZzFw.js";
 import { createMvpBadge } from "../standalone-battle-effects.js";
 import { uiText, uiLabel, loadUiText } from "../standalone-ui-text.js";
 import { BOSSES } from "../standalone-world-boss-protocol.js";
@@ -5917,6 +5917,18 @@ if(isStandaloneGame()){
  button.onclick=()=>openCollection(a,o);document.getElementById("npc-text").append(button);
 }
 (h=document.activeElement)==null||h.blur()},i=l=>{n=!1,H.ui("ef_coin",.5),s=d("Has comprado {what} por {price}. Lo tienes en el inventario de {who}.",{what:`<b>${Rl(kt(l))}</b>`,price:`<b>${Wd(Ml)} ${d("Puntos Kafra")}</b>`,who:Rl(e.name)}),o()},r=l=>{if(n||Pt().kafra<Ml)return;if(en()){n=!0,o(),AB(l,a).then(()=>i(l)).catch(u=>{n=!1,s=Rl(u.message),o()});return}const c=Pt();c.kafra-=Ml,c.inventory.push({...Lh(l,Ae[l].cardSlots),owner:a,isNew:!0}),Yo(c),i(l)};o()}const xo=a=>document.getElementById(a),A$=a=>{var e;return!!((e=a.jewels)!=null&&e.some(Boolean))},Ns=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),j0=[{id:"all",name:"Todo",weapon:null},{id:"weapon",name:"Armas",weapon:!0},{id:"armor",name:"Armaduras",weapon:!1}];let L$="all";const j$=new Map;let Bl=!1,So=null;
+const SKILL_REROLL_COST = 100_000;
+function smithAffixIndex(item) {
+  const def = Ae[item?.itemId];
+  if (!def || def.starter || item.unid || ![4, 5].includes(item.quality) || !Array.isArray(item.affixes)) return -1;
+  let index = -1;
+  for (const [slot, affix] of item.affixes.entries()) {
+    if (affix?.stat !== "skill" && affix?.stat !== CL) continue;
+    if (index !== -1 || !Number.isFinite(affix.value) || (affix.stat === "skill" && !affix.skill)) return -1;
+    index = slot;
+  }
+  return index;
+}
 function WU(a,e){
   let t=st(a),s=null,n="",o=false,i=true;
   const r=uid=>uid?t.inventory.find(item=>item.uid===uid):undefined;
@@ -5933,7 +5945,12 @@ function WU(a,e){
   const slotKey = saveKey(Ir);
   const selectionKey = saveKey(a);
   const mineKey = saveKey("ro-survivors.smith-mine");
-  let mine = false, part = "", batch = null;
+  let mine = false, part = "", batch = null, reroll = false;
+  const modes = xo("smith-modes");
+  const rerollName = uiText("技能洗鍊");
+  const rerollFee = SKILL_REROLL_COST.toLocaleString(d("es-ES"));
+  const rerollAction = uiText("重抽");
+  const rerollEligible = uiText("請選擇帶有技能或普通攻擊詞綴的傳說或聖物裝備。");
   try { mine = localStorage.getItem(mineKey) === "1"; } catch {}
   const armorParts = [
     ["", S("Todas las partes", "All slots", "全部部位", "Todas as partes", "全部位")],
@@ -5945,6 +5962,9 @@ function WU(a,e){
   ];
   parts.setAttribute("aria-label", d("Armaduras"));
   const skillOptions = gearSkillOptions(t);
+  // While rerolling, neither the list nor its filter should include socketed gems.
+  const sockets = skillOptions.rules.socketCount;
+  skillOptions.rules.socketCount = (...args) => reroll ? 0 : sockets(...args);
   const smithSkills = createInventorySkills({
     ...skillOptions, root: xo("smith-skills"),
     redraw() {
@@ -5979,7 +5999,7 @@ function WU(a,e){
     const bonus = skillBonus(item);
     return Ns(label) + (bonus ? ` · <span class="skill-bonus">${bonus}</span>` : "");
   }
-  const emptyList=()=>`<div class="empty-note">${d("No tienes nada que se pueda refinar.")}</div>`;
+  const emptyList=()=>`<div class="empty-note">${reroll ? uiText("沒有符合條件的裝備") : d("No tienes nada que se pueda refinar.")}</div>`;
   const matchesCategory = (entry, filter) =>
     (filter.weapon === null || entry.weapon === filter.weapon) && smithSkills.matches(entry.item);
   const matches = (entry, filter) => matchesCategory(entry, filter) &&
@@ -6008,6 +6028,7 @@ function WU(a,e){
       L$=chip.dataset.f;
       list.scrollTop = 0;
       renderList();
+      if (reroll) renderDetail();
     };
     parts.hidden = L$ !== "armor";
     if (parts.hidden) return;
@@ -6067,7 +6088,7 @@ function WU(a,e){
   function refreshSmith(){
     if(!i)return;
     const taken=nu(t);
-    candidates=t.inventory.filter(item=>Lo(t,item)&&au(Ae[item.itemId])&&!taken.has(item.uid)&&(!mine||Ao(t,Ae[item.itemId])))
+    candidates=t.inventory.filter(item=>Lo(t,item)&&(reroll ? smithAffixIndex(item) >= 0 : au(Ae[item.itemId]))&&!taken.has(item.uid)&&(!mine||Ao(t,Ae[item.itemId])))
       .map((item,order)=>({item,order,score:c(item),equipped:Jn(t,item.uid),weapon:Ae[item.itemId].slot==="weapon"}));
     if(!candidates.some(entry=>entry.item.uid===s)){
       s=null;
@@ -6125,9 +6146,36 @@ function WU(a,e){
   const interrupted = S("Refinado detenido. Comprueba la sincronización.", "Auto-refine stopped. Check cloud sync.",
     "已停止連續衝裝，請確認雲端同步狀態。", "Refino interrompido. Verifique a sincronização.", "連続精錬を停止しました。同期状態を確認してください。");
   const batchControls = xo("smith-batch");
-  batchControls.hidden = !isStandaloneGame();
+  modes.hidden = !isStandaloneGame();
+  function showMode() {
+    batchControls.hidden = reroll || modes.hidden;
+    for (const button of modes.children) {
+      const active = (button.dataset.mode === "reroll") === reroll;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    }
+  }
+  for (const button of modes.children) {
+    const isReroll = button.dataset.mode === "reroll";
+    button.querySelector("span").textContent = isReroll ? rerollName : d("Refinar");
+    button.onclick = () => {
+      if (!i || modes.hidden || Bl || reroll === isReroll) return;
+      clearBatch();
+      reroll = isReroll;
+      L$ = "all";
+      part = n = "";
+      o = false;
+      smithSkills.resetFilter();
+      showMode();
+      list.scrollTop = 0;
+      reloadSmith();
+      list.querySelector(".cand.sel")?.scrollIntoView({block:"nearest"});
+    };
+  }
+  showMode();
   batchControls.querySelector("label").textContent = S("Objetivo", "Target", "目標", "Meta", "目標");
   function updateTarget() {
+    if (reroll) return;
     const goal = Number(target.value);
     target.classList.toggle("risk", goal > j_());
     auto.disabled = !batch && (single.disabled || !goal || !list.querySelector(".cand.sel"));
@@ -6153,6 +6201,7 @@ function WU(a,e){
   }
   target.onchange = updateTarget;
   function renderDetail() {
+    if (reroll) return renderReroll();
     renderPiece();
     renderControls();
   }
@@ -6194,7 +6243,7 @@ function WU(a,e){
     else closeSmith();
   }
   function refineStep(expected) {
-    if (!i || Bl || s !== expected.uid || slotKey !== saveKey(Ir) || cloudPlayBlocked ||
+    if (!i || reroll || Bl || s !== expected.uid || slotKey !== saveKey(Ir) || cloudPlayBlocked ||
         xo("smith").classList.contains("hidden")) return stopBatch();
     if (batch && (!canContinueCloudPlay() || document.hidden || en())) return stopBatch(interrupted);
     const level = expected.refine ?? 0;
@@ -6244,7 +6293,7 @@ function WU(a,e){
   }
   function confirmRefine(continuous) {
     const item = r(s);
-    if (!i || !item || Bl || batch || single.disabled || !au(Ae[item.itemId])) return;
+    if (!i || reroll || !item || Bl || batch || single.disabled || !au(Ae[item.itemId])) return;
     const level = item.refine ?? 0;
     const goal = continuous ? Number(target.value) : level + 1;
     if (!Number.isInteger(goal) || goal <= level || goal > zs) return;
@@ -6271,12 +6320,157 @@ function WU(a,e){
     }
     if (goal > j_() && A$(item)) prompt += `<div class="ref-warn">${d("También se pierden sus gemas.")}</div>`;
     ga(title, prompt, continuous ? S("Empezar", "Start", "開始衝裝", "Iniciar", "開始") : title, () => {
-      if (!i || batch || Bl || item !== r(s) || (continuous && Number(target.value) !== goal)) return;
+      if (!i || reroll || batch || Bl || item !== r(s) || (continuous && Number(target.value) !== goal)) return;
       if (continuous) batch = {goal};
       refineStep(item);
     });
   }
-  single.onclick = () => confirmRefine(false);
+  function renderReroll() {
+    const detail = xo("smith-detail");
+    const item = list.querySelector(".cand.sel") && r(s);
+    const balance = Ho();
+    const enough = Number.isSafeInteger(balance) && balance >= SKILL_REROLL_COST;
+    const points = d("Puntos Kafra");
+    const wallet = `<div class="smith-wallet"><span>${points}</span><b>${Dl(balance)}</b></div>`;
+    const status = n ? `<div class="ref-result ${o ? "fail" : "ok"}" role="status">${n}</div>` : "";
+    single.textContent = rerollAction + " · " + rerollFee;
+    single.disabled = auto.disabled = target.disabled = true;
+    if (!item) {
+      detail.innerHTML = `<div class="empty-note">${rerollEligible}</div>${wallet}${status}`;
+      return;
+    }
+    const tier = En(item), skills = smithSkillPool(item.itemId, tier);
+    const current = item.affixes[smithAffixIndex(item)];
+    const icon = skillOptions.catalogue.get(current.skill)?.icon;
+    const rules = uiText("從所有可使用此裝備的職業中抽選。符合階級和裝備限制的技能與普通攻擊機率相同。");
+    const all = [...skills, CL];
+    const pool = all.map(id => {
+      const info = skillOptions.catalogue.get(id);
+      return `<span>${Ns(info?.name ?? bL(id))}</span>`;
+    }).join("");
+    const warning = !skills.length ? uiText("此階級與裝備只能抽到普通攻擊，無法洗鍊。") :
+      !enough ? d("Necesitas {n} Puntos Kafra y tienes {have}.", {n:rerollFee, have:Dl(balance)}) : "";
+    detail.innerHTML = `<div class="eq-item"><img class="big" src="${Ee(item.itemId)}" alt=""><div class="eq-info">
+      <div class="eq-name"><b style="color:${l(item)}">${Ns(ea(item))}</b>${u(item)}<span class="gs">GS <b>${c(item)}</b></span></div>
+      <span class="muted">${Ns(Ue[item.quality].name)} · Tier ${tier}</span></div></div>
+      <div class="smith-affix"><span>${uiText("目前詞綴")}</span>
+        <b>${icon ? `<img src="${Ns(icon)}" alt="">` : ""}${skillBonus(item)}</b></div>
+      ${status}
+      <div class="smith-rule">${rules}</div>
+      <details class="smith-pool"><summary>${uiText("可抽詞綴")} (${all.length})</summary>
+        <div>${pool}</div></details>
+      ${wallet}
+      ${warning ? `<div class="ref-warn">${warning}</div>` : ""}`;
+    single.disabled = !enough || !skills.length || Bl;
+  }
+
+  function confirmReroll() {
+    const expected = r(s);
+    if (!i || !reroll || !expected || single.disabled || Bl || batch || gi("npc-dialog") || !list.querySelector(".cand.sel")) return;
+    const key = xa(Ir);
+    const price = `${rerollFee} ${d("Puntos Kafra")}`;
+    const piece = `<div class="confirm-piece"><div class="item-cell q${expected.quality}"><img src="${Ee(expected.itemId)}" alt=""></div>
+      <b style="color:${l(expected)}">${Ns(ea(expected))}</b></div>`;
+    const prompt = piece + `<b>${skillBonus(expected)}</b><br>` +
+      uiText("花費 {0} 重抽？抽完可保留原詞綴或使用新詞綴，費用相同。", price);
+    const stale = uiText("裝備資料已變更，請重新選擇。");
+    const saveError = uiText("無法儲存洗鍊結果。");
+    const syncError = uiText("請確認雲端同步狀態。");
+    const fail = message => {
+      o = true;
+      n = Ns(message);
+      reloadSmith();
+    };
+
+    // Check both before charging and before applying. The two decisions may
+    // span a cloud checkpoint, a gear change or a switch to another save slot.
+    function readTarget() {
+      if (!i || !reroll || expected !== r(s) || Bl || batch || !gi("smith") || !list.querySelector(".cand.sel")) return;
+      if (slotKey !== saveKey(Ir) || key !== xa(Ir)) return closeSmith();
+      const stash = Lw(key);
+      const item = stash?.inventory?.find(piece => piece.uid === expected.uid);
+      const index = smithAffixIndex(item);
+      if (index < 0 || Jm.get(t) !== Qr() || !Lo(t, item) || nu(t).has(item.uid) ||
+          JSON.stringify(item) !== JSON.stringify(expected)) return fail(stale);
+      return {stash, item, index};
+    }
+    const writable = () => !cloudPlayBlocked && canContinueCloudPlay() && !en() && isStandaloneGame();
+
+    ga(rerollName, prompt, rerollAction, () => {
+      // The old confirmation button must not close the next dialog on a second click.
+      payButton.disabled = true;
+      if (single.disabled) return;
+      const target = readTarget();
+      if (!target) return;
+      if (!writable()) return fail(syncError);
+      const {stash, item, index} = target;
+      if (!Number.isSafeInteger(stash.kafra) || stash.kafra < SKILL_REROLL_COST) {
+        return fail(d("No tienes Puntos Kafra suficientes."));
+      }
+      const tier = En(item), skills = smithSkillPool(item.itemId, tier);
+      if (!skills.length) return fail(stale);
+
+      // Pay once before revealing the draw. Keeping, dismissing, or reloading
+      // needs no further write. The draft is never part of the saved gear.
+      const drawn = rollEquipmentSkillAffix(skills, tier);
+      stash.kafra -= SKILL_REROLL_COST;
+      if (!jw(key, stash)) return fail(saveError);
+      const preview = {...item, affixes:[drawn]};
+      const keep = uiText("保留原詞綴");
+      const apply = uiText("使用新詞綴");
+      const paid = uiText("已扣除 {0}。", price);
+      const choice = (label, gear, affix) => {
+        const icon = skillOptions.catalogue.get(affix.skill)?.icon;
+        return `<div><small>${label}</small><b>${icon ? `<img src="${Ns(icon)}" alt="">` : ""}${skillBonus(gear)}</b></div>`;
+      };
+      const comparison = `<div class="smith-choice">
+        ${choice(uiText("原詞綴"), item, item.affixes[index])}
+        ${choice(uiText("新詞綴"), preview, drawn)}
+      </div>`;
+      H.ui("bs_refinesuccess", .6);
+      o = false;
+      n = "";
+      renderReroll();
+      qe(rerollName, piece + comparison + `<div class="smith-paid">${paid}</div>`, [
+        {label:keep, run() {
+          if (!i || !reroll || expected !== r(s)) return;
+          n = `${keep} · ${skillBonus(item)}`;
+          renderReroll();
+        }},
+        {label:apply, primary:true}
+      ]);
+      const [keepButton, applyButton] = xo("npc-options").querySelectorAll("button");
+      // The pay button and the new affix button can occupy the same spot.
+      // Ignore the second tap of a double tap while the comparison opens.
+      keepButton.disabled = applyButton.disabled = true;
+      setTimeout(() => {
+        if (!i || !gi("npc-dialog") || !keepButton.isConnected) return;
+        keepButton.disabled = applyButton.disabled = false;
+        keepButton.focus();
+      }, 300);
+      // A temporary sync or write failure must allow retrying this same paid draw.
+      applyButton.onclick = () => {
+        if (!gi("npc-dialog") || !applyButton.isConnected || applyButton.disabled) return;
+        const latest = readTarget();
+        if (!latest) return ve("npc-dialog");
+        const error = message => {
+          const note = xo("npc-text").querySelector(".smith-paid");
+          note.textContent = paid + " " + message;
+          note.setAttribute("role", "alert");
+        };
+        if (!writable()) return error(syncError);
+        latest.item.affixes[latest.index] = drawn;
+        if (!jw(key, latest.stash)) return error(saveError);
+        applyButton.disabled = true;
+        ve("npc-dialog");
+        n = `${skillBonus(expected)} → ${skillBonus(latest.item)}`;
+        if (!smithSkills.matches(latest.item)) smithSkills.resetFilter();
+        reloadSmith();
+      };
+    });
+    const payButton = xo("npc-options").querySelector("button.primary");
+  }
+  single.onclick = () => reroll ? confirmReroll() : confirmRefine(false);
   auto.onclick = () => batch ? stopBatch() : confirmRefine(true);
 
   const listeners = new AbortController();
