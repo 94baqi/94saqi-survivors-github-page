@@ -3,7 +3,7 @@
 import {profiles,modifiers,classes,siegeRankScale,siegeAdvancedScale} from "./guild-war-data.mjs";
 import {applyWeaponCrit,critWithBonus} from "../ro-survivors-frontend-2026-12-02/standalone-stealth.js";
 import {isGuildArtifact,applyGuildAttributes,applyGuildBoots} from "../ro-survivors-frontend-2026-12-02/standalone-guild-artifacts.js";
-import {warMaxHp,WAR_ACTIONS,WAR_TALENTS,WAR_JOBS,WAR_WEAPONS,warXpNext,MAX_PERSONAL_LEVELS,targetNid} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
+import {warMaxHp,expeditionMaxHp,WAR_ACTIONS,WAR_TALENTS,WAR_JOBS,WAR_WEAPONS,warXpNext,MAX_PERSONAL_LEVELS,targetNid} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 import {stunMs} from "./pvp-stun.mjs";
 import {chestHand,addChest,lootStats,levelHand,addLevel} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rolls.js";
 import {battleSpeed} from "./walking.mjs";
@@ -104,7 +104,9 @@ function rebuild(p){
   s.haste=Math.max(0,s.haste-1-.01*(p.stats.agi??0))+agi*(1/.6-1)/99;
   s.doubleChance=(s.doubleChance??0)+dex*.001+luk*.0005;
   s.potion=1+vit*.02+(s.potionMult??0);
-  s.hpScale=(1+(items.hpRatio??0)+(items.flatHp??0)/job.hp)*(1+.02*vit)/(1+.02*(vit-(items.vit??0)));
+  // Chest HP and VIT grow the pool the way they do on an expedition.
+  const start=equipment(p);
+  s.hpScale=(1+(items.hpRatio??0))*expeditionMaxHp({...start,vit:(start.vit??0)+(items.vit??0),maxHp:(start.maxHp??0)+(items.flatHp??0)})/expeditionMaxHp(start);
   stats.set(p,{s,mods,powers,matk,dex,vit,pace});
 }
 // How fast this player really walks, in map pixels per second.
