@@ -469,19 +469,6 @@ export function mountBattleControls({ game, enabled, text, getSpeed, setSpeed,
     timerWatch.observe(timer);
     measureTimer();
   }
-  // On phones in portrait orientation, position compact drops below the last row of buffs.
-  const buffs = hud?.querySelector("#buffs");
-  const clearBuffs = () => {
-    if (!buffs || !hud) return;
-    const hudTop = hud.getBoundingClientRect().top, rect = buffs.getBoundingClientRect();
-    hud.style.setProperty("--battle-loot-top", rect.height > 0 ? `${Math.ceil(rect.bottom - hudTop + 6)}px` : "0px");
-  };
-  let buffWatch = null;
-  if (buffs && typeof ResizeObserver === "function") {
-    buffWatch = new ResizeObserver(clearBuffs);
-    buffWatch.observe(buffs);
-    clearBuffs();
-  }
   return {
     update,
     reveal(drop, done) {
@@ -508,8 +495,6 @@ export function mountBattleControls({ game, enabled, text, getSpeed, setSpeed,
       dropLine?.remove();
       timerWatch?.disconnect();
       root.style.removeProperty("--battle-timer-height");
-      buffWatch?.disconnect();
-      hud?.style.removeProperty("--battle-loot-top");
       root.hidden = true;
       root.replaceChildren();
       hud?.classList.remove("has-battle-controls");

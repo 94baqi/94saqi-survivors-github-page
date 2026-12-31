@@ -691,19 +691,53 @@ try {
       w.collect({kind:"card",ref:4147,quality:5});
       w.collect({kind:"egg",ref:9148,quality:4});
     });
-    const overlaps = await page.locator("#party-loot-feed").evaluate(feed => {
-      const r = feed.getBoundingClientRect();
-      return ["#basic-info","#timer-box","#minimap","#battle-controls",".tc-pause","#skillbar","#runitems"].filter(selector => {
-        const t = document.querySelector(selector)?.getBoundingClientRect();
-        return t?.width && t.height && r.left<t.right && r.right>t.left && r.top<t.bottom && r.bottom>t.top;
+    const portrait = bounds.touch && height > width;
+    const checkDrops = async state => {
+      const layout = await page.locator("#party-loot-feed").evaluate(feed => {
+        const r = feed.getBoundingClientRect(), strip = document.querySelector("#battle-controls");
+        const menu = document.querySelector(".battle-menu:not([hidden])");
+        const above = el => Number(getComputedStyle(el).zIndex) > Number(getComputedStyle(feed).zIndex);
+        const overlaps = ["#basic-info","#timer-box","#minimap",".tc-pause","#skillbar","#runitems","#battle-controls"].filter(selector => {
+          const t = document.querySelector(selector)?.getBoundingClientRect();
+          return t?.width && t.height && r.left<t.right && r.right>t.left && r.top<t.bottom && r.bottom>t.top;
+        });
+        return {overlaps, left:r.left, right:r.right, top:r.top, bottom:r.bottom,
+          mapRight:document.querySelector("#minimap").getBoundingClientRect().right,
+          controlsAbove:above(strip) && (!menu || above(menu))};
       });
-    });
-    assert.deepEqual(overlaps, [], `${name} compact drops overlap ${overlaps}`);
+      const note = JSON.stringify({name,state,layout});
+      const covered = portrait && state !== "collapsed" && layout.overlaps.includes("#battle-controls");
+      assert.deepEqual(layout.overlaps, covered ? ["#battle-controls"] : [], note);
+      assert.ok(layout.left>=0 && layout.top>=0 && layout.right<=width+.5 && layout.bottom<=height+.5, note);
+      if (portrait) {
+        assert.ok(layout.controlsAbove && Math.abs(layout.right-layout.mapRight)<1, note);
+        if (state === "expanded" && width === 320) assert.ok(covered, note);
+      }
+      return [layout.left, layout.top, layout.right];
+    };
+    const anchor = await checkDrops("expanded");
     if (bounds.touch) {
       await page.waitForTimeout(900);
       await page.screenshot({path:fileURLToPath(new URL(`${name}-drop.png`,artifacts))});
     }
+    if (portrait) {
+      const auto = page.locator("#battle-auto-title");
+      await auto.tap();
+      assert.deepEqual(await checkDrops("collapsed"), anchor);
+      await page.screenshot({path:fileURLToPath(new URL(`${name}-drop-closed.png`,artifacts))});
+      await auto.tap();
+      await page.evaluate(() => {
+        const w = window.__battleTest.world();
+        w.collect({kind:"card",ref:4144,quality:5});
+        w.collect({kind:"loot",ref:2311,quality:0});
+      });
+      assert.equal(await page.locator(".party-loot:visible").count(), 4);
+      await control("autoSell").tap();
+      assert.deepEqual(await checkDrops("sell menu"), anchor);
+      await page.keyboard.press("Escape");
+    }
     await control("compact").click();
+    if (portrait) assert.deepEqual(await checkDrops("drop menu"), anchor);
     await modes.locator('[data-drop-mode="off"]').click();
     assert.equal(await page.locator(".party-loot").count(), 0);
     if (await control("autoSell").isVisible()) {
