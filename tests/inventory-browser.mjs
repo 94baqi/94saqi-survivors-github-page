@@ -29,18 +29,25 @@ try {
       import {progressStorage as fixtureProgress} from "../save-storage.js";
       window.stockTest = {
         make() {
-          const inventory = Array.from({ length: 6000 }, (_, index) => ({
+          const inventory = Array.from({ length: 6900 }, (_, index) => ({
             uid: "test-" + index, itemId: 1105, tier: index < 100 ? 2 : 1, quality: 4,
             affixes: [], cards: Array(ig(1105, 4)).fill(null)
           }));
           inventory[1].safe = true;
           inventory[2].cards[0] = 4115;
           for (const item of inventory.slice(0, 60)) item.isNew = true;
-          Yo({ ...Pt(), inventory, cards: { 4115: 5 } });
+          jw(xa(Ir), { ...Pt(), inventory, cards: { 4115: 5 } });
           io({ ...OI("swordsman"), starterGiven: true, id: "seller", name: "測試商人", slot: 0, job: "swordsman",
             look: { gender: "m", hair: 1, hairColor: 0, cloth: 0 }, record: II(), createdAt: Date.now(),
             equipped: { weapon: inventory[0].uid } });
           st("seller");
+        },
+        warehouse: () => k9("seller", () => {}),
+        settle() {
+          const hero = st("seller");
+          const loot = Array.from({length:21}, (_,i) => ({id:1105, quality:4, affixes:[],tier:1,autoSold:i===0}));
+          const result = Rw(hero,{kills:0,time:1,level:1,baseExp:0,jobExp:0,stage:"prontera",skipped:true,loot,cards:[]});
+          return result.storageMove;
         },
         panel: () => A3("seller"),
         openDancer() {
@@ -134,7 +141,9 @@ try {
         },
         snapshot() {
           const { inventory, cards, kafra } = Pt();
-          return { count: inventory.length, first: inventory.slice(0, 3).map(item => item.uid),
+          const warehouse = JSON.parse(fixtureProgress.getItem(saveKey("ro-survivors.warehouse.v1")) ?? "[]");
+          const reserve = JSON.parse(fixtureProgress.getItem(saveKey("ro-survivors.reserve.v1")) ?? "[]");
+          return { stored:warehouse.length, reserved:reserve.length, count: inventory.length, first: inventory.slice(0, 3).map(item => item.uid),
             kafra, cards: cards[4115], unit: Vd(4115), proceeds: inventory.slice(2, 100).reduce((sum, gear) => sum + Kd(gear), 0) };
         }
       };`
@@ -146,7 +155,9 @@ try {
   const snapshot = () => page.evaluate(() => window.stockTest.snapshot());
   await page.evaluate(() => window.stockTest.make());
   const before = await snapshot();
-  assert.equal(before.count, 6000);
+  assert.equal(before.count, 1001, "worn gear takes no bag slot");
+  assert.equal(before.stored, 5000);
+  assert.equal(before.reserved, 899);
   await click("#sp-play");
   await page.locator("#charselect:not(.hidden)").waitFor();
   assert.ok(await page.evaluate(() => {
@@ -239,7 +250,50 @@ try {
   assert.equal(sold.cards, 4);
   assert.equal(sold.kafra, after.kafra + 2 * after.unit);
   await click("#shop-close");
+  const openWarehouse = async () => {
+    await page.evaluate(() => window.stockTest.warehouse());
+    await click("#ps-warehouse");
+    await page.locator("#kafra-warehouse[open]").waitFor();
+  };
+  const closeWarehouse = async () => {
+    await page.keyboard.press("Escape");
+    await page.locator("#kafra-warehouse[open]").waitFor({state:"detached"});
+    await click("#ps-close");
+  };
+  await openWarehouse();
+  assert.equal(await count(".kw-item"),24);
+  const filter = page.locator(".kw-select");
+  await filter.first().selectOption("1");
+  assert.equal(await count(".kw-item"),0);
+  await filter.first().selectOption("0");
+  await filter.last().selectOption("4");
+  assert.equal(await count(".kw-item"),24);
+  assert.equal(await page.locator(".kw-item").first().getAttribute("data-index"),"4999");
+  await page.locator(".kw-search").fill("00000000");
+  assert.equal(await count(".kw-item"),0);
+  await page.locator(".kw-search").fill("1105");
+  await click(".kw-pager button:first-child");
+  await click("#kw-move");
+  assert.equal((await snapshot()).stored,4902);
+  await closeWarehouse();
+  assert.deepEqual(await page.evaluate(() => window.stockTest.settle()),{stored:20,reserved:0});
+  assert.equal((await snapshot()).stored,4922);
+  assert.deepEqual((await snapshot()).first,after.first);
   await page.setViewportSize({ width: 390, height: 844 });
+  await openWarehouse();
+  await click('.kw-tabs [data-list="0"]');
+  await click(".kw-pager button:first-child");
+  assert.match(await page.locator("#kw-move").textContent(),/78/);
+  await click(".kw-pager button:nth-child(2)");
+  for (const item of (await page.locator(".kw-item").all()).slice(0,6)) await item.click();
+  await click("#kw-move");
+  assert.equal((await snapshot()).stored,4928);
+  await click('.kw-tabs [data-list="2"]');
+  await page.locator(".kw-item").first().click();
+  await click("#kw-move");
+  assert.equal((await snapshot()).reserved,898);
+  assert.equal((await snapshot()).count,996);
+  await closeWarehouse();
   await click("#btn-vendor");
   assert.equal(await count("#shop-items-pages"), 1);
   await click("#shop-items-pages [data-next]");
@@ -441,7 +495,7 @@ try {
     assert.deepEqual(await whipState(), baseline);
   }
   assert.deepEqual(errors, []);
-  console.log("Inventory, equipment, shield visibility, whips, wardrobe, save failures and shop passed.");
+  console.log("Inventory, Kafra warehouse, equipment, shield visibility, whips, wardrobe, save failures and shop passed.");
 } finally {
   await browser?.close();
   server.kill();

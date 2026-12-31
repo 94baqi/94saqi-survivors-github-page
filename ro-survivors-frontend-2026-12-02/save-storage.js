@@ -1,3 +1,4 @@
+import {BAG, mergeBagChanges, readBagChanges, remainingBagChanges} from "./bag-changes.js";
 import {bindLegacySlot, slotPrefix} from "./save-slots.js";
 
 // Only portable progress moves. Auth, sync markers, preferences and session
@@ -7,13 +8,20 @@ export const validLetterId = id => typeof id === "string" && /^[a-z0-9][a-z0-9-]
 export const validMailState = state => state !== null && typeof state === "object" && !Array.isArray(state)
   && Object.entries(state).every(([id, status]) => validLetterId(id) && (status === "read" || status === "deleted"));
 export const isProgressKey = key => key === mailKey ||
-  /^ro-survivors\.(?:(?:characters|account|pets|achievements|cosmetics)\.v1|(?:run|stages-seen)\.v1\.[\w-]{1,40})$/.test(key);
+  /^ro-survivors\.(?:(?:characters|account|warehouse|reserve|pets|achievements|cosmetics)\.v1|(?:run|stages-seen)\.v1\.[\w-]{1,40})$/.test(key);
 
 function prefixOf(key) {
   const prefix = key.slice(0, key.lastIndexOf(":") + 1);
   if (prefix && (!prefix.startsWith(slotPrefix) ||
       !/^(?:guest|[^:]+:[^:]+):$/.test(prefix.slice(slotPrefix.length)))) return null;
   return isProgressKey(key.slice(prefix.length)) ? prefix : null;
+}
+
+// Internal metadata shares the slot transaction and revision. Keep it out
+// of keys(), portable saves, cloud digests and legacy localStorage migration.
+const journalSuffix = ":bag-changes.v1";
+function writePrefix(key) {
+  return prefixOf(key.endsWith(journalSuffix) ? key.slice(0, -journalSuffix.length) : key);
 }
 
 const database = "ro-survivors.progress.v1";
@@ -88,7 +96,10 @@ async function loadProgress(db, storage) {
     keys = store.getAllKeys();
     values = store.getAll();
   });
-  const records = new Map(keys.result.map((key, i) => [key, values.result[i]]));
+  const records = new Map(keys.result.map((key, i) => {
+    const value = values.result[i];
+    return [key, key.endsWith(journalSuffix) ? readBagChanges(value) : value];
+  }));
   for (const [key, value] of old) {
     if (copied.has(prefixOf(key)) && records.get(key) !== value) {
       throw new Error("Could not verify migrated progress");
@@ -155,7 +166,7 @@ class ProgressStorage extends EventTarget {
       this.#channel = new BroadcastChannel(database);
       this.#channel.onmessage = ({data: {prefix, revision, changes}}) => {
         if (revision !== (records.get(prefix) ?? 0) + 1) return;
-        for (const key of this.#pending.keys()) if (prefixOf(key) === prefix) return;
+        for (const key of this.#pending.keys()) if (writePrefix(key) === prefix) return;
         this.#apply(changes);
         records.set(prefix, revision);
         this.dispatchEvent(new CustomEvent("externalchange", {detail: prefix}));
@@ -214,8 +225,17 @@ class ProgressStorage extends EventTarget {
     for (const key of this.#records.keys()) if (prefixOf(key) !== null) yield key;
   }
   getItem(key) { return this.#records.get(key) ?? null; }
-  setItem(key, value) { this.#change(key, String(value)); }
+  setItem(key, value, edits) { this.#change(key, String(value), edits); }
   removeItem(key) { this.#change(key, null); }
+
+  bagChanges(key) { return this.#records.get(key + journalSuffix); }
+
+  acknowledgeBag(key, sent) {
+    const current = this.bagChanges(key);
+    if (!current || !sent || key !== prefixOf(key) + BAG) return;
+    const remaining = remainingBagChanges(current, sent);
+    if (remaining !== current) this.#queue(key + journalSuffix, remaining);
+  }
 
   #apply(changes) {
     for (const [key, value] of changes) {
@@ -224,9 +244,19 @@ class ProgressStorage extends EventTarget {
     }
   }
 
-  #change(key, value) {
-    if (prefixOf(key) === null) throw new Error("Invalid progress key");
+  #change(key, value, edits) {
+    const prefix = prefixOf(key);
+    if (prefix === null) throw new Error("Invalid progress key");
     if (this.getItem(key) === value) return;
+    if (key === prefix + BAG) {
+      const previous = this.bagChanges(key);
+      const changes = value === null ? null : mergeBagChanges(previous, edits);
+      if (changes !== previous) this.#queue(key + journalSuffix, changes);
+    }
+    this.#queue(key, value);
+  }
+
+  #queue(key, value) {
     this.#apply([[key, value]]);
     this.#pending.set(key, value);
     if (!this.#writing) this.flush().catch(() => {});
@@ -235,7 +265,7 @@ class ProgressStorage extends EventTarget {
   async #commit(changes, check) {
     const versions = new Map();
     for (const key of changes.keys()) {
-      const prefix = prefixOf(key);
+      const prefix = writePrefix(key);
       if (prefix === null) throw new Error("Invalid progress key");
       versions.set(prefix, this.#records.get(prefix) ?? 0);
     }
@@ -253,7 +283,7 @@ class ProgressStorage extends EventTarget {
           // any put. Never merge gameplay into an import or cloud restore.
           if (!check) {
             for (const [key, value] of this.#pending) {
-              if (versions.has(prefixOf(key))) changes.set(key, value);
+              if (versions.has(writePrefix(key))) changes.set(key, value);
             }
           }
           for (const [key, value] of changes) {
@@ -270,7 +300,7 @@ class ProgressStorage extends EventTarget {
       // A closing tab can lose its channel after a successful disk commit.
       try {
         this.#channel?.postMessage({prefix, revision,
-          changes: [...changes].filter(([key]) => prefixOf(key) === prefix)});
+          changes: [...changes].filter(([key]) => writePrefix(key) === prefix)});
       } catch (error) { console.warn("Notify other save tabs", error); }
     }
   }
@@ -309,6 +339,14 @@ class ProgressStorage extends EventTarget {
     if (!check()) throw new Error("Local progress changed before restore");
     if (!changes.size) return;
     if (this.#writing) throw new Error("Local progress is busy");
+    // A replacement starts a new baseline. Old operations must never cross
+    // an import or restore, even when switching back to the same account.
+    changes = new Map(changes);
+    for (const key of [...changes.keys()]) {
+      const prefix = prefixOf(key);
+      if (prefix === null) throw new Error("Invalid progress key");
+      if (key === prefix + BAG) changes.set(key + journalSuffix, null);
+    }
     this.#replacing = true;
     this.#writing = this.#commit(changes, check);
     this.#stateChanged("saving");

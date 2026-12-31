@@ -8,7 +8,7 @@ const engine = process.argv.includes("--webkit") ? webkit : chromium;
 const browser = await engine.launch();
 const origin = "http://127.0.0.1:8910/";
 const scripts = new Map();
-for (const file of ["save-storage.js", "save-slots.js", "save-history.js", "save-status.js"]) {
+for (const file of ["save-storage.js", "save-slots.js", "save-history.js", "save-status.js", "bag-changes.js"]) {
   scripts.set(origin + file, await readFile(new URL("../ro-survivors-frontend-2026-12-02/" + file, import.meta.url), "utf8"));
 }
 
@@ -239,6 +239,8 @@ try {
   await reader.goto(origin);
   await load(reader);
   assert.deepEqual(await snapshot(reader, Object.keys(progress)), progress);
+  assert.equal(await reader.evaluate(key => window.progress.bagChanges(key), bag), undefined,
+    "aborted writes must also roll back the journal");
   await failed.evaluate(() => window.progress.flush());
   assert.equal(await protectedExit(failed), false, "successful retry removes exit protection");
   assert.equal(await failed.getByRole("alert").count(), 0);
@@ -285,6 +287,59 @@ try {
   await load(dropped);
   assert.equal(await dropped.evaluate(key => window.progress.getItem(key), bag), '{"kafra":3}');
   await dropped.context().close();
+
+  // Use the real IndexedDB, without a server or any successful upload.
+  const offline = await profile();
+  await load(offline);
+  const bagKey = alice + bag;
+  await offline.evaluate(async key => {
+    const {addGear, writeBag} = await import("./bag-changes.js");
+    const inventory = [];
+    addGear(inventory, {uid:"blade", itemId:1105, cards:[]});
+    addGear(inventory, {uid:"hat", itemId:1106, cards:[]});
+    writeBag(window.progress, key, JSON.stringify({inventory}), inventory);
+    await window.progress.flush();
+  }, bagKey);
+  await offline.reload();
+  await load(offline);
+  const pending = page => page.evaluate(key => window.progress.bagChanges(key), bagKey);
+  assert.deepEqual(await pending(offline), [{uid:"blade",action:"add"}, {uid:"hat",action:"add"}]);
+  assert.deepEqual(await offline.evaluate(() => [...window.progress.keys()]), [bagKey]);
+  assert.equal(await offline.evaluate(key => window.progress.bagChanges(key), bob + bag), undefined);
+  await offline.evaluate(async key => {
+    const {editGear, addGear, writeBag} = await import("./bag-changes.js");
+    const {inventory} = JSON.parse(window.progress.getItem(key));
+    function save() { writeBag(window.progress, key, JSON.stringify({inventory}), inventory); }
+    editGear(inventory,inventory[0],"refine").refine = 1;
+    save();
+    const sent = window.progress.bagChanges(key);
+    // A second refinement and a drop race the first request's response.
+    editGear(inventory,inventory[0],"refine").refine = 2;
+    addGear(inventory, {uid:"drop", itemId:1107, cards:[]});
+    save();
+    window.progress.acknowledgeBag(key, sent);
+    await window.progress.flush();
+  }, bagKey);
+  await offline.reload();
+  await load(offline);
+  assert.deepEqual(await pending(offline), [{uid:"blade",action:"refine"}, {uid:"drop",action:"add"}]);
+  assert.equal(JSON.parse((await snapshot(offline,[bagKey]))[bagKey]).inventory[0].refine, 2);
+  await offline.evaluate(async key => {
+    const sent = window.progress.bagChanges(key);
+    window.progress.acknowledgeBag(key, sent);
+    await window.progress.flush();
+  }, bagKey);
+  await offline.reload();
+  await load(offline);
+  assert.equal(await pending(offline), undefined);
+  await offline.evaluate(async key => {
+    window.progress.setItem(key, '{"inventory":[]}');
+    await window.progress.flush();
+  }, bagKey);
+  assert.equal((await pending(offline))[0].action, "untracked");
+  await offline.evaluate(key => window.progress.replace(new Map([[key,'{"inventory":[],"kafra":1}']]),()=>true), bagKey);
+  assert.equal(await pending(offline), undefined, "restores invalidate the old journal");
+  await offline.context().close();
 
   // A tab changing its active account cannot redirect another tab's writes.
   const first = await profile();
