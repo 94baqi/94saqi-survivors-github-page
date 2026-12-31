@@ -424,7 +424,8 @@ export function createWarCombat({players,targets,level,random,record,strike,onDa
     const enemies=(a.type==="buff"&&!a.stun)||id==="advanced_slim_pitcher"?[]:targets(p,at);
     const eligible=enemies.filter(q=>dist(p,q)<=range).sort((x,y)=>dist(p,x)-dist(p,y));
     if(id==="shadowstep")eligible.sort((x,y)=>(y.hp??0)-(x.hp??0));
-    const primary=preferred==null||a.self?eligible[0]:eligible.find(q=>q.id===preferred);
+    // The chosen target comes first, not alone: out of reach, the skill takes the nearest one.
+    const primary=(preferred==null||a.self?null:eligible.find(q=>q.id===preferred))??eligible[0];
     if(!primary&&!a.self&&a.type!=="buff")return;
     if(support(p,id,a,m,at,radius)===false)return;
     const delay=cooldown(p,a,m,at);

@@ -369,6 +369,20 @@ test("no cross-map, allied, protected, unlearned or stale-life damage and no mul
   g.time(5000);far.cast("bash",a);
   assert.equal(a.hp(),a.spawn[3]);
 });
+test("a target out of reach passes the skill to the nearest enemy, a target in reach keeps it",t=>{
+  const g=battle(t),a=g.enter("a"),near=g.enter("b"),far=g.enter("c");
+  g.time(2500);
+  g.place(near.id,1000,1000);g.place(a.id,1040,1000);g.place(far.id,1100,1000);
+  a.cast("bash",far);
+  assert.ok(far.hp()<far.spawn[3]);
+  assert.equal(near.hp(),near.spawn[3]);
+  g.time(9000);
+  g.place(far.id,1700,1000);
+  const hp=far.hp();
+  a.cast("bash",far);
+  assert.equal(far.hp(),hp);
+  assert.ok(near.hp()<near.spawn[3]);
+});
 test("real monster contact uses server range, defense and attack timer without a host victim report",t=>{
   const file=journal(),g=battle(t,{file});
   g.enter("a");

@@ -10,6 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import { WebSocket } from "ws";
 import * as P from "../ro-survivors-frontend-2026-12-02/extensions/pk-arena/protocol.js";
 import { aimAtLocked, playerAt } from "../ro-survivors-frontend-2026-12-02/extensions/pk-arena/targets.js";
+import { registerAdvancedSkills } from "../ro-survivors-frontend-2026-12-02/standalone-advanced-skills.js";
 import { bestUpgrade, ordered, savedChoice, saveChoice, savedRoom, saveRoom, skillPlan, stillFits, upgradeHands } from "../ro-survivors-frontend-2026-12-02/extensions/pk-arena/picks.js";
 import { PARTY_LIMIT, PARTY_PK_ARENA_TRIP, partyHuntTrip, partyTripLimit, validatePartyTrip } from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 import { openParty } from "../ro-survivors-frontend-2026-12-02/standalone-party-client.js";
@@ -1071,6 +1072,20 @@ test("a locked player who is out of reach, out of view or down does not stop the
   for (const name of LISTS) assert.equal(g[name](1, 600)[0], near, name);
   far.dead = false; far.removed = true;
   assert.equal(g.nearestEnemies(1, 600)[0], near);
+});
+
+test("advanced skills follow the lock, and take the nearest target when it is out of reach", () => {
+  const { g, lock, near, far } = battlefield(), skills = {};
+  class Weapon { constructor(id) { this.id = id; } mod() { return { area: 0 }; } }
+  registerAdvancedSkills(skills, Weapon, { text: (...names) => names[0] });
+  Object.assign(g, { time: 1, stats: { areaMult: 1 }, enemiesInRadius: () => [near, far] });
+  const aim = skills.advanced_sharpshot.create();
+  for (const e of [near, far]) Object.assign(e, { hiddenUntil: 0, def: {} });
+  assert.equal(aim.aim(g).e, near);
+  lock.target = far;
+  assert.equal(aim.aim(g).e, far);
+  far.x = 5000;
+  assert.equal(aim.aim(g).e, near);
 });
 
 test("a click finds the player under it, a finger a little more", () => {
