@@ -1,8 +1,55 @@
-import {BAG_LIMIT, WAREHOUSE_LIMIT, bagCount, openStorage, wornGear} from "./kafra-storage.js";
+import {BAG, STORAGE_KEYS, readGear, writeLists, BAG_LIMIT, WAREHOUSE_LIMIT, LOW_SPACE, RESERVE_BATCH, bagCount, wornGear} from "./kafra-storage.js";
+
+import {transferGear} from "./bag-changes.js";
+
+// Select positions, not UIDs. Some legacy backups contain duplicate UIDs.
+// Check the original strings before moving anything from an open panel.
+export function openStorage(storage, keyFor, worn) {
+  const keys = [BAG, ...STORAGE_KEYS].map(keyFor);
+  const before = keys.map(key => storage.getItem(key));
+  const stash = JSON.parse(before[0] ?? '{"inventory":[]}');
+  const lists = [stash.inventory ?? [], ...keys.slice(1).map(key => readGear(storage, key))];
+  function available(tab) {
+    return tab === 0 ? WAREHOUSE_LIMIT - lists[1].length : BAG_LIMIT - bagCount(lists[0], worn);
+  }
+  const stale = () => keys.some((key, i) => key !== keyFor([BAG,...STORAGE_KEYS][i]) || before[i] !== storage.getItem(key));
+  function move(tab, selected) {
+    if (!selected.size || selected.size > available(tab) || stale() ||
+        (tab === 2 && selected.size > RESERVE_BATCH)) return false;
+    const target = tab === 0 ? 1 : 0;
+    const moved = lists[tab].filter((_, i) => selected.has(i));
+    if (moved.length !== selected.size || moved.some(item => worn.has(item.uid))) return false;
+    const next = lists.slice();
+    next[tab] = lists[tab].filter((_, i) => !selected.has(i));
+    next[target] = lists[target].concat(moved);
+    transferGear(lists[0], next[0], moved, tab === 0 ? "deposit" : "withdraw");
+    const other = tab || target;
+    writeLists(storage, [[keys[0], {...stash, inventory: next[0]}], [keys[other], next[other]]]);
+    return true;
+  }
+  function sell(selected, price) {
+    if (!selected.size || selected.size > RESERVE_BATCH || stale()) return false;
+    const cards = {...stash.cards};
+    let gain = 0;
+    for (const i of selected) {
+      const item = Number.isInteger(i) && lists[2][i];
+      if (!item || item.safe || item.owner || worn.has(item.uid)) return false;
+      const value = price(item);
+      if (!Number.isSafeInteger(value) || value <= 0) return false;
+      gain += value;
+      for (const id of item.cards ?? []) if (id) cards[id] = (cards[id] ?? 0) + 1;
+    }
+    const kafra = (stash.kafra ?? 0) + gain;
+    if (!Number.isSafeInteger(kafra)) return false;
+    writeLists(storage, [[keys[0], {...stash, cards, kafra}], [keys[2], lists[2].filter((_,i) => !selected.has(i))]]);
+    return gain;
+  }
+  return {lists, available, move, sell};
+}
 
 const pageSize = 24;
 
-export function showKafra({storage, keyFor, characters, current, changed, describe, types, qualities, tr}) {
+export function showKafra({storage, keyFor, characters, current, changed, price, defs, nameOf, iconOf, colorOf, cardName, types, qualities, tr}) {
   const dialog = document.getElementById("kafra-warehouse");
   if (dialog.open) return;
   const labels = [
@@ -10,6 +57,9 @@ export function showKafra({storage, keyFor, characters, current, changed, descri
     tr("Almacén","Warehouse","倉庫","Armazém","倉庫"),
     tr("Pendientes","Unclaimed","待領","Pendentes","未受取"),
   ];
+  const sellLabel = tr("Vender","Sell","賣出","Vender","売却");
+  const points = tr("Puntos Kafra","Kafra Points","卡普拉點數","Pontos Kafra","カプラポイント");
+  const pendingHint = tr("Solo equipo antiguo. Retira o vende hasta 128.","Legacy gear only. Withdraw or sell up to 128 at once.","只保留舊存檔裝備。每次可取出或賣出 128 件，已保護或綁定的裝備不能賣。","Apenas itens antigos. Retire ou venda até 128.","旧データの装備専用。一度に128点まで引き出し・売却できます。");
   const deposit = tr("Depositar","Deposit","存入","Depositar","預ける");
   const withdraw = tr("Retirar","Withdraw","取出","Retirar","引き出す");
   const protectedLabel = tr("Protegido","Protected","已保護","Protegido","保護中");
@@ -56,8 +106,8 @@ export function showKafra({storage, keyFor, characters, current, changed, descri
   const selectAll = button(tr("Seleccionar","Select matches","全選符合條件","Selecionar","一括選択"), () => {
     selected.clear();
     for (const i of visible) {
-      if (selected.size >= store.available(tab)) break;
-      if (tab || !store.lists[0][i].safe) selected.add(i);
+      if (selected.size >= selectionLimit()) break;
+      if (tab===2 ? sellable(i) : tab || !store.lists[0][i].safe) selected.add(i);
     }
     draw();
   });
@@ -67,18 +117,28 @@ export function showKafra({storage, keyFor, characters, current, changed, descri
   note.setAttribute("role","status");
   const footer = node("div","btn-row pad");
   const close = button(tr("Cerrar","Close","關閉","Fechar","閉じる"), () => dialog.close());
-  const transfer = button("",move,"ro-btn primary");
+  const transfer = button("",()=>move(),"ro-btn primary");
   transfer.id = "kw-move";
   const summary = node("span","kw-summary");
-  footer.append(summary, transfer, close);
-  body.append(tabs, tools, grid, pager, note);
+  const sell = button("", confirmSale);
+  sell.id="kw-sell";
+  const confirm = node("div","kw-confirm");
+  confirm.hidden=true;
+  footer.append(summary, sell, transfer, close);
+  body.append(tabs, tools, grid, pager, note, confirm);
   dialog.replaceChildren(title, body, footer);
 
   let store, worn, visible, page = 0, tab = 0;
   const selected = new Set();
   const info = new WeakMap();
   function detail(item) {
-    if (!info.has(item)) info.set(item, describe(item));
+    if (!info.has(item)) {
+      const def = defs[item.itemId], q = qualities[item.quality ?? 0];
+      const cards = (item.cards ?? []).filter(Boolean).map(id => cardName(id));
+      const description = [q?.name, item.tier && "T" + item.tier, ...cards, ...(item.jewels ?? [])].filter(Boolean).join(" · ");
+      info.set(item, {name:def ? nameOf(item) : "#" + item.itemId, slot:def?.slot,
+        icon:def ? iconOf(item.itemId) : "", color:q && item.quality ? colorOf(item.quality) : "", description});
+    }
     return info.get(item);
   }
   function refresh() {
@@ -95,7 +155,13 @@ export function showKafra({storage, keyFor, characters, current, changed, descri
     search.value = category.value = quality.value = "";
     reset();
   }
+  function sellable(i) {
+    const item = store.lists[2][i];
+    return item && !item.safe && !item.owner && price(item)>0;
+  }
+  function selectionLimit() { return tab===2 ? RESERVE_BATCH : store.available(tab); }
   function draw(message = "") {
+    confirm.hidden=true;
     const counts = [bagCount(store.lists[0],worn),store.lists[1].length,store.lists[2].length];
     const space = store.available(tab);
     tabs.replaceChildren();
@@ -130,8 +196,8 @@ export function showKafra({storage, keyFor, characters, current, changed, descri
       const {name,icon,color,description} = detail(item);
       const cell = button("", () => {
         if (selected.has(i)) selected.delete(i);
-        else if (selected.size < space) selected.add(i);
-        else { note.textContent = labels[tab ? 0 : 1] + " · " + full; return; }
+        else if (selected.size < selectionLimit()) selected.add(i);
+        else { note.textContent = tab===2 ? pendingHint : labels[tab ? 0 : 1] + " · " + full; return; }
         cell.setAttribute("aria-pressed",selected.has(i));
         totals();
       }, "kw-item");
@@ -149,21 +215,46 @@ export function showKafra({storage, keyFor, characters, current, changed, descri
       grid.append(cell);
     }
     grid.scrollTop = 0;
-    selectAll.disabled = space < 1 || !visible.some(i => tab || !items[i].safe);
+    selectAll.disabled = selectionLimit() < 1 || !visible.some(i => tab===2 ? sellable(i) : tab || !items[i].safe);
+    sell.hidden = tab!==2;
     function totals() {
+      confirm.hidden=true;
       clear.disabled = !selected.size;
+      sell.disabled = tab!==2 || !selected.size || ![...selected].every(sellable);
+      sell.textContent = sellLabel + " (" + selected.size + ")";
       transfer.disabled = !selected.size || selected.size > space;
       transfer.textContent = (tab ? withdraw : deposit) + " (" + selected.size + ")";
       summary.textContent = (tab ? labels[0] : labels[1]) + " " +
         tr("Libres","Free","剩餘","Livres","空き") + " " + Math.max(0,space);
     }
     totals();
-    note.textContent = message || (space <= 0 ? (tab ? bagFull : labels[1] + " · " + full) :
+    const free = BAG_LIMIT+WAREHOUSE_LIMIT-counts[0]-counts[1];
+    const warning = free<=LOW_SPACE ? tr("Al llenarse, se vende todo el equipo nuevo, incluso raro.","When full, all new drops including rare gear are sold.","兩邊全滿後，新掉落的裝備（包含稀有裝備）都會自動賣出。","Ao lotar, até equipamentos raros serão vendidos.","満杯時はレアを含め新しい装備は自動売却されます。") : "";
+    note.textContent = message || (tab===2 ? pendingHint : warning || (space <= 0 ? (tab ? bagFull : labels[1] + " · " + full) :
       tab === 0 ? tr("No se muestra el equipo puesto. La selección omite piezas protegidas.","Equipped pieces stay worn. Select matches skips protected gear.","穿戴中不占格，全選會略過已保護的裝備。","A seleção ignora equipamentos protegidos.","装着中は対象外。一括選択は保護中の装備を除きます。") :
-      tab === 1 ? tr("Más recientes primero","Most recent deposits first","最近入庫的裝備排在最前面。","Mais recentes primeiro","新しい順に表示します。") :
-        tr("Solo retirada","Withdrawals only","超出容量的裝備暫存於此，只能取出。","Somente retiradas","引き出しのみです。"));
+      tr("Más recientes primero","Most recent deposits first","最近入庫的裝備排在最前面。","Mais recentes primeiro","新しい順に表示します。")));
   }
-  async function move() {
+  function confirmSale() {
+    if (sell.disabled || tab!==2) return;
+    const items=[...selected].map(i=>store.lists[2][i]);
+    const total=items.reduce((sum,item)=>sum+price(item),0);
+    const high=items.filter(item=>item.quality>=3).length;
+    const gems=items.filter(item=>item.jewels?.some(Boolean)).length;
+    const warning=tr("Cartas devueltas. Se pierden las gemas.","Cards return to your album. Socketed jewels will be lost.","插卡會退回卡冊，鑲嵌的寶石會消失。","Cartas voltam. Joias serão perdidas.","カードは戻り、宝石は失われます。");
+    const details=[
+      sellLabel+" × "+items.length+" · +"+total.toLocaleString()+" "+points,
+      high && tr("Épico o superior","Epic or higher","史詩以上","Épico ou superior","エピック以上")+" × "+high,
+      gems && tr("Con gemas","With jewels","已鑲寶石","Com joias","宝石付き")+" × "+gems,
+      warning,
+    ].filter(Boolean).join("　");
+    const cancel=button(tr("Cancelar","Cancel","取消","Cancelar","キャンセル"),()=>{confirm.hidden=true; sell.focus();});
+    const accept=button(tr("Confirmar venta","Confirm sale","確認賣出","Confirmar venda","売却する"),()=>move(true),"ro-btn primary");
+    accept.id="kw-confirm-sale";
+    confirm.replaceChildren(node("div","",details),cancel,accept);
+    confirm.hidden=false;
+    cancel.focus();
+  }
+  async function move(sale = false) {
     const count = selected.size;
     const latest = wornGear(characters());
     if (!current() || latest.size !== worn.size || [...latest].some(id => !worn.has(id))) {
@@ -171,12 +262,13 @@ export function showKafra({storage, keyFor, characters, current, changed, descri
       return;
     }
     try {
-      if (!store.move(tab,selected)) { note.textContent = stale; return; }
+      const result = sale ? tab===2 && !confirm.hidden && store.sell(selected,price) : store.move(tab,selected);
+      if (!result) { note.textContent = stale; return; }
       changed();
       transfer.focus();
       selected.clear();
       refresh();
-      draw((tab ? withdraw : deposit) + " × " + count);
+      draw(sale ? sellLabel+" × "+count+" · +"+result.toLocaleString()+" "+points : (tab ? withdraw : deposit) + " × " + count);
       await storage.flush?.();
     } catch {
       note.textContent = tr("Error al guardar","Save failed. Check storage.","儲存失敗，請確認本機空間。","Erro ao salvar","保存に失敗しました。");

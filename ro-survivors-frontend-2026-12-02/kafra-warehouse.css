@@ -42,3 +42,14 @@
   .kw-note { display: block; }
   #kafra-warehouse .btn-row { padding: 4px 8px; }
 }
+
+.kw-confirm { padding: 8px; background: #fff4de; color: #713805; border: 1px solid #e8bd75; border-radius: 5px; font-size: 14px; line-height: 1.45; }
+.kw-confirm button { margin: 6px 6px 0 0; }
+#kw-sell[hidden], .kw-confirm[hidden] { display: none; }
+#kw-sell:not(:disabled) { color: #913416; border-color: #c98c65; }
+#kafra-warehouse .btn-row { flex-wrap: wrap; }
+.kw-alert { position: fixed; top: 12dvh; left: 50%; transform: translateX(-50%); z-index: 9999; max-width: min(90vw, 460px); padding: 12px; border-radius: 6px; color: white; background: #402d17ef; pointer-events: none; }
+@media (max-width: 440px) {
+  #kafra-warehouse .btn-row { padding: 6px 7px; gap: 4px; }
+  .kw-summary { font-size: 12px; }
+}

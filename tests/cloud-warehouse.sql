@@ -95,8 +95,11 @@ begin
     head := (public.ro_cloud_commit(lease,head,jsonb_set(prev,'{data,ro-survivors.account.v1,kafra}',to_jsonb(i)),null,true)->>'revision')::uuid;
   end loop;
   assert not exists(select from public.ro_cloud_warehouses);
-  head := (public.ro_cloud_commit(lease,head,jsonb_set(doc,overflow,payload))->>'revision')::uuid;
-  assert (select save#>overflow=ref from public.ro_cloud_saves);
+  begin
+    perform public.ro_cloud_commit(lease,head,jsonb_set(doc,overflow,payload));
+    raise exception 'An ordinary new drop created a reserve';
+  exception when sqlstate 'PT422' then null; end;
+  assert (select revision=head and not (save->'data' ? 'ro-survivors.reserve.v1') from public.ro_cloud_saves);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',peer,'session_id',gen_random_uuid())::text,true);
   assert not exists(select from public.ro_cloud_warehouses);
   assert not exists(select from public.ro_cloud_warehouse_parts);
@@ -364,6 +367,85 @@ begin
   assert public.ro_cloud_commit(lease,head,null,first_revision) ? 'revision';
   assert (select save#>bag=original and save#>vault is null from public.ro_cloud_saves);
   assert not exists(select from public.ro_cloud_history where jsonb_typeof(save#>bag)='object');
+end;
+$$;
+reset role;
+-- Initial migration, direct sales, and withdrawals share immutable 128-piece
+-- reserve blocks. Removing over 1,200 items never collapses the new list.
+do $$
+declare
+  actor uuid:=gen_random_uuid();
+  lease uuid;
+  rev uuid;
+  old_rev uuid;
+  inventory jsonb;
+  expected_items jsonb;
+  original jsonb;
+  head jsonb;
+  token text:=repeat('1',64);
+  target text:=repeat('2',64);
+  pending text[]:='{data,ro-survivors.reserve.v1}';
+  bag text[]:='{data,ro-survivors.account.v1,inventory}';
+  doc jsonb:='{"format":"ro-survivors-save","version":1,"data":{
+    "ro-survivors.characters.v1":[],"ro-survivors.account.v1":{"inventory":[]}}}';
+  part jsonb;
+  links text[];
+  before_blocks text[];
+  removals jsonb;
+begin
+  insert into auth.users(id) values(actor);
+  perform set_config('request.jwt.claims',jsonb_build_object('sub',actor,'session_id',gen_random_uuid())::text,true);
+  select jsonb_agg(jsonb_build_object('uid','x'||i,'itemId',1105,'cards','[]'::jsonb) order by i)
+    into inventory from generate_series(1,8560) i;
+  original:=jsonb_path_query_array(inventory,'$[6000 to last]');
+  set local role authenticated;
+  lease:=(public.ro_cloud_claim(gen_random_uuid())->>'lease_id')::uuid;
+  rev:=(public.ro_cloud_commit(lease,null,jsonb_set(doc,bag,inventory))->>'revision')::uuid;
+  doc:=jsonb_set(doc,bag,jsonb_path_query_array(inventory,'$[0 to 999]'));
+  doc:=jsonb_set(doc,'{data,ro-survivors.warehouse.v1}',jsonb_build_object('digest',repeat('3',64),
+    'count',5000,'items',jsonb_path_query_array(inventory,'$[1000 to 5999]')));
+  part:=jsonb_build_object('digest',token,'count',2560,'items',original);
+  rev:=(public.ro_cloud_commit(lease,rev,jsonb_set(doc,pending,part))->>'revision')::uuid;
+  old_rev:=rev;
+  doc:=doc#-'{data,ro-survivors.warehouse.v1,items}';
+  select parents into strict before_blocks from public.ro_cloud_warehouse_segments where digest=token;
+  assert cardinality(before_blocks)=20;
+  assert (select w.items=original from public.ro_cloud_warehouses w where digest=token);
+  for part in select value from jsonb_array_elements(jsonb_build_array(
+    jsonb_build_object('base',token,'digest',target,'count',2561,'append',jsonb_build_array(original->0)),
+    jsonb_build_object('digest',target,'count',2561,'items',original||jsonb_build_array(original->0)),
+    jsonb_build_object('digest',target,'count',2560,'items',jsonb_set(original,'{0,refine}','5')),
+    jsonb_build_object('base',token,'digest',target,'count',2560,'remove','[0]'::jsonb,'append',jsonb_build_array(original->0))))
+  loop
+    begin
+      perform public.ro_cloud_commit(lease,rev,jsonb_set(doc,pending,part));
+      raise exception 'Unexpected reserve growth';
+    exception when sqlstate 'PT422' then null; end;
+  end loop;
+  part:=jsonb_build_object('base',token,'digest',target,'count',2558,'remove','[0,130]'::jsonb);
+  rev:=(public.ro_cloud_commit(lease,rev,jsonb_set(doc,pending,part),null,true)->>'revision')::uuid;
+  expected_items:=(original-130)-0;
+  select parents into strict links from public.ro_cloud_warehouse_segments where digest=target;
+  assert links[3:20]=before_blocks[3:20] and links[1]<>before_blocks[1] and links[2]<>before_blocks[2];
+  assert (select w.items=expected_items from public.ro_cloud_warehouses w where digest=target);
+  assert (select encoded_size=octet_length(expected_items::text) from public.ro_cloud_warehouse_segments where digest=target);
+  assert (select w.items=original from public.ro_cloud_warehouses w where digest=token);
+  select jsonb_agg(n order by n) into removals from generate_series(0,1199) n;
+  part:=jsonb_build_object('base',target,'digest',repeat('4',64),'count',1358,'remove',removals);
+  rev:=(public.ro_cloud_commit(lease,rev,jsonb_set(doc,pending,part))->>'revision')::uuid;
+  expected_items:=jsonb_path_query_array(expected_items,'$[1200 to last]');
+  assert (select w.items=expected_items from public.ro_cloud_warehouses w where digest=repeat('4',64));
+  assert (select tail_count=0 and cardinality(parents)=11 and parents[11]=before_blocks[20]
+    from public.ro_cloud_warehouse_segments where digest=repeat('4',64));
+  assert (select json_array_length(parts)=12 from public.ro_cloud_warehouse_parts where digest=repeat('4',64));
+  -- Full-wire fallback after a reload must retain all unchanged blocks.
+  part:=jsonb_build_object('digest',repeat('5',64),'count',1357,'items',expected_items-0);
+  rev:=(public.ro_cloud_commit(lease,rev,jsonb_set(doc,pending,part))->>'revision')::uuid;
+  assert (select cardinality(parents)=11 and parents[11]=before_blocks[20]
+    from public.ro_cloud_warehouse_segments where digest=repeat('5',64));
+  assert public.ro_cloud_commit(lease,rev,null,old_rev) ? 'revision';
+  assert (select w.items=original from public.ro_cloud_warehouses w where digest=token);
+  reset role;
 end;
 $$;
 rollback;

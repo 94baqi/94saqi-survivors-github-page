@@ -67,6 +67,35 @@ function transaction(db, mode, run) {
   });
 }
 
+// Keep the portable string in memory. IndexedDB stores a small manifest
+// plus fixed IDs, so deleting one piece doesn't shift every following key.
+const reserveKey = "ro-survivors.reserve.v1";
+function reserveWrites(records, key, value, changes) {
+  const index = key+":blocks";
+  const prior = records.get(index) ?? [];
+  const pieces = value===null ? [] : JSON.parse(value).map(item=>JSON.stringify(item));
+  const blocks = [];
+  let next=0;
+  for (const id of prior) {
+    const kept=[];
+    for (const item of JSON.parse(records.get(key+":"+id))) {
+      if (JSON.stringify(item)===pieces[next]) kept.push(pieces[next++]);
+    }
+    if (kept.length) blocks.push([id,"["+kept.join(",")+"]"]);
+  }
+  // An import or restore can replace the entire list.
+  if (next<pieces.length) {
+    blocks.length=0;
+    for (let i=0;i<pieces.length;i+=128) blocks.push([blocks.length,"["+pieces.slice(i,i+128).join(",")+"]"]);
+  }
+  const ids = blocks.map(([id])=>id);
+  const retained=new Set(ids);
+  for (const id of prior) if (!retained.has(id)) changes.set(key+":"+id,null);
+  for (const [id,json] of blocks) if (records.get(key+":"+id)!==json) changes.set(key+":"+id,json);
+  changes.set(index,value===null ? null : ids);
+  return {blocks:ids,count:pieces.length};
+}
+
 async function loadProgress(db, storage) {
   const old = new Map();
   for (const key of Object.keys(storage)) {
@@ -100,6 +129,13 @@ async function loadProgress(db, storage) {
     const value = values.result[i];
     return [key, key.endsWith(journalSuffix) ? readBagChanges(value) : value];
   }));
+  for (const [key, value] of records) {
+    if (!key.endsWith(reserveKey) || typeof value==="string") continue;
+    const items=value.blocks.flatMap(id=>JSON.parse(records.get(key+":"+id)));
+    if (items.length!==value.count) throw Error("Incomplete reserve");
+    records.set(key+":blocks",value.blocks);
+    records.set(key,JSON.stringify(items));
+  }
   for (const [key, value] of old) {
     if (copied.has(prefixOf(key)) && records.get(key) !== value) {
       throw new Error("Could not verify migrated progress");
@@ -263,6 +299,7 @@ class ProgressStorage extends EventTarget {
   }
 
   async #commit(changes, check) {
+    const fragments = new Map();
     const versions = new Map();
     for (const key of changes.keys()) {
       const prefix = writePrefix(key);
@@ -286,21 +323,30 @@ class ProgressStorage extends EventTarget {
               if (versions.has(writePrefix(key))) changes.set(key, value);
             }
           }
+          fragments.clear();
           for (const [key, value] of changes) {
+            const data = key.endsWith(reserveKey) ? reserveWrites(this.#records,key,value,fragments) : value;
             if (value === null) store.delete(key);
-            else store.put(value, key);
+            else store.put(data, key);
+          }
+          for (const [key,value] of fragments) {
+            if (key.endsWith(":blocks")) continue;
+            if (value===null) store.delete(key);
+            else store.put(value,key);
           }
           for (const [slot, revision] of versions) store.put(revision + 1, slot);
         });
       }
     });
+    this.#apply(fragments);
     for (const [prefix, expected] of versions) {
       const revision = expected + 1;
       this.#records.set(prefix, revision);
       // A closing tab can lose its channel after a successful disk commit.
       try {
         this.#channel?.postMessage({prefix, revision,
-          changes: [...changes].filter(([key]) => writePrefix(key) === prefix)});
+          changes: [...changes].filter(([key]) => writePrefix(key) === prefix)
+            .concat([...fragments].filter(([key]) => key.startsWith(prefix+reserveKey+":")))});
       } catch (error) { console.warn("Notify other save tabs", error); }
     }
   }

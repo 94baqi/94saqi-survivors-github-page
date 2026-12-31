@@ -141,10 +141,14 @@ begin
   reset role;
   assert (select ctid=head_pos and revision=rev from ro_guard.cloud_save_heads where owner_id=actor);
   -- Simulate a pre-upgrade row. A missing cache may never mean an empty bag.
-  update ro_guard.cloud_save_heads set bag_unworn=null where owner_id=actor;
+  update ro_guard.cloud_save_heads set bag_unworn=null,gear_pending=null where owner_id=actor;
   set local role authenticated;
   select revision into strict rev from public.ro_cloud_saves;
   assert not (public.ro_cloud_claim(device) ? 'defer_gear');
+  reset role;
+  assert (select not pending and revision=rev from ro_guard.legacy_gear_hints where owner_id=actor);
+  assert (select revision=rev from ro_guard.cloud_save_heads where owner_id=actor);
+  set local role authenticated;
   saved:=rev;
   edited:=jsonb_set(doc,'{data,ro-survivors.characters.v1,0,equipped}','{}');
   rev:=(public.ro_cloud_commit(lease,rev,edited,null,true)->>'revision')::uuid;
@@ -185,6 +189,53 @@ begin
   assert rev is not null and public.ro_cloud_claim(device) ? 'defer_gear';
   reset role;
   assert (select bag_unworn=1001 from ro_guard.cloud_save_heads where owner_id=actor);
+end;
+$$;
+reset role;
+-- More than 1,200 items, including an existing pre-upgrade head. Only one
+-- invitation is live even after the 5s interval passes. Lease renewals do
+-- not change the grant deadline or rewrite a cached save.
+do $$
+declare
+  one uuid:=gen_random_uuid();
+  two uuid:=gen_random_uuid();
+  first_device uuid:=gen_random_uuid();
+  other_device uuid:=gen_random_uuid();
+  account uuid;
+  device uuid;
+  token uuid;
+  rev uuid;
+  before_tid tid;
+  until_at timestamptz;
+  doc jsonb:='{"format":"ro-survivors-save","version":1,"data":{
+    "ro-survivors.characters.v1":[],"ro-survivors.account.v1":{"inventory":[]}}}';
+begin
+  update ro_guard.gear_rollout set enabled=true,active_owner=null,active_until=null,next_at='-infinity' where stage='admit';
+  doc:=jsonb_set(doc,'{data,ro-survivors.account.v1,inventory}',(select jsonb_agg(
+    jsonb_build_object('uid','g'||i,'itemId',1105,'cards','[]'::jsonb)) from generate_series(1,5000) i));
+  foreach account in array array[one,two] loop
+    insert into auth.users(id) values(account);
+    device:=case when account=one then first_device else other_device end;
+    perform set_config('request.jwt.claims',jsonb_build_object('sub',account,'session_id',gen_random_uuid())::text,true);
+    token:=(public.ro_cloud_claim(device)->>'lease_id')::uuid;
+    rev:=(public.ro_cloud_commit(token,null,doc)->>'revision')::uuid;
+    assert (select gear_pending from ro_guard.cloud_save_heads where owner_id=account);
+    if account=one then
+      update ro_guard.cloud_save_heads set gear_pending=null where owner_id=account returning revision into rev;
+      assert not public.ro_cloud_claim(device) ? 'defer_gear';
+      select active_until into strict until_at from ro_guard.gear_rollout where stage='admit' and active_owner=one;
+      select ctid into strict before_tid from ro_guard.legacy_gear_hints where owner_id=one and revision=rev and pending;
+      assert not public.ro_cloud_claim(device) ? 'defer_gear';
+      assert (select active_until=until_at from ro_guard.gear_rollout where stage='admit');
+      assert (select ctid=before_tid from ro_guard.legacy_gear_hints where owner_id=one);
+      update ro_guard.gear_rollout set next_at='-infinity' where stage='admit';
+    else
+      assert public.ro_cloud_claim(device) ? 'defer_gear';
+      update ro_guard.gear_rollout set active_until=clock_timestamp()-interval '1 second' where stage='admit';
+      assert not public.ro_cloud_claim(device) ? 'defer_gear';
+      assert (select active_owner=two from ro_guard.gear_rollout where stage='admit');
+    end if;
+  end loop;
 end;
 $$;
 rollback;

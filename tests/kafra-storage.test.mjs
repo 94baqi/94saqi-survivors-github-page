@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {BAG, WAREHOUSE, RESERVE, bagCount, wornGear, openStorage, storeExcess, removeBoundGear}
+import {openStorage} from "../ro-survivors-frontend-2026-12-02/kafra-warehouse.js";
+import {BAG, WAREHOUSE, RESERVE, bagCount, gearSpace, markOverflow, wornGear, storeExcess, removeBoundGear}
   from "../ro-survivors-frontend-2026-12-02/kafra-storage.js";
 import {addGear, editGear, filterGear, mergeBagChanges, readBagChanges, writeBag}
   from "../ro-survivors-frontend-2026-12-02/bag-changes.js";
@@ -27,7 +28,7 @@ test("all heroes keep equipped gear and protected pieces get priority on migrati
   const worn = wornGear([{equipped:{weapon:"gear-1050"}},{equipped:{weapon:"gear-6002"}}]);
   const storage = setup(stash);
   const original = structuredClone(stash.inventory);
-  assert.deepEqual(storeExcess(storage,key,stash,worn),{stored:5000,reserved:2,moved:original.filter((_,i) => i>=999 && i!==1050 && i<6002)});
+  assert.deepEqual(storeExcess(storage,key,stash,worn,undefined,true),{stored:5000,reserved:2,moved:original.filter((_,i) => i>=999 && i!==1050 && i<6002)});
   assert.deepEqual(storage.read(BAG),stash);
   assert.equal(bagCount(stash.inventory,worn),1000);
   assert.deepEqual(stash.inventory.slice(-3).map(item => item.uid),["gear-1050","gear-6002","gear-6003"]);
@@ -40,19 +41,48 @@ test("only excess drops move, including when both lists fill during settlement",
   const stash = {inventory:gear(998)};
   const storage = setup(stash);
   storage.setItem(key(WAREHOUSE),JSON.stringify(gear(4998,2000)));
-  stash.inventory.push(...gear(5,998));
-  assert.deepEqual(storeExcess(storage,key,stash,new Set()),{stored:2,reserved:1,moved:gear(3,1000)});
-  assert.deepEqual(stash.inventory,gear(1000));
-  assert.deepEqual(storage.read(WAREHOUSE).slice(-2),gear(2,1000));
-  assert.deepEqual(storage.read(RESERVE),gear(1,1002));
-  const panel = () => openStorage(storage,key,new Set());
-  assert.equal(panel().move(0,new Set([0])),false);
-  assert.equal(panel().move(2,new Set([0])),false);
-  stash.inventory.pop();
-  storage.setItem(key(BAG),JSON.stringify(stash));
-  assert.equal(panel().move(2,new Set([0])),true);
-  assert.deepEqual(storage.read(RESERVE),[]);
-  assert.equal(storage.read(BAG).inventory.at(-1).uid,"gear-1002");
+  const drops = gear(6,998);
+  drops[0].autoSold = true;
+  drops[5].quality = 4;
+  const room = gearSpace(storage,key,stash.inventory,new Set());
+  assert.equal(room,4);
+  assert.equal(markOverflow(drops,room),1);
+  assert.deepEqual(drops.filter(item=>item.autoSold).map(item=>item.uid),["gear-998","gear-1003"]);
+  stash.inventory.push(...drops.filter(item=>!item.autoSold));
+  assert.deepEqual(storeExcess(storage,key,stash,new Set()),{stored:2,reserved:0,moved:gear(2,1001)});
+  assert.equal(stash.inventory.length,1000);
+  assert.deepEqual(storage.read(WAREHOUSE).slice(-2),gear(2,1001));
+  assert.equal(storage.getItem(key(RESERVE)),null);
+  stash.inventory.push(...gear(1,1003));
+  assert.throws(()=>storeExcess(storage,key,stash,new Set(),undefined,true),/full/);
+  assert.equal(storage.getItem(key(RESERVE)),null);
+});
+
+test("reserve sales work with no free slots, refund cards, reject protected, bound or stale selections and roll back failures", () => {
+  const stash={inventory:gear(1000),kafra:100,cards:{4115:3}};
+  const storage=setup(stash);
+  const pending=gear(160,6000);
+  pending[0].safe=true;
+  pending[1].owner="other";
+  pending[3].uid=pending[2].uid;
+  storage.setItem(key(WAREHOUSE),JSON.stringify(gear(5000,1000)));
+  storage.setItem(key(RESERVE),JSON.stringify(pending));
+  const panel=()=>openStorage(storage,key,new Set());
+  const before=panel(), price=()=>55;
+  assert.equal(before.move(2,new Set([2])),false);
+  for(const picks of [[0],[1,2],[160],Array.from({length:129},(_,i)=>i+2)]) {
+    assert.equal(before.sell(new Set(picks),price),false);
+  }
+  const write=storage.setItem;
+  storage.setItem=(k,v)=>{ if (k===key(BAG)) throw Error("quota"); write(k,v); };
+  assert.throws(()=>before.sell(new Set([2]),price),/quota/);
+  assert.deepEqual(storage.read(RESERVE),pending);
+  storage.setItem=write;
+  assert.equal(before.sell(new Set([2,4]),price),110);
+  assert.equal(before.sell(new Set([2,4]),price),false);
+  assert.deepEqual(storage.read(BAG),{...stash,kafra:210,cards:{4115:5}});
+  assert.deepEqual(storage.read(RESERVE),pending.filter((_,i)=>i!==2&&i!==4));
+  assert.equal(storage.read(WAREHOUSE).length,5000);
 });
 
 test("position-based transfers preserve duplicate legacy UIDs, prevent stale writes and reject worn items", () => {

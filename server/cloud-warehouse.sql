@@ -19,7 +19,9 @@ create table if not exists public.ro_cloud_warehouse_segments (
 );
 -- The offsets belong to this version, never to its shared parents.
 alter table public.ro_cloud_warehouse_segments
-  add column if not exists omitted integer[] not null default '{}';
+  add column if not exists omitted integer[] not null default '{}',
+  add column if not exists removal_base text,
+  add column if not exists removal_offsets integer[];
 alter table public.ro_cloud_warehouse_segments enable row level security;
 revoke all on public.ro_cloud_warehouse_segments from public, anon, authenticated;
 grant select on public.ro_cloud_warehouse_segments to authenticated;
@@ -222,6 +224,14 @@ returns jsonb language sql stable set search_path='' as $$
     where (select count(*) from changed)=1 and n.tail_count=0 and n.item_count<o.item_count
       and o.omitted <@ n.omitted
       and n.parents=case when o.tail_count>0 then array_append(o.parents,o.digest) else o.parents end
+    union all
+    -- Changed reserve blocks have new IDs. Read just the pieces removed
+    -- from the exact predecessor, never an unverified list from the caller.
+    select array_append(o.parents,o.digest),n.removal_offsets
+    from changed c
+    join public.ro_cloud_warehouse_segments o on o.owner_id=player and o.digest=c.before_id
+    join public.ro_cloud_warehouse_segments n on n.owner_id=player and n.digest=c.after_id
+    where (select count(*) from changed)=1 and n.removal_base=c.before_id
   ), full_versions as (
     select * from changed where not exists(select from cuts)
   ), removed as (
@@ -310,6 +320,96 @@ $$;
 revoke all on function ro_guard.warehouse_removals(jsonb,integer),
   ro_guard.warehouse_without(jsonb,integer[]),ro_guard.edit_warehouse(uuid,text,integer[],jsonb,integer)
   from public,anon,authenticated;
+
+-- A reserve manifest owns no gear itself. The same immutable blocks
+-- can serve any number of live or historical versions. The domain prefix
+-- keeps internal block IDs distinct from a normal client's list digest.
+create or replace function ro_guard.reserve_blocks(player uuid, gear jsonb)
+returns text[] language plpgsql set search_path='' as $$
+declare
+  ids text[] := '{}';
+  block jsonb;
+  token text;
+begin
+  for block in
+    select jsonb_agg(piece order by pos) from jsonb_array_elements(gear) with ordinality g(piece,pos)
+    group by (pos-1)/128 order by (pos-1)/128
+  loop
+    token := encode(sha256(convert_to('reserve-block/'||block::text,'UTF8')),'hex');
+    insert into public.ro_cloud_warehouse_segments(owner_id,digest,item_count,encoded_size,parents,items)
+      values(player,token,jsonb_array_length(block),octet_length(block::text),'{}',block)
+      on conflict do nothing;
+    if not found and not exists(select from public.ro_cloud_warehouse_segments s
+        where s.owner_id=player and s.digest=token and s.parents='{}' and s.items=block) then
+      raise sqlstate 'PT422' using message='Invalid inventory';
+    end if;
+    ids := array_append(ids,token);
+  end loop;
+  return ids;
+end;
+$$;
+
+-- Translate logical positions once for old saves with holes. Scan only
+-- block metadata, reusing intact blocks without reading their equipment.
+create or replace function ro_guard.edit_reserve(player uuid, base text, cuts integer[], amount integer,
+  out links text[], out physical integer[], out size_bytes integer)
+language plpgsql set search_path='' as $$
+declare
+  prev public.ro_cloud_warehouse_segments%rowtype;
+  seg record;
+  first_pos integer := 0;
+  pos integer;
+  offset_count integer := 0;
+  idx integer := 1;
+  holes integer[];
+  pieces jsonb;
+  kept jsonb;
+begin
+  select * into strict prev from public.ro_cloud_warehouse_segments where owner_id=player and digest=base;
+  if prev.item_count-cardinality(cuts)<>amount or cardinality(cuts)=0 then
+    raise sqlstate 'PT422' using message='Invalid inventory';
+  end if;
+  links := '{}';
+  physical := '{}';
+  size_bytes := prev.encoded_size;
+  foreach pos in array cuts loop
+    while prev.omitted[offset_count+1]<=pos+offset_count loop
+      offset_count := offset_count+1;
+    end loop;
+    physical := array_append(physical,pos+offset_count);
+  end loop;
+  if amount=0 then size_bytes:=2; return; end if;
+  for seg in
+    select s.digest,s.tail_count from unnest(array_append(prev.parents,base)) with ordinality p(id,n)
+      join public.ro_cloud_warehouse_segments s on s.owner_id=player and s.digest=p.id order by p.n
+  loop
+    if seg.tail_count=0 then continue; end if;
+    if seg.tail_count<=128 and cardinality(prev.omitted)=0 and
+        coalesce(physical[idx],first_pos+seg.tail_count)>=first_pos+seg.tail_count then
+      links := array_append(links,seg.digest);
+    else
+      select items || '[]'::jsonb into pieces from public.ro_cloud_warehouse_segments
+        where owner_id=player and digest=seg.digest;
+      select coalesce(array_agg(i-first_pos),'{}') into holes from unnest(prev.omitted) i
+        where i>=first_pos and i<first_pos+seg.tail_count;
+      while physical[idx]<first_pos+seg.tail_count loop
+        pos:=physical[idx]-first_pos;
+        size_bytes:=size_bytes-octet_length((pieces->pos)::text)-2;
+        holes:=array_append(holes,pos);
+        idx:=idx+1;
+      end loop;
+      kept:=ro_guard.warehouse_without(pieces,holes);
+      links:=links || ro_guard.reserve_blocks(player,kept);
+    end if;
+    first_pos:=first_pos+seg.tail_count;
+  end loop;
+  if first_pos<>prev.item_count+cardinality(prev.omitted) or idx<=cardinality(physical) then
+    raise sqlstate 'PT422' using message='Invalid inventory';
+  end if;
+end;
+$$;
+revoke all on function ro_guard.reserve_blocks(uuid,jsonb),
+  ro_guard.edit_reserve(uuid,text,integer[],integer) from public,anon,authenticated;
 
 -- The commit RPC has already locked the player's row and checked the lease
 -- and expected revision. Resolve the wire-only patch against exactly that row
@@ -403,6 +503,15 @@ declare
   restoring boolean := coalesce(current_setting('ro_guard.save_operation',true)='restore',false);
   original jsonb;
   retained jsonb;
+  removed_from text;
+  removed_at integer[];
+  pending boolean;
+  prior_count integer;
+  legacy_account jsonb;
+  prior_list jsonb;
+  matched integer;
+  normal_reserve boolean;
+  original_items jsonb;
   bag_path constant text[] := '{data,ro-survivors.account.v1,inventory}';
 begin
   if tg_table_name='cloud_save_heads' then
@@ -426,6 +535,9 @@ begin
   end if;
   foreach k in array array['ro-survivors.warehouse.v1','ro-survivors.reserve.v1'] loop
     part := new.save->'data'->k;
+    pending := k='ro-survivors.reserve.v1';
+    removed_from:=null;
+    removed_at:=null;
     prior := coalesce(retained->k,old.save->'data'->k);
     if part is null then
       -- A pre-upgrade client must not silently drop the warehouse.
@@ -446,7 +558,32 @@ begin
     if k='ro-survivors.warehouse.v1' and amount>5000 then
       raise sqlstate 'PT422' using message='Invalid inventory';
     end if;
+    -- Serialize the actual first split too, including late commits from
+    -- clients whose invitation expired. Never block ordinary renewals.
+    if not pending and prior is null and amount>0 and tg_op='UPDATE' then
+      perform pg_advisory_xact_lock(1347568467,534);
+    end if;
     delta := part ?| array['append','remove'];
+    normal_reserve:=pending and not restoring and not exists(
+      select from ro_guard.replacements where owner_id=new.owner_id and revision=old.revision
+    );
+    if normal_reserve then
+      prior_count:=case when jsonb_typeof(prior)='array' then jsonb_array_length(prior)
+        else (prior->>'count')::integer end;
+      if part ? 'append' or amount>prior_count then
+        raise sqlstate 'PT422' using message='Invalid inventory';
+      end if;
+      if amount>0 and prior is null and tg_op='UPDATE' then
+        legacy_account:=old.save#>'{data,ro-survivors.account.v1}';
+        if tg_table_name='cloud_save_heads' then
+          legacy_account:=coalesce(retained->'ro-survivors.account.v1',old.run_account,legacy_account);
+        end if;
+        if coalesce(retained,old.save->'data') ? 'ro-survivors.warehouse.v1' or
+             coalesce(jsonb_array_length(legacy_account->'inventory'),0)<6000+amount then
+          raise sqlstate 'PT422' using message='Invalid inventory';
+        end if;
+      end if;
+    end if;
     expected := jsonb_build_object('digest',token,'count',amount);
     if (case when delta then part-'append'-'remove'-'base' else part-'items' end) <> expected then
       raise sqlstate 'PT422' using message='Invalid inventory';
@@ -465,6 +602,31 @@ begin
       end if;
     else
       gear := part->'items';
+    end if;
+    -- A reload may have only the digest, or many coalesced sales may
+    -- exceed the wire patch limit. Accept a complete list only if it is
+    -- an exact subsequence and still reuse untouched database blocks.
+    if normal_reserve and prior is not null and not delta and gear is not null then
+      if jsonb_typeof(gear)<>'array' or jsonb_array_length(gear)<>amount then
+        raise sqlstate 'PT422' using message='Invalid inventory';
+      end if;
+      if jsonb_typeof(prior)='array' then prior_list:=prior;
+      else
+        select w.items into strict prior_list from public.ro_cloud_warehouses w
+          where w.owner_id=new.owner_id and w.digest=prior->>'digest';
+      end if;
+      cuts:='{}';
+      matched:=0;
+      for i in 0..prior_count-1 loop
+        if matched<amount and prior_list->i=gear->matched then matched:=matched+1;
+        else cuts:=array_append(cuts,i);
+        end if;
+      end loop;
+      if matched<>amount then raise sqlstate 'PT422' using message='Invalid inventory'; end if;
+      if jsonb_typeof(prior)='object' and cardinality(cuts)>0 then
+        delta:=true;
+        gear:='[]'::jsonb;
+      end if;
     end if;
     -- A site upgraded after a self-contained save may have acknowledged an
     -- inline array. Convert it once when the next write arrives.
@@ -485,18 +647,32 @@ begin
       perform ro_guard.check_backup_shape(jsonb_build_object('format','ro-survivors-save','version',1,
         'data',jsonb_build_object('ro-survivors.characters.v1','[]'::jsonb,
           'ro-survivors.account.v1',jsonb_build_object('inventory',gear))));
-      if delta then
+      if pending and delta then
+        removed_from:=prior->>'digest';
+        select links,physical,size_bytes into ids,removed_at,gear_bytes
+          from ro_guard.edit_reserve(new.owner_id,removed_from,cuts,amount);
+        holes:='{}';
+        gear:='[]'::jsonb;
+      elsif delta then
         select links,skipped,tail,size_bytes into ids,holes,gear,gear_bytes
           from ro_guard.edit_warehouse(new.owner_id,prior->>'digest',cuts,gear,amount);
       else
         ids := '{}';
         holes := '{}';
         gear_bytes := octet_length(gear::text);
+        if pending and amount>128 then
+          original_items:=gear;
+          ids:=ro_guard.reserve_blocks(new.owner_id,gear);
+          gear:='[]'::jsonb;
+        end if;
       end if;
-      insert into public.ro_cloud_warehouse_segments(owner_id,digest,item_count,encoded_size,parents,omitted,items)
-        values(new.owner_id,token,amount,gear_bytes,ids,holes,gear) on conflict do nothing;
+      insert into public.ro_cloud_warehouse_segments(owner_id,digest,item_count,encoded_size,parents,omitted,items,removal_base,removal_offsets)
+        values(new.owner_id,token,amount,gear_bytes,ids,holes,gear,removed_from,removed_at) on conflict do nothing;
       if not found then
         -- A withdrawal can return to an earlier, still-retained version.
+        if pending and not delta and cardinality(ids)>0 then
+          gear:=original_items;
+        end if;
         if delta then
           select ro_guard.warehouse_without(w.items,cuts) || coalesce(part->'append','[]'::jsonb)
             into gear from public.ro_cloud_warehouses w
@@ -606,7 +782,7 @@ end;
 $$;
 -- After changing this file, run: node scripts/database-schema.mjs update
 insert into ro_guard.schema_versions(file,version)
-  values ('cloud-warehouse.sql',1) -- fingerprint feb057b71416
+  values ('cloud-warehouse.sql',3) -- fingerprint 4d1064c72c09
   on conflict (file) do update set version=excluded.version;
 
 notify pgrst, 'reload schema';

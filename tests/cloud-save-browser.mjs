@@ -917,7 +917,8 @@ async function verifyWarehouse(base) {
       r.request().postDataJSON().p_save.data[vault]?.count === 998, {timeout:8000});
   const moved = await page.evaluate(async prefix => {
     const {progressStorage} = await import("./save-storage.js");
-    const {BAG,openStorage} = await import("./kafra-storage.js");
+    const {BAG} = await import("./kafra-storage.js");
+    const {openStorage} = await import("./kafra-warehouse.js");
     const bag = JSON.parse(progressStorage.getItem(prefix+BAG));
     bag.inventory.splice(-3);
     progressStorage.setItem(prefix+BAG,JSON.stringify(bag));

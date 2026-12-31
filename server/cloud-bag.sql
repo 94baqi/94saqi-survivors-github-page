@@ -41,6 +41,15 @@ $$;
 -- list fits without counting worn gear. Only 1,001..1,200 need an exact
 -- count for admission. Do not rewrite any saves just to fill the cache.
 alter table ro_guard.cloud_save_heads add column if not exists bag_unworn smallint;
+alter table ro_guard.cloud_save_heads add column if not exists gear_pending boolean;
+-- Old rows have no classification yet. A metadata UPDATE on a save would
+-- change its revision. Cache a first read separately until the next write.
+create table if not exists ro_guard.legacy_gear_hints (
+  owner_id uuid primary key references auth.users(id) on delete cascade,
+  revision uuid not null,
+  pending boolean not null
+);
+revoke all on ro_guard.legacy_gear_hints from public,anon,authenticated;
 
 -- The compact account can contain a slot placeholder just like an inline one.
 alter table ro_guard.cloud_save_heads drop constraint if exists ro_bag_metadata;
@@ -71,7 +80,10 @@ create table if not exists ro_guard.gear_rollout (
 );
 -- Keep legacy admission pacing independent of physical storage. Reapplying
 -- this release also pauses sites where the earlier rollout enabled packing.
-insert into ro_guard.gear_rollout(stage,enabled) values('admit',true) on conflict do nothing;
+alter table ro_guard.gear_rollout add column if not exists active_owner uuid;
+alter table ro_guard.gear_rollout add column if not exists active_until timestamptz;
+insert into ro_guard.gear_rollout(stage,enabled,interval_ms) values('admit',true,5000)
+  on conflict(stage) do update set interval_ms=5000 where gear_rollout.interval_ms<5000;
 insert into ro_guard.gear_rollout(stage,enabled) values('pack',false)
   on conflict(stage) do update set enabled=false where gear_rollout.enabled;
 revoke all on ro_guard.gear_rollout from public,anon,authenticated;
@@ -110,19 +122,26 @@ end;
 $$;
 revoke all on function ro_guard.unequipped_count(jsonb,jsonb) from public,anon,authenticated;
 
+-- The normal writer classifies every size, including oversized accounts
+-- and already migrated heads. A renewal can read just the flag and version.
 create or replace function ro_guard.gear_claim(claim jsonb) returns jsonb
 language plpgsql set search_path='' as $$
 declare
   actor uuid := public.ro_cloud_actor();
+  rev uuid;
+  pending boolean;
+  gate ro_guard.gear_rollout%rowtype;
 begin
   if claim ? 'run_sync' then claim := claim || '{"run_storage":1}'; end if;
-  -- No extra client requests. Only large, unsplit legacy bags compete
-  -- for an invitation, including rows written by the old compact writer.
-  if exists(select from ro_guard.cloud_save_heads h where owner_id=actor
-      and h.bag_slots is null
-      and case
-        -- Avoid even decompressing the account in the common renewal case.
-        when h.bag_unworn<=1000 then false
+  select h.revision, h.gear_pending into rev,pending
+    from ro_guard.cloud_save_heads h where h.owner_id=actor;
+  if not found then return claim; end if;
+  if pending is null then
+    select c.pending into pending from ro_guard.legacy_gear_hints c
+      where c.owner_id=actor and c.revision=rev;
+    if not found then
+      select case
+        when h.bag_slots is not null or h.bag_unworn<=1000 then false
         when jsonb_typeof(h.run_account)='array' or
           h.save->'data' ?| array['ro-survivors.warehouse.v1','ro-survivors.reserve.v1'] then false
         when h.bag_unworn is not null then true
@@ -130,12 +149,26 @@ begin
           then false
         when jsonb_array_length(coalesce(h.run_account,h.save#>'{data,ro-survivors.account.v1}')->'inventory') > 1200
           then true
-        else ro_guard.unequipped_count(
+        else coalesce(ro_guard.unequipped_count(
           coalesce(h.run_account,h.save#>'{data,ro-survivors.account.v1}')->'inventory',
-          h.save#>'{data,ro-survivors.characters.v1}') > 1000
-      end) then
-    if not ro_guard.take_gear_slot('admit') then claim := claim || '{"defer_gear":true}'; end if;
+          h.save#>'{data,ro-survivors.characters.v1}') > 1000,false)
+      end into pending from ro_guard.cloud_save_heads h where h.owner_id=actor and h.revision=rev;
+      if not found then return claim || '{"defer_gear":true}'; end if;
+      insert into ro_guard.legacy_gear_hints values(actor,rev,pending)
+        on conflict (owner_id) do update set revision=excluded.revision,pending=excluded.pending;
+    end if;
   end if;
+  if not pending then return claim; end if;
+  -- One outstanding invitation. A tab that never commits (including a
+  -- legacy client) cannot hold the queue forever by renewing its lease.
+  select * into gate from ro_guard.gear_rollout where stage='admit' and enabled
+    and (active_owner=actor and active_until>clock_timestamp() or
+         next_at<=clock_timestamp() and (active_owner is null or active_until<=clock_timestamp()))
+    for update skip locked;
+  if not found then return claim || '{"defer_gear":true}'; end if;
+  if gate.active_owner=actor and gate.active_until>clock_timestamp() then return claim; end if;
+  update ro_guard.gear_rollout set active_owner=actor,active_until=clock_timestamp()+interval '60 seconds',
+    next_at=clock_timestamp()+interval_ms*interval '1 millisecond' where stage='admit';
   return claim;
 end;
 $$;
@@ -281,6 +314,16 @@ begin
     else
       new.bag_unworn := ro_guard.unequipped_count(bag,new.save#>roster);
     end if;
+  end if;
+  new.gear_pending := (n>1200 or coalesce(new.bag_unworn>1000,false))
+    and not (new.save->'data' ?| array['ro-survivors.warehouse.v1','ro-survivors.reserve.v1']);
+  if tg_op='UPDATE' and old.gear_pending is null then
+    delete from ro_guard.legacy_gear_hints where owner_id=new.owner_id;
+  end if;
+  if not new.gear_pending and tg_op='UPDATE' and old.gear_pending is distinct from false then
+    update ro_guard.gear_rollout set active_owner=null,active_until=null,
+      next_at=clock_timestamp()+interval_ms*interval '1 millisecond'
+      where stage='admit' and active_owner=new.owner_id;
   end if;
   -- The old 512-slot table remains readable. Never expand it just because
   -- the wire format can carry 1,200 items. Rejoin an existing split bag
@@ -618,13 +661,17 @@ begin
     account_bytes := account_bytes + octet_length(refs::text);
     body := body#-'{data,ro-survivors.warehouse.v1}'#-'{data,ro-survivors.reserve.v1}';
   end if;
+  if prev.gear_pending is null then
+    delete from ro_guard.legacy_gear_hints where owner_id=actor and revision=prev.revision
+      returning pending into prev.gear_pending;
+  end if;
   -- The original revision trigger advances the one authoritative version.
   -- Leave the large toasted account column untouched on subsequent saves.
   if prev.run_account is null then
-    update ro_guard.cloud_save_heads set save=body,run_account=account,run_account_bytes=account_bytes
+    update ro_guard.cloud_save_heads set save=body,gear_pending=prev.gear_pending,run_account=account,run_account_bytes=account_bytes
       where owner_id=actor returning jsonb_build_object('revision',revision,'updated_at',updated_at) into head;
   else
-    update ro_guard.cloud_save_heads set save=body where owner_id=actor
+    update ro_guard.cloud_save_heads set save=body,gear_pending=prev.gear_pending where owner_id=actor
       returning jsonb_build_object('revision',revision,'updated_at',updated_at) into head;
   end if;
   return head;
@@ -635,7 +682,7 @@ revoke all on function ro_guard.archive_progress(uuid),
   from public, anon, authenticated;
 -- After changing this file, run: node scripts/database-schema.mjs update
 insert into ro_guard.schema_versions(file,version)
-  values ('cloud-bag.sql',1) -- fingerprint 31f34c08ce64
+  values ('cloud-bag.sql',2) -- fingerprint 5adee9b0ed32
   on conflict (file) do update set version=excluded.version;
 
 notify pgrst, 'reload schema';

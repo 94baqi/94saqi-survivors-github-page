@@ -4,6 +4,8 @@ export {BAG};
 // The active stash still owns cards, jewels, materials and currency. Only
 // whole gear objects (including their sockets and bindings) move between lists.
 export const BAG_LIMIT = 1000;
+export const RESERVE_BATCH = 128;
+export const LOW_SPACE = 100;
 export const WAREHOUSE_LIMIT = 5000;
 export const WAREHOUSE = "ro-survivors.warehouse.v1";
 export const RESERVE = "ro-survivors.reserve.v1";
@@ -48,7 +50,7 @@ export function readGear(storage, key) {
 
 // IndexedDB batches same-turn writes in a single revision-checked transaction.
 // On older browsers, shrink first and roll back both sides on quota failure.
-function writeLists(storage, changes) {
+export function writeLists(storage, changes) {
   const writes = changes.map(([key, value]) => ({key, inventory:value.inventory, next: JSON.stringify(value), old: storage.getItem(key)}));
   const growth = entry => entry.next.length - (entry.old?.length ?? 0);
   writes.sort((a,b) => growth(a) - growth(b));
@@ -80,11 +82,38 @@ export function removeBoundGear(storage, keyFor, owner) {
   writeLists(storage, changes);
 }
 
-export function storeExcess(storage, keyFor, stash, worn, released) {
+// Count free slots across both destinations, including the unsplit items
+// of a queued legacy account. A sale never frees a slot in the old reserve.
+export function gearSpace(storage, keyFor, items, worn) {
+  const used = bagCount(items, worn);
+  return Math.max(0, BAG_LIMIT + WAREHOUSE_LIMIT - used - readGear(storage,keyFor(WAREHOUSE)).length);
+}
+
+export function markOverflow(loot, free) {
+  let sold = 0;
+  for (const item of loot) {
+    if (item.autoSold) continue;
+    if (free > 0) free--;
+    else { item.autoSold = true; sold++; }
+  }
+  return sold;
+}
+
+export function storeExcess(storage, keyFor, stash, worn, released, migrate = false) {
   const split = splitBag(stash.inventory, worn, released);
   if (!split) return null;
   const warehouse = readGear(storage, keyFor(WAREHOUSE));
   const n = Math.min(split.stored.length, Math.max(0, WAREHOUSE_LIMIT - warehouse.length));
+  // A lease can be admitted mid-run, before the next character-list read.
+  if (n < split.stored.length && !migrate && !warehouse.length && !released) {
+    const saved = JSON.parse(storage.getItem(keyFor(BAG)) ?? "{}");
+    migrate = saved.inventory?.length >= stash.inventory.length;
+  }
+  if (n < split.stored.length && (!migrate || released || STORAGE_KEYS.some(name => storage.getItem(keyFor(name)) !== null))) {
+    // Never sell a piece that was already owned (unequip, changing a
+    // preset, etc.). The caller rolls back and asks for room first.
+    throw new RangeError("Equipment storage full");
+  }
   transferGear(stash.inventory, split.kept, split.stored, "overflow");
   const writes = [[keyFor(BAG), {...stash, inventory: split.kept}]];
   if (n) writes.push([keyFor(WAREHOUSE), warehouse.concat(split.stored.slice(0,n))]);
@@ -96,33 +125,4 @@ export function storeExcess(storage, keyFor, stash, worn, released) {
   clearGearDraft(stash.inventory);
   stash.inventory.splice(0, stash.inventory.length, ...split.kept);
   return {stored: n, reserved: split.stored.length - n, moved: split.stored};
-}
-
-// Select positions, not UIDs. Some legacy backups contain duplicate UIDs.
-// Check the original strings before moving anything from an open panel.
-export function openStorage(storage, keyFor, worn) {
-  const keys = [BAG, ...STORAGE_KEYS].map(keyFor);
-  const before = keys.map(key => storage.getItem(key));
-  const stash = JSON.parse(before[0] ?? '{"inventory":[]}');
-  const lists = [stash.inventory ?? [], ...keys.slice(1).map(key => readGear(storage, key))];
-  function available(tab) {
-    return tab === 0 ? WAREHOUSE_LIMIT - lists[1].length : BAG_LIMIT - bagCount(lists[0], worn);
-  }
-  function move(tab, selected) {
-    if (!selected.size || selected.size > available(tab) ||
-        keys.some((key, i) => key !== keyFor([BAG,...STORAGE_KEYS][i]) || before[i] !== storage.getItem(key))) {
-      return false;
-    }
-    const target = tab === 0 ? 1 : 0;
-    const moved = lists[tab].filter((_, i) => selected.has(i));
-    if (moved.length !== selected.size || moved.some(item => worn.has(item.uid))) return false;
-    const next = lists.slice();
-    next[tab] = lists[tab].filter((_, i) => !selected.has(i));
-    next[target] = lists[target].concat(moved);
-    transferGear(lists[0], next[0], moved, tab === 0 ? "deposit" : "withdraw");
-    const other = tab || target;
-    writeLists(storage, [[keys[0], {...stash, inventory: next[0]}], [keys[other], next[other]]]);
-    return true;
-  }
-  return {lists, available, move};
 }

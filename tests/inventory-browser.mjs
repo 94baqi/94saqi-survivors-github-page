@@ -43,10 +43,20 @@ try {
           st("seller");
         },
         warehouse: () => k9("seller", () => {}),
-        settle() {
+        entry() {
+          for (const key of STORAGE_KEYS) fixtureProgress.removeItem(saveKey(key));
+          this.make();
+          void Zi(st("seller"),undefined,{...An},"prontera");
+        },
+        settle(report=false) {
           const hero = st("seller");
           const loot = Array.from({length:21}, (_,i) => ({id:1105, quality:4, affixes:[],tier:1,autoSold:i===0}));
           const result = Rw(hero,{kills:0,time:1,level:1,baseExp:0,jobExp:0,stage:"prontera",skipped:true,loot,cards:[]});
+          if (report) {
+            showStorageResult(result.storageMove,result.overflowSold,hero);
+            return {paid:autoSoldKafra(loot),sold:loot.filter(item=>item.autoSold).length,
+              overflow:result.overflowSold,message:Te("go-stats").querySelector(".kw-result")?.textContent};
+          }
           return result.storageMove;
         },
         panel: () => A3("seller"),
@@ -154,7 +164,15 @@ try {
   const count = selector => page.locator(selector).count();
   const snapshot = () => page.evaluate(() => window.stockTest.snapshot());
   await page.evaluate(() => window.stockTest.make());
+  const initial = await snapshot();
+  const report = await page.evaluate(() => window.stockTest.settle(true));
+  assert.equal(report.overflow,20);
+  assert.equal(report.sold,21);
+  assert.match(report.message,/自動賣出.*20/);
+  assert.match(report.message,/包含稀有裝備/);
   const before = await snapshot();
+  assert.ok(report.paid>0);
+  assert.deepEqual(before,{...initial,kafra:initial.kafra+report.paid});
   assert.equal(before.count, 1001, "worn gear takes no bag slot");
   assert.equal(before.stored, 5000);
   assert.equal(before.reserved, 899);
@@ -293,6 +311,18 @@ try {
   await click("#kw-move");
   assert.equal((await snapshot()).reserved,898);
   assert.equal((await snapshot()).count,996);
+  const preSale=await snapshot();
+  await click(".kw-pager button:first-child");
+  assert.match(await page.locator("#kw-sell").textContent(),/128/);
+  await click("#kw-sell");
+  await click(".kw-confirm button:first-of-type");
+  assert.deepEqual(await snapshot(),preSale);
+  await click("#kw-sell");
+  await click("#kw-confirm-sale");
+  const postSale=await snapshot();
+  assert.equal(postSale.reserved,770);
+  assert.ok(postSale.kafra>preSale.kafra);
+  assert.equal(postSale.count,preSale.count);
   await closeWarehouse();
   await click("#btn-vendor");
   assert.equal(await count("#shop-items-pages"), 1);
@@ -494,6 +524,11 @@ try {
     await apply.click();
     assert.deepEqual(await whipState(), baseline);
   }
+  await click("#cp-back");
+  await page.evaluate(()=>window.stockTest.entry());
+  await page.locator("#npc-dialog:not(.hidden)").waitFor();
+  assert.match(await page.locator("#npc-text").innerText(),/背包和倉庫已滿.*包含稀有裝備.*自動賣出/);
+  assert.equal(await page.locator("#npc-options button").count(),2);
   assert.deepEqual(errors, []);
   console.log("Inventory, Kafra warehouse, equipment, shield visibility, whips, wardrobe, save failures and shop passed.");
 } finally {

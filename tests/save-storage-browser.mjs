@@ -359,6 +359,51 @@ try {
   await load(first);
   assert.deepEqual(await snapshot(first, [alice + bag, bob + bag]), {[alice + bag]: "42", [bob + bag]: "27"});
   await first.context().close();
+  {
+  const reservePage=await profile();
+  await load(reservePage);
+  const key=alice+"ro-survivors.reserve.v1";
+  const gear=Array.from({length:300},(_,i)=>({uid:"reserve-"+i,itemId:1105,cards:[]}));
+  await reservePage.evaluate(async ({key,gear})=>{
+    window.progress.setItem(key,JSON.stringify(gear));
+    await window.progress.flush();
+  },{key,gear});
+  const second=await reservePage.context().newPage();
+  await second.goto(origin);
+  await load(second);
+  assert.deepEqual(await snapshot(second,[key]),{[key]:JSON.stringify(gear)});
+  const remove=async(page,index)=>page.evaluate(async({key,index})=>{
+    const changes=[];
+    const put=IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put=function(value,k){
+      if(k.startsWith(key)) changes.push(k);
+      return put.call(this,value,k);
+    };
+    const list=JSON.parse(window.progress.getItem(key));
+    list.splice(index,1);
+    window.progress.setItem(key,JSON.stringify(list));
+    await window.progress.flush();
+    IDBObjectStore.prototype.put=put;
+    return changes;
+  },{key,index});
+  assert.deepEqual(await remove(reservePage,1),[key,key+":0"]);
+  gear.splice(1,1);
+  await second.waitForFunction(key=>JSON.parse(window.progress.getItem(key)).length===299,key);
+  assert.deepEqual(await remove(second,128),[key,key+":1"]);
+  gear.splice(128,1);
+  await second.reload();
+  await load(second);
+  assert.deepEqual(await snapshot(second,[key]),{[key]:JSON.stringify(gear)});
+  assert.deepEqual(await second.evaluate(()=>[...window.progress.keys()]),[key]);
+  await second.evaluate(async key=>{
+    window.progress.removeItem(key);
+    await window.progress.flush();
+  },key);
+  await second.reload();
+  await load(second);
+  assert.equal((await snapshot(second,[key]))[key],null);
+  await reservePage.context().close();
+  }
   console.log(engine.name(), "IndexedDB migration, isolation, 6 MiB save, rollback and reload passed.");
 } finally {
   await browser.close();
