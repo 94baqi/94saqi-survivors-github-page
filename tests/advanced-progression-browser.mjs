@@ -113,7 +113,7 @@ try {
       };
       close(withBonuses(true), (Math.floor(job.hp * 1.5 * 1.25) + 100 * 1.5) * 1.2 * 1.1,
         "Advanced HP scales base and flat HP with VIT, with the 25% bonus on base HP only");
-      close(withBonuses(false), (job.hp + 100) * 1.1 * 1.7, "Ordinary HP calculation");
+      close(withBonuses(false), (job.hp + 100) * 1.5 * 1.2 * 1.1, "Ordinary HP multiplies VIT and percent bonuses");
       // Advancing must never lower max HP, whatever the VIT and gear.
       const maxHpWith = (id, advanced, vit, flat, pct) => {
         const stats = Ia(_e(id));
