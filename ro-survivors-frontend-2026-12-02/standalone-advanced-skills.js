@@ -908,6 +908,7 @@ function nearestVisible(game, range, bossFirst = false) {
   const player = game.player;
   const locked = game.lockedTarget?.();
   if (locked && (locked.x - player.x) ** 2 + (locked.y - player.y) ** 2 < range ** 2 && canHit(game, player, locked)) return locked;
+  if (game.lockedOnly?.()) return null;
   for (const enemy of game.enemiesInRadius(player.x, player.y, range)) {
     const squared = (enemy.x - player.x) ** 2 + (enemy.y - player.y) ** 2;
     const rank = !bossFirst ? 0 : enemy.def.boss ? 2 : enemy.elite ? 1 : 0;

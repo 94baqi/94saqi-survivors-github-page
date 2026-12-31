@@ -384,6 +384,24 @@ test("a target out of reach passes the skill to the nearest enemy, a target in r
   assert.equal(far.hp(),hp);
   assert.ok(near.hp()<near.spawn[3]);
 });
+test("a skill saved for the metal is not cast from too far away, heals and basic attacks still are",t=>{
+  const g=battle(t),a=g.enter("a"),near=g.enter("b"),priest=g.enter("d","priest",freshBuild("priest"),"a");
+  g.time(2500);
+  const metal={target:0,life:g.tick().epoch};
+  g.place(a.id,CENTER.x+400,CENTER.y);g.place(near.id,CENTER.x+430,CENTER.y);g.place(priest.id,CENTER.x+400,CENTER.y+20);
+  const wait=a.cast("bash",null,metal);
+  assert.equal(near.hp(),near.spawn[3]);
+  assert.equal(wait.cooldowns.bash,undefined,"the skill stays ready");
+  assert.ok(wait.reach.bash>0&&wait.reach.bash<400);
+  assert.equal(wait.reach.endure,undefined,"buffs never wait");
+  assert.equal(priest.cast("heal",null,metal).reach.heal,undefined);
+  a.cast("atk_sword",null,metal);
+  assert.ok(near.hp()<near.spawn[3],"the basic attack hits whoever stands close");
+  const before=g.tick().hp;
+  g.place(a.id,CENTER.x+50,CENTER.y);
+  a.cast("bash",null,metal);
+  assert.ok(g.tick().hp<before);
+});
 test("real monster contact uses server range, defense and attack timer without a host victim report",t=>{
   const file=journal(),g=battle(t,{file});
   g.enter("a");

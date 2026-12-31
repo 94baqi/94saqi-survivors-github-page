@@ -167,7 +167,8 @@
 |---|---|
 | `extensions/pk-arena/protocol.js` | 兩端共用的規則、數值與訊息驗證 |
 | `extensions/pk-arena/arena.js` | 一場戰鬥：連線、替身、送出動作、播放結果、鎖定 |
-| `extensions/pk-arena/targets.js` | 鎖定目標優先與點擊判定 |
+| `extensions/pk-arena/targets.js` | 鎖定目標優先、點擊判定、`Tab` 與紅圈，公會戰也使用 |
+| `extensions/pk-arena/target-panel.js`、`target-panel.css` | 目標面板與鎖定名牌的樣式，公會戰也使用 |
 | `extensions/pk-arena/picks.js` | 技能與強化的選取、自動選取與沿用 |
 | `extensions/pk-arena/service.js` | 查詢戰鬥服務是否開放、版本是否相同，決定 NPC 是否出現 |
 | `extensions/pk-arena/news.js`、`hours.js` | 南門公告的時機與開放時段的文字 |

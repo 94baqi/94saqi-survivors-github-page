@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { WebSocket } from "ws";
 import * as P from "../ro-survivors-frontend-2026-12-02/extensions/pk-arena/protocol.js";
-import { aimAtLocked, playerAt } from "../ro-survivors-frontend-2026-12-02/extensions/pk-arena/targets.js";
+import { aimAtLocked, aimAgain, nextTarget, playerAt } from "../ro-survivors-frontend-2026-12-02/extensions/pk-arena/targets.js";
 import { registerAdvancedSkills } from "../ro-survivors-frontend-2026-12-02/standalone-advanced-skills.js";
 import { bestUpgrade, ordered, savedChoice, saveChoice, savedRoom, saveRoom, skillPlan, stillFits, upgradeHands } from "../ro-survivors-frontend-2026-12-02/extensions/pk-arena/picks.js";
 import { PARTY_LIMIT, PARTY_PK_ARENA_TRIP, partyHuntTrip, partyTripLimit, validatePartyTrip } from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
@@ -1050,7 +1050,7 @@ function battlefield() {
     nearestEnemyTo: (x, y, range, except) => within(range, x, y).find(e => e !== except) ?? null,
   };
   const lock = { target: null };
-  aimAtLocked(g, () => lock.target);
+  aimAtLocked(g, () => lock.target, weapon => lock.only === weapon.id);
   return { g, lock, near, middle, far, away };
 }
 const LISTS = ["nearestEnemies", "priorityEnemies", "priorityEnemiesOrVisible", "randomEnemiesOrVisible", "randomVisibleEnemies", "clusterTargets", "strongestVisibleEnemies"];
@@ -1096,6 +1096,40 @@ test("advanced skills follow the lock, and take the nearest target when it is ou
   assert.equal(aim.aim(g).e, far);
   far.x = 5000;
   assert.equal(aim.aim(g).e, near);
+});
+
+test("a skill saved for the locked target waits, everything else goes on", () => {
+  const { g, lock, near, away } = battlefield();
+  Object.assign(lock, { target: away, only: "bash" });
+  g.aimer = { id: "bash" };
+  for (const name of LISTS) assert.deepEqual(g[name](2, 600), [], name);
+  assert.equal(g.clusterSpot(90), null);
+  g.aimer = { id: "heal" };
+  for (const name of LISTS) assert.equal(g[name](1, 600)[0], near, name + " for another skill");
+  g.aimer = null;
+  for (const name of LISTS) assert.equal(g[name](1, 600)[0], near, name + " for the basic attack");
+  g.aimer = { id: "bash" }; lock.target = near;
+  assert.deepEqual(g.nearestEnemies(1, 600), [near], "in reach again");
+  lock.target = null;
+  assert.equal(g.nearestEnemies(1, 600)[0], near, "without a lock nothing waits");
+});
+
+test("a new lock turns the skills that are being cast, and leaves no aimer behind", () => {
+  const { g, lock, near, far } = battlefield(), st = { aim: { e: near } };
+  g.aimer = null;
+  g.weapons = [{ id: "bolt", isCasting: () => true, casting: { st }, aim: game => ({ e: game.nearestEnemies(1, 600)[0] }) }, { id: "idle", isCasting: () => false }];
+  lock.target = far; aimAgain(g);
+  assert.equal(st.aim.e, far); assert.equal(g.aimer, null);
+});
+
+test("Tab takes the nearest player on screen, then the next, and starts over", t => {
+  Object.assign(globalThis, { innerWidth: 800, innerHeight: 600 });
+  t.after(() => { delete globalThis.innerWidth; delete globalThis.innerHeight; });
+  const row = (name, x, at = { x: 400, y: 300 }) => ({ person: { name, avatar: { x, y: 0 } }, at });
+  const people = [row("far", 300), row("near", 50), row("hidden", 10, { x: 900, y: 300 })], from = { x: 0, y: 0 };
+  const near = nextTarget(people, null, from), far = nextTarget(people, near, from);
+  assert.deepEqual([near.name, far.name, nextTarget(people, far, from).name], ["near", "far", "near"]);
+  assert.equal(nextTarget([], null, from), null);
 });
 
 test("a click finds the player under it, a finger a little more", () => {
