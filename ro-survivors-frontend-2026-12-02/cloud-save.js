@@ -1934,7 +1934,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       // The four-second poll and important events share one deadline. Keep
       // renewing the lease and resolving changed revisions during that wait.
       const throttle = !force && !afterRace && !unchanged && checkpoint !== "flush";
-      if (throttle && (!play || reuseLease) && deferCheckpoint(syncState)) return;
+      if (throttle && (!play || reuseLease) && deferCheckpoint(syncState, checkpoint)) return;
       checked = true;
       const previousState = syncState;
       syncState = {key: "syncBusy"};
@@ -1953,7 +1953,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
           syncState = previousState;
           return;
         }
-        if (throttle && !reuseLease && row?.revision === remote?.revision && deferCheckpoint(previousState)) return;
+        if (throttle && !reuseLease && row?.revision === remote?.revision && deferCheckpoint(previousState, checkpoint)) return;
       } else {
         row = check(await readRemote(owner));
       }
@@ -2193,7 +2193,13 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
     void synchronize(false, checkpoint);
   }
 
-  function deferCheckpoint(previous) {
+  function deferCheckpoint(previous, checkpoint) {
+    // Polling may renew the lease midway through a run interval. The existing
+    // run timer owns that upload. Sales, settlement and exit can still flush it.
+    if (!checkpoint && runTimer !== undefined && checkpointBudget.runDelay(Date.now()) > 0) {
+      syncState = previous;
+      return true;
+    }
     const delay = checkpointBudget.delay(Date.now());
     if (!delay || urgentPending === "flush") return false;
     if (urgentTimer === undefined) {

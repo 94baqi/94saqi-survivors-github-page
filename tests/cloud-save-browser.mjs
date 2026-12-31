@@ -655,6 +655,7 @@ async function verifyImportantActions(base) {
   let requireFull = false;
   row = null;
   const page = await startDevice(base, {width: 1280, height: 900}, oldCharacter, true, {
+    clock: true,
     gameHook: `
       window.shopTest = {
         ore: Ut.phracon,
@@ -764,10 +765,13 @@ async function verifyImportantActions(base) {
   assert.equal(resumed[runKey], undefined);
   assert.equal(resumed[stashKey].kafra, writes[beforePractice-1][stashKey].kafra + 1);
   await page.evaluate(id => window.shopTest.start(id), oldCharacter.id);
-  // Renew the lease now, so its own periodic upload stays out of the timings.
-  const renewed = page.waitForResponse(r => r.url().endsWith("/rpc/ro_cloud_claim"));
-  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  // Put the next 25 s lease renewal inside the 10 s run upload window.
+  // Renewing must not flush queued loot before its own deadline.
+  const renewal = () => page.waitForResponse(r => r.url().endsWith("/rpc/ro_cloud_claim"));
+  const renewed = renewal();
+  await page.clock.fastForward(27000);
   await renewed;
+  await page.clock.fastForward(19500);
   const spend = () => page.evaluate(async key => {
     const {progressStorage} = await import("./save-storage.js");
     const stash = JSON.parse(progressStorage.getItem(key));
@@ -783,6 +787,7 @@ async function verifyImportantActions(base) {
   // A drop is on the device at once and joins the next upload within 10 s.
   await commit(spend);
   const sentAt = Date.now(), beforeDrop = writes.length;
+  const duringDrops = renewal();
   const paced = page.waitForResponse(r => r.url().endsWith("/rpc/ro_cloud_commit") &&
     found(body(r).data) === 3, {timeout: 12000});
   for (let i = 1; i <= 3; i++) {
@@ -791,6 +796,7 @@ async function verifyImportantActions(base) {
     assert.equal(await localLoot(), i);
   }
   assert.equal(writes.length, beforeDrop, "drops wait for the run interval");
+  await duringDrops;
   const loot = body(await paced).data;
   assert.equal(checkpoints.length, 1, "only drops use the compact path");
   assert.equal(loot[stashKey], undefined);
@@ -1388,7 +1394,18 @@ async function verifyProtectedSync(base) {
     progressStorage.setItem(slot, JSON.stringify(chars));
   }, charactersKey);
   await dropResponse("CheckpointOne");
+  // Recover the large text upload, then send the next change over JSON.
+  // The 270 kB request consumes the 10 s budget even when its reply is lost.
+  await page.evaluate(async key => {
+    const {progressStorage} = await import("./save-storage.js");
+    const slot = (await import("./save-slots.js")).saveKey(key);
+    const chars = JSON.parse(progressStorage.getItem(slot));
+    delete chars[0].future;
+    progressStorage.setItem(slot, JSON.stringify(chars));
+  }, charactersKey);
+  const nextWrite = page.waitForRequest(r => r.url().endsWith("/rpc/ro_cloud_commit"), {timeout: 14000});
   await checkpoint("CheckpointTwo");
+  assert.match((await nextWrite).headers()["content-type"], /^application\/json/);
   await expectSynced();
   assert.equal(await storedName(page), "CheckpointTwo");
   assert.deepEqual(writes, ["CheckpointOne", "CheckpointTwo"]);
