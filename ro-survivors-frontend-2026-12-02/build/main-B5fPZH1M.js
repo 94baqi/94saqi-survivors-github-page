@@ -1,6 +1,6 @@
 import { guildService, guildArtifactRules, requestBattlePass } from "../standalone-guilds.js";
 import { poisonDamageFactor } from "../standalone-skill-damage.js";
-import { skillFX, characterBodyJob, InstancedBufferGeometry, InstancedBufferAttribute } from "./soul_linker-JI7_ZzFw.js";
+import { smithSkillPool, rollEquipmentSkillAffix, skillFX, characterBodyJob, InstancedBufferGeometry, InstancedBufferAttribute } from "./soul_linker-JI7_ZzFw.js";
 import { createMvpBadge } from "../standalone-battle-effects.js";
 import { uiText, uiLabel, loadUiText } from "../standalone-ui-text.js";
 import { BOSSES } from "../standalone-world-boss-protocol.js";
@@ -58,7 +58,7 @@ import { createStandalonePresets, STANDALONE_PRESET_SLOTS, standalonePresetHelp 
 import { createItemPages } from "../standalone-item-pages.js";
 import { createInventorySkills, skillCatalogue, itemBonuses } from "../standalone-inventory-skills.js";
 import { saveKey, sessionSave } from "../save-slots.js";
-import { progressSaved } from "../save-storage.js";
+import { isProgressKey, progressSaved } from "../save-storage.js";
 import { canContinueCloudPlay, playerSession } from "../cloud-save.js";
 import { installSaveTransfer } from "../save-transfer.js";
 import { createParadePool, paradeRoster, profilePortraits, loadParadeSheet } from "../standalone-parade.js";
@@ -77,7 +77,7 @@ import { battlePace } from "../standalone-battle-pace.js";
 import { FlowField } from "../standalone-flow-field.js";
 import { DARK_SET_CARDS, darkSetText } from "../standalone-glast-heim.js";
 import { createIdlePause } from "../standalone-idle-ticker.js";
-import { createStandaloneCollectionStore, showStandaloneCollection, createStandaloneWikiSection } from "../standalone-content.js";
+import { STANDALONE_CARD_IDS, createStandaloneCollectionStore, showStandaloneCollection, createStandaloneWikiSection } from "../standalone-content.js";
 import { mountBattleControls, mountMinimapToggle, pickSkillDeity, wantsAutoDeity, wantsAutoSell } from "../standalone-battle-controls.js";
 import { mountSkillToggles, skillToggleNote } from "../standalone-skill-toggle.js";
 installPartyPickerTaps();
@@ -4403,6 +4403,9 @@ function bindAlbumCardTips(panel, key, getCount) {
   if (tt) return;
   tn(panel, `[data-${key}]`, element => {
     const id = Number(element.dataset[key]), n = getCount(id) ?? 0;
+    if (element.dataset.group === "missing") {
+      return `<div class="album-missing-tip">${rd(id, '<div class="muted">' + S("No disponible","Not owned","未擁有","Não possui","未所持") + '</div>')}</div>`;
+    }
     return rd(id, `<div class="muted">${d("Tienes {n} en el álbum", {n})}</div>${AM(id, n)}`);
   });
   return () => {
@@ -4840,7 +4843,8 @@ function EG(a,e,t){
   gt("stages");
   selectStage(initial);
 }
-const Se=a=>document.getElementById(a),ot=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),ma=a=>`${Math.round(a*100)}%`,k0=[{id:"all",name:"Todo",slots:null},{id:"weapon",name:"Armas",slots:["weapon"]},{id:"head",name:"Cabeza",slots:["head_top","head_mid","head_low"]},{id:"armor",name:"Armadura",slots:["armor"]},{id:"shield",name:"Escudo",slots:["shield"]},{id:"garment",name:"Capa",slots:["garment"]},{id:"shoes",name:"Calzado",slots:["shoes"]},{id:"acc",name:"Accesorios",slots:["acc"]}],ZM="mats",CG=[Ut.phracon,Ut.emveretarcon,Ut.oridecon,Ut.elunium,Ut.enrichedOridecon,Ut.enrichedElunium],x0=[{id:"all",name:"Todo",slot:null},{id:"weapon",name:"Arma",slot:"weapon"},{id:"headgear",name:"Casco",slot:"headgear"},{id:"armor",name:"Armadura",slot:"armor"},{id:"shield",name:"Escudo",slot:"shield"},{id:"garment",name:"Capa",slot:"garment"},{id:"shoes",name:"Calzado",slot:"shoes"},{id:"accessory",name:"Accesorio",slot:"accessory"}];let S0="all",e$="all",M0=!1,t$=!1;const TG=[{id:"gs",name:"Puntuación"},{id:"quality",name:"Calidad"},{id:"tier",name:"Tier"},{id:"new",name:"Llegada"}];let zd="gs",pi=0,Da="weapon";function AG(a,e){const s=Math.max(...da.map(({id:h})=>e[h])),n=Math.min(ul,Math.max(20,Math.ceil(s/10)*10)),o=(h,m)=>{const f=(h*60-90)*Math.PI/180;return[Math.cos(f)*m,Math.sin(f)*m]},i=h=>da.map((m,f)=>o(f,h(f)).map(g=>g.toFixed(1)).join(",")).join(" "),r=[1,2/3,1/3].map(h=>`<polygon class="ring${h===1?" outer":""}" points="${i(()=>78*h)}"/>`).join(""),l=da.map((h,m)=>{const[f,g]=o(m,78);return`<line class="spoke" x1="0" y1="0" x2="${f.toFixed(1)}" y2="${g.toFixed(1)}"/>`}).join(""),c=h=>m=>78*Math.min(h[da[m].id],n)/n,u=da.map(({id:h,name:m},f)=>{const[g,y]=o(f,100),p=e[h]-a[h];return`<text x="${g.toFixed(1)}" y="${(y-3).toFixed(1)}"><tspan class="lbl">${m}</tspan><tspan class="num" x="${g.toFixed(1)}" dy="13">${a[h]}${p?`<tspan class="bon"> +${p}</tspan>`:""}</tspan></text>`}).join("");return`<svg viewBox="-135 -112 270 228" role="img" aria-label="${d("Estadísticas")}">${r}${l}<polygon class="total" points="${i(c(e))}"/><polygon class="base" points="${i(c(a))}"/>${u}<text class="scale" x="133" y="112">${d("escala")} 0–${n}</text></svg>`}let Hd=null;
+const Se=a=>document.getElementById(a),ot=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),ma=a=>`${Math.round(a*100)}%`,k0=[{id:"all",name:"Todo",slots:null},{id:"weapon",name:"Armas",slots:["weapon"]},{id:"head",name:"Cabeza",slots:["head_top","head_mid","head_low"]},{id:"armor",name:"Armadura",slots:["armor"]},{id:"shield",name:"Escudo",slots:["shield"]},{id:"garment",name:"Capa",slots:["garment"]},{id:"shoes",name:"Calzado",slots:["shoes"]},{id:"acc",name:"Accesorios",slots:["acc"]}],ZM="mats",CG=[Ut.phracon,Ut.emveretarcon,Ut.oridecon,Ut.elunium,Ut.enrichedOridecon,Ut.enrichedElunium],x0=[{id:"all",name:"Todo",slot:null},{id:"weapon",name:"Arma",slot:"weapon"},{id:"headgear",name:"Casco",slot:"headgear"},{id:"armor",name:"Armadura",slot:"armor"},{id:"shield",name:"Escudo",slot:"shield"},{id:"garment",name:"Capa",slot:"garment"},{id:"shoes",name:"Calzado",slot:"shoes"},{id:"accessory",name:"Accesorio",slot:"accessory"}];const albumFilters = { slot: "all", sort: "gs", direction: -1 };
+let S0="all",M0=!1,t$=!1;const TG=[{id:"gs",name:"Puntuación"},{id:"quality",name:"Calidad"},{id:"tier",name:"Tier"},{id:"new",name:"Llegada"}];let zd="gs",pi=0,Da="weapon";function AG(a,e){const s=Math.max(...da.map(({id:h})=>e[h])),n=Math.min(ul,Math.max(20,Math.ceil(s/10)*10)),o=(h,m)=>{const f=(h*60-90)*Math.PI/180;return[Math.cos(f)*m,Math.sin(f)*m]},i=h=>da.map((m,f)=>o(f,h(f)).map(g=>g.toFixed(1)).join(",")).join(" "),r=[1,2/3,1/3].map(h=>`<polygon class="ring${h===1?" outer":""}" points="${i(()=>78*h)}"/>`).join(""),l=da.map((h,m)=>{const[f,g]=o(m,78);return`<line class="spoke" x1="0" y1="0" x2="${f.toFixed(1)}" y2="${g.toFixed(1)}"/>`}).join(""),c=h=>m=>78*Math.min(h[da[m].id],n)/n,u=da.map(({id:h,name:m},f)=>{const[g,y]=o(f,100),p=e[h]-a[h];return`<text x="${g.toFixed(1)}" y="${(y-3).toFixed(1)}"><tspan class="lbl">${m}</tspan><tspan class="num" x="${g.toFixed(1)}" dy="13">${a[h]}${p?`<tspan class="bon"> +${p}</tspan>`:""}</tspan></text>`}).join("");return`<svg viewBox="-135 -112 270 228" role="img" aria-label="${d("Estadísticas")}">${r}${l}<polygon class="total" points="${i(c(e))}"/><polygon class="base" points="${i(c(a))}"/>${u}<text class="scale" x="133" y="112">${d("escala")} 0–${n}</text></svg>`}let Hd=null;
 // Character and siege use the same controls, costs, radar and stat breakdown.
 // The owner supplies a character and decides where point changes are written.
 function createStatPanel({tab,read,calculate,onChange}){
@@ -5082,6 +5086,23 @@ function saveEquipmentChange(hero, slot, uid, moveCards) {
   if (charactersKey === Cw) notifyCloudCheckpoint();
   return true;
 }
+function albumSources(id) {
+  const sources = new Set();
+  if (isBossCard(id)) {
+    for (const mode of Object.keys(BOSS_MODES)) {
+      if (bossOf(mode).card === id) sources.add(bossTitle(mode,S));
+    }
+  }
+  for (const {stage, mob, ball} of sK().get(id) ?? []) {
+    if (!We[stage]) continue;
+    const name = ball !== undefined ? d(Xs[ball]) : uu(mob);
+    sources.add(d(We[stage].name) + " · " + name);
+  }
+  if (STANDALONE_CARD_IDS.includes(id)) {
+    sources.add(S("Colección", "Collection shop", "收藏商店", "Coleção", "コレクションショップ"));
+  }
+  return [...sources];
+}
 function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandalonePvpBuild(a);
   const inventoryPages = createItemPages(Se("cp-inventory"), S);
   const equipmentPages = createItemPages(Se("cp-eq-list"), S, 24);
@@ -5316,13 +5337,45 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
   I.querySelectorAll("[data-equip-slot]").forEach(button => {
     button.onclick = () => B(P.uid, button.dataset.equipSlot);
   });
-  const Ge=document.getElementById("cp-chatlink");Ge&&(Ge.onclick=()=>lG(P.uid));const Pe=document.getElementById("cp-inv-cards");Pe&&(Pe.onclick=()=>O(P.uid));const Je=document.getElementById("cp-inv-sockets");Je&&(Je.onclick=()=>O(P.uid)),Se("cp-safe").onclick=()=>{P.safe?delete P.safe:P.safe=!0,n(),J()};const Ye=document.getElementById("cp-discard");Ye&&(Ye.onclick=()=>ga(d("Tirar objeto"),d("¿Tirar {what}? Las cartas encajadas vuelven a tu álbum.",{what:`<b>${ot(l(P))}</b>`}),d("Tirar"),()=>{J5(t,P.uid),F4(P.uid),_=null,n(),Ja()}))};let oe=null;const ht=rt("cards",()=>{const I=Object.entries(t.cards).map(([Pe,Je])=>({id:Number(Pe),n:Je})).filter(({id:Pe,n:Je})=>Je>0&&Zt[Pe]),P=(Pe,Je)=>!Pe.slot||Zt[Je].compound===Pe.slot,X=x0.find(Pe=>Pe.id===e$)??x0[0];Se("cp-card-filters").innerHTML=x0.map(Pe=>{const Je=I.filter(Ye=>P(Pe,Ye.id)).length;return`<button class="inv-chip${Pe.id===X.id?" active":""}" data-f="${Pe.id}"${Je||Pe.id==="all"?"":" disabled"}>${d(Pe.name)} <small>${Je}</small></button>`}).join(""),Se("cp-card-filters").querySelectorAll(".inv-chip").forEach(Pe=>{Pe.onclick=()=>{e$=Pe.dataset.f,ht()}});const Z=I.filter(Pe=>P(X,Pe.id)).sort((Pe,Je)=>Wl(Je.id,t.job)-Wl(Pe.id,t.job)),ae=Se("cp-cards");I.length?Z.length?(ae.innerHTML=Z.map(({id:Pe,n:Je})=>`<div class="item-cell card-cell${oe===Pe?" sel":""}" data-card="${Pe}"><img src="${menuCard(Pe)}"><span class="qty">${Je}</span></div>`).join(""),ae.querySelectorAll(".item-cell").forEach(Pe=>{Pe.onclick=()=>{oe=Number(Pe.dataset.card),ht()}})):ae.innerHTML=`<div class="empty-note">${d("Nada de este tipo.")}</div>`:ae.innerHTML=`<div class="empty-note">${d("Sin cartas. Cada monstruo puede soltar la suya.")}</div>`;const pe=Se("cp-card-detail"),de=oe!==null?Zt[oe]:void 0,le=oe!==null?t.cards[oe]??0:0,Ge=oe!==null?t.inventory.filter(Pe=>Lo(t,Pe)).reduce((Pe,Je)=>Pe+Je.cards.filter(Ye=>Ye===oe).length,0):0;if(!de||oe===null||!le&&!Ge){oe=null,pe.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="empty-note">${d("Selecciona una carta para ver lo que da.")}</div>`;return}pe.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="eq-item"><img class="card-art" src="${menuCard(oe)}"><div class="eq-info">
-      <div class="eq-name"><b>${ot(jt(oe))}</b>${y(Wl(oe,t.job))}</div>
-      <span class="muted">${d("Se encaja en")}: ${a$(de.compound)}</span>${AM(oe,le)}
-      ${g(de.bonuses)}${cardSetNote(de)}${de.uniquePerCharacter?`<div class="muted">${uniqueCardNote(de)}</div>`:""}
-      <div class="muted">${d("Tienes {n} en el álbum",{n:le})}${Ge?` · ${d("{n} encajadas",{n:Ge})}`:""}</div>
-      <div class="muted">${d("Se encajan desde Equipo, con «Añadir cartas».")}</div>
-    </div></div>`});let Me=null;const fe=I=>We.filter(P=>{const X=pt[P.id];return X&&!X.story&&(P.monsters.includes(I)||X.bosses.some(Z=>Z.id===I))}).map(P=>d(P.name)),De=rt("pets",()=>{var Je;const I=Bc(),P=Ye=>!!I.pets[Ye],X=N_(I);Se("cp-pet-count").textContent=`${X.filter(Ye=>P(Ye.id)).length}/${X.length}`,Se("cp-pets").innerHTML=X.map(Ye=>{const $t=P(Ye.id),Ce=$t?Tt(Wo(oo(Ye.id,I))):"",wt=$t&&Ce?`<img class="pet-pic" src="${Ce}" alt="">`:`<img src="${Ee(Ye.egg)}" alt="">`;return`<div class="item-cell pet-cell${$t?"":" locked"}${Me===Ye.id?" sel":""}${t.pet===Ye.id&&$t?" equipped":""}" data-pet="${Ye.id}" title="${ot(Aa(Ye.id))}">${wt}</div>`}).join(""),Se("cp-pets").querySelectorAll(".pet-cell").forEach(Ye=>{Ye.onclick=()=>{Me=Ye.dataset.pet,De()}});const Z=Se("cp-pet-detail"),ae=Me?$n[Me]:void 0;if(!ae){Z.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="empty-note">${d("Los pets son de la cuenta: su huevo cae de su monstruo y cada personaje lleva uno, que le sigue en partida y le da su bonus.")}</div>`;return}const pe=I.pets[ae.id],de=Tt(Wo(pe?oo(ae.id,I):ae.id),1.5),le=wa().kills,Ge=ae.hint?ae.hint(S):isStandaloneSnakePet(ae)?S("Derrota a Evil Snake Lord en el Festival de los Faroles: un 1% de probabilidad base de que caiga su huevo.","Defeat Evil Snake Lord in the Lantern Festival for a 1% base chance to drop its pet egg.","在龍之城燈籠祭擊敗蛇王，有 1% 基礎機率掉落寵物蛋。","Derrote Evil Snake Lord no Festival das Lanternas para ter 1% de chance base de obter seu ovo.","灯籠祭でEvil Snake Lordを倒すと、基本確率1%でペットの卵をドロップします。"):ae.secret?d("Pet única: no sale de ningún huevo ni de ninguna evolución."):ae.from?petEvolutionHint(ae):d("Su huevo cae de {m} ({where}).",{m:Aa(ae.id),where:fe(ae.id).join(", ")});let Pe;if(pe){const Ye=N5(pe.intimacy),$t=tl.find(ha=>ha.min>pe.intimacy),Ce=Math.round(pe.intimacy/fb*100),wt=ae.acc?pe.acc?`<div class="pet-acc"><img src="${Ee(ae.acc)}" alt=""><span>${ot(kt(ae.acc))} <small>(${d("bonus ×{m}",{m:Qe(gn,1)})})</small></span></div>`:`<div class="pet-acc off"><img src="${Ee(ae.acc)}" alt=""><span>${ot(kt(ae.acc))} <small>${d(pe.intimacy>=gb?"Lo vende la Cuidadora de pets de la plaza (bonus ×{m}).":"En Cordial, la Cuidadora de pets de la plaza te venderá su accesorio (bonus ×{m}).",{m:Qe(gn,1)})}</small></span></div>`:"";Pe=`<div class="muted">${d("Intimidad")}: <b>${d(Ye.name)}</b>${$t?` · ${d("{tier} en {n}",{tier:d($t.name),n:$t.min})}`:""}</div>
+  const Ge=document.getElementById("cp-chatlink");Ge&&(Ge.onclick=()=>lG(P.uid));const Pe=document.getElementById("cp-inv-cards");Pe&&(Pe.onclick=()=>O(P.uid));const Je=document.getElementById("cp-inv-sockets");Je&&(Je.onclick=()=>O(P.uid)),Se("cp-safe").onclick=()=>{P.safe?delete P.safe:P.safe=!0,n(),J()};const Ye=document.getElementById("cp-discard");Ye&&(Ye.onclick=()=>ga(d("Tirar objeto"),d("¿Tirar {what}? Las cartas encajadas vuelven a tu álbum.",{what:`<b>${ot(l(P))}</b>`}),d("Tirar"),()=>{J5(t,P.uid),F4(P.uid),_=null,n(),Ja()}))};
+  let renderAlbum;
+  const ht = rt("cards", async () => {
+    if (renderAlbum) return renderAlbum();
+    const panel = Se("cp-tab-cards");
+    const grid = Se("cp-cards");
+    grid.textContent = S("Cargando…","Loading…","載入中…","Carregando…","読み込み中…");
+    let module;
+    try {
+      module = await import("../standalone-card-album.js");
+    } catch {
+      if (Hd !== Xh) return;
+      const retry = document.createElement("button");
+      retry.className = "ro-btn";
+      retry.textContent = S("Reintentar","Retry","重新載入卡冊","Tentar novamente","再読み込み");
+      retry.onclick = ht;
+      grid.replaceChildren(retry);
+      return;
+    }
+    if (Hd !== Xh) return;
+    renderAlbum ??= module.createCardAlbum(panel, {
+      tr: S, translate: d, escape: Tc, definitions: Zt, slots: x0, filters: albumFilters,
+      cardName: jt, cardImage: menuCard, cardSource: albumSources,
+      read: () => ({
+        stash: Pt(), score: id => Wl(id, t.job),
+        // Some saves split stored gear from the shared inventory. Read only the active slot.
+        stored: ["ro-survivors.warehouse.v1", "ro-survivors.reserve.v1"].filter(isProgressKey).map(key => Lw(xa(key))),
+      }),
+      cardInfo: ({ id, loose, inserted, tier, gs }) => {
+        const card = Zt[id];
+        return `<div class="album-meta">${a$(card.compound)} · T${tier} · ${y(gs)}${AM(id,loose)}</div>
+          ${g(card.bonuses)}${cardSetNote(card)}${card.uniquePerCharacter ? `<div class="muted">${uniqueCardNote(card)}</div>` : ""}
+          <div class="muted">${d("Tienes {n} en el álbum",{n:loose})}${inserted ? " · " + d("{n} encajadas",{n:inserted}) : ""}</div>
+          ${loose ? `<div class="muted">${d("Se encajan desde Equipo, con «Añadir cartas».")}</div>` : ""}`;
+      }
+    });
+    renderAlbum();
+  });
+  let Me=null;const fe=I=>We.filter(P=>{const X=pt[P.id];return X&&!X.story&&(P.monsters.includes(I)||X.bosses.some(Z=>Z.id===I))}).map(P=>d(P.name)),De=rt("pets",()=>{var Je;const I=Bc(),P=Ye=>!!I.pets[Ye],X=N_(I);Se("cp-pet-count").textContent=`${X.filter(Ye=>P(Ye.id)).length}/${X.length}`,Se("cp-pets").innerHTML=X.map(Ye=>{const $t=P(Ye.id),Ce=$t?Tt(Wo(oo(Ye.id,I))):"",wt=$t&&Ce?`<img class="pet-pic" src="${Ce}" alt="">`:`<img src="${Ee(Ye.egg)}" alt="">`;return`<div class="item-cell pet-cell${$t?"":" locked"}${Me===Ye.id?" sel":""}${t.pet===Ye.id&&$t?" equipped":""}" data-pet="${Ye.id}" title="${ot(Aa(Ye.id))}">${wt}</div>`}).join(""),Se("cp-pets").querySelectorAll(".pet-cell").forEach(Ye=>{Ye.onclick=()=>{Me=Ye.dataset.pet,De()}});const Z=Se("cp-pet-detail"),ae=Me?$n[Me]:void 0;if(!ae){Z.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="empty-note">${d("Los pets son de la cuenta: su huevo cae de su monstruo y cada personaje lleva uno, que le sigue en partida y le da su bonus.")}</div>`;return}const pe=I.pets[ae.id],de=Tt(Wo(pe?oo(ae.id,I):ae.id),1.5),le=wa().kills,Ge=ae.hint?ae.hint(S):isStandaloneSnakePet(ae)?S("Derrota a Evil Snake Lord en el Festival de los Faroles: un 1% de probabilidad base de que caiga su huevo.","Defeat Evil Snake Lord in the Lantern Festival for a 1% base chance to drop its pet egg.","在龍之城燈籠祭擊敗蛇王，有 1% 基礎機率掉落寵物蛋。","Derrote Evil Snake Lord no Festival das Lanternas para ter 1% de chance base de obter seu ovo.","灯籠祭でEvil Snake Lordを倒すと、基本確率1%でペットの卵をドロップします。"):ae.secret?d("Pet única: no sale de ningún huevo ni de ninguna evolución."):ae.from?petEvolutionHint(ae):d("Su huevo cae de {m} ({where}).",{m:Aa(ae.id),where:fe(ae.id).join(", ")});let Pe;if(pe){const Ye=N5(pe.intimacy),$t=tl.find(ha=>ha.min>pe.intimacy),Ce=Math.round(pe.intimacy/fb*100),wt=ae.acc?pe.acc?`<div class="pet-acc"><img src="${Ee(ae.acc)}" alt=""><span>${ot(kt(ae.acc))} <small>(${d("bonus ×{m}",{m:Qe(gn,1)})})</small></span></div>`:`<div class="pet-acc off"><img src="${Ee(ae.acc)}" alt=""><span>${ot(kt(ae.acc))} <small>${d(pe.intimacy>=gb?"Lo vende la Cuidadora de pets de la plaza (bonus ×{m}).":"En Cordial, la Cuidadora de pets de la plaza te venderá su accesorio (bonus ×{m}).",{m:Qe(gn,1)})}</small></span></div>`:"";Pe=`<div class="muted">${d("Intimidad")}: <b>${d(Ye.name)}</b>${$t?` · ${d("{tier} en {n}",{tier:d($t.name),n:$t.min})}`:""}</div>
         <div class="chr-bar"><span style="width:${Ce}%"></span><em>${pe.intimacy} / ${fb}</em></div>
         ${g(F5(ae.id,I))}
         ${Ye.mult<1?`<div class="muted">${d("En Leal")}: ${vu(ae.id,pe.acc?gn:1).join(" · ")}</div>`:""}
@@ -5864,6 +5917,18 @@ if(isStandaloneGame()){
  button.onclick=()=>openCollection(a,o);document.getElementById("npc-text").append(button);
 }
 (h=document.activeElement)==null||h.blur()},i=l=>{n=!1,H.ui("ef_coin",.5),s=d("Has comprado {what} por {price}. Lo tienes en el inventario de {who}.",{what:`<b>${Rl(kt(l))}</b>`,price:`<b>${Wd(Ml)} ${d("Puntos Kafra")}</b>`,who:Rl(e.name)}),o()},r=l=>{if(n||Pt().kafra<Ml)return;if(en()){n=!0,o(),AB(l,a).then(()=>i(l)).catch(u=>{n=!1,s=Rl(u.message),o()});return}const c=Pt();c.kafra-=Ml,c.inventory.push({...Lh(l,Ae[l].cardSlots),owner:a,isNew:!0}),Yo(c),i(l)};o()}const xo=a=>document.getElementById(a),A$=a=>{var e;return!!((e=a.jewels)!=null&&e.some(Boolean))},Ns=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),j0=[{id:"all",name:"Todo",weapon:null},{id:"weapon",name:"Armas",weapon:!0},{id:"armor",name:"Armaduras",weapon:!1}];let L$="all";const j$=new Map;let Bl=!1,So=null;
+const SKILL_REROLL_COST = 100_000;
+function smithAffixIndex(item) {
+  const def = Ae[item?.itemId];
+  if (!def || def.starter || item.unid || ![4, 5].includes(item.quality) || !Array.isArray(item.affixes)) return -1;
+  let index = -1;
+  for (const [slot, affix] of item.affixes.entries()) {
+    if (affix?.stat !== "skill" && affix?.stat !== CL) continue;
+    if (index !== -1 || !Number.isFinite(affix.value) || (affix.stat === "skill" && !affix.skill)) return -1;
+    index = slot;
+  }
+  return index;
+}
 function WU(a,e){
   let t=st(a),s=null,n="",o=false,i=true;
   const r=uid=>uid?t.inventory.find(item=>item.uid===uid):undefined;
@@ -5880,7 +5945,12 @@ function WU(a,e){
   const slotKey = saveKey(Ir);
   const selectionKey = saveKey(a);
   const mineKey = saveKey("ro-survivors.smith-mine");
-  let mine = false, part = "", batch = null;
+  let mine = false, part = "", batch = null, reroll = false;
+  const modes = xo("smith-modes");
+  const rerollName = uiText("技能洗鍊");
+  const rerollFee = SKILL_REROLL_COST.toLocaleString(d("es-ES"));
+  const rerollAction = uiText("重抽");
+  const rerollEligible = uiText("請選擇帶有技能或普通攻擊詞綴的傳說或聖物裝備。");
   try { mine = localStorage.getItem(mineKey) === "1"; } catch {}
   const armorParts = [
     ["", S("Todas las partes", "All slots", "全部部位", "Todas as partes", "全部位")],
@@ -5892,6 +5962,9 @@ function WU(a,e){
   ];
   parts.setAttribute("aria-label", d("Armaduras"));
   const skillOptions = gearSkillOptions(t);
+  // While rerolling, neither the list nor its filter should include socketed gems.
+  const sockets = skillOptions.rules.socketCount;
+  skillOptions.rules.socketCount = (...args) => reroll ? 0 : sockets(...args);
   const smithSkills = createInventorySkills({
     ...skillOptions, root: xo("smith-skills"),
     redraw() {
@@ -5926,7 +5999,7 @@ function WU(a,e){
     const bonus = skillBonus(item);
     return Ns(label) + (bonus ? ` · <span class="skill-bonus">${bonus}</span>` : "");
   }
-  const emptyList=()=>`<div class="empty-note">${d("No tienes nada que se pueda refinar.")}</div>`;
+  const emptyList=()=>`<div class="empty-note">${reroll ? uiText("沒有符合條件的裝備") : d("No tienes nada que se pueda refinar.")}</div>`;
   const matchesCategory = (entry, filter) =>
     (filter.weapon === null || entry.weapon === filter.weapon) && smithSkills.matches(entry.item);
   const matches = (entry, filter) => matchesCategory(entry, filter) &&
@@ -5955,6 +6028,7 @@ function WU(a,e){
       L$=chip.dataset.f;
       list.scrollTop = 0;
       renderList();
+      if (reroll) renderDetail();
     };
     parts.hidden = L$ !== "armor";
     if (parts.hidden) return;
@@ -6014,7 +6088,7 @@ function WU(a,e){
   function refreshSmith(){
     if(!i)return;
     const taken=nu(t);
-    candidates=t.inventory.filter(item=>Lo(t,item)&&au(Ae[item.itemId])&&!taken.has(item.uid)&&(!mine||Ao(t,Ae[item.itemId])))
+    candidates=t.inventory.filter(item=>Lo(t,item)&&(reroll ? smithAffixIndex(item) >= 0 : au(Ae[item.itemId]))&&!taken.has(item.uid)&&(!mine||Ao(t,Ae[item.itemId])))
       .map((item,order)=>({item,order,score:c(item),equipped:Jn(t,item.uid),weapon:Ae[item.itemId].slot==="weapon"}));
     if(!candidates.some(entry=>entry.item.uid===s)){
       s=null;
@@ -6072,9 +6146,36 @@ function WU(a,e){
   const interrupted = S("Refinado detenido. Comprueba la sincronización.", "Auto-refine stopped. Check cloud sync.",
     "已停止連續衝裝，請確認雲端同步狀態。", "Refino interrompido. Verifique a sincronização.", "連続精錬を停止しました。同期状態を確認してください。");
   const batchControls = xo("smith-batch");
-  batchControls.hidden = !isStandaloneGame();
+  modes.hidden = !isStandaloneGame();
+  function showMode() {
+    batchControls.hidden = reroll || modes.hidden;
+    for (const button of modes.children) {
+      const active = (button.dataset.mode === "reroll") === reroll;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+    }
+  }
+  for (const button of modes.children) {
+    const isReroll = button.dataset.mode === "reroll";
+    button.querySelector("span").textContent = isReroll ? rerollName : d("Refinar");
+    button.onclick = () => {
+      if (!i || modes.hidden || Bl || reroll === isReroll) return;
+      clearBatch();
+      reroll = isReroll;
+      L$ = "all";
+      part = n = "";
+      o = false;
+      smithSkills.resetFilter();
+      showMode();
+      list.scrollTop = 0;
+      reloadSmith();
+      list.querySelector(".cand.sel")?.scrollIntoView({block:"nearest"});
+    };
+  }
+  showMode();
   batchControls.querySelector("label").textContent = S("Objetivo", "Target", "目標", "Meta", "目標");
   function updateTarget() {
+    if (reroll) return;
     const goal = Number(target.value);
     target.classList.toggle("risk", goal > j_());
     auto.disabled = !batch && (single.disabled || !goal || !list.querySelector(".cand.sel"));
@@ -6100,6 +6201,7 @@ function WU(a,e){
   }
   target.onchange = updateTarget;
   function renderDetail() {
+    if (reroll) return renderReroll();
     renderPiece();
     renderControls();
   }
@@ -6141,7 +6243,7 @@ function WU(a,e){
     else closeSmith();
   }
   function refineStep(expected) {
-    if (!i || Bl || s !== expected.uid || slotKey !== saveKey(Ir) || cloudPlayBlocked ||
+    if (!i || reroll || Bl || s !== expected.uid || slotKey !== saveKey(Ir) || cloudPlayBlocked ||
         xo("smith").classList.contains("hidden")) return stopBatch();
     if (batch && (!canContinueCloudPlay() || document.hidden || en())) return stopBatch(interrupted);
     const level = expected.refine ?? 0;
@@ -6191,7 +6293,7 @@ function WU(a,e){
   }
   function confirmRefine(continuous) {
     const item = r(s);
-    if (!i || !item || Bl || batch || single.disabled || !au(Ae[item.itemId])) return;
+    if (!i || reroll || !item || Bl || batch || single.disabled || !au(Ae[item.itemId])) return;
     const level = item.refine ?? 0;
     const goal = continuous ? Number(target.value) : level + 1;
     if (!Number.isInteger(goal) || goal <= level || goal > zs) return;
@@ -6218,12 +6320,157 @@ function WU(a,e){
     }
     if (goal > j_() && A$(item)) prompt += `<div class="ref-warn">${d("También se pierden sus gemas.")}</div>`;
     ga(title, prompt, continuous ? S("Empezar", "Start", "開始衝裝", "Iniciar", "開始") : title, () => {
-      if (!i || batch || Bl || item !== r(s) || (continuous && Number(target.value) !== goal)) return;
+      if (!i || reroll || batch || Bl || item !== r(s) || (continuous && Number(target.value) !== goal)) return;
       if (continuous) batch = {goal};
       refineStep(item);
     });
   }
-  single.onclick = () => confirmRefine(false);
+  function renderReroll() {
+    const detail = xo("smith-detail");
+    const item = list.querySelector(".cand.sel") && r(s);
+    const balance = Ho();
+    const enough = Number.isSafeInteger(balance) && balance >= SKILL_REROLL_COST;
+    const points = d("Puntos Kafra");
+    const wallet = `<div class="smith-wallet"><span>${points}</span><b>${Dl(balance)}</b></div>`;
+    const status = n ? `<div class="ref-result ${o ? "fail" : "ok"}" role="status">${n}</div>` : "";
+    single.textContent = rerollAction + " · " + rerollFee;
+    single.disabled = auto.disabled = target.disabled = true;
+    if (!item) {
+      detail.innerHTML = `<div class="empty-note">${rerollEligible}</div>${wallet}${status}`;
+      return;
+    }
+    const tier = En(item), skills = smithSkillPool(item.itemId, tier);
+    const current = item.affixes[smithAffixIndex(item)];
+    const icon = skillOptions.catalogue.get(current.skill)?.icon;
+    const rules = uiText("從所有可使用此裝備的職業中抽選。符合階級和裝備限制的技能與普通攻擊機率相同。");
+    const all = [...skills, CL];
+    const pool = all.map(id => {
+      const info = skillOptions.catalogue.get(id);
+      return `<span>${Ns(info?.name ?? bL(id))}</span>`;
+    }).join("");
+    const warning = !skills.length ? uiText("此階級與裝備只能抽到普通攻擊，無法洗鍊。") :
+      !enough ? d("Necesitas {n} Puntos Kafra y tienes {have}.", {n:rerollFee, have:Dl(balance)}) : "";
+    detail.innerHTML = `<div class="eq-item"><img class="big" src="${Ee(item.itemId)}" alt=""><div class="eq-info">
+      <div class="eq-name"><b style="color:${l(item)}">${Ns(ea(item))}</b>${u(item)}<span class="gs">GS <b>${c(item)}</b></span></div>
+      <span class="muted">${Ns(Ue[item.quality].name)} · Tier ${tier}</span></div></div>
+      <div class="smith-affix"><span>${uiText("目前詞綴")}</span>
+        <b>${icon ? `<img src="${Ns(icon)}" alt="">` : ""}${skillBonus(item)}</b></div>
+      ${status}
+      <div class="smith-rule">${rules}</div>
+      <details class="smith-pool"><summary>${uiText("可抽詞綴")} (${all.length})</summary>
+        <div>${pool}</div></details>
+      ${wallet}
+      ${warning ? `<div class="ref-warn">${warning}</div>` : ""}`;
+    single.disabled = !enough || !skills.length || Bl;
+  }
+
+  function confirmReroll() {
+    const expected = r(s);
+    if (!i || !reroll || !expected || single.disabled || Bl || batch || gi("npc-dialog") || !list.querySelector(".cand.sel")) return;
+    const key = xa(Ir);
+    const price = `${rerollFee} ${d("Puntos Kafra")}`;
+    const piece = `<div class="confirm-piece"><div class="item-cell q${expected.quality}"><img src="${Ee(expected.itemId)}" alt=""></div>
+      <b style="color:${l(expected)}">${Ns(ea(expected))}</b></div>`;
+    const prompt = piece + `<b>${skillBonus(expected)}</b><br>` +
+      uiText("花費 {0} 重抽？抽完可保留原詞綴或使用新詞綴，費用相同。", price);
+    const stale = uiText("裝備資料已變更，請重新選擇。");
+    const saveError = uiText("無法儲存洗鍊結果。");
+    const syncError = uiText("請確認雲端同步狀態。");
+    const fail = message => {
+      o = true;
+      n = Ns(message);
+      reloadSmith();
+    };
+
+    // Check both before charging and before applying. The two decisions may
+    // span a cloud checkpoint, a gear change or a switch to another save slot.
+    function readTarget() {
+      if (!i || !reroll || expected !== r(s) || Bl || batch || !gi("smith") || !list.querySelector(".cand.sel")) return;
+      if (slotKey !== saveKey(Ir) || key !== xa(Ir)) return closeSmith();
+      const stash = Lw(key);
+      const item = stash?.inventory?.find(piece => piece.uid === expected.uid);
+      const index = smithAffixIndex(item);
+      if (index < 0 || Jm.get(t) !== Qr() || !Lo(t, item) || nu(t).has(item.uid) ||
+          JSON.stringify(item) !== JSON.stringify(expected)) return fail(stale);
+      return {stash, item, index};
+    }
+    const writable = () => !cloudPlayBlocked && canContinueCloudPlay() && !en() && isStandaloneGame();
+
+    ga(rerollName, prompt, rerollAction, () => {
+      // The old confirmation button must not close the next dialog on a second click.
+      payButton.disabled = true;
+      if (single.disabled) return;
+      const target = readTarget();
+      if (!target) return;
+      if (!writable()) return fail(syncError);
+      const {stash, item, index} = target;
+      if (!Number.isSafeInteger(stash.kafra) || stash.kafra < SKILL_REROLL_COST) {
+        return fail(d("No tienes Puntos Kafra suficientes."));
+      }
+      const tier = En(item), skills = smithSkillPool(item.itemId, tier);
+      if (!skills.length) return fail(stale);
+
+      // Pay once before revealing the draw. Keeping, dismissing, or reloading
+      // needs no further write. The draft is never part of the saved gear.
+      const drawn = rollEquipmentSkillAffix(skills, tier);
+      stash.kafra -= SKILL_REROLL_COST;
+      if (!jw(key, stash)) return fail(saveError);
+      const preview = {...item, affixes:[drawn]};
+      const keep = uiText("保留原詞綴");
+      const apply = uiText("使用新詞綴");
+      const paid = uiText("已扣除 {0}。", price);
+      const choice = (label, gear, affix) => {
+        const icon = skillOptions.catalogue.get(affix.skill)?.icon;
+        return `<div><small>${label}</small><b>${icon ? `<img src="${Ns(icon)}" alt="">` : ""}${skillBonus(gear)}</b></div>`;
+      };
+      const comparison = `<div class="smith-choice">
+        ${choice(uiText("原詞綴"), item, item.affixes[index])}
+        ${choice(uiText("新詞綴"), preview, drawn)}
+      </div>`;
+      H.ui("bs_refinesuccess", .6);
+      o = false;
+      n = "";
+      renderReroll();
+      qe(rerollName, piece + comparison + `<div class="smith-paid">${paid}</div>`, [
+        {label:keep, run() {
+          if (!i || !reroll || expected !== r(s)) return;
+          n = `${keep} · ${skillBonus(item)}`;
+          renderReroll();
+        }},
+        {label:apply, primary:true}
+      ]);
+      const [keepButton, applyButton] = xo("npc-options").querySelectorAll("button");
+      // The pay button and the new affix button can occupy the same spot.
+      // Ignore the second tap of a double tap while the comparison opens.
+      keepButton.disabled = applyButton.disabled = true;
+      setTimeout(() => {
+        if (!i || !gi("npc-dialog") || !keepButton.isConnected) return;
+        keepButton.disabled = applyButton.disabled = false;
+        keepButton.focus();
+      }, 300);
+      // A temporary sync or write failure must allow retrying this same paid draw.
+      applyButton.onclick = () => {
+        if (!gi("npc-dialog") || !applyButton.isConnected || applyButton.disabled) return;
+        const latest = readTarget();
+        if (!latest) return ve("npc-dialog");
+        const error = message => {
+          const note = xo("npc-text").querySelector(".smith-paid");
+          note.textContent = paid + " " + message;
+          note.setAttribute("role", "alert");
+        };
+        if (!writable()) return error(syncError);
+        latest.item.affixes[latest.index] = drawn;
+        if (!jw(key, latest.stash)) return error(saveError);
+        applyButton.disabled = true;
+        ve("npc-dialog");
+        n = `${skillBonus(expected)} → ${skillBonus(latest.item)}`;
+        if (!smithSkills.matches(latest.item)) smithSkills.resetFilter();
+        reloadSmith();
+      };
+    });
+    const payButton = xo("npc-options").querySelector("button.primary");
+  }
+  single.onclick = () => reroll ? confirmReroll() : confirmRefine(false);
   auto.onclick = () => batch ? stopBatch() : confirmRefine(true);
 
   const listeners = new AbortController();
@@ -11993,6 +12240,10 @@ function launchGuildWar({session,build,create,quit,active,takeParty}) {
       skillId(g,w){
         return w.id===g.basicAttack?g.weaponBasic:w.id;
       },
+      touch:tt,
+      jobName:look=>d(La(_e(look.promotion??look.job),look.gender)),
+      groundMarker:canvas=>game.groundSprite(Mn.from(canvas),false,false),
+      sound:(name,volume=.5)=>H.play(name,volume,2),
       avatar(g,row,label){
         const peer=new KA({id:row.id,name:row.name,look:row.look,x:g.player.x,y:g.player.y,f:0},g.entityLayer,label,60);
         const ghost=new wU(g,()=>peer.player);
