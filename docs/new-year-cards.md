@@ -61,5 +61,5 @@
 - 卡片定義、效果與存檔都在 [extensions/new-year/cards.js](../ro-survivors-frontend-2026-12-02/extensions/new-year/cards.js)，引擎只多了呼叫點。
 - 卡圖與 `manifest.json` 的條目由 `scripts/build-new-year-cards.py` 產生，之後要跑 `npm run build:startup`。
 - 決鬥、公會戰與 PK 場的 HP 由伺服器管理，元靈武士的扣血也在伺服器計算（`server/duel-match.mjs`、`server/guild-war-combat.mjs`、`server/pk-arena.mjs`）。PK 場中若 HP 因扣血歸零，擊倒算給剛才攻擊的玩家；公會戰不算任何人的擊倒。
-- 正式站上線前要先更新戰鬥服務，並套用 `server/game-security.sql`（版本 8；版本 7 是 dev 的裝備倉庫，合併時兩邊內容都要保留），否則新卡存檔會被當成異常。
+- 正式站上線前要先更新戰鬥服務，並套用 `server/game-security.sql`（版本 8）與排在它後面的 SQL 檔，否則新卡存檔會被當成異常。
 - 測試：`npm run test:new-year`。
