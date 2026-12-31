@@ -1,9 +1,11 @@
-// Skills go to the locked player first. The engine picks every target through these
-// few functions, so changing them on this one battle covers all skills, including
-// ones added later. Out of reach, a skill takes its normal target instead.
+// Skills go to the locked target first: a player here, the Emperium in the guild war.
+// The engine picks every target through these few functions, so changing them on this
+// one battle covers all skills, including ones added later. Out of reach, a skill takes
+// its normal target instead. The advanced skills search on their own and ask lockedTarget.
 export function aimAtLocked(g, lockedTarget) {
   const near = (target, x, y, range) => (target.x - x) ** 2 + (target.y - y) ** 2 < range * range;
   const usable = () => { const target = lockedTarget(); return target && !target.dead && !target.removed ? target : null; };
+  g.lockedTarget = usable;
   const inReach = range => { const target = usable(); return target && near(target, g.player.x, g.player.y, range) ? target : null; };
   const inView = () => { const target = usable(); return target && g.inView(target.x, target.y) ? target : null; };
   const first = (target, list, count) => target ? [target, ...list.filter(other => other !== target)].slice(0, count) : list;

@@ -82,6 +82,33 @@ async function checkWarCrests(a,b,war){
 }
 
 // Seed resolved strikes to advance the isolated ledger to specific battle states.
+// Another skill has just picked the metal and a rival stands next to it. Every
+// skill that aims at one target must still take the locked metal.
+async function checkMetalLock(...pages){
+  for(const page of pages){
+    const picks=await page.evaluate(()=>{
+      const g=window.__warGame(),metal=g.enemies.find(e=>e.warId===0),rival=g.enemies.find(e=>e.warId>0);
+      const {claims,aimer}=g,at=[rival.x,rival.y];
+      try{
+        rival.x=(metal.x+g.player.x)/2;rival.y=(metal.y+g.player.y)/2;
+        g.claims=[{w:{},until:g.time+9,e:metal,x:0,y:0,r:0}];
+        const names=["nearestEnemies","priorityEnemies","priorityEnemiesOrVisible","randomEnemiesOrVisible"];
+        g.aimer={};
+        const picks=names.map(name=>[name,g[name](1,600)[0].warId]);
+        for(const name of ["randomVisibleEnemies","strongestVisibleEnemies"])picks.push([name,g[name](1)[0].warId]);
+        picks.push(["clusterTargets",g.clusterTargets(1,90)[0].warId],["clusterSpot",g.clusterSpot(90).e.warId]);
+        for(const w of g.weapons){
+          g.aimer=w;
+          const aim=w.aim(g);
+          if(aim?.kind==="enemy"&&Math.hypot(metal.x-g.player.x,metal.y-g.player.y)<90)picks.push([w.id,aim.e.warId]);
+        }
+        return picks;
+      }finally{g.claims=claims;g.aimer=aimer;[rival.x,rival.y]=at;}
+    });
+    assert.deepEqual(picks.filter(([,id])=>id!==0),[],"a skill ignored the locked metal");
+    console.log("Locked metal kept by",picks.length,"target picks");
+  }
+}
 // Advance only the disposable arena clock between hits, never the browser's.
 // HP a resolved blow takes from a player at the default ratio, below the cap.
 const PVP_HIT=300;
@@ -1625,6 +1652,7 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
     await page.locator("#run-labels .war-rival").first().waitFor();
     if(process.env.GUILD_SCREENSHOTS)await page.screenshot({path:process.env.GUILD_SCREENSHOTS+"/native-"+label+".png"});
   }
+  await checkMetalLock(a,b);
   await checkWarCrests(a,b,war);
   const me=await a.evaluate(()=>window.__warGame().guildWar.me);
   const maxHp=war.arena.roster().find(p=>p.id===me).mhp;

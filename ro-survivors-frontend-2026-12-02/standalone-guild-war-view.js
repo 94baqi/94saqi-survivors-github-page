@@ -2,6 +2,7 @@ import {uiText} from "./standalone-ui-text.js";
 import { warRanking } from "./standalone-guild-war-ranking.js";
 import {warProgress} from "./standalone-guild-war-progress.js";
 import {CENTER,HALL,CELL,WAR_GUARDIANS,warRespawnMs,targetNid,warXpNext,MAX_PERSONAL_LEVELS} from "./standalone-guild-war-rules.js";
+import {aimAtLocked} from "./extensions/pk-arena/targets.js";
 
 // The castle renderer owns the model, its depth testing and its disposal.
 function emperium(game,assets){
@@ -224,6 +225,9 @@ export function mountNativeWar({game:g,session,build,native,emblem,send,cast,qui
     if(!target||target.dead||!limit||Math.hypot(target.x-g.player.x,target.y-g.player.y)>=range)return result;
     return [target,...result.filter(e=>e!==target)].slice(0,limit);
   };
+  // Skills avoid a target another skill has just picked, and some pick at random.
+  // Locking the metal overrides both.
+  aimAtLocked(g,()=>selected===0?targets.get(0):null);
   const origin=g.chaseTarget.bind(g);
   g.chaseTarget=enemy=>{
     let best=origin(enemy),distance=best.dead?Infinity:Math.hypot(enemy.x-best.x,enemy.y-best.y);
