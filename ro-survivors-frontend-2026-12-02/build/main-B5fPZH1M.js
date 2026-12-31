@@ -66,7 +66,6 @@ import { darkLordStage, raidTankOption, raidJobHint, RAID_NAME, RAID_OPEN, RAID_
 import { ABYSS_RAID, ABBEY_RAID, FLOOR_RAIDS, DARK_LORD_RAID, isRaidStage, raidTrip, RAID_LIMIT, PARTY_LIMIT, PARTY_STAGES, PARTY_WORLD_BOSS_STAGE, PARTY_SHARED_BOSS_STAGE, costumeFields, withoutCostume, partyHuntTrip, PARTY_DIFF_LIMITS, validatePartyTrip, validStemWormPct, validPartyEggNeeds } from "../standalone-party-protocol.js";
 import { quickPartyTrip, QUICK_PARTY_STAGES } from "../standalone-town-quick-party.js";
 import { partySpawnExtras, partyBossTimers, restorePartyWaveStats, mayaReplicaHp, capturePendingPartyDamage, takePendingPartyDamage, createSharedPartyLoot, createPartyEggs, partyExtraGemChance, partyBossRewards, syncPartyBossRewards, recordPartyJewel, partyAwayHostText } from "../standalone-party-combat.js";
-import { showPartyLootDrop, clearPartyLootDrops } from "../standalone-party-loot-feed.js";
 import { installPartyPickerTaps } from "../standalone-party-picker-taps.js";
 import { createSkillJewelCatalog } from "../standalone-skill-jewels.js";
 import { createStandaloneJeweler, MAX_CRAFT_COUNT } from "../standalone-jeweler.js";
@@ -78,7 +77,6 @@ import { FlowField } from "../standalone-flow-field.js";
 import { DARK_SET_CARDS, darkSetText } from "../standalone-glast-heim.js";
 import { createIdlePause } from "../standalone-idle-ticker.js";
 import { STANDALONE_CARD_IDS, createStandaloneCollectionStore, showStandaloneCollection, createStandaloneWikiSection } from "../standalone-content.js";
-import { mountBattleControls, mountMinimapToggle, pickSkillDeity, wantsAutoDeity, wantsAutoSell } from "../standalone-battle-controls.js";
 import { mountSkillToggles, skillToggleNote } from "../standalone-skill-toggle.js";
 installPartyPickerTaps();
 function gearSkillOptions(character) {
@@ -882,7 +880,7 @@ const xmasFestivalControls={
   lit:()=>xmasStockingLit,
   light:enabled=>{xmasStockingLit=!!enabled},
 };
-const ux=a=>a==="endless"?Th(a):d(zL[a]??a),hx=[1,2,4],yy=new Map;function iR(a){const e=yy.get(a);return e!==void 0?e:(yy.set(a,null),fetch(`assets/sprites/${a}.json`).then(t=>t.json()).then(t=>{const s=new Image;s.onload=()=>yy.set(a,{img:s,f:t.frames[0]}),s.src=`assets/sprites/${t.image}`}).catch(()=>{}),null)}const rR=28,op=[];class lR{constructor(e){w(this,"game");w(this,"canvas");w(this,"ctx");w(this,"img",new Image);w(this,"coords");w(this,"zoomIndex",0);w(this,"size",0);w(this,"lastCoords","");w(this,"lastArea","");w(this,"blink",0);this.game=e;const t=document.getElementById("minimap");t.dataset.map=e.map.name;this.toggle=mountMinimapToggle(t,e.endless,S);this.canvas=t.querySelector("canvas"),this.ctx=this.canvas.getContext("2d",{willReadFrequently:!0}),this.coords=document.getElementById("minimap-coords"),document.getElementById("minimap-name").textContent=ux(e.map.name),this.img.src=e.map.minimap??"",t.querySelector('[data-zoom="in"]').onclick=()=>this.setZoom(1),t.querySelector('[data-zoom="out"]').onclick=()=>this.setZoom(-1),t.classList.toggle("hidden",!e.map.minimap)}destroy(){this.toggle.destroy();for(const e of document.querySelectorAll("#minimap [data-zoom]"))e.onclick=null}setZoom(e){this.zoomIndex=Math.max(0,Math.min(hx.length-1,this.zoomIndex+e))}update(e){if(this.toggle.collapsed)return;const t=this.game,s=t.map,n=t.player,o=this.canvas.clientWidth,i=Math.min(2,window.devicePixelRatio||1),r=Math.round(o*i);r!==this.size&&(this.size=r,this.canvas.width=this.canvas.height=r);const l=n.x/dt*2,c=n.y/dt*2,u=t.mapAreas?.find(F=>l>=F.x0&&l<F.x1&&c>=F.y0&&c<F.y1)??s.minimapBounds,h=u?{x0:u.x0*dt/2,y0:u.y0*dt/2,x1:u.x1*dt/2,y1:u.y1*dt/2}:{x0:0,y0:0,x1:s.width*dt,y1:s.height*dt},m=u?.name?d(u.name):ux(s.name);m!==this.lastArea&&(this.lastArea=m,document.getElementById("minimap-name").textContent=m);const f=Math.floor(l-((u==null?void 0:u.x0)??0)),g=Math.floor(((u==null?void 0:u.y1)??s.height*2)-c),y=`(${f}, ${g})`;if(y!==this.lastCoords&&(this.lastCoords=y,this.coords.textContent=y),!this.img.complete||!this.img.naturalWidth)return;const p=this.ctx,b=this.size,v=s.width*dt,x=s.height*dt,k=hx[this.zoomIndex],M=h.x1-h.x0,E=h.y1-h.y0,$=(u?Math.max(M,E):Math.min(M,E))/k,C=$,L=(F,V,J,ne)=>V<=ne?F+(V-ne)/2:Math.max(F,Math.min(F+V-ne,J-ne/2)),T=L(h.x0,M,n.x,$),q=L(h.y0,E,n.y,C),minimap=s.minimapBounds;
+const ux=a=>a==="endless"?Th(a):d(zL[a]??a),hx=[1,2,4],yy=new Map;function iR(a){const e=yy.get(a);return e!==void 0?e:(yy.set(a,null),fetch(`assets/sprites/${a}.json`).then(t=>t.json()).then(t=>{const s=new Image;s.onload=()=>yy.set(a,{img:s,f:t.frames[0]}),s.src=`assets/sprites/${t.image}`}).catch(()=>{}),null)}const rR=28,op=[];class lR{constructor(e){w(this,"game");w(this,"canvas");w(this,"ctx");w(this,"img",new Image);w(this,"coords");w(this,"zoomIndex",0);w(this,"size",0);w(this,"lastCoords","");w(this,"lastArea","");w(this,"blink",0);this.game=e;const t=document.getElementById("minimap");t.dataset.map=e.map.name;this.toggle=battleShortcuts.mountMinimapToggle(t,e.endless,S);this.canvas=t.querySelector("canvas"),this.ctx=this.canvas.getContext("2d",{willReadFrequently:!0}),this.coords=document.getElementById("minimap-coords"),document.getElementById("minimap-name").textContent=ux(e.map.name),this.img.src=e.map.minimap??"",t.querySelector('[data-zoom="in"]').onclick=()=>this.setZoom(1),t.querySelector('[data-zoom="out"]').onclick=()=>this.setZoom(-1),t.classList.toggle("hidden",!e.map.minimap)}destroy(){this.toggle.destroy();for(const e of document.querySelectorAll("#minimap [data-zoom]"))e.onclick=null}setZoom(e){this.zoomIndex=Math.max(0,Math.min(hx.length-1,this.zoomIndex+e))}update(e){if(this.toggle.collapsed)return;const t=this.game,s=t.map,n=t.player,o=this.canvas.clientWidth,i=Math.min(2,window.devicePixelRatio||1),r=Math.round(o*i);r!==this.size&&(this.size=r,this.canvas.width=this.canvas.height=r);const l=n.x/dt*2,c=n.y/dt*2,u=t.mapAreas?.find(F=>l>=F.x0&&l<F.x1&&c>=F.y0&&c<F.y1)??s.minimapBounds,h=u?{x0:u.x0*dt/2,y0:u.y0*dt/2,x1:u.x1*dt/2,y1:u.y1*dt/2}:{x0:0,y0:0,x1:s.width*dt,y1:s.height*dt},m=u?.name?d(u.name):ux(s.name);m!==this.lastArea&&(this.lastArea=m,document.getElementById("minimap-name").textContent=m);const f=Math.floor(l-((u==null?void 0:u.x0)??0)),g=Math.floor(((u==null?void 0:u.y1)??s.height*2)-c),y=`(${f}, ${g})`;if(y!==this.lastCoords&&(this.lastCoords=y,this.coords.textContent=y),!this.img.complete||!this.img.naturalWidth)return;const p=this.ctx,b=this.size,v=s.width*dt,x=s.height*dt,k=hx[this.zoomIndex],M=h.x1-h.x0,E=h.y1-h.y0,$=(u?Math.max(M,E):Math.min(M,E))/k,C=$,L=(F,V,J,ne)=>V<=ne?F+(V-ne)/2:Math.max(F,Math.min(F+V-ne,J-ne/2)),T=L(h.x0,M,n.x,$),q=L(h.y0,E,n.y,C),minimap=s.minimapBounds;
     // A supplied room image spans just its GAT bounds. Project the same
     // viewport as the markers, even when the camera has extra scenery.
     const scale = Math.min(this.img.naturalWidth/v, this.img.naturalHeight/x);
@@ -1039,7 +1037,7 @@ void main() {
         <span class="bh-bonk">BONK!</span>${Y6}
       </div>
       <b class="bh-bottom">Type <q>Thank you MVP Gang</q> in the chat and you'll be blessed with good luck</b>
-    </div>`,Te("announce").before(c);let u=0;const h=()=>{H.play(qx[u++%qx.length],.6,2),u<X6&&(m=window.setTimeout(h,Px))};let m=window.setTimeout(h,Px*.3);window.setTimeout(()=>{window.clearTimeout(m),c.remove()},8800)}toast(e,t){var o;const s=Te("toasts"),n=document.createElement("div");for(n.className=t!==void 0&&t>=0?`toast q ${Ue[t].cls}`:"toast",n.textContent=e,s.appendChild(n);s.children.length>4;)(o=s.firstElementChild)==null||o.remove();setTimeout(()=>n.remove(),2700);return n}destroy(){clearPartyLootDrops();this.skillToggles();this.battleControls?.destroy();this.dps.destroy(),this.runStats.destroy(),window.removeEventListener("keydown",this.bankKey),Te("bank-btn").onclick=null,ve("bank-btn"),Te("finish-btn").onclick=null,ve("finish-btn"),this.reveals=[],this.revealing=!1,ve("drop-reveal"),ve("skill-tip"),ve("hud"),ve("boss-bar"),Q6(),this.minimap.destroy()}}function Q6(){for(const a of[Te("skillbar"),Te("lu-sockets"),Te("runitems"),Te("buffs")])a.onmouseover=a.onmouseleave=null;Te("buffs").onclick=null,Te("runitems").onclick=null}function jC(a,e){a.width=a.height=96;const t=a.getContext("2d");t.clearRect(0,0,a.width,a.height),t.imageSmoothingEnabled=!1;if(e.custom?.portrait){t.drawImage(e.custom.portrait,0,0,a.width,a.height);return}const s=2.2,n=RE(e,"idle",0,0,0).layers.find(l=>l.role==="head"),o=n&&n.sheet.frames[n.frame],i=o?n.x-o.ox+o.w/2:0,r=o?n.y-o.oy+o.h/2:-70;Ui(t,e,"idle",0,0,a.width/2-i*s,a.height*.44-r*s,s)}function nl(a,e){var t;if(nc(e)&&a.stats.infuse)return re.icons.get(VL[dm(a.stats)[0]])??"";if(bn(e)){const s=(t=a.loadout)==null?void 0:t.weapon;return s?Ee(s.itemId):re.icons.get(we[a.classDef.start].icon)??""}return re.icons.get(a.skillDef(e).icon)??""}function _x(a,e,t=""){const s=we[e],n=a.weapons.find(l=>l.id===e),o=(s.kind==="passive"?" passive":"")+t,i=n?'<div class="cd"></div><span class="cdt"></span>':"",r=n&&Hw(a,n)?`<span class="cap" title="${d("Área al tope")}">!</span>`:"";return`<div class="skill-slot${o}" data-skill="${e}"><img src="${nl(a,e)}">${i}<span class="lvl">${a.skillLevel(e)}</span>${r}</div>`}function Hw(a,e){return e.aspects().includes("area")&&e.up.area>=aj("area")-1e-9}function Z6(a){let e="";for(const t of a.weapons)Hw(a,t)&&(e+=t.id+",");return e}const go=a=>`${a<0?"−":"+"}${Math.round(Math.abs(a)*100)}%`,Cl=(a,e=2)=>Qe(a,e);function e4(a,e){const s=window.innerWidth,n=window.innerHeight;a.style.width="",a.style.zoom="";let o=Xi();const i=(y,p)=>{a.style.left=`${y/o}px`,a.style.top=`${p/o}px`};let{width:r,height:l}=a.getBoundingClientRect();const c=()=>Math.max(8,Math.min(s-r-8,e.left+e.width/2-r/2));if(e.top-l-10>=8)return i(c(),e.top-l-10);if(e.bottom+10+l<=n-8)return i(c(),e.bottom+10);const u=Math.min(r*2,s-16);if(u>r){if(a.style.width=`${u/o}px`,{width:r,height:l}=a.getBoundingClientRect(),e.top-l-10>=8)return i(c(),e.top-l-10);if(e.bottom+10+l<=n-8)return i(c(),e.bottom+10)}if(l>n-16){const y=(n-16)/l;o*=y,a.style.zoom=`${o}`,r*=y,l*=y}const h=s-e.right-10,m=e.left-10,f=h>=r+8||h>=m?Math.min(s-r-8,e.right+10):Math.max(8,e.left-10-r),g=Math.max(8,Math.min(n-l-8,e.top+e.height/2-l/2));i(Math.max(8,f),g)}function t4(a){const e=Te("skill-tip");let t=0;for(const s of[Te("skillbar"),Te("lu-sockets"),Te("runitems"),Te("buffs")])s.onmouseover=n=>{const o=n.target.closest("[data-skill], [data-item], [data-buff], [data-card-cooldown]");if(!o)return e.classList.add("hidden");const card = o.dataset.cardCooldown;
+    </div>`,Te("announce").before(c);let u=0;const h=()=>{H.play(qx[u++%qx.length],.6,2),u<X6&&(m=window.setTimeout(h,Px))};let m=window.setTimeout(h,Px*.3);window.setTimeout(()=>{window.clearTimeout(m),c.remove()},8800)}toast(e,t){var o;const s=Te("toasts"),n=document.createElement("div");for(n.className=t!==void 0&&t>=0?`toast q ${Ue[t].cls}`:"toast",n.textContent=e,s.appendChild(n);s.children.length>4;)(o=s.firstElementChild)==null||o.remove();setTimeout(()=>n.remove(),2700);return n}destroy(){lootFeed.clearPartyLootDrops();this.skillToggles();this.battleControls?.destroy();this.dps.destroy(),this.runStats.destroy(),window.removeEventListener("keydown",this.bankKey),Te("bank-btn").onclick=null,ve("bank-btn"),Te("finish-btn").onclick=null,ve("finish-btn"),this.reveals=[],this.revealing=!1,ve("drop-reveal"),ve("skill-tip"),ve("hud"),ve("boss-bar"),Q6(),this.minimap.destroy()}}function Q6(){for(const a of[Te("skillbar"),Te("lu-sockets"),Te("runitems"),Te("buffs")])a.onmouseover=a.onmouseleave=null;Te("buffs").onclick=null,Te("runitems").onclick=null}function jC(a,e){a.width=a.height=96;const t=a.getContext("2d");t.clearRect(0,0,a.width,a.height),t.imageSmoothingEnabled=!1;if(e.custom?.portrait){t.drawImage(e.custom.portrait,0,0,a.width,a.height);return}const s=2.2,n=RE(e,"idle",0,0,0).layers.find(l=>l.role==="head"),o=n&&n.sheet.frames[n.frame],i=o?n.x-o.ox+o.w/2:0,r=o?n.y-o.oy+o.h/2:-70;Ui(t,e,"idle",0,0,a.width/2-i*s,a.height*.44-r*s,s)}function nl(a,e){var t;if(nc(e)&&a.stats.infuse)return re.icons.get(VL[dm(a.stats)[0]])??"";if(bn(e)){const s=(t=a.loadout)==null?void 0:t.weapon;return s?Ee(s.itemId):re.icons.get(we[a.classDef.start].icon)??""}return re.icons.get(a.skillDef(e).icon)??""}function _x(a,e,t=""){const s=we[e],n=a.weapons.find(l=>l.id===e),o=(s.kind==="passive"?" passive":"")+t,i=n?'<div class="cd"></div><span class="cdt"></span>':"",r=n&&Hw(a,n)?`<span class="cap" title="${d("Área al tope")}">!</span>`:"";return`<div class="skill-slot${o}" data-skill="${e}"><img src="${nl(a,e)}">${i}<span class="lvl">${a.skillLevel(e)}</span>${r}</div>`}function Hw(a,e){return e.aspects().includes("area")&&e.up.area>=aj("area")-1e-9}function Z6(a){let e="";for(const t of a.weapons)Hw(a,t)&&(e+=t.id+",");return e}const go=a=>`${a<0?"−":"+"}${Math.round(Math.abs(a)*100)}%`,Cl=(a,e=2)=>Qe(a,e);function e4(a,e){const s=window.innerWidth,n=window.innerHeight;a.style.width="",a.style.zoom="";let o=Xi();const i=(y,p)=>{a.style.left=`${y/o}px`,a.style.top=`${p/o}px`};let{width:r,height:l}=a.getBoundingClientRect();const c=()=>Math.max(8,Math.min(s-r-8,e.left+e.width/2-r/2));if(e.top-l-10>=8)return i(c(),e.top-l-10);if(e.bottom+10+l<=n-8)return i(c(),e.bottom+10);const u=Math.min(r*2,s-16);if(u>r){if(a.style.width=`${u/o}px`,{width:r,height:l}=a.getBoundingClientRect(),e.top-l-10>=8)return i(c(),e.top-l-10);if(e.bottom+10+l<=n-8)return i(c(),e.bottom+10)}if(l>n-16){const y=(n-16)/l;o*=y,a.style.zoom=`${o}`,r*=y,l*=y}const h=s-e.right-10,m=e.left-10,f=h>=r+8||h>=m?Math.min(s-r-8,e.right+10):Math.max(8,e.left-10-r),g=Math.max(8,Math.min(n-l-8,e.top+e.height/2-l/2));i(Math.max(8,f),g)}function t4(a){const e=Te("skill-tip");let t=0;for(const s of[Te("skillbar"),Te("lu-sockets"),Te("runitems"),Te("buffs")])s.onmouseover=n=>{const o=n.target.closest("[data-skill], [data-item], [data-buff], [data-card-cooldown]");if(!o)return e.classList.add("hidden");const card = o.dataset.cardCooldown;
   const i=card ? cardHud.cardCooldownTip(o, Zt[card], jt(card)) : o.dataset.skill?o4(a,o.dataset.skill)+skillToggleNote(a,o.dataset.skill):o.dataset.item?n4(a,o.dataset.item):a4(a,o.dataset.buff);if(!i)return e.classList.add("hidden");e.innerHTML=i,e.classList.toggle("st-short",!card&&!o.dataset.skill),e.classList.remove("hidden"),e4(e,o.getBoundingClientRect())},s.onmouseleave=()=>e.classList.add("hidden");Te("runitems").onclick=s=>{s.target.closest("[data-pick-deity]")&&a.openSkillDeity()},Te("buffs").onclick=s=>{tt&&(Te("buffs").onmouseover(s),clearTimeout(t),t=window.setTimeout(()=>e.classList.add("hidden"),3e3))}}function PC(a,e){var t;
   if (e === "dark_lord_silence") return new URL("../assets/fxtex/tex_silence_mark.png",import.meta.url).href;
   return bn(e)?nl(a,e):Rs[e]?Li("deity",e,a):re.icons.get(((t=we[e])==null?void 0:t.icon)??e)??""}function a4(a,e){const t=a.activeBuffs().find(c=>c.key===e);if(!t)return"";const s=we[t.skill]??Rs[t.skill],n=`#${t.color.toString(16).padStart(6,"0")}`,o=Math.ceil(t.left),i=t.charges&&t.stacks>0,r=[t.skill==="dark_lord_silence"?"":d("Buff"),i?"":t.charges?d("quedan {n} cargas",{n:o}):d("quedan {n} s",{n:o}),t.stacks>1||i?d("×{n} acumulado",{n:t.stacks}):""],l=t.text.split(" · ").map(c=>`<li>${c}</li>`).join("");return`<div class="st-head"><img src="${PC(a,t.skill)}" style="border-color:${n}"><div><b>${t.skill==="dark_lord_silence"?d("Silencio de área"):(s==null?void 0:s.name)??t.skill}</b><small>${r.filter(Boolean).join(" · ")}</small></div></div><ul class="st-hist st-item">${l}</ul>`}function Li(a,e,t){var n;if(t&&bn(e))return nl(t,e);if((a==="deity"||a==="skill")&&!Rs[e])return re.icons.get(((n=we[e])==null?void 0:n.icon)??"")??"";const s=Rs[e];return s!=null&&s.img?`assets/${s.img}`:Ee((s==null?void 0:s.icon)??0)}function cf(a,e,t,s,n){if((e==="deity"||e==="skill")&&!Rs[t]){const i=a.weapons.find(r=>r.id===t);return i?so.deityTexts(i,s.length+(n===void 0?0:1)):[]}const o=Rs[t];return o?so.itemText(o,s,n).split(" · "):[]}const kd=/([+\-−]?)(\d+(?:[.,]\d+)?)(\s?%)?/g;function s4(a,e){const t=[...a.matchAll(kd)],s=[...e.matchAll(kd)];if(t.length!==s.length||a.replace(kd,"#")!==e.replace(kd,"#"))return e;let n=0;return e.replace(kd,o=>{const i=t[n++][0];return i===o?o:`${i} → ${o}`})}function n4(a,e){var o;const t=a.runItems.slots.get(e);if(!t)return"";const s=Rs[t.item]?((o=Hi.find(i=>i.id===e))==null?void 0:o.name)??e:d("Deity"),n=cf(a,e,t.item,t.vals).map(i=>`<li>${i}</li>`).join("");return`<div class="st-head"><img src="${Li(e,t.item,a)}"><div><b style="color:${ia(t.quality)}">${a.runItemName(e,t.item)} +${t.vals.length-1}</b><small>${d("{slot} · solo esta partida",{slot:s})}</small></div></div><ul class="st-hist st-item">${n}</ul>`}function o4(a,e){var G,O,A,_;const t=a.skillDef(e),s=t.type?d(Gu[t.type].label):"",n=bn(e)?`${d("Ataque básico")}${s?` · ${s}`:""}`:t.kind==="passive"?d("Pasiva"):s||d("Activa"),o=`<div class="st-head"><img src="${nl(a,e)}"><div><b>${t.name}${Gi(t.name)?` <span class="ro-orig">(${Gi(t.name)})</span>`:""}</b><small>${n} · ${d("Nv {n}",{n:a.skillLevel(e)})}</small></div></div>`,i=(G=t.tags)!=null&&G.length?`<div class="st-tags">${t.tags.map(V=>`<span>${d(NE[V])}</span>`).join("")}</div>`:"",r=a.weapons.find(V=>V.id===e);if(!r){const V=a.passives.get(e)??1,J=t.passive?DE(Ia(a.classDef),t.passive,0,V):"";return`${o}${i}<div class="st-desc">${t.desc(V)}</div>${J?`<div class="st-rows"><span>${d("En total")}</span><b>${J}</b></div>`:""}`}const l=a.stats,c=r.mod(a),u=a.skillMod(e),h=r.aspects(),m=[],f=((A=(O=r.cfg)==null?void 0:O.dmg)==null?void 0:A.call(O,r.level))??0,g=(1+c.dmg)*l.damageMult;f>0&&m.push(["Daño por golpe",`~${Math.round(f*g).toLocaleString(d("es-ES"))}`]),m.push(["Daño total",go(g-1)]);
@@ -4238,7 +4236,7 @@ dropPickup(e,t,s,n,o=0,i=-1,r="",l=!1){if(this.wbRun?.prizes===false&&HUNT_ITEMS
   break;
 }case"loot":{checkpointImportantRun(this);const worldLoot=!!BOSSES[e.src]&&!!this.script?.worldRun,n=Math.max(0,e.quality),o=worldLoot?WORLD_BOSS_LOOT_LEVEL:this.itemLevel(),i=worldLoot?WORLD_BOSS_LOOT_TIER:this.itemTier(),r=this.serverLoot,l=r?[]:Sh(n,i,e.ref,this.classDef.id);
   // 賣出 (auto sell): the gear stays in the run loot, marked, and is sold when the run is saved.
-  const autoSold=!r&&!t?.roll&&!t?.result&&!Du(e.ref)&&wantsAutoSell(this,n);
+  const autoSold=!r&&!t?.roll&&!t?.result&&!Du(e.ref)&&battleShortcuts.wantsAutoSell(this,n);
   if(Du(e.ref)||this.runLoot.push({id:e.ref,quality:n,affixes:l,ilvl:o,tier:i,...e.src?{src:e.src}:{},...r?{unid:!0}:{},...autoSold?{autoSold:!0}:{}}),s)break;H.play("bs_refinesuccess",.5),t?.sharedPartyLoot||(this.state="reveal"),this.events.onDrop({kind:"gear",id:e.ref,quality:n,affixes:l,tier:i,...r?{unid:!0}:{},...t,...autoSold?{autoSold:!0}:{}})}break;case"card":checkpointImportantRun(this);if(this.runCards.push(e.ref),s)break;H.play("bs_refinesuccess",.5),t?.sharedPartyLoot||(this.state="reveal"),this.events.onDrop({kind:"card",id:e.ref,quality:Math.max(0,e.quality),affixes:[],...t});break;case"egg":checkpointImportantRun(this);if(this.runEggs.push(e.ref),s)break;H.play("bs_refinesuccess",.5),t?.sharedPartyLoot||(this.state="reveal"),this.events.onDrop({kind:"egg",id:e.ref,quality:Math.max(0,e.quality),affixes:[],...t});break;default:this.gainExp(e.value)}}replicaPickups(e,t){const s=this.player,n=this.state==="playing"&&!s.dead&&this.zeny>=this.chestCost();for(const o of this.pickups){if(o.dead)continue;if(o.kind==="mystery"){this.fadeMystery(o,e);continue}const i=s.x-o.x,r=s.y-20-o.y,l=i*i+r*r;if(o.kind==="drop"){this.updateDrop(o,i,r,l,t,e);continue}if(o.kind==="ball"){if(!o.magnet&&l<t&&!s.dead&&(o.magnet=!0),o.magnet){const c=Math.sqrt(l)||1,u=Math.min(c,420*e);o.x+=i/c*u,o.y+=r/c*u,c-u<18&&(o.dead=!0,this.collect(o))}o.update(e),o.beam&&this.world3d.setBeam(o.beam,o.x,o.y);continue}if(o.kind==="chest"){if(!o.vacuum&&!o.magnet&&n&&l<t&&(o.vacuum=!0),o.vacuum&&this.chestToPlayer(o,i,r,l,e),l<1156&&this.state==="playing"&&!s.dead){const c=this.chestCost();this.zeny<c?this.chestMsgCd<=0&&(this.events.onLoot(d("Necesitas {have}/{cost} zeny para abrir el cofre",{have:this.zeny,cost:c})),this.chestMsgCd=2.5):(!o.magnet||this.time>=o.retryAt)&&(o.magnet=!0,o.retryAt=this.time+h7,this.coop.take(o))}}else if(l<t&&!o.magnet&&!s.dead&&(o.magnet=!0,this.coop.take(o),o.kind==="magnet"))for(const c of this.pickups)c.kind==="chest"&&!c.dead&&(c.vacuum=!0);if(o.magnet&&o.kind!=="chest"){const c=Math.sqrt(l)||1,u=Math.min(c,420*e);o.x+=i/c*u,o.y+=r/c*u,c-u<18&&(o.view.visible=!1)}o.update(e),o.beam&&this.world3d.setBeam(o.beam,o.x,o.y)}this.sweepPickups()}sweepPickups(){if(this.pickups.some(e=>e.dead)){for(const e of this.pickups)e.dead&&(e.beam&&this.world3d.removeBeam(e.beam),e.view.destroy());this.pickups=this.pickups.filter(e=>!e.dead)}}netPickup(e,t,s,n,o,i,r){if(this.pickups.some(c=>c.nid===e)||this.dropTaken.has(e))return;this.dropPickup(t,s,n,o,i,r,"",!0);const l=this.pickups[this.pickups.length-1];l.nid=e,l.value=o}netPickupGone(e){const t=this.pickups.find(s=>s.nid===e);t&&(t.dead=!0)}netTake(e,t){var s;if(!e.dead){if(e.kind==="chest"){if(this.state!=="playing"||this.zeny<this.chestCost())return;this.tryOpenChest(e);return}e.dead=!0,this.standaloneParty&&e.kind==="meat"?this.coop.shareLoot(e.kind,e.ref,e.quality,e.src,e.value):e.kind==="magnet"?this.vacuum(!1):e.kind==="meat"?t(e.kind,e.value,e.ref,e.quality):e.kind==="loot"||e.kind==="card"||e.kind==="egg"?(s=this.coop)==null||s.lootRoll(e.kind,e.ref,e.quality,e.src):this.collect(e)}}netBank(e,t,s,n=""){this.isStory&&(e==="loot"||e==="card"||e==="egg")||this.collect({kind:e,value:0,ref:t,quality:s,src:n},void 0,!0)}netGot(e,t,s,n,o,i=""){if(this.isStory&&(e==="loot"||e==="card"||e==="egg"))return;const r={kind:e,value:t,ref:s,quality:n,src:i};this.collect(r,o)}get bossesOut(){return this.nextBoss}netEcon(e,t,s,n,o,i,r){typeof i=="number"&&i>this.mobLoot&&(this.mobLoot=i),typeof r=="number"&&r>this.nextBoss&&(this.nextBoss=Math.min(r,this.script.bosses.length));const l=e-this.level;this.level=e,this.exp=t,this.expNext=s,this.zeny=n,this.chestsOpened=o,l>0?(this.pendingLevelUps+=l,this.leveledUp(l)):l<0&&this.pendingLevelUps>0&&(this.pendingLevelUps=Math.max(0,this.pendingLevelUps+l))}dropHostedWorld(){for(const e of this.enemies)!e.dead&&!e.removed&&this.vanishEnemy(e);for(const e of this.pickups)e.dead=!0}openPartyChest(e){if(this.banking){this.bankedChests.push(e),H.play("ef_coin",.5);return}if(this.state==="levelup"||this.state==="reveal"||this.state==="paused"){this.partyChests.push(e);return}const t=this.rollChest();!t.length||this.player.dead||(H.play("ef_coin",.5),this.state="levelup",this.events.onChest(t,e))}itemLevel(){return Ch(this.stageId)}itemTier(){return xn(this.stageId)}gainExp(e){this.exp+=e*(this.coop?this.coop.expMult(this.stats.expMult):this.stats.expMult);let t=0;for(;this.exp>=this.expNext;)this.exp-=this.expNext,this.level++,this.expNext=ay(this.level),this.pendingLevelUps++,t++;t&&this.leveledUp(t)}leveledUp(e){checkpointImportantRun(this);if(this.recomputeStats(),H.play("levelup",.6),this.player.dead||this.healPlayer(this.stats.maxHp*this.stats.levelUpHeal*e),this.angelWings(),!this.banking){if(this.coop||this.livePicks)return this.openLevelUp();this.levelUpQueued||(this.levelUpQueued=!0,this.schedule(u7,()=>{this.levelUpQueued=!1,!(this.player.dead||this.pendingLevelUps<=0)&&(this.state="levelup",this.events.onLevelUp(this.rollChoices()))}))}}openLevelUp(){this.player.dead||this.pendingLevelUps<=0||this.state==="levelup"||this.state==="over"||(this.state="levelup",this.events.onLevelUp(this.rollChoices()))}applyKillerMantisBleed(attacker) {
     const chance = this.stats.ext.killerMantisChance;
     if (!chance || !attacker || attacker.dead || attacker.removed || this.hp <= 0 || ge() >= chance) return;
@@ -11453,7 +11451,7 @@ function showBattleLootCard(drop, compact = false, sold = "") {
   const pet = compact && egg && B5[drop.id];
   const label = card ? d("Carta") : egg ? d("Huevo de pet")
     : `${d(info.name)}${drop.tier ? ` · Tier ${drop.tier}` : ""}`;
-  showPartyLootDrop({
+  lootFeed.showPartyLootDrop({
     name: pet ? d(Aa(pet)) : battleDropName(drop), label: sold ? `${sold} · ${label}` : label,
     image: art || Ee(drop.id), card: !!art, color: ia(quality), qualityClass: info.cls,
     special: compact && egg ? "egg" : compact && card && isMvpCard(drop.id) ? "mvp" : "",
@@ -11461,7 +11459,7 @@ function showBattleLootCard(drop, compact = false, sold = "") {
 }
 
 function mountStandaloneBattleShortcuts(game,hud) {
-  return mountBattleControls({
+  return battleShortcuts.mountBattleControls({
     game, enabled:isStandaloneGame() && !game.isSkillTest, text:S,
     getSpeed:()=>qc,
     setSpeed:speed=>{if(W===game&&!Ot&&!Ko)oW(speed)},
@@ -11470,7 +11468,7 @@ function mountStandaloneBattleShortcuts(game,hud) {
     checkpoint:()=>{if(W===game)Ts()},
     dropName:battleDropName,
     showCompactDrop:(drop,sold)=>showBattleLootCard(drop,true,sold),
-    clearCompactDrops:clearPartyLootDrops,
+    clearCompactDrops:lootFeed.clearPartyLootDrops,
     toast:(message,quality)=>hud.toast(message,quality),
     qualities:Ue,
   });
@@ -11611,10 +11609,10 @@ function expeditionProgressionEvents() {
     }), Ts();
   }, onSkillDeity: (T) => {
     const q = W;
-    if (wantsAutoDeity(q)) {
+    if (battleShortcuts.wantsAutoDeity(q)) {
       queueMicrotask(() => {
         if (W !== q || q.state !== "levelup" || !q.needsSkillDeity()) return;
-        const N = pickSkillDeity(q, q.skillDeitySkills());
+        const N = battleShortcuts.pickSkillDeity(q, q.skillDeitySkills());
         N && (q.chooseSkillDeity(N), q.state !== "levelup" && Ts());
       });
       return;
@@ -11623,7 +11621,7 @@ function expeditionProgressionEvents() {
     ml({ bar: [{ label: S("Auto Deity", "Auto deity", "自動神祇", "Deity auto", "神格自動"), title: S("Elige esta y las siguientes Deity sola, en la skill con más mejoras, sin parar la partida.", "Pick this and later deities on its own, on your most-upgraded skill, without pausing.", "自動選擇本次及之後的神祇（升級次數最多的技能），遊戲不會暫停。", "Escolhe esta e as próximas Deity sozinha, na skill mais melhorada, sem pausar.", "今回以降の神格を、最も強化したスキルに自動で付けます。ゲームは止まりません。"), run: () => {
       if (W !== q || !q.needsSkillDeity()) return;
       q.autoDeity = true, rf(), ve("skill-tip");
-      const N = pickSkillDeity(q, q.skillDeitySkills());
+      const N = battleShortcuts.pickSkillDeity(q, q.skillDeitySkills());
       N && q.chooseSkillDeity(N), Ts();
     } }], title: d("Elige tu Deity"), subtitle: d("Solo una: sube un rango cada {n} niveles", { n: Hu.every }), cards: T.map((N) => {
       const D = q.weapons.find((R) => R.id === N);
@@ -11872,9 +11870,15 @@ async function startTowerDefense(module, squad, back) {
 }
 
 // Load with battle assets, before any scene creates the HUD.
-let cardHud;
-async function loadCardHud() {
-  cardHud ??= await import("../standalone-card-cooldowns.js");
+let cardHud, battleShortcuts, lootFeed;
+async function loadBattleHud() {
+  if (!cardHud) {
+    [cardHud, battleShortcuts, lootFeed] = await Promise.all([
+      import("../standalone-card-cooldowns.js"),
+      import("../standalone-battle-controls.js"),
+      import("../standalone-party-loot-feed.js"),
+    ]);
+  }
   await cardHud.loadStyles();
 }
 
@@ -11909,7 +11913,7 @@ async function startPractice(characterId, config) {
     const sheets = eW(stage);
     if (loadout.pet) sheets.add(Wo(loadout.petLook ?? oo(loadout.pet)));
     const [parts] = await Promise.all([
-      Ta(Cn(hero), look, equip), re.loadMap(stage.map), re.loadBattle(), loadCardHud(),
+      Ta(Cn(hero), look, equip), re.loadMap(stage.map), re.loadBattle(), loadBattleHud(),
       requireSheets(re, [...sheets, "fx_angelwing", "fx_angelfeather"]),
     ]);
     const ignore = () => {};
@@ -12011,7 +12015,7 @@ async function launchModScene(characterId, back, {map, bgm, mood, areas, target,
     if (!startSkills) loadout.starts=[];
     if (loadout.pet) sheets.add(Wo(loadout.petLook ?? oo(loadout.pet)));
     const [parts]=await Promise.all([
-      Ta(Cn(hero), look, equip), re.loadMap(map), re.loadBattle(), loadCardHud(),
+      Ta(Cn(hero), look, equip), re.loadMap(map), re.loadBattle(), loadBattleHud(),
       requireSheets(re, [...sheets, "fx_angelwing", "fx_angelfeather", "fx_angel"]),
     ]);
     const ignore=() => {};
@@ -12107,7 +12111,7 @@ function launchGuildWar({session,build,create,quit,active,takeParty}) {
     const [parts,emperium]=await Promise.all([
       Ta(peco ? job+"_peco" : job,look,equip),
       re.loadSceneryModels(new URL("../assets/props/emperium/",import.meta.url)),
-      re.loadMap(stage.map),requireSheets(re,[...sheets]),re.loadBattle(), loadCardHud(),
+      re.loadMap(stage.map),requireSheets(re,[...sheets]),re.loadBattle(), loadBattleHud(),
     ]);
     if(closed||!active())return;
     const loadout=guildWarLoadout(hero,build);
@@ -13027,7 +13031,7 @@ async function Zi(...a){if(!X0){X0=!0;try{await YV(...a)}finally{X0=!1}}}let X0=
         showBiolabStory ? loadStoryParty() : null,
         showBiolabStory ? re.loadMap(GLAST_EPILOGUE_MAP) : null,
         s === "pyramid" ? import("../standalone-stage-state.js") : null,
-        re.loadBattle(), loadCardHud(),
+        re.loadBattle(), loadBattleHud(),
       ]);
       if (s === CLOCK_TOWER_ID) re.str("str_stonecurse");
       if (s === BIOLAB_ID) re.str("str_lightning");
