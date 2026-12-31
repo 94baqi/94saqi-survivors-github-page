@@ -51,7 +51,7 @@ window.__servicesTest={lobby:()=>ce,world:()=>W,
     ce.movePath=null;
   },
   middle(){const find=id=>ce.npcs.find(value=>value.id===id);return{x:(find('chronicle').x+find('captain').x)/2,y:find('stylist').y};},
-  near(id){const npc=ce.npcs.find(value=>value.id===id),middle=this.middle().x;ce.player.x=npc.x+Math.sign(middle-npc.x)*96;ce.player.y=npc.y+64;ce.movePath=null;},
+  near(id,dx=96,dy=64){const npc=ce.npcs.find(value=>value.id===id),middle=this.middle().x;ce.player.x=npc.x+Math.sign(middle-npc.x)*dx;ce.player.y=npc.y+dy;ce.movePath=null;},
   npcs:()=>ce.npcs.map(npc=>({id:npc.id,x:npc.x,y:npc.y,label:npc.label.textContent}))
 };`;
 // The overlay each NPC opens and the control that closes it again.
@@ -252,7 +252,9 @@ try{
   await page.setViewportSize({width:1280,height:900});
   await page.locator('[data-town-service]').first().waitFor();
   const kafraAlert=page.locator('[data-town-service="presets"] .npc-alert');
+  const smithAlert=page.locator('[data-town-service="smith"] .npc-alert');
   await kafraAlert.locator('.emote-loop > span').waitFor();
+  await smithAlert.locator('.emote-loop > span').waitFor();
   // No talk prompt at either corner of the arrival spread.
   for(const [name,fx,fy]of [['north-west',-0.5,-0.5],['south-east',0.5,0.5]]){
     await page.evaluate(([fx,fy])=>window.__servicesTest.arrive(fx,fy),[fx,fy]);await page.waitForTimeout(400);
@@ -349,7 +351,11 @@ try{
       assert.equal(await page.locator('#ps-list [data-save]').count(),5);
     }
     if(id==='armory')assert.ok((await page.locator('#npc-dialog .ro-title').textContent()).length>0);
-    if(id==='smith')await verifySmith(page);
+    if(id==='smith'){
+      assert.equal(await smithAlert.count(),0,'talking to the smith clears the skill reroll notice');
+      assert.equal(await kafraAlert.count(),1,'the warehouse notice is independent');
+      await verifySmith(page);
+    }
     await page.screenshot({path:fileURLToPath(new URL(`panel-${id}.png`,results)),animations:'disabled'});
     await page.locator(close).click();await page.locator(panel).waitFor({state:'hidden'});
     if(id==='card-gacha')await page.locator('#lobby-prompt').filter({hasText:'卡片轉蛋機'}).waitFor();
@@ -411,7 +417,8 @@ try{
     await page.locator('#btn-restart').click();
     await page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:60000});await page.locator('#loading').waitFor({state:'hidden'});
     await page.locator(`[data-town-service="${id}"]`).waitFor();report[`${id}Return`]=true;
-    assert.equal(await kafraAlert.count(),0,'returning from battle keeps the notice dismissed');
+    assert.equal(await kafraAlert.count(),0,'returning from battle keeps the warehouse notice dismissed');
+    assert.equal(await smithAlert.count(),0,'returning from battle keeps the reroll notice dismissed');
   }
   // Returning from a battle preserves mail status. Check the next delivery
   // on this same visit without a game reload or a live mail server.
@@ -450,13 +457,17 @@ try{
   await page.locator('#btn-play').click();
   await page.waitForFunction(()=>window.__servicesTest.lobby()?.map.name==='prontera_plaza');
   assert.equal(await page.evaluate(()=>window.__servicesTest.npcs().some(npc=>npc.id==='postman')),false,'the postman left the fountain plaza');
-  const plazaAlert=()=>page.evaluate(()=>window.__servicesTest.lobby().npcs.find(npc=>npc.id==='presets').label.querySelectorAll('.npc-alert').length);
-  assert.equal(await plazaAlert(),0,'the fountain plaza shares the south gate dismissal');
+  const plazaAlert=id=>page.evaluate(id=>window.__servicesTest.lobby().npcs.find(npc=>npc.id===id).label.querySelectorAll('.npc-alert').length,id);
+  assert.equal(await plazaAlert('presets'),0,'both plazas share warehouse dismissal');
+  assert.equal(await plazaAlert('smith'),0,'both plazas share reroll dismissal');
 
-  // Simulate a first visit through the fountain plaza, keeping the saved slots.
-  const seenKey='ro-survivors.preset-kafra-seen.v1';
-  assert.equal(await page.evaluate(key=>localStorage.getItem(key),seenKey),'1');
-  await page.evaluate(key=>localStorage.removeItem(key),seenKey);
+  // Returning players who saw the original presets notice still get both new notices.
+  const keys=['ro-survivors.kafra-warehouse-seen.v1','ro-survivors.smith-reroll-seen.v1'];
+  assert.deepEqual(await page.evaluate(keys=>keys.map(key=>localStorage.getItem(key)),keys),['1','1']);
+  await page.evaluate(keys=>{
+    localStorage.setItem('ro-survivors.preset-kafra-seen.v1','1');
+    for(const key of keys)localStorage.removeItem(key);
+  },keys);
   await page.reload();
   await page.locator('#sp-play').click({timeout:120000});
   await page.locator('#btn-play').click();
@@ -467,9 +478,17 @@ try{
   await page.waitForFunction(()=>window.__servicesTest.lobby().near?.id==='presets');
   await page.locator('#lobby-prompt').click();
   await page.locator('#presets:not(.hidden)').waitFor();
-  assert.equal(await plazaAlert(),0,'talking in the fountain plaza clears its alert');
+  assert.equal(await plazaAlert('presets'),0,'talking in the fountain plaza clears the warehouse notice');
+  assert.equal(await plazaAlert('smith'),1,'the smith notice is still pending');
   await page.locator('#ps-close').click();
-  assert.equal(await plazaAlert(),0,'closing the panel keeps the notice dismissed');
+  assert.equal(await plazaAlert('presets'),0,'closing the panel keeps the notice dismissed');
+  // The jeweler is directly below the smith in the fountain plaza.
+  await page.evaluate(()=>window.__servicesTest.near('smith',48,0));
+  await page.waitForFunction(()=>window.__servicesTest.lobby().near?.id==='smith');
+  await page.locator('#lobby-prompt').click();
+  await page.locator('#smith:not(.hidden)').waitFor();
+  assert.equal(await plazaAlert('smith'),0,'talking in the fountain plaza clears the reroll notice');
+  await page.locator('#smith-close').click();
   await page.context().close();
   assert.deepEqual(report.errors,[]);report.ok=true;
 }catch(error){report.ok=false;report.error=error.stack;console.error(error);for(const [index,context]of (browser?.contexts()??[]).entries())for(const page of context.pages())await page.screenshot({path:fileURLToPath(new URL(`failure-${index}.png`,results))}).catch(()=>{});process.exitCode=1;}

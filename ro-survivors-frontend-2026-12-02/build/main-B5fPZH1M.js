@@ -10123,11 +10123,32 @@ async function offerStandalonePartyRejoin(characterId, plaza) {
     } },
   ]);
 }
-// Both plazas share this one-time notice, independent of saved preset slots.
 window.addEventListener("ro-cloud-play-blocked", () => document.getElementById("kafra-warehouse")?.close());
-const PRESET_KAFRA_SEEN = "ro-survivors.preset-kafra-seen.v1";
-let presetKafraSeen = false;
-try { presetKafraSeen = localStorage.getItem(PRESET_KAFRA_SEEN) === "1"; } catch {}
+// Each feature has one notice across both plazas. Resolve the save slot at
+// interaction time so switching accounts doesn't dismiss another player's alert.
+function serviceNotice(id, featureKey, legacyKey) {
+  const seen = new Set();
+  const keyForPlayer = () => isStandaloneGame() ? saveKey(featureKey) : legacyKey;
+  return {
+    pending() {
+      const key = keyForPlayer();
+      if (!key || seen.has(key)) return false;
+      try { return localStorage.getItem(key) !== "1"; } catch { return true; }
+    },
+    dismiss() {
+      const key = keyForPlayer();
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      ce?.setNpcAlert(id, false);
+      try { localStorage.setItem(key, "1"); } catch {}
+    },
+  };
+}
+const warehouseNotice = serviceNotice("presets", "ro-survivors.kafra-warehouse-seen.v1", "ro-survivors.preset-kafra-seen.v1");
+const rerollNotice = serviceNotice("smith", "ro-survivors.smith-reroll-seen.v1");
+// The Festival Host's list, and the opening of each festival with its own NPC.
+const festivalNotices = new Map([["festival", serviceNotice("festival", "ro-survivors.festival-list-seen.v1")],
+  ...FESTIVALS.map(({ stage, npc }) => [npc.id, serviceNotice(npc.id, `ro-survivors.festival-${stage}-seen.v1`)])]);
 function kafraServiceName() {
   return isStandaloneGame()
     ? S("Kafra · Almacén y presets","Kafra · Warehouse & Presets","卡普拉・倉庫與預設組合","Kafra · Armazém e Presets","カプラ・倉庫とプリセット")
@@ -10135,22 +10156,11 @@ function kafraServiceName() {
 }
 function talkToPresetKafra(characterId) {
   k9(characterId, () => void tc(characterId));
-  presetKafraSeen = true;
-  ce?.setNpcAlert("presets", false);
-  try { localStorage.setItem(PRESET_KAFRA_SEEN, "1"); } catch {}
+  warehouseNotice.dismiss();
 }
-// An exclamation mark over an NPC that has something new, until the player talks to it.
-// Raise the number to show it again: here for the host, in npc.news for a festival's own NPC.
-const NPC_NEWS_KEY = "ro-survivors.npc-news.v1";
-const NPC_NEWS = { festival: 1, ...Object.fromEntries(FESTIVALS.map(({ npc }) => [npc.id, npc.news ?? 0])) };
-let npcNewsRead = {};
-try { npcNewsRead = JSON.parse(localStorage.getItem(NPC_NEWS_KEY)) ?? {}; } catch {}
-function npcHasNews(id) { return (NPC_NEWS[id] ?? 0) > (npcNewsRead[id] ?? 0); }
-function readNpcNews(id) {
-  if (!npcHasNews(id)) return;
-  npcNewsRead[id] = NPC_NEWS[id];
-  ce?.setNpcAlert(id, false);
-  try { localStorage.setItem(NPC_NEWS_KEY, JSON.stringify(npcNewsRead)); } catch {}
+function talkToSmith(characterId) {
+  WU(characterId, () => void tc(characterId));
+  rerollNotice.dismiss();
 }
 // South Gate services reuse the original panels. standalone-town-services.js places them.
 const SOUTH_GATE_SERVICE_SHEETS = ["npc_vendor","npc_weapons","npc_smith","npc_jeweler","npc_minister","npc_petkeeper","npc_vending","npc_kafra","npc_stylist","npc_librarian","npc_postman","npc_lantern_girl",...FESTIVAL_SHEETS];
@@ -10160,19 +10170,19 @@ function southGateServices(gacha, characterId, onBack, specialDungeonParts, post
   return [
     { id:"vendor", sheet:"npc_vendor", name:d("Vendedor de minerales"), action:d("Hablar con el vendedor"), open:() => KU(() => {}, characterId) },
     { id:"armory", sheet:"npc_weapons", name:d(YA), action:d("Hablar con el armero"), open:() => VU(characterId) },
-    { id:"smith", sheet:"npc_smith", name:d("Herrero Hollgrehenn"), action:d("Hablar con el herrero"), open:() => WU(characterId, refresh) },
+    { id:"smith", sheet:"npc_smith", name:d("Herrero Hollgrehenn"), action:d("Hablar con el herrero"), alert:rerollNotice.pending, open:() => talkToSmith(characterId) },
     { id:"jeweler", sheet:"npc_jeweler", name:d(XU), action:d("Hablar con el joyero"), open:() => QU(characterId, refresh) },
     { id:"chronicle", sheet:"npc_minister", name:d("Cronista de hazañas"), action:d("Hablar con el cronista"), alert:() => AI().length > 0,
       open:() => RG(() => ce?.setNpcAlert("chronicle", false)) },
     { id:"petkeeper", sheet:"npc_petkeeper", name:d("Cuidadora de pets"), action:d("Hablar con la cuidadora"), open:() => f9(refresh) },
     gacha,
-    { id:"presets", sheet:"npc_kafra", name:kafraServiceName(), action:d("Hablar con la Kafra"), alert:() => !presetKafraSeen, open:() => talkToPresetKafra(characterId) },
+    { id:"presets", sheet:"npc_kafra", name:kafraServiceName(), action:d("Hablar con la Kafra"), alert:warehouseNotice.pending, open:() => talkToPresetKafra(characterId) },
     { id:"stylist", sheet:"npc_stylist", name:d("Estilista"), action:d("Hablar con el estilista"), open:() => b9(characterId, refresh) },
     { id:"librarian", sheet:"npc_librarian", name:d("Bibliotecario"), action:d("Hablar con el bibliotecario"), open:() => i3() },
     ...(postman ? [postman] : []),
-    { id:"festival", sheet:"npc_lantern_girl", name:d("Anfitriona del Festival"), action:d("Hablar con la anfitriona"), alert:() => npcHasNews("festival"),
+    { id:"festival", sheet:"npc_lantern_girl", name:d("Anfitriona del Festival"), action:d("Hablar con la anfitriona"), alert:festivalNotices.get("festival").pending,
       open:({ solo }) => openFestivalHost(characterId, stage => solo(d("Anfitriona del Festival"), guard => launchSouthGateStage(characterId, onBack, guard, stage, d("Anfitriona del Festival")))) },
-    ...FESTIVALS.map(festival => ({ id:festival.npc.id, sheet:festival.npc.sprite, name:d(festival.npc.name), action:d(festival.npc.talk), alert:() => npcHasNews(festival.npc.id),
+    ...FESTIVALS.map(festival => ({ id:festival.npc.id, sheet:festival.npc.sprite, name:d(festival.npc.name), action:d(festival.npc.talk), alert:festivalNotices.get(festival.npc.id).pending,
       open:({ solo }) => openFestivalNpc(festival, stage => solo(d(festival.npc.name), guard => launchSouthGateStage(characterId, onBack, guard, stage, d(festival.npc.name)))) })),
     { id:"event", avatar:{ classDef:_e(tV), parts:specialDungeonParts }, name:specialDungeonNpcName(), action:d("Hablar con {name}",{name:specialDungeonNpcName()}),
       open:({ solo, getParty }) => openSpecialDungeons(characterId, (_, stage = Ou) => solo(specialDungeonNpcName(), guard => launchSouthGateStage(characterId, onBack, guard, stage, specialDungeonNpcName())), getParty) },
@@ -11289,7 +11299,7 @@ function RV(a){if(towerDefense)return towerDefense.escape();if(gi("npc-dialog"))
       }
     }
   }
-  Gt.hide(),Ws();const i=ce=new mU(n,Oc(e),o,e.name,Es);setupTownAuras(i,e,townGuildGear(e));ce.setPet(Zn(e)&&oo(Zn(e)));const r=ce.world3d.whenReady();r.then(()=>{if(ce===i){ve("loading");mountTownExtensions(Hf,a)}}),e.dev||r.then(()=>ce===i&&i.goOnline(e.name,i.look,WA(e))),e.dev||(Dv=window.setInterval(()=>{if(ce!==i||XB()<CV)return;Ws(),WB(),Yc(),playEntryMusic(),Gt.welcome(),qe(d("Ausente"),`<p>${d("Has estado 5 minutos sin moverte y has salido del juego. Pulsa Jugar para volver; si el servidor está lleno, entrarás por la cola.")}</p>`,[{label:d("Aceptar"),primary:!0}]);const l=document.getElementById("npc-dialog");l.classList.add("over-splash"),od().then(()=>l.classList.remove("over-splash"))},TV)),Fv=!1,ce.ipLimitHook=l=>{if(ce!==i)return;Ws(),Yc(),playEntryMusic(),Gt.welcome();const c=l.startsWith("wait:");(l==="max"||c)&&qe(d("Otra cuenta de tu red"),c?`<p>${d("Otra cuenta de tu misma red (la misma conexión a internet) ha entrado hace poco. Para evitar granjas de cuentas, entre una cuenta y la siguiente tienen que pasar {m} minutos.",{m:10})}</p>`:`<p>${d("Desde tu misma red (la misma conexión a internet) ya hay {n} cuentas jugando, el máximo a la vez.",{n:3})}</p><p><b>${d("Entrarás solo cuando una de ellas lleve {m} minutos fuera del juego.",{m:5})}</b></p>`,[{label:d("Aceptar"),primary:!0}]),Ov(jc)},ce.partyHooks={describe:l=>GV(a,l),start:l=>UV(a,l),blocked:l=>L3(a,l),view:l=>KV(a,l)},pc=a,document.body.classList.add("in-lobby"),ce.addNpc("vendor","npc_vendor",d("Vendedor de minerales"),d("Hablar con el vendedor"),475,584,3,()=>KU(()=>{},a)),ce.addNpc("armory","npc_weapons",d(YA),d("Hablar con el armero"),362,720,3,()=>VU(a)),ce.addNpc("smith","npc_smith",d("Herrero Hollgrehenn"),d("Hablar con el herrero"),652,408,3,()=>WU(a,()=>void tc(a))),ce.addNpc("jeweler","npc_jeweler",d(XU),d("Hablar con el joyero"),560,496,3,()=>QU(a,()=>void tc(a))),ce.addNpc("captain","npc_knight",d("Capitán de expediciones"),d("Hablar con el capitán"),141,378,0,()=>OV(a)),ce.setNpcAlert("captain",$G(e)),ce.addNpc("chronicle","npc_minister",d("Cronista de hazañas"),d("Hablar con el cronista"),-153,384,6,()=>RG(()=>ce==null?void 0:ce.setNpcAlert("chronicle",!1))),ce.setNpcAlert("chronicle",AI().length>0),ce.addNpc("petkeeper","npc_petkeeper",d("Cuidadora de pets"),d("Hablar con la cuidadora"),-250,352,6,()=>f9(()=>void tc(a))),ce.addNpc("festival","npc_lantern_girl",d("Anfitriona del Festival"),d("Hablar con la anfitriona"),377,135,0,()=>openFestivalHost(a,stage=>festivalTrip(a,stage),e.dev?null:isStandaloneGame()?localFestivalControls:{info:cT,roll:(l,c)=>$B(l,a,c),craft:EB,lit:dT,light:uT})),ce.setNpcAlert("festival",npcHasNews("festival")),FESTIVALS.forEach(festival=>{const{npc}=festival;ce.addNpc(npc.id,npc.sprite,d(npc.name),d(npc.talk),npc.x,npc.y,npc.dir,()=>openFestivalNpc(festival,stage=>festivalTrip(a,stage))),ce.setNpcAlert(npc.id,npcHasNews(npc.id))}),e.dev||(ce.addNpc("presets","npc_kafra",kafraServiceName(),d("Hablar con la Kafra"),-362,720,5,()=>talkToPresetKafra(a)),ce.setNpcAlert("presets",!presetKafraSeen)),ce.addNpc("stylist","npc_stylist",d("Estilista"),d("Hablar con el estilista"),-475,584,5,()=>b9(a,()=>void tc(a))),ce.addNpc("librarian","npc_librarian",d("Bibliotecario"),d("Hablar con el bibliotecario"),-211,910,0,()=>i3());ce.addNpc("tower","npc_tower",d("Guardián de la Torre"),d("Hablar con el guardián"),-652,408,7,()=>m9(a,(l,c)=>{const u=st(a);u&&(Ws(),Zi(u,void 0,{...An},"endless",null,1,null,l??null,c??null))}));{const l=ce;Ta(eV,aV,sV).then(c=>{ce===l&&l.addAvatarNpc("event",_e(tV),c,specialDungeonNpcName(),d("Hablar con {name}",{name:specialDungeonNpcName()}),259,257,0,()=>zV(a))}).catch(()=>{})}document.getElementById("lobby-char").onclick=()=>A3(a),Ah(a)&&j3(e,null),document.getElementById("lobby-switch").onclick=()=>{Ws(),jc()};
+  Gt.hide(),Ws();const i=ce=new mU(n,Oc(e),o,e.name,Es);setupTownAuras(i,e,townGuildGear(e));ce.setPet(Zn(e)&&oo(Zn(e)));const r=ce.world3d.whenReady();r.then(()=>{if(ce===i){ve("loading");mountTownExtensions(Hf,a)}}),e.dev||r.then(()=>ce===i&&i.goOnline(e.name,i.look,WA(e))),e.dev||(Dv=window.setInterval(()=>{if(ce!==i||XB()<CV)return;Ws(),WB(),Yc(),playEntryMusic(),Gt.welcome(),qe(d("Ausente"),`<p>${d("Has estado 5 minutos sin moverte y has salido del juego. Pulsa Jugar para volver; si el servidor está lleno, entrarás por la cola.")}</p>`,[{label:d("Aceptar"),primary:!0}]);const l=document.getElementById("npc-dialog");l.classList.add("over-splash"),od().then(()=>l.classList.remove("over-splash"))},TV)),Fv=!1,ce.ipLimitHook=l=>{if(ce!==i)return;Ws(),Yc(),playEntryMusic(),Gt.welcome();const c=l.startsWith("wait:");(l==="max"||c)&&qe(d("Otra cuenta de tu red"),c?`<p>${d("Otra cuenta de tu misma red (la misma conexión a internet) ha entrado hace poco. Para evitar granjas de cuentas, entre una cuenta y la siguiente tienen que pasar {m} minutos.",{m:10})}</p>`:`<p>${d("Desde tu misma red (la misma conexión a internet) ya hay {n} cuentas jugando, el máximo a la vez.",{n:3})}</p><p><b>${d("Entrarás solo cuando una de ellas lleve {m} minutos fuera del juego.",{m:5})}</b></p>`,[{label:d("Aceptar"),primary:!0}]),Ov(jc)},ce.partyHooks={describe:l=>GV(a,l),start:l=>UV(a,l),blocked:l=>L3(a,l),view:l=>KV(a,l)},pc=a,document.body.classList.add("in-lobby"),ce.addNpc("vendor","npc_vendor",d("Vendedor de minerales"),d("Hablar con el vendedor"),475,584,3,()=>KU(()=>{},a)),ce.addNpc("armory","npc_weapons",d(YA),d("Hablar con el armero"),362,720,3,()=>VU(a)),ce.addNpc("smith","npc_smith",d("Herrero Hollgrehenn"),d("Hablar con el herrero"),652,408,3,()=>talkToSmith(a)),ce.setNpcAlert("smith",rerollNotice.pending()),ce.addNpc("jeweler","npc_jeweler",d(XU),d("Hablar con el joyero"),560,496,3,()=>QU(a,()=>void tc(a))),ce.addNpc("captain","npc_knight",d("Capitán de expediciones"),d("Hablar con el capitán"),141,378,0,()=>OV(a)),ce.setNpcAlert("captain",$G(e)),ce.addNpc("chronicle","npc_minister",d("Cronista de hazañas"),d("Hablar con el cronista"),-153,384,6,()=>RG(()=>ce==null?void 0:ce.setNpcAlert("chronicle",!1))),ce.setNpcAlert("chronicle",AI().length>0),ce.addNpc("petkeeper","npc_petkeeper",d("Cuidadora de pets"),d("Hablar con la cuidadora"),-250,352,6,()=>f9(()=>void tc(a))),ce.addNpc("festival","npc_lantern_girl",d("Anfitriona del Festival"),d("Hablar con la anfitriona"),377,135,0,()=>openFestivalHost(a,stage=>festivalTrip(a,stage),e.dev?null:isStandaloneGame()?localFestivalControls:{info:cT,roll:(l,c)=>$B(l,a,c),craft:EB,lit:dT,light:uT})),ce.setNpcAlert("festival",festivalNotices.get("festival").pending()),FESTIVALS.forEach(festival=>{const{npc}=festival;ce.addNpc(npc.id,npc.sprite,d(npc.name),d(npc.talk),npc.x,npc.y,npc.dir,()=>openFestivalNpc(festival,stage=>festivalTrip(a,stage))),ce.setNpcAlert(npc.id,festivalNotices.get(npc.id).pending())}),e.dev||(ce.addNpc("presets","npc_kafra",kafraServiceName(),d("Hablar con la Kafra"),-362,720,5,()=>talkToPresetKafra(a)),ce.setNpcAlert("presets",warehouseNotice.pending())),ce.addNpc("stylist","npc_stylist",d("Estilista"),d("Hablar con el estilista"),-475,584,5,()=>b9(a,()=>void tc(a))),ce.addNpc("librarian","npc_librarian",d("Bibliotecario"),d("Hablar con el bibliotecario"),-211,910,0,()=>i3());ce.addNpc("tower","npc_tower",d("Guardián de la Torre"),d("Hablar con el guardián"),-652,408,7,()=>m9(a,(l,c)=>{const u=st(a);u&&(Ws(),Zi(u,void 0,{...An},"endless",null,1,null,l??null,c??null))}));{const l=ce;Ta(eV,aV,sV).then(c=>{ce===l&&l.addAvatarNpc("event",_e(tV),c,specialDungeonNpcName(),d("Hablar con {name}",{name:specialDungeonNpcName()}),259,257,0,()=>zV(a))}).catch(()=>{})}document.getElementById("lobby-char").onclick=()=>A3(a),Ah(a)&&j3(e,null),document.getElementById("lobby-switch").onclick=()=>{Ws(),jc()};
   if (isStandaloneGame()) ce.addNpc("skilltest", "npc_librarian", uiText("技能測試場"), uiText("與技能測試場交談"), 320, 440, 3, () => offerPractice(a));
   gacha?.mount(ce);
   const townEntry = document.getElementById("lobby-town");
@@ -11387,7 +11397,7 @@ const festivalHostStages = new Map([["louyang", Xl], [XMAS_STAGE, XMAS_BALL_IDS]
 function openFestivalHost(characterId, depart, lanternControls = localFestivalControls) {
   const character = st(characterId);
   if (!character) return;
-  readNpcNews("festival");
+  festivalNotices.get("festival").dismiss();
   const remember = stage => rememberPickerChoice(character, "lastFestivalStage", stage);
   EG(character, stage => { remember(stage); depart(stage); }, {
     festivals: festivalHostStages, title: d("Anfitriona del Festival"), canSkip: () => false,
@@ -11399,7 +11409,7 @@ function openFestivalHost(characterId, depart, lanternControls = localFestivalCo
   });
 }
 function openFestivalNpc({ stage, npc, panel }, depart) {
-  readNpcNews(npc.id);
+  festivalNotices.get(npc.id).dismiss();
   x9(isStandaloneGame() ? festivalPanels.get(stage) : null, () => depart(stage), "gacha", panel);
 }
 function festivalTrip(a,stage){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,stage);K1(e,stage)}}function specialDungeonNpcName(){return isStandaloneGame()?S("Mazmorra especial","Special Dungeon","特殊副本","Masmorra especial","特殊ダンジョン"):aE}

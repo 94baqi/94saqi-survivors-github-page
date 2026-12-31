@@ -346,6 +346,6 @@ test("the Festival Host lists the Lantern and Snow Festivals; Santa's NPC is gon
   assert.deepEqual(provenance.npcs, []);
   for (const text of ["Gacha y colección", "Gacha y colección / Partir"]) for (const lang of ["en", "zh-TW", "pt-BR", "ja"]) assert.ok(XMAS_TEXTS[text][lang], `${text} ${lang}`);
   // Something new shows an exclamation mark in both squares until the player talks to the NPC.
-  assert.ok(main.includes('ce.setNpcAlert("festival",npcHasNews("festival"))') && main.includes('ce.setNpcAlert(npc.id,npcHasNews(npc.id))'));
-  assert.ok(main.includes('alert:() => npcHasNews("festival")') && main.includes('alert:() => npcHasNews(festival.npc.id)'));
+  assert.ok(main.includes('ce.setNpcAlert("festival",festivalNotices.get("festival").pending())') && main.includes('ce.setNpcAlert(npc.id,festivalNotices.get(npc.id).pending())'));
+  assert.ok(main.includes('alert:festivalNotices.get("festival").pending') && main.includes('alert:festivalNotices.get(festival.npc.id).pending'));
 });
