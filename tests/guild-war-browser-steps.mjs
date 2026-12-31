@@ -419,6 +419,27 @@ async function verifyProgression(a,b,war){
   }
   console.log("Expedition upgrade, paid treasure, simultaneous XP and skill deity passed.");
 
+  // The network goes silent. Neither side is told, so the page has to notice
+  // the missing frames, and the server still holds the old connection.
+  // The first pass request gets no answer either, and must not block the next.
+  let stuck=0;
+  await b.route("**/rpc/ro_guild_war_pass",route=>stuck++?route.fallback():undefined);
+  const [silentAt,self]=await b.evaluate(()=>{
+    const ws=window.__warConnection;
+    ws.onmessage=ws.onclose=null;
+    ws.send=ws.close=()=>{};
+    return [performance.now(),window.__warGame().guildWar.me];
+  });
+  await b.waitForFunction(()=>window.__warGame()?.guildWar.waiting,null,{timeout:12000});
+  const noticed=await b.evaluate(from=>performance.now()-from,silentAt);
+  assert.ok(noticed>=4500,"a short gap must not interrupt the fight: "+noticed);
+  await b.waitForFunction(()=>window.__warGame()?.guildWar.waiting===false,null,{timeout:25000});
+  assert.ok(stuck>=2,"the stuck pass request was given up");
+  await b.unroute("**/rpc/ro_guild_war_pass");
+  assert.equal(await b.evaluate(()=>window.__warGame().guildWar.me),self);
+  assert.equal(war.arena.tick().entities.filter(q=>q[0]===self).length,1);
+  console.log("A silent connection was noticed after "+Math.round(noticed)+" ms and resumed on its own.");
+
   const progress=()=>b.evaluate(()=>{
     const g=window.__warGame();
     return [g.level,g.exp,g.zeny,g.stats.maxHp,g.slots.map(id=>g.skillLevel(id)),[...g.runItems.slots]];
