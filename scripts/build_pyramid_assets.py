@@ -447,6 +447,11 @@ def build_map(client, target, name="moc_pryd06", map_id="pyramid", *, crop=None,
         minimap = client.image(minimap_source,transparent=True)
         if reshape:
             minimap = reshape.minimap(minimap, mask)
+            bounds = getattr(reshape, "minimap_bounds", None)
+            if bounds:
+                # The minimap shows only this part of the map.
+                minimap_info["minimapBounds"] = dict(zip(("x0", "y0", "x1", "y1"),
+                                                         (v-offset for v, offset in zip(bounds, (left*2, top*2)*2))))
         elif crop:
             minimap = crop.minimap(minimap, mask, gw, gh)
         save_png(minimap,target/"minimap.png",source_metadata(minimap_source))

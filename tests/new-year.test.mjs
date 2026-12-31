@@ -76,20 +76,30 @@ test("the stage keeps the festivals' schedule, one step above the Ice Dungeon", 
   const map = json(folder + "map.json"), walk = read(folder + map.collision.file), [sx, sy] = NEW_YEAR_SCRIPT.start;
   for (let y = sy - 3; y <= sy + 3; y++) for (let x = sx - 3; x <= sx + 3; x++) assert.equal(walk[y * map.collision.w + x], 1, `${x},${y}`);
   assert.deepEqual(map.start, NEW_YEAR_SCRIPT.start);
-  assert.equal(map.lights.length, 9);
+  assert.equal(map.lights.length, 8);
 });
 
-test("only the lake shrine and its shore are open; the land around them is scenery", () => {
-  assert.deepEqual(provenance.map.sourceBoundsGAT, [50, 6, 290, 240]);
-  const { file, w, h } = json(folder + "map.json").collision, walk = read(folder + file), [left, top] = provenance.map.sourceBoundsGAT;
+test("the map is only the lake shrine and its shore, with nothing but lake around them", () => {
+  const block = [94, 42, 248, 208];
+  assert.deepEqual(provenance.map.playableRoomsGAT, [block]);
+  const map = json(folder + "map.json"), { file, w, h } = map.collision, walk = read(folder + file);
+  const [left, top] = provenance.map.sourceBoundsGAT, at = (x, y) => (y - top) * w + x - left;
   assert.equal(walk.length, w * h);
-  const open = (x, y) => walk[(y - top) * w + x - left] === 1;
   // Cells of the native map: the bridge, the shrine and both shores.
-  for (const [x, y] of [[174, 140], [174, 95], [174, 75], [110, 172], [240, 170]]) assert.ok(open(x, y), `${x},${y}`);
-  // The lake, the meadow behind it and the road south of the shore.
-  for (const [x, y] of [[130, 120], [215, 120], [240, 90], [174, 215], [265, 170]]) assert.ok(!open(x, y), `${x},${y}`);
+  for (const [x, y] of [[174, 140], [174, 95], [174, 75], [110, 172], [240, 170]]) assert.equal(walk[at(x, y)], 1, `${x},${y}`);
+  // The lake and the meadow in the north-east corner.
+  for (const [x, y] of [[130, 120], [215, 120], [240, 90]]) assert.equal(walk[at(x, y)], 0, `${x},${y}`);
   assert.equal(walk.reduce((sum, cell) => sum + cell, 0), provenance.map.walkableCells);
-  assert.ok(provenance.map.walkableCells < 10_000);
+  // Outside the block there is no floor to stand on, only the bed of the lake, below its surface.
+  const bytes = read(folder + map.altitude.file), altitude = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
+  const { water } = json(folder + "models.json");
+  for (let y = top; y < top + h; y++) for (let x = left; x < left + w; x++) {
+    const away = Math.max(block[0] - x, x - block[2] + 1, block[1] - y, y - block[3] + 1);
+    if (away > 0) assert.equal(walk[at(x, y)], 0, `${x},${y}`);
+    if (away > 8) assert.ok(altitude[at(x, y) * 4] > water.level, `${x},${y}`);
+  }
+  // The minimap shows the block and nothing else.
+  assert.deepEqual(map.minimapBounds, { x0: block[0] - left, y0: block[1] - top, x1: block[2] - left, y1: block[3] - top });
 });
 
 // EXP per minute of a run that kills every regular its waves spawn and every scheduled boss.
