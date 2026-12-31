@@ -61,6 +61,7 @@ try {
     assert.ok(!paths.some(path=>/^\/standalone-guild-(artifact|wearable)/.test(path)), "load rentals and costumes after the title screen");
     assert.ok(!paths.includes("/standalone-party-ui.js"), "the party menu loads at the south gate");
     assert.ok(!paths.includes("/standalone-party-chat.js"), "party chat loads when joining a battle");
+    assert.ok(!paths.includes("/standalone-smith-reroll.js"), "the skill reroll loads with the smith");
     assert.ok(!paths.includes("/build/collision.wasm"), "no collision download on the title screen");
     assert.ok(!paths.some(path => /\/pk-arena\/(?!index\.js)/.test(path)), "the PK arena loads when its NPC is asked");
     // 9 100 000 until Phreeoni: 9 142 371 with his skills and the text of both bosses.

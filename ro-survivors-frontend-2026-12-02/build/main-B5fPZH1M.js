@@ -1021,7 +1021,7 @@ void main() {
       if (label.textContent !== text) label.textContent = text;
     }
   }
-}reveal(e,t){if(this.battleControls?.reveal(e,t))return;if(e.sharedPartyLoot){const q=Math.max(0,e.quality),o=Ue[q]??Ue[0],r=e.kind==="card",l=e.kind==="egg";showPartyLootDrop({name:r?jt(e.id):l?to(e.id,""):to(e.id,vh(e.affixes)),label:r?d("Carta"):l?d("Huevo de pet"):`${d(o.name)}${e.tier?` · Tier ${e.tier}`:""}`,image:r&&Ca(e.id)||Ee(e.id),card:r&&!!Ca(e.id),color:ia(q),qualityClass:o.cls});e.closed?.();return}this.reveals.push({drop:e,done:t}),this.revealing||this.nextReveal()}nextReveal(){var Y,G,O;const e=this.reveals.shift(),t=Te("drop-reveal");if(!e){this.revealing=!1,t.classList.add("hidden"),t.innerHTML="";return}this.revealing=!0;const{drop:s}=e,n=s.roll;if(n&&performance.now()>=n.until)return(Y=s.closed)==null||Y.call(s),e.done(),this.nextReveal();const o=Ue[s.quality]??Ue[0],i=ia(s.quality),r=s.kind==="card",l=s.kind==="egg",c=s.kind==="cosmetic",u=s.kind==="dye"||c?s.dye:void 0,h=c?kt(s.id):u?d(u.name):r?jt(s.id):l?to(s.id,""):to(s.id,vh(s.affixes)),m=r?((G=Zt[s.id])==null?void 0:G.bonuses)??[]:l||u?[]:[...((O=Ae[s.id])==null?void 0:O.bonuses)??[],...ng(s.id,s.tier),...Vv(s.affixes)],f=l?B5[s.id]:void 0,g=c?[d("Cosmético para todos tus personajes. Póntelo en la pestaña Cosméticos del personaje.")]:u?[d("Tinte especial para todos tus personajes. Póntelo en el Estilista de la plaza.")]:[],y=f?[...vu(f,tl[0].mult),d("Nace al acabar la partida. Llévalo desde la pestaña Pets del personaje.")]:[],p=r||l||u?null:kn({itemId:s.id,quality:s.quality,tier:s.tier}),b=p?[p.atk?`+${p.atk} ATK`:"",p.matk?`+${p.matk} MATK`:"",p.def?`DEF ${Qe(p.def,1)}`:""].filter(Boolean):[],v=n&&p?pk(s.quality):0,x=v?[d("+{n} propiedades al azar para quien la gane",{n:v})]:[],k=!n&&p&&s.unid?pk(s.quality):0;k&&x.push(d("{n} propiedades sin identificar: se revelan al terminar la partida",{n:k}));const M=u?null:r?Ca(s.id):KL(s.id),E=u?'<canvas class="dye-av" width="160" height="200"></canvas>':M?`<img class="art" src="${M}" alt="">`:`<img class="icon" src="${Ee(s.id)}" alt="">`,$=Array.from({length:28},(A,_)=>{const F=_/28*Math.PI*2+Math.random()*.3,V=140+Math.random()*160;return`<i class="dr-p" style="--x:${Math.round(Math.cos(F)*V)}px;--y:${Math.round(Math.sin(F)*V)}px;--d:${(.35+Math.random()*.35).toFixed(2)}s;--s:${(.6+Math.random()).toFixed(2)}"></i>`}).join(""),C=s.result,L=C?`<div class="dr-result"><b>${C.winner?C.mine?d("¡Te la llevas tú!"):d("{name} se lleva {item}",{name:C.winner,item:h}):d("Nadie se lleva {item}",{item:h})}</b>
+}reveal(e,t){if(this.battleControls?.reveal(e,t))return;if(e.sharedPartyLoot){showBattleLootCard(e);e.closed?.();return}this.reveals.push({drop:e,done:t}),this.revealing||this.nextReveal()}nextReveal(){var Y,G,O;const e=this.reveals.shift(),t=Te("drop-reveal");if(!e){this.revealing=!1,t.classList.add("hidden"),t.innerHTML="";return}this.revealing=!0;const{drop:s}=e,n=s.roll;if(n&&performance.now()>=n.until)return(Y=s.closed)==null||Y.call(s),e.done(),this.nextReveal();const o=Ue[s.quality]??Ue[0],i=ia(s.quality),r=s.kind==="card",l=s.kind==="egg",c=s.kind==="cosmetic",u=s.kind==="dye"||c?s.dye:void 0,h=c?kt(s.id):u?d(u.name):r?jt(s.id):l?to(s.id,""):to(s.id,vh(s.affixes)),m=r?((G=Zt[s.id])==null?void 0:G.bonuses)??[]:l||u?[]:[...((O=Ae[s.id])==null?void 0:O.bonuses)??[],...ng(s.id,s.tier),...Vv(s.affixes)],f=l?B5[s.id]:void 0,g=c?[d("Cosmético para todos tus personajes. Póntelo en la pestaña Cosméticos del personaje.")]:u?[d("Tinte especial para todos tus personajes. Póntelo en el Estilista de la plaza.")]:[],y=f?[...vu(f,tl[0].mult),d("Nace al acabar la partida. Llévalo desde la pestaña Pets del personaje.")]:[],p=r||l||u?null:kn({itemId:s.id,quality:s.quality,tier:s.tier}),b=p?[p.atk?`+${p.atk} ATK`:"",p.matk?`+${p.matk} MATK`:"",p.def?`DEF ${Qe(p.def,1)}`:""].filter(Boolean):[],v=n&&p?pk(s.quality):0,x=v?[d("+{n} propiedades al azar para quien la gane",{n:v})]:[],k=!n&&p&&s.unid?pk(s.quality):0;k&&x.push(d("{n} propiedades sin identificar: se revelan al terminar la partida",{n:k}));const M=u?null:r?Ca(s.id):KL(s.id),E=u?'<canvas class="dye-av" width="160" height="200"></canvas>':M?`<img class="art" src="${M}" alt="">`:`<img class="icon" src="${Ee(s.id)}" alt="">`,$=Array.from({length:28},(A,_)=>{const F=_/28*Math.PI*2+Math.random()*.3,V=140+Math.random()*160;return`<i class="dr-p" style="--x:${Math.round(Math.cos(F)*V)}px;--y:${Math.round(Math.sin(F)*V)}px;--d:${(.35+Math.random()*.35).toFixed(2)}s;--s:${(.6+Math.random()).toFixed(2)}"></i>`}).join(""),C=s.result,L=C?`<div class="dr-result"><b>${C.winner?C.mine?d("¡Te la llevas tú!"):d("{name} se lleva {item}",{name:C.winner,item:h}):d("Nadie se lleva {item}",{item:h})}</b>
         <ul>${C.rolls.map(([A,_,F])=>`<li><span>${A}</span><span>${lf(_)}</span><b>${_==="pass"?"—":F}</b></li>`).join("")}</ul></div>`:"",T=n?`<div class="dr-roll"><div class="lr-time"><span></span></div><div class="dr-roll-btns">${zw.map(A=>`<button class="ro-btn${A==="need"?" primary":""}" data-c="${A}">${lf(A)}</button>`).join("")}</div></div>`:`${L}<button class="ro-btn primary dr-get">${d(u||C&&!C.mine?"Seguir":"Coger")}</button>`;t.style.setProperty("--q",i),t.classList.toggle("roll",!!n),t.innerHTML=`<div class="dr-inner">
       <div class="dr-stage"><div class="dr-rays"></div><div class="dr-glow"></div>${$}<div class="dr-card${u?" dye":M?"":" gear"}">${E}</div></div>
       <div class="dr-name">${h}</div>
@@ -1039,7 +1039,7 @@ void main() {
         <span class="bh-bonk">BONK!</span>${Y6}
       </div>
       <b class="bh-bottom">Type <q>Thank you MVP Gang</q> in the chat and you'll be blessed with good luck</b>
-    </div>`,Te("announce").before(c);let u=0;const h=()=>{H.play(qx[u++%qx.length],.6,2),u<X6&&(m=window.setTimeout(h,Px))};let m=window.setTimeout(h,Px*.3);window.setTimeout(()=>{window.clearTimeout(m),c.remove()},8800)}toast(e,t){var o;const s=Te("toasts"),n=document.createElement("div");for(n.className=t!==void 0&&t>=0?`toast q ${Ue[t].cls}`:"toast",n.textContent=e,s.appendChild(n);s.children.length>4;)(o=s.firstElementChild)==null||o.remove();setTimeout(()=>n.remove(),2700)}destroy(){clearPartyLootDrops();this.skillToggles();this.battleControls?.destroy();this.dps.destroy(),this.runStats.destroy(),window.removeEventListener("keydown",this.bankKey),Te("bank-btn").onclick=null,ve("bank-btn"),Te("finish-btn").onclick=null,ve("finish-btn"),this.reveals=[],this.revealing=!1,ve("drop-reveal"),ve("skill-tip"),ve("hud"),ve("boss-bar"),Q6(),this.minimap.destroy()}}function Q6(){for(const a of[Te("skillbar"),Te("lu-sockets"),Te("runitems"),Te("buffs")])a.onmouseover=a.onmouseleave=null;Te("buffs").onclick=null,Te("runitems").onclick=null}function jC(a,e){a.width=a.height=96;const t=a.getContext("2d");t.clearRect(0,0,a.width,a.height),t.imageSmoothingEnabled=!1;if(e.custom?.portrait){t.drawImage(e.custom.portrait,0,0,a.width,a.height);return}const s=2.2,n=RE(e,"idle",0,0,0).layers.find(l=>l.role==="head"),o=n&&n.sheet.frames[n.frame],i=o?n.x-o.ox+o.w/2:0,r=o?n.y-o.oy+o.h/2:-70;Ui(t,e,"idle",0,0,a.width/2-i*s,a.height*.44-r*s,s)}function nl(a,e){var t;if(nc(e)&&a.stats.infuse)return re.icons.get(VL[dm(a.stats)[0]])??"";if(bn(e)){const s=(t=a.loadout)==null?void 0:t.weapon;return s?Ee(s.itemId):re.icons.get(we[a.classDef.start].icon)??""}return re.icons.get(a.skillDef(e).icon)??""}function _x(a,e,t=""){const s=we[e],n=a.weapons.find(l=>l.id===e),o=(s.kind==="passive"?" passive":"")+t,i=n?'<div class="cd"></div><span class="cdt"></span>':"",r=n&&Hw(a,n)?`<span class="cap" title="${d("Área al tope")}">!</span>`:"";return`<div class="skill-slot${o}" data-skill="${e}"><img src="${nl(a,e)}">${i}<span class="lvl">${a.skillLevel(e)}</span>${r}</div>`}function Hw(a,e){return e.aspects().includes("area")&&e.up.area>=aj("area")-1e-9}function Z6(a){let e="";for(const t of a.weapons)Hw(a,t)&&(e+=t.id+",");return e}const go=a=>`${a<0?"−":"+"}${Math.round(Math.abs(a)*100)}%`,Cl=(a,e=2)=>Qe(a,e);function e4(a,e){const s=window.innerWidth,n=window.innerHeight;a.style.width="",a.style.zoom="";let o=Xi();const i=(y,p)=>{a.style.left=`${y/o}px`,a.style.top=`${p/o}px`};let{width:r,height:l}=a.getBoundingClientRect();const c=()=>Math.max(8,Math.min(s-r-8,e.left+e.width/2-r/2));if(e.top-l-10>=8)return i(c(),e.top-l-10);if(e.bottom+10+l<=n-8)return i(c(),e.bottom+10);const u=Math.min(r*2,s-16);if(u>r){if(a.style.width=`${u/o}px`,{width:r,height:l}=a.getBoundingClientRect(),e.top-l-10>=8)return i(c(),e.top-l-10);if(e.bottom+10+l<=n-8)return i(c(),e.bottom+10)}if(l>n-16){const y=(n-16)/l;o*=y,a.style.zoom=`${o}`,r*=y,l*=y}const h=s-e.right-10,m=e.left-10,f=h>=r+8||h>=m?Math.min(s-r-8,e.right+10):Math.max(8,e.left-10-r),g=Math.max(8,Math.min(n-l-8,e.top+e.height/2-l/2));i(Math.max(8,f),g)}function t4(a){const e=Te("skill-tip");let t=0;for(const s of[Te("skillbar"),Te("lu-sockets"),Te("runitems"),Te("buffs")])s.onmouseover=n=>{const o=n.target.closest("[data-skill], [data-item], [data-buff], [data-card-cooldown]");if(!o)return e.classList.add("hidden");const card = o.dataset.cardCooldown;
+    </div>`,Te("announce").before(c);let u=0;const h=()=>{H.play(qx[u++%qx.length],.6,2),u<X6&&(m=window.setTimeout(h,Px))};let m=window.setTimeout(h,Px*.3);window.setTimeout(()=>{window.clearTimeout(m),c.remove()},8800)}toast(e,t){var o;const s=Te("toasts"),n=document.createElement("div");for(n.className=t!==void 0&&t>=0?`toast q ${Ue[t].cls}`:"toast",n.textContent=e,s.appendChild(n);s.children.length>4;)(o=s.firstElementChild)==null||o.remove();setTimeout(()=>n.remove(),2700);return n}destroy(){clearPartyLootDrops();this.skillToggles();this.battleControls?.destroy();this.dps.destroy(),this.runStats.destroy(),window.removeEventListener("keydown",this.bankKey),Te("bank-btn").onclick=null,ve("bank-btn"),Te("finish-btn").onclick=null,ve("finish-btn"),this.reveals=[],this.revealing=!1,ve("drop-reveal"),ve("skill-tip"),ve("hud"),ve("boss-bar"),Q6(),this.minimap.destroy()}}function Q6(){for(const a of[Te("skillbar"),Te("lu-sockets"),Te("runitems"),Te("buffs")])a.onmouseover=a.onmouseleave=null;Te("buffs").onclick=null,Te("runitems").onclick=null}function jC(a,e){a.width=a.height=96;const t=a.getContext("2d");t.clearRect(0,0,a.width,a.height),t.imageSmoothingEnabled=!1;if(e.custom?.portrait){t.drawImage(e.custom.portrait,0,0,a.width,a.height);return}const s=2.2,n=RE(e,"idle",0,0,0).layers.find(l=>l.role==="head"),o=n&&n.sheet.frames[n.frame],i=o?n.x-o.ox+o.w/2:0,r=o?n.y-o.oy+o.h/2:-70;Ui(t,e,"idle",0,0,a.width/2-i*s,a.height*.44-r*s,s)}function nl(a,e){var t;if(nc(e)&&a.stats.infuse)return re.icons.get(VL[dm(a.stats)[0]])??"";if(bn(e)){const s=(t=a.loadout)==null?void 0:t.weapon;return s?Ee(s.itemId):re.icons.get(we[a.classDef.start].icon)??""}return re.icons.get(a.skillDef(e).icon)??""}function _x(a,e,t=""){const s=we[e],n=a.weapons.find(l=>l.id===e),o=(s.kind==="passive"?" passive":"")+t,i=n?'<div class="cd"></div><span class="cdt"></span>':"",r=n&&Hw(a,n)?`<span class="cap" title="${d("Área al tope")}">!</span>`:"";return`<div class="skill-slot${o}" data-skill="${e}"><img src="${nl(a,e)}">${i}<span class="lvl">${a.skillLevel(e)}</span>${r}</div>`}function Hw(a,e){return e.aspects().includes("area")&&e.up.area>=aj("area")-1e-9}function Z6(a){let e="";for(const t of a.weapons)Hw(a,t)&&(e+=t.id+",");return e}const go=a=>`${a<0?"−":"+"}${Math.round(Math.abs(a)*100)}%`,Cl=(a,e=2)=>Qe(a,e);function e4(a,e){const s=window.innerWidth,n=window.innerHeight;a.style.width="",a.style.zoom="";let o=Xi();const i=(y,p)=>{a.style.left=`${y/o}px`,a.style.top=`${p/o}px`};let{width:r,height:l}=a.getBoundingClientRect();const c=()=>Math.max(8,Math.min(s-r-8,e.left+e.width/2-r/2));if(e.top-l-10>=8)return i(c(),e.top-l-10);if(e.bottom+10+l<=n-8)return i(c(),e.bottom+10);const u=Math.min(r*2,s-16);if(u>r){if(a.style.width=`${u/o}px`,{width:r,height:l}=a.getBoundingClientRect(),e.top-l-10>=8)return i(c(),e.top-l-10);if(e.bottom+10+l<=n-8)return i(c(),e.bottom+10)}if(l>n-16){const y=(n-16)/l;o*=y,a.style.zoom=`${o}`,r*=y,l*=y}const h=s-e.right-10,m=e.left-10,f=h>=r+8||h>=m?Math.min(s-r-8,e.right+10):Math.max(8,e.left-10-r),g=Math.max(8,Math.min(n-l-8,e.top+e.height/2-l/2));i(Math.max(8,f),g)}function t4(a){const e=Te("skill-tip");let t=0;for(const s of[Te("skillbar"),Te("lu-sockets"),Te("runitems"),Te("buffs")])s.onmouseover=n=>{const o=n.target.closest("[data-skill], [data-item], [data-buff], [data-card-cooldown]");if(!o)return e.classList.add("hidden");const card = o.dataset.cardCooldown;
   const i=card ? cardHud.cardCooldownTip(o, Zt[card], jt(card)) : o.dataset.skill?o4(a,o.dataset.skill)+skillToggleNote(a,o.dataset.skill):o.dataset.item?n4(a,o.dataset.item):a4(a,o.dataset.buff);if(!i)return e.classList.add("hidden");e.innerHTML=i,e.classList.toggle("st-short",!card&&!o.dataset.skill),e.classList.remove("hidden"),e4(e,o.getBoundingClientRect())},s.onmouseleave=()=>e.classList.add("hidden");Te("runitems").onclick=s=>{s.target.closest("[data-pick-deity]")&&a.openSkillDeity()},Te("buffs").onclick=s=>{tt&&(Te("buffs").onmouseover(s),clearTimeout(t),t=window.setTimeout(()=>e.classList.add("hidden"),3e3))}}function PC(a,e){var t;
   if (e === "dark_lord_silence") return new URL("../assets/fxtex/tex_silence_mark.png",import.meta.url).href;
   return bn(e)?nl(a,e):Rs[e]?Li("deity",e,a):re.icons.get(((t=we[e])==null?void 0:t.icon)??e)??""}function a4(a,e){const t=a.activeBuffs().find(c=>c.key===e);if(!t)return"";const s=we[t.skill]??Rs[t.skill],n=`#${t.color.toString(16).padStart(6,"0")}`,o=Math.ceil(t.left),i=t.charges&&t.stacks>0,r=[t.skill==="dark_lord_silence"?"":d("Buff"),i?"":t.charges?d("quedan {n} cargas",{n:o}):d("quedan {n} s",{n:o}),t.stacks>1||i?d("×{n} acumulado",{n:t.stacks}):""],l=t.text.split(" · ").map(c=>`<li>${c}</li>`).join("");return`<div class="st-head"><img src="${PC(a,t.skill)}" style="border-color:${n}"><div><b>${t.skill==="dark_lord_silence"?d("Silencio de área"):(s==null?void 0:s.name)??t.skill}</b><small>${r.filter(Boolean).join(" · ")}</small></div></div><ul class="st-hist st-item">${l}</ul>`}function Li(a,e,t){var n;if(t&&bn(e))return nl(t,e);if((a==="deity"||a==="skill")&&!Rs[e])return re.icons.get(((n=we[e])==null?void 0:n.icon)??"")??"";const s=Rs[e];return s!=null&&s.img?`assets/${s.img}`:Ee((s==null?void 0:s.icon)??0)}function cf(a,e,t,s,n){if((e==="deity"||e==="skill")&&!Rs[t]){const i=a.weapons.find(r=>r.id===t);return i?so.deityTexts(i,s.length+(n===void 0?0:1)):[]}const o=Rs[t];return o?so.itemText(o,s,n).split(" · "):[]}const kd=/([+\-−]?)(\d+(?:[.,]\d+)?)(\s?%)?/g;function s4(a,e){const t=[...a.matchAll(kd)],s=[...e.matchAll(kd)];if(t.length!==s.length||a.replace(kd,"#")!==e.replace(kd,"#"))return e;let n=0;return e.replace(kd,o=>{const i=t[n++][0];return i===o?o:`${i} → ${o}`})}function n4(a,e){var o;const t=a.runItems.slots.get(e);if(!t)return"";const s=Rs[t.item]?((o=Hi.find(i=>i.id===e))==null?void 0:o.name)??e:d("Deity"),n=cf(a,e,t.item,t.vals).map(i=>`<li>${i}</li>`).join("");return`<div class="st-head"><img src="${Li(e,t.item,a)}"><div><b style="color:${ia(t.quality)}">${a.runItemName(e,t.item)} +${t.vals.length-1}</b><small>${d("{slot} · solo esta partida",{slot:s})}</small></div></div><ul class="st-hist st-item">${n}</ul>`}function o4(a,e){var G,O,A,_;const t=a.skillDef(e),s=t.type?d(Gu[t.type].label):"",n=bn(e)?`${d("Ataque básico")}${s?` · ${s}`:""}`:t.kind==="passive"?d("Pasiva"):s||d("Activa"),o=`<div class="st-head"><img src="${nl(a,e)}"><div><b>${t.name}${Gi(t.name)?` <span class="ro-orig">(${Gi(t.name)})</span>`:""}</b><small>${n} · ${d("Nv {n}",{n:a.skillLevel(e)})}</small></div></div>`,i=(G=t.tags)!=null&&G.length?`<div class="st-tags">${t.tags.map(V=>`<span>${d(NE[V])}</span>`).join("")}</div>`:"",r=a.weapons.find(V=>V.id===e);if(!r){const V=a.passives.get(e)??1,J=t.passive?DE(Ia(a.classDef),t.passive,0,V):"";return`${o}${i}<div class="st-desc">${t.desc(V)}</div>${J?`<div class="st-rows"><span>${d("En total")}</span><b>${J}</b></div>`:""}`}const l=a.stats,c=r.mod(a),u=a.skillMod(e),h=r.aspects(),m=[],f=((A=(O=r.cfg)==null?void 0:O.dmg)==null?void 0:A.call(O,r.level))??0,g=(1+c.dmg)*l.damageMult;f>0&&m.push(["Daño por golpe",`~${Math.round(f*g).toLocaleString(d("es-ES"))}`]),m.push(["Daño total",go(g-1)]);
@@ -5902,7 +5902,7 @@ async function loadCardGacha(job) {
     const lobby=ce, key=xa(Ir), slot=saveKey(Ir), revision=Qr();
     return {
       showDialog:qe, escape:Tc, cardName:jt, cardImage:menuCard, cardDetails:rd, bindAlbumCardTips, cardScore:id=>Wl(id,job), definitions:Zt,
-      isMvp:id=>Xe[Zt[id].monster]?.boss==="mvp", machineImage:Tt("npc_vending"), playSound:id=>H.ui(id,.5),
+      isMvp:isMvpCard, machineImage:Tt("npc_vending"), playSound:id=>H.ui(id,.5),
       readStash:()=>ce===lobby && !cloudPlayBlocked && slot===saveKey(Ir) &&
         key===xa(Ir) && revision===Qr() ? Lw(key) : null,
       saveStash:stash=>jw(key,stash),
@@ -5917,18 +5917,7 @@ if(isStandaloneGame()){
  button.onclick=()=>openCollection(a,o);document.getElementById("npc-text").append(button);
 }
 (h=document.activeElement)==null||h.blur()},i=l=>{n=!1,H.ui("ef_coin",.5),s=d("Has comprado {what} por {price}. Lo tienes en el inventario de {who}.",{what:`<b>${Rl(kt(l))}</b>`,price:`<b>${Wd(Ml)} ${d("Puntos Kafra")}</b>`,who:Rl(e.name)}),o()},r=l=>{if(n||Pt().kafra<Ml)return;if(en()){n=!0,o(),AB(l,a).then(()=>i(l)).catch(u=>{n=!1,s=Rl(u.message),o()});return}const c=Pt();c.kafra-=Ml,c.inventory.push({...Lh(l,Ae[l].cardSlots),owner:a,isNew:!0}),Yo(c),i(l)};o()}const xo=a=>document.getElementById(a),A$=a=>{var e;return!!((e=a.jewels)!=null&&e.some(Boolean))},Ns=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),j0=[{id:"all",name:"Todo",weapon:null},{id:"weapon",name:"Armas",weapon:!0},{id:"armor",name:"Armaduras",weapon:!1}];let L$="all";const j$=new Map;let Bl=!1,So=null;
-const SKILL_REROLL_COST = 100_000;
-function smithAffixIndex(item) {
-  const def = Ae[item?.itemId];
-  if (!def || def.starter || item.unid || ![4, 5].includes(item.quality) || !Array.isArray(item.affixes)) return -1;
-  let index = -1;
-  for (const [slot, affix] of item.affixes.entries()) {
-    if (affix?.stat !== "skill" && affix?.stat !== CL) continue;
-    if (index !== -1 || !Number.isFinite(affix.value) || (affix.stat === "skill" && !affix.skill)) return -1;
-    index = slot;
-  }
-  return index;
-}
+const loadSmithReroll = () => import("../standalone-smith-reroll.js");
 function WU(a,e){
   let t=st(a),s=null,n="",o=false,i=true;
   const r=uid=>uid?t.inventory.find(item=>item.uid===uid):undefined;
@@ -5945,12 +5934,11 @@ function WU(a,e){
   const slotKey = saveKey(Ir);
   const selectionKey = saveKey(a);
   const mineKey = saveKey("ro-survivors.smith-mine");
-  let mine = false, part = "", batch = null, reroll = false;
+  let mine = false, part = "", batch = null;
+  // The reroll view while that mode is open. Its code loads with the smith window.
+  let reroll = null;
   const modes = xo("smith-modes");
   const rerollName = uiText("技能洗鍊");
-  const rerollFee = SKILL_REROLL_COST.toLocaleString(d("es-ES"));
-  const rerollAction = uiText("重抽");
-  const rerollEligible = uiText("請選擇帶有技能或普通攻擊詞綴的傳說或聖物裝備。");
   try { mine = localStorage.getItem(mineKey) === "1"; } catch {}
   const armorParts = [
     ["", S("Todas las partes", "All slots", "全部部位", "Todas as partes", "全部位")],
@@ -6088,7 +6076,7 @@ function WU(a,e){
   function refreshSmith(){
     if(!i)return;
     const taken=nu(t);
-    candidates=t.inventory.filter(item=>Lo(t,item)&&(reroll ? smithAffixIndex(item) >= 0 : au(Ae[item.itemId]))&&!taken.has(item.uid)&&(!mine||Ao(t,Ae[item.itemId])))
+    candidates=t.inventory.filter(item=>Lo(t,item)&&(reroll ? reroll.affixIndex(item) >= 0 : au(Ae[item.itemId]))&&!taken.has(item.uid)&&(!mine||Ao(t,Ae[item.itemId])))
       .map((item,order)=>({item,order,score:c(item),equipped:Jn(t,item.uid),weapon:Ae[item.itemId].slot==="weapon"}));
     if(!candidates.some(entry=>entry.item.uid===s)){
       s=null;
@@ -6150,7 +6138,7 @@ function WU(a,e){
   function showMode() {
     batchControls.hidden = reroll || modes.hidden;
     for (const button of modes.children) {
-      const active = (button.dataset.mode === "reroll") === reroll;
+      const active = (button.dataset.mode === "reroll") === !!reroll;
       button.classList.toggle("active", active);
       button.setAttribute("aria-pressed", String(active));
     }
@@ -6158,10 +6146,25 @@ function WU(a,e){
   for (const button of modes.children) {
     const isReroll = button.dataset.mode === "reroll";
     button.querySelector("span").textContent = isReroll ? rerollName : d("Refinar");
-    button.onclick = () => {
-      if (!i || modes.hidden || Bl || reroll === isReroll) return;
+    button.onclick = async () => {
+      const blocked = () => !i || modes.hidden || Bl || !!reroll === isReroll;
+      if (blocked()) return;
       clearBatch();
-      reroll = isReroll;
+      let view = null;
+      if (isReroll) {
+        try {
+          view = (await loadSmithReroll()).createSmithReroll(rerollKit);
+        } catch (error) {
+          console.error("Skill reroll", error);
+          if (blocked()) return;
+          o = true;
+          n = uiText("載入失敗，請確認連線後重新整理頁面。");
+          return renderDetail();
+        }
+        if (blocked()) return;
+        clearBatch();
+      }
+      reroll = view;
       L$ = "all";
       part = n = "";
       o = false;
@@ -6201,7 +6204,7 @@ function WU(a,e){
   }
   target.onchange = updateTarget;
   function renderDetail() {
-    if (reroll) return renderReroll();
+    if (reroll) return reroll.render();
     renderPiece();
     renderControls();
   }
@@ -6325,152 +6328,30 @@ function WU(a,e){
       refineStep(item);
     });
   }
-  function renderReroll() {
-    const detail = xo("smith-detail");
-    const item = list.querySelector(".cand.sel") && r(s);
-    const balance = Ho();
-    const enough = Number.isSafeInteger(balance) && balance >= SKILL_REROLL_COST;
-    const points = d("Puntos Kafra");
-    const wallet = `<div class="smith-wallet"><span>${points}</span><b>${Dl(balance)}</b></div>`;
-    const status = n ? `<div class="ref-result ${o ? "fail" : "ok"}" role="status">${n}</div>` : "";
-    single.textContent = rerollAction + " · " + rerollFee;
-    single.disabled = auto.disabled = target.disabled = true;
-    if (!item) {
-      detail.innerHTML = `<div class="empty-note">${rerollEligible}</div>${wallet}${status}`;
-      return;
-    }
-    const tier = En(item), skills = smithSkillPool(item.itemId, tier);
-    const current = item.affixes[smithAffixIndex(item)];
-    const icon = skillOptions.catalogue.get(current.skill)?.icon;
-    const rules = uiText("從所有可使用此裝備的職業中抽選。符合階級和裝備限制的技能與普通攻擊機率相同。");
-    const all = [...skills, CL];
-    const pool = all.map(id => {
-      const info = skillOptions.catalogue.get(id);
-      return `<span>${Ns(info?.name ?? bL(id))}</span>`;
-    }).join("");
-    const warning = !skills.length ? uiText("此階級與裝備只能抽到普通攻擊，無法洗鍊。") :
-      !enough ? d("Necesitas {n} Puntos Kafra y tienes {have}.", {n:rerollFee, have:Dl(balance)}) : "";
-    detail.innerHTML = `<div class="eq-item"><img class="big" src="${Ee(item.itemId)}" alt=""><div class="eq-info">
-      <div class="eq-name"><b style="color:${l(item)}">${Ns(ea(item))}</b>${u(item)}<span class="gs">GS <b>${c(item)}</b></span></div>
-      <span class="muted">${Ns(Ue[item.quality].name)} · Tier ${tier}</span></div></div>
-      <div class="smith-affix"><span>${uiText("目前詞綴")}</span>
-        <b>${icon ? `<img src="${Ns(icon)}" alt="">` : ""}${skillBonus(item)}</b></div>
-      ${status}
-      <div class="smith-rule">${rules}</div>
-      <details class="smith-pool"><summary>${uiText("可抽詞綴")} (${all.length})</summary>
-        <div>${pool}</div></details>
-      ${wallet}
-      ${warning ? `<div class="ref-warn">${warning}</div>` : ""}`;
-    single.disabled = !enough || !skills.length || Bl;
-  }
-
-  function confirmReroll() {
-    const expected = r(s);
-    if (!i || !reroll || !expected || single.disabled || Bl || batch || gi("npc-dialog") || !list.querySelector(".cand.sel")) return;
-    const key = xa(Ir);
-    const price = `${rerollFee} ${d("Puntos Kafra")}`;
-    const piece = `<div class="confirm-piece"><div class="item-cell q${expected.quality}"><img src="${Ee(expected.itemId)}" alt=""></div>
-      <b style="color:${l(expected)}">${Ns(ea(expected))}</b></div>`;
-    const prompt = piece + `<b>${skillBonus(expected)}</b><br>` +
-      uiText("花費 {0} 重抽？抽完可保留原詞綴或使用新詞綴，費用相同。", price);
-    const stale = uiText("裝備資料已變更，請重新選擇。");
-    const saveError = uiText("無法儲存洗鍊結果。");
-    const syncError = uiText("請確認雲端同步狀態。");
-    const fail = message => {
-      o = true;
-      n = Ns(message);
+  const rerollKit = {
+    text:d, money:Dl, escape:Ns, catalogue:skillOptions.catalogue,
+    items:Ae, qualities:Ue, basic:CL, skillName:bL, icon:Ee, name:ea, tier:En,
+    color:l, gems:u, score:c, bonus:skillBonus,
+    pool:smithSkillPool, roll:rollEquipmentSkillAffix, balance:Ho,
+    dialog:{confirm:ga, show:qe, hide:ve, visible:gi},
+    active:() => i && !!reroll,
+    busy:() => Bl || !!batch,
+    piece:() => r(s),
+    selected:() => list.querySelector(".cand.sel") && r(s),
+    result:() => ({message:n, failed:o}),
+    say(message, failed = false) { n = message; o = failed; },
+    saveKey:() => xa(Ir), slotChanged:() => slotKey !== saveKey(Ir), read:Lw, write:jw,
+    owns:item => Jm.get(t) === Qr() && Lo(t, item) && !nu(t).has(item.uid),
+    writable:() => !cloudPlayBlocked && canContinueCloudPlay() && !en() && isStandaloneGame(),
+    sound:() => H.ui("bs_refinesuccess", .6),
+    reload:reloadSmith, close:closeSmith,
+    applied(item) {
+      if (!smithSkills.matches(item)) smithSkills.resetFilter();
       reloadSmith();
-    };
-
-    // Check both before charging and before applying. The two decisions may
-    // span a cloud checkpoint, a gear change or a switch to another save slot.
-    function readTarget() {
-      if (!i || !reroll || expected !== r(s) || Bl || batch || !gi("smith") || !list.querySelector(".cand.sel")) return;
-      if (slotKey !== saveKey(Ir) || key !== xa(Ir)) return closeSmith();
-      const stash = Lw(key);
-      const item = stash?.inventory?.find(piece => piece.uid === expected.uid);
-      const index = smithAffixIndex(item);
-      if (index < 0 || Jm.get(t) !== Qr() || !Lo(t, item) || nu(t).has(item.uid) ||
-          JSON.stringify(item) !== JSON.stringify(expected)) return fail(stale);
-      return {stash, item, index};
-    }
-    const writable = () => !cloudPlayBlocked && canContinueCloudPlay() && !en() && isStandaloneGame();
-
-    ga(rerollName, prompt, rerollAction, () => {
-      // The old confirmation button must not close the next dialog on a second click.
-      payButton.disabled = true;
-      if (single.disabled) return;
-      const target = readTarget();
-      if (!target) return;
-      if (!writable()) return fail(syncError);
-      const {stash, item, index} = target;
-      if (!Number.isSafeInteger(stash.kafra) || stash.kafra < SKILL_REROLL_COST) {
-        return fail(d("No tienes Puntos Kafra suficientes."));
-      }
-      const tier = En(item), skills = smithSkillPool(item.itemId, tier);
-      if (!skills.length) return fail(stale);
-
-      // Pay once before revealing the draw. Keeping, dismissing, or reloading
-      // needs no further write. The draft is never part of the saved gear.
-      const drawn = rollEquipmentSkillAffix(skills, tier);
-      stash.kafra -= SKILL_REROLL_COST;
-      if (!jw(key, stash)) return fail(saveError);
-      const preview = {...item, affixes:[drawn]};
-      const keep = uiText("保留原詞綴");
-      const apply = uiText("使用新詞綴");
-      const paid = uiText("已扣除 {0}。", price);
-      const choice = (label, gear, affix) => {
-        const icon = skillOptions.catalogue.get(affix.skill)?.icon;
-        return `<div><small>${label}</small><b>${icon ? `<img src="${Ns(icon)}" alt="">` : ""}${skillBonus(gear)}</b></div>`;
-      };
-      const comparison = `<div class="smith-choice">
-        ${choice(uiText("原詞綴"), item, item.affixes[index])}
-        ${choice(uiText("新詞綴"), preview, drawn)}
-      </div>`;
-      H.ui("bs_refinesuccess", .6);
-      o = false;
-      n = "";
-      renderReroll();
-      qe(rerollName, piece + comparison + `<div class="smith-paid">${paid}</div>`, [
-        {label:keep, run() {
-          if (!i || !reroll || expected !== r(s)) return;
-          n = `${keep} · ${skillBonus(item)}`;
-          renderReroll();
-        }},
-        {label:apply, primary:true}
-      ]);
-      const [keepButton, applyButton] = xo("npc-options").querySelectorAll("button");
-      // The pay button and the new affix button can occupy the same spot.
-      // Ignore the second tap of a double tap while the comparison opens.
-      keepButton.disabled = applyButton.disabled = true;
-      setTimeout(() => {
-        if (!i || !gi("npc-dialog") || !keepButton.isConnected) return;
-        keepButton.disabled = applyButton.disabled = false;
-        keepButton.focus();
-      }, 300);
-      // A temporary sync or write failure must allow retrying this same paid draw.
-      applyButton.onclick = () => {
-        if (!gi("npc-dialog") || !applyButton.isConnected || applyButton.disabled) return;
-        const latest = readTarget();
-        if (!latest) return ve("npc-dialog");
-        const error = message => {
-          const note = xo("npc-text").querySelector(".smith-paid");
-          note.textContent = paid + " " + message;
-          note.setAttribute("role", "alert");
-        };
-        if (!writable()) return error(syncError);
-        latest.item.affixes[latest.index] = drawn;
-        if (!jw(key, latest.stash)) return error(saveError);
-        applyButton.disabled = true;
-        ve("npc-dialog");
-        n = `${skillBonus(expected)} → ${skillBonus(latest.item)}`;
-        if (!smithSkills.matches(latest.item)) smithSkills.resetFilter();
-        reloadSmith();
-      };
-    });
-    const payButton = xo("npc-options").querySelector("button.primary");
-  }
-  single.onclick = () => reroll ? confirmReroll() : confirmRefine(false);
+    },
+  };
+  if (!modes.hidden) loadSmithReroll().catch(() => {});
+  single.onclick = () => reroll ? reroll.confirm() : confirmRefine(false);
   auto.onclick = () => batch ? stopBatch() : confirmRefine(true);
 
   const listeners = new AbortController();
@@ -11558,6 +11439,27 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
   } finally { southGateOpening = false; }
 }
 
+function isMvpCard(id) {
+  return Xe[Zt[id]?.monster]?.boss === "mvp";
+}
+
+function battleDropName(drop) {
+  return drop.kind === "card" ? jt(drop.id) : to(drop.id, drop.kind === "egg" ? "" : vh(drop.affixes));
+}
+
+function showBattleLootCard(drop, compact = false, sold = "") {
+  const quality = Math.max(0, drop.quality), info = Ue[quality] ?? Ue[0];
+  const card = drop.kind === "card", egg = drop.kind === "egg", art = card && Ca(drop.id);
+  const pet = compact && egg && B5[drop.id];
+  const label = card ? d("Carta") : egg ? d("Huevo de pet")
+    : `${d(info.name)}${drop.tier ? ` · Tier ${drop.tier}` : ""}`;
+  showPartyLootDrop({
+    name: pet ? d(Aa(pet)) : battleDropName(drop), label: sold ? `${sold} · ${label}` : label,
+    image: art || Ee(drop.id), card: !!art, color: ia(quality), qualityClass: info.cls,
+    special: compact && egg ? "egg" : compact && card && isMvpCard(drop.id) ? "mvp" : "",
+  });
+}
+
 function mountStandaloneBattleShortcuts(game,hud) {
   return mountBattleControls({
     game, enabled:isStandaloneGame() && !game.isSkillTest, text:S,
@@ -11566,7 +11468,9 @@ function mountStandaloneBattleShortcuts(game,hud) {
     pickLevel:dE, pickChest:uE,
     closePicker:()=>{rf();ve("skill-tip")},
     checkpoint:()=>{if(W===game)Ts()},
-    dropName:drop=>drop.kind==="card"?jt(drop.id):to(drop.id,drop.kind==="egg"?"":vh(drop.affixes)),
+    dropName:battleDropName,
+    showCompactDrop:(drop,sold)=>showBattleLootCard(drop,true,sold),
+    clearCompactDrops:clearPartyLootDrops,
     toast:(message,quality)=>hud.toast(message,quality),
     qualities:Ue,
   });
