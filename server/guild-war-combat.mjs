@@ -106,9 +106,7 @@ function rebuild(p){
   s.potion=1+vit*.02+(s.potionMult??0);
   // Chest HP and VIT grow the pool the way they do on an expedition.
   const start=equipment(p);
-  s.hpScale=start.jobHp
-    ?(1+(items.hpRatio??0))*expeditionMaxHp({...start,vit:(start.vit??0)+(items.vit??0),maxHp:(start.maxHp??0)+(items.flatHp??0)})/expeditionMaxHp(start)
-    :(1+(items.hpRatio??0)+(items.flatHp??0)/job.hp)*(1+.02*vit)/(1+.02*(vit-(items.vit??0)));
+  s.hpScale=(1+(items.hpRatio??0))*expeditionMaxHp({...start,vit:(start.vit??0)+(items.vit??0),maxHp:(start.maxHp??0)+(items.flatHp??0)})/expeditionMaxHp(start);
   stats.set(p,{s,mods,powers,matk,dex,vit,pace});
 }
 // How fast this player really walks, in map pixels per second.
