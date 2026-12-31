@@ -63,7 +63,9 @@ test("the PvP ratio, player cap and refill change during a live battle without t
   let now=HOUR+5000;
   const arena=createLedger({owner,now:()=>now,random:()=>.5});t.after(()=>arena.close());
   const a=arena.join(visitor,hero,build,HOUR);
-  const b=arena.join({name:"第三方",guild:"third",seat:"third",emblem:4},hero,build,HOUR);
+  // Enough HP to survive every blow below.
+  const tank={...build,level:99,stats:{...warBaseStats(1),vit:99}};
+  const b=arena.join({name:"第三方",guild:"third",seat:"third",emblem:4},hero,tank,HOUR);
   for(const p of [a,b])arena.control(p.id,{t:"native",life:1,seq:1});
   now+=2300;
   const hit=(target,amount)=>{

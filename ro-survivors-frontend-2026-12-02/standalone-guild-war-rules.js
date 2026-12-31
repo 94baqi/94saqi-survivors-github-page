@@ -1,4 +1,5 @@
 import {knightsHpFactor} from "./standalone-glast-heim.js";
+import {applyAdvancedJobHp} from "./standalone-advanced-progression.js";
 import {towerSkillSelection} from "./standalone-tower-skills.js";
 import {costumeFields} from "./standalone-party-protocol.js";
 import {WAR_JOBS,WAR_CARDS,WAR_ACTIONS,WAR_MONSTERS,WAR_VISUALS,WAR_WEAPONS,WAR_DEFENSE,WAR_TALENTS} from "./standalone-guild-war-catalog.js";
@@ -306,13 +307,27 @@ export function warStats(job,build,catalog=WAR_CARDS) {
   // Combat and PK share a base of 30. Apply the difference once, before
   // derived stats, so gear, talents, chests and rentals still stack normally.
   for(const k of WAR_ATTRIBUTES)s[k]=(s[k]??0)+build.stats[k]-30;
+  // Issued kits use the job's own HP, as on an expedition. The PK arena keeps
+  // the common pool in warMaxHp.
+  s.jobHp=WAR_JOBS[job].hp;
+  if(build.advancedJob)s.advancedHp=true;
   const total=warTotals(job,s,build.talents);
   total.attack=Math.max(0,total.attack);
   return total;
 }
 // Bonuses from any gear to combat stats. The PK arena brings the player's own.
 export function warMaxHp(s){
+  if(s.jobHp)return Math.round(expeditionMaxHp(s));
   return Math.round((1000+(s.maxHp??0)+12*(s.vit??0))*(1+(s.maxHpPct??0)+(s.alarmHp??0))*knightsHpFactor(s));
+}
+// The native formula, including the advanced job bonus. Attributes in combat
+// stats count from 30.
+export function expeditionMaxHp(s){
+  const vit=1+.02*(30+(s.vit??0)),pct=s.maxHpPct??0;
+  const hp={baseMaxHp:s.jobHp,maxHp:s.jobHp+(s.maxHp??0),maxHpPct:pct,maxHpMultiplier:1};
+  if(s.advancedHp)applyAdvancedJobHp(hp,vit);
+  else hp.maxHp*=vit+pct;
+  return hp.maxHp*(1+(s.alarmHp??0))*knightsHpFactor(s);
 }
 export function warTotals(job,s,talents) {
   const add = values=>{for (const [key,n] of Object.entries(values)) s[key]=(s[key]??0)+n;};
