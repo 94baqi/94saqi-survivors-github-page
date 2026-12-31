@@ -381,6 +381,7 @@ export function mountBattleControls({ game, enabled, text, getSpeed, setSpeed,
     menu.style.left = `${Math.round((left - area.left) / zoom)}px`;
     menu.style.top = `${Math.round((top - area.top) / zoom)}px`;
     menu.dataset.side = toLeft ? "left" : "right";
+    placeDrops();
   }
 
   function closeMenu(refocus = false) {
@@ -469,18 +470,31 @@ export function mountBattleControls({ game, enabled, text, getSpeed, setSpeed,
     timerWatch.observe(timer);
     measureTimer();
   }
-  // On phones in portrait orientation, position compact drops below the last row of buffs.
-  const buffs = hud?.querySelector("#buffs");
-  const clearBuffs = () => {
-    if (!buffs || !hud) return;
-    const hudTop = hud.getBoundingClientRect().top, rect = buffs.getBoundingClientRect();
-    hud.style.setProperty("--battle-loot-top", rect.height > 0 ? `${Math.ceil(rect.bottom - hudTop + 6)}px` : "0px");
-  };
-  let buffWatch = null;
-  if (buffs && typeof ResizeObserver === "function") {
-    buffWatch = new ResizeObserver(clearBuffs);
-    buffWatch.observe(buffs);
-    clearBuffs();
+  // Use the party column whenever the whole stack fits above the auto controls.
+  // On short phones the strip grows upwards and either popup can extend past it.
+  const minimap = hud?.querySelector("#minimap"), runItems = hud?.querySelector("#runitems");
+  let lootWatch, feed;
+  function placeDrops() {
+    if (!feed?.childElementCount || !matchMedia("(max-width: 720px) and (orientation: portrait)").matches) return;
+    const gap = 8, area = hud.getBoundingClientRect(), height = feed.offsetHeight;
+    const strip = root.getBoundingClientRect(), menu = menus.get(openKey)?.getBoundingClientRect();
+    const map = minimap.getBoundingClientRect(), clock = timer.getBoundingClientRect();
+    const items = runItems.getBoundingClientRect();
+    const above = Math.min(strip.top, menu?.top ?? Infinity) - gap - height;
+    const fits = above >= Math.max(map.bottom, clock.bottom) + gap;
+    const limit = fits ? above : (items.height ? items.top : area.bottom) - gap - height;
+    let edge = fits ? area.right : Math.min(strip.left, menu?.left ?? Infinity) - gap;
+    // In narrow desktop windows the timer is also in the right column.
+    if (clock.left > area.left + area.width / 2 && limit < clock.bottom + gap) edge = Math.min(edge, clock.left - gap);
+    feed.style.setProperty("--loot-max-top", Math.floor(limit - area.top) + "px");
+    feed.style.setProperty("--loot-inset", Math.ceil(area.right - edge) + "px");
+  }
+  function watchDrops() {
+    if (lootWatch || !minimap || !timer || !runItems || typeof ResizeObserver !== "function") return;
+    feed = hud.querySelector("#party-loot-feed");
+    if (!feed) return;
+    lootWatch = new ResizeObserver(placeDrops);
+    for (const el of [feed, hud, root, timer, minimap, runItems, ...menus.values()]) lootWatch.observe(el);
   }
   return {
     update,
@@ -489,6 +503,7 @@ export function mountBattleControls({ game, enabled, text, getSpeed, setSpeed,
       const sold = drop.autoSold ? text("Vendido", "Sold", "已賣出", "Vendido", "売却") : "";
       if (dropMode === "compact") {
         showCompactDrop(drop, sold);
+        watchDrops();
       } else {
         const prefix = sold ? sold + text(": ", ": ", "：", ": ", "：") : "";
         if (dropMode === "skip") dropLine?.remove();
@@ -508,8 +523,7 @@ export function mountBattleControls({ game, enabled, text, getSpeed, setSpeed,
       dropLine?.remove();
       timerWatch?.disconnect();
       root.style.removeProperty("--battle-timer-height");
-      buffWatch?.disconnect();
-      hud?.style.removeProperty("--battle-loot-top");
+      lootWatch?.disconnect();
       root.hidden = true;
       root.replaceChildren();
       hud?.classList.remove("has-battle-controls");

@@ -429,7 +429,7 @@ body.in-standalone-party-battle #picker .pk-ribbon span { top: 10px; right: -40p
   0% { opacity: 0; transform: translateY(-10px) scale(.8); }
   4% { opacity: 1; transform: scale(1.04); }
   7%, 92% { opacity: 1; transform: none; }
-  100% { opacity: 0; transform: translateX(12px); }
+  100% { opacity: 0; transform: translateX(var(--loot-exit, 12px)); }
 }
 @keyframes loot-mvp-flip {
   0% { transform: perspective(140px) rotateY(-270deg) scale(.45); }
@@ -437,10 +437,10 @@ body.in-standalone-party-battle #picker .pk-ribbon span { top: 10px; right: -40p
   100% { transform: none; }
 }
 @keyframes party-loot-life {
-  0% { opacity: 0; transform: translateX(24px) scale(.96); }
+  0% { opacity: 0; transform: translateX(var(--loot-enter, 24px)) scale(.96); }
   8% { opacity: 1; transform: none; }
   85% { opacity: 1; transform: none; }
-  100% { opacity: 0; transform: translateX(12px); }
+  100% { opacity: 0; transform: translateX(var(--loot-exit, 12px)); }
 }
 @keyframes party-loot-pop {
   0% { transform: scale(.2) rotate(-90deg); }
@@ -464,34 +464,35 @@ body.in-standalone-party-battle #picker .pk-ribbon span { top: 10px; right: -40p
   #party-loot-feed,
   #hud.has-battle-controls #party-loot-feed {
     --loot-right: var(--col-r, 10px);
-    top: calc(var(--col-t, 8px) + var(--mm-height, var(--col-w, 112px)) + 110px);
+    --loot-top: calc(var(--col-t, 8px) + var(--mm-height, var(--col-w, 112px)) + 110px);
+    top: var(--loot-top);
     /* Match the minimap column width exactly. */
     width: var(--col-w, 112px);
   }
   html:not(.phone-ui) #hud.has-battle-controls #party-loot-feed {
     --loot-right: calc(var(--col-r) + 56px + 8px);
   }
-  .phone-ui #hud:has(#minimap-body[hidden]) #party-loot-feed { top: calc(var(--ph-top) + 106px); }
+  .phone-ui #hud:has(#minimap-body[hidden]) #party-loot-feed { --loot-top: calc(var(--ph-top) + 106px); }
+  #hud:has([data-battle-control="compact"]) #party-loot-feed {
+    /* Keep the entrance and exit inside the gap beside the buttons. */
+    --loot-enter: 0px;
+    --loot-exit: 0px;
+    --inset: max(var(--loot-right), var(--loot-inset, 0px));
+    zoom: 1;
+    top: min(var(--loot-top), var(--loot-max-top, 100dvh));
+    right: var(--inset);
+    width: min(132px, 100vw - var(--inset) - 8px);
+  }
+  #hud:has([data-battle-control="compact"]) .party-loot-text small {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
   .party-loot-text b { font-size: 11px; }
   .party-loot-text small { font-size: 10px; }
 }
-/* Solo has room below the timer on a phone. Leave the right edge for the auto controls. */
 @media (min-width: 721px) and (max-width: 1180px) and (min-height: 501px) {
   #hud:has([data-battle-control="compact"]) #party-loot-feed { top: 100px; }
-}
-@media (max-width: 720px) and (orientation: portrait) {
-  html:not(.phone-ui) #hud:has([data-battle-control="compact"]) #party-loot-feed {
-    width: 166px;
-    left: 10px;
-    right: auto;
-    top: max(108px, var(--battle-loot-top, 0px));
-  }
-  .phone-ui #hud:has([data-battle-control="compact"]) #party-loot-feed {
-    top: max(calc(var(--ph-top) + 108px), var(--battle-loot-top, 0px));
-    left: var(--ph-left);
-    right: auto;
-    width: min(178px, var(--ph-vitals));
-  }
 }
 @media (orientation: landscape) {
   .phone-ui #hud:has([data-battle-control="compact"]) #party-loot-feed {
