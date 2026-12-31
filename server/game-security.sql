@@ -529,7 +529,7 @@ revoke all on ro_guard.schema_versions from public, anon, authenticated;
 -- save-rejections.sql replaces a function defined above, so it must run again.
 delete from ro_guard.schema_versions;
 insert into ro_guard.schema_versions(file,version)
-  values ('game-security.sql',7); -- fingerprint 6e0aaf531798
+  values ('game-security.sql',8); -- fingerprint 6e0aaf531798
 create or replace function public.ro_schema_versions() returns jsonb
 language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_object_agg(file,version),'{}') from ro_guard.schema_versions
