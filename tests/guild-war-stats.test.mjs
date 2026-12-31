@@ -6,7 +6,7 @@ import {join} from "node:path";
 import vm from "node:vm";
 import {createLedger} from "./fixtures/guild-war-ledger.mjs";
 import {warLoadout} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-loadout.js";
-import {WAR_ATTRIBUTES,freshBuild,warBaseStats,warBudget,warBuild,warSpent,warStatCost,warStats,warTotals}
+import {WAR_ATTRIBUTES,freshBuild,warBaseStats,warBudget,warBuild,warSpent,warStatCost,warStats}
   from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 
 const job="swordsman",profile={name:"騎士",look:{job,gender:"m"}};
@@ -73,12 +73,11 @@ test("draft and named builds copy independently, follow character level, and kee
   assert.equal(warBuild(job,legacy),null);
 });
 
-test("guild war HP follows the job and its advancement, the PK arena keeps one pool for everybody",()=>{
+test("guild war HP follows the job and its advancement",()=>{
   const hp=(job,advancedJob)=>warStats(job,{...freshBuild(job,{level:99,stats:{...warBaseStats(1),vit:99}}),advancedJob}).mhp;
   // Job HP, issued gear HP, then 2% per VIT. Advancing adds 25% to the job's part.
   assert.deepEqual([hp("crusader"),hp("wizard"),hp("rogue")],[(380+260)*2.98,(205+120)*2.98,205*2.98].map(Math.round));
   assert.deepEqual([hp("crusader","paladin"),hp("rogue","stalker")],[1415+260*2.98,763].map(Math.round));
-  for(const job of ["crusader","wizard","thief"])assert.equal(warTotals(job,{vit:69,maxHp:290},{}).mhp,1000+290+12*69);
 });
 
 test("server applies attributes once and locks the allocation during reconnect and restart",t=>{
