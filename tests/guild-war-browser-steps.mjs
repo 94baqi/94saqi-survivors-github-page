@@ -85,7 +85,7 @@ async function checkWarCrests(a,b,war){
 // Advance only the disposable arena clock between hits, never the browser's.
 // HP a resolved blow takes from a player at the default ratio, below the cap.
 const PVP_HIT=300;
-function attack(war, target, epoch, hits, guild="other") {
+function attack(war, target, epoch, hits, guild="other", damage=PVP_HIT) {
   const {id} = war.arena.join(
     {seat:"attacker-"+guild, guild, name:guild==="other"?"遠征騎士團":"攻城旅團", emblem:5,pixels:war.pixels},
     {name:"騎士", look:{job:"swordsman", gender:"m"}},
@@ -93,8 +93,10 @@ function attack(war, target, epoch, hits, guild="other") {
     war.arena.start);
   assert.ok(id);
   for (let seq=1; seq<=hits; seq++) {
+    // The target may already be hurt. Stop on death so the respawn timer does not run out.
+    if(target>0&&!(war.arena.player(target).hp>0))break;
     war.advance(2000);
-    war.arena.resolve(id, {t:"native", seq, life:1, hits:[[target,target>0?PVP_HIT/PVP_RATIO:3000,epoch]]});
+    war.arena.resolve(id, {t:"native", seq, life:1, hits:[[target,target>0?damage/PVP_RATIO:3000,epoch]]});
   }
   war.arena.leave(id);
 }
@@ -733,7 +735,9 @@ async function verifyGuildPotion(a,b,war,screen){
   war.nextHour();
   const enter=async(page,job,skills)=>{
     const character={id:"fixture-"+job,equipped:{},inventory:[],name:"公會測試",job,look:{gender:"f",hair:1,hairColor:0,cloth:0},
-      talents:job==="alchemist"?{"advanced_slim_pitcher.mastery":1,"alchemist.2.s1":1}:{},spec:job==="alchemist"?2:null};
+      talents:job==="alchemist"?{"advanced_slim_pitcher.mastery":1,"alchemist.2.s1":1}:{},spec:job==="alchemist"?2:null,
+      // The patient must survive 200 damage with room left for the heal.
+      ...job==="archer"?{level:99,stats:{str:1,agi:1,vit:99,int:1,dex:1,luk:1}}:{}};
     await page.evaluate(hero=>{window.__warFixture=hero;},character);
     await page.locator("#guild-war-open").click();
     const dialog=page.locator("#guild-war");
@@ -795,7 +799,7 @@ async function verifyGuildPotion(a,b,war,screen){
   const target=await enter(b,"archer",["arrow_shower","arrow_rain","fire_arrow"]);
   await a.waitForFunction(()=>[...window.__warGame().guildWar.mates.values()].some(m=>m.avatar?.player));
   war.advance(3000);
-  attack(war,target,1,Math.ceil(300/PVP_HIT));
+  attack(war,target,1,1,"other",200);
   war.advance(1000);
   await b.waitForFunction(()=>window.__warGame().hp<window.__warGame().stats.maxHp-150);
   // A raw support claim no longer reaches a teammate, even with the right skill.

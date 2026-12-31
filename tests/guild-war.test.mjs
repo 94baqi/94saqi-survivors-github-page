@@ -776,7 +776,8 @@ test("native tree constraints, locked talents and HP survive a rejoin",()=>{
   assert.equal(join({...kit,talents:{}}).error,"locked");
   assert.equal(join({...kit,talents:{"hunter.0.blitz_cd":1}}).error,"build");
   const tank={...build(),talents:{"swordsman.2.hard_skin":5}};
-  assert.equal(warStats("swordsman",tank).mhp,Math.round(warStats("swordsman",build()).mhp*1.15));
+  // 1 VIT. As on an expedition, a first job adds HP percentages to the VIT bonus.
+  assert.equal(warStats("swordsman",tank).mhp,Math.round((130+260)*(1.02+.15)));
 });
 
 test("a journal from the previous protocol replaces incompatible gear without unlocking skills",t=>{
@@ -1255,7 +1256,9 @@ test("the PvP ratio applies before a player cap that is separate from the metal'
   for(const pvp of [10,3]){
     let at=0;
     const arena=createLedger({now:()=>at,random:()=>.25,initial:{...defaults,pvp,pvpBurst:400,pvpRefill:200}});
-    const a=arena.join(user("a"),hero,build(),0),b=arena.join(user("b"),hero,build(),0);
+    // The target needs more HP than it loses in this test.
+    const tank={...build(),level:99,stats:{...warBaseStats(1),vit:99}};
+    const a=arena.join(user("a"),hero,build(),0),b=arena.join(user("b"),hero,tank,0);
     for(const p of [a,b])arena.control(p.id,{t:"native",life:1,seq:1});
     const hurt=amount=>{
       arena.blow(a.id,[[b.id,amount,1]]);
