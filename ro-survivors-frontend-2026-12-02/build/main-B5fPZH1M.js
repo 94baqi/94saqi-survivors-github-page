@@ -9709,13 +9709,18 @@ iPhone 與隊伍遊戲的修補。
   // English also supplies the original game history for Japanese and Portuguese.
   // Keep the current notes usable while it loads, with Chinese as the fallback.
   const usesEnglishHistory = () => Be.lang !== "es" && Be.lang !== "zh-TW";
-  let englishHistory, loadingHistory = false;
+  let englishHistory, loadingHistory = false, historyFailures = 0;
   const loadEnglishHistory = async () => {
     if (!usesEnglishHistory() || englishHistory || loadingHistory) return;
     loadingHistory = true;
     try {
-      englishHistory = (await import("../standalone-news-history-en.js")).default;
+      // Some browsers cache failed imports by URL until the page is reloaded.
+      const attempt = historyFailures
+        ? import(new URL(`../standalone-news-history-en.js?retry=${historyFailures}`, import.meta.url).href)
+        : import("../standalone-news-history-en.js");
+      englishHistory = (await attempt).default;
     } catch {
+      historyFailures++;
       return; // Retry when the player opens the history again.
     } finally {
       loadingHistory = false;
