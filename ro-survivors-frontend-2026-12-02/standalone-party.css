@@ -429,7 +429,7 @@ body.in-standalone-party-battle #picker .pk-ribbon span { top: 10px; right: -40p
   0% { opacity: 0; transform: translateY(-10px) scale(.8); }
   4% { opacity: 1; transform: scale(1.04); }
   7%, 92% { opacity: 1; transform: none; }
-  100% { opacity: 0; transform: translateX(var(--loot-exit, 12px)); }
+  100% { opacity: 0; transform: translateX(12px); }
 }
 @keyframes loot-mvp-flip {
   0% { transform: perspective(140px) rotateY(-270deg) scale(.45); }
@@ -437,10 +437,10 @@ body.in-standalone-party-battle #picker .pk-ribbon span { top: 10px; right: -40p
   100% { transform: none; }
 }
 @keyframes party-loot-life {
-  0% { opacity: 0; transform: translateX(var(--loot-enter, 24px)) scale(.96); }
+  0% { opacity: 0; transform: translateX(24px) scale(.96); }
   8% { opacity: 1; transform: none; }
   85% { opacity: 1; transform: none; }
-  100% { opacity: 0; transform: translateX(var(--loot-exit, 12px)); }
+  100% { opacity: 0; transform: translateX(12px); }
 }
 @keyframes party-loot-pop {
   0% { transform: scale(.2) rotate(-90deg); }
@@ -474,15 +474,24 @@ body.in-standalone-party-battle #picker .pk-ribbon span { top: 10px; right: -40p
   }
   .phone-ui #hud:has(#minimap-body[hidden]) #party-loot-feed { --loot-top: calc(var(--ph-top) + 106px); }
   #hud:has([data-battle-control="compact"]) #party-loot-feed {
-    /* Keep the entrance and exit inside the gap beside the buttons. */
-    --loot-enter: 0px;
-    --loot-exit: 0px;
-    --inset: max(var(--loot-right), var(--loot-inset, 0px));
+    --loot-start: var(--loot-top);
+    --loot-end: calc(100dvh - 112px);
+    z-index: 5;
     zoom: 1;
-    top: min(var(--loot-top), var(--loot-max-top, 100dvh));
-    right: var(--inset);
-    width: min(132px, 100vw - var(--inset) - 8px);
+    top: var(--loot-start);
+    width: min(132px, (100vw - var(--loot-right) - 12px) / 2);
+    /* Continue to the left if four rows cannot fit above the permanent controls. */
+    max-height: max(88px, var(--loot-end) - var(--loot-start));
+    flex-wrap: wrap-reverse;
+    align-content: flex-start;
   }
+  .phone-ui #hud:has([data-battle-control="compact"]) #party-loot-feed {
+    /* Leave room for the two fixed rows. The auto list opens over the loot. */
+    --loot-end: calc(100dvh - var(--ph-controls-y) - 94px - 8px);
+    --map-end: calc(var(--ph-top) + var(--ph-map) + var(--ph-zoom-row) + 8px);
+    --loot-start: min(var(--loot-top), max(var(--map-end), var(--loot-end) - 180px));
+  }
+  .phone-ui #battle-controls:has([data-battle-control="compact"]) { background-color: white; }
   #hud:has([data-battle-control="compact"]) .party-loot-text small {
     overflow: hidden;
     white-space: nowrap;
