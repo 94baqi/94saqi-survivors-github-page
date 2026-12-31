@@ -29,6 +29,7 @@ declare
 begin
   assert not has_function_privilege('authenticated','ro_guard.take_gear_slot(text)','execute');
   assert not has_table_privilege('authenticated','ro_guard.gear_rollout','update');
+  assert not has_function_privilege('anon','public.ro_cloud_bag_over_limit()','execute');
   insert into auth.users(id) values(actor);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',actor,'session_id',gen_random_uuid())::text,true);
   select jsonb_agg(jsonb_build_object('uid','item'||i,'itemId',1105,'cards',jsonb_build_array(case when i=1 then 4148 else 4001 end,null)) order by i)
@@ -36,6 +37,7 @@ begin
   bag:=jsonb_path_query_array(original,'$[0 to 999]');
   vaulted:=jsonb_path_query_array(original,'$[1000 to last]');
   set local role authenticated;
+  assert public.ro_cloud_bag_over_limit() is false; -- No cloud save yet.
   lease:=(public.ro_cloud_claim(device)->>'lease_id')::uuid;
   rev:=(public.ro_cloud_commit(lease,null,jsonb_set(doc,path,original))->>'revision')::uuid;
   claim:=public.ro_cloud_claim(device);
@@ -46,6 +48,7 @@ begin
   compact:=jsonb_build_object('format','ro-survivors-run-v1','body',body);
   rev:=(public.ro_cloud_commit(lease,rev,compact)->>'revision')::uuid;
   assert (select save#>path=original from public.ro_cloud_saves);
+  assert public.ro_cloud_bag_over_limit() is true; -- Large unconverted checkpoint.
   assert public.ro_cloud_claim(device) ? 'defer_gear';
   select revision,save into strict legacy_rev,legacy_save from public.ro_cloud_saves;
   reset role;
@@ -57,6 +60,7 @@ begin
   doc:=jsonb_set(jsonb_set(jsonb_set(doc,run_time,'2'),path,bag),vault,ref);
   rev:=(public.ro_cloud_commit(lease,rev,jsonb_set(doc,vault,ref||jsonb_build_object('items',vaulted)))->>'revision')::uuid;
   assert (select save=doc from public.ro_cloud_saves);
+  assert public.ro_cloud_bag_over_limit() is false; -- 1,000 in the bag, 4,000 in storage.
   assert (select save=legacy_save from public.ro_cloud_history where revision=legacy_rev);
   assert (select vaulted=w.items from public.ro_cloud_warehouses w where w.digest=ref->>'digest');
   reset role;
@@ -72,6 +76,7 @@ begin
     assert rev is not null;
     assert public.ro_cloud_commit(lease,rev,jsonb_set(compact,'{body,data,ro-survivors.warehouse.v1}','[]'))='{"full":true}';
     assert (select save#>path=bag and save#>vault=ref from public.ro_cloud_saves);
+    assert public.ro_cloud_bag_over_limit() is false; -- Bundled checkpoint.
   end loop;
   -- A real refinement can patch the inline predecessor while packing is paused.
   bag:=jsonb_set(bag,'{0,refine}','1');
@@ -126,6 +131,7 @@ begin
   doc:=jsonb_set(doc,path,(select jsonb_agg(jsonb_build_object('uid','g'||i,'itemId',1105,'cards','[]'::jsonb) order by i)
     from generate_series(1,1001) i));
   set local role authenticated;
+  assert public.ro_cloud_bag_over_limit() is false; -- No cloud save yet.
   lease:=(public.ro_cloud_claim(device)->>'lease_id')::uuid;
   rev:=(public.ro_cloud_commit(lease,null,doc)->>'revision')::uuid;
   compact:=jsonb_build_object('format','ro-survivors-run-v1','body',
@@ -135,6 +141,7 @@ begin
   reset role;
   select ctid into strict head_pos from ro_guard.cloud_save_heads where owner_id=actor and bag_unworn=1000;
   set local role authenticated;
+  assert public.ro_cloud_bag_over_limit() is false; -- 1,001 total, one worn.
   for i in 1..3 loop
     assert not (public.ro_cloud_claim(device) ? 'defer_gear');
   end loop;
@@ -144,6 +151,7 @@ begin
   update ro_guard.cloud_save_heads set bag_unworn=null,gear_pending=null where owner_id=actor;
   set local role authenticated;
   select revision into strict rev from public.ro_cloud_saves;
+  assert public.ro_cloud_bag_over_limit() is false; -- Old save, no cached count.
   assert not (public.ro_cloud_claim(device) ? 'defer_gear');
   reset role;
   assert (select not pending and revision=rev from ro_guard.legacy_gear_hints where owner_id=actor);
@@ -152,6 +160,7 @@ begin
   saved:=rev;
   edited:=jsonb_set(doc,'{data,ro-survivors.characters.v1,0,equipped}','{}');
   rev:=(public.ro_cloud_commit(lease,rev,edited,null,true)->>'revision')::uuid;
+  assert public.ro_cloud_bag_over_limit() is true; -- 1,001 unworn.
   assert public.ro_cloud_claim(device) ? 'defer_gear';
   reset role;
   assert (select bag_unworn=1001 from ro_guard.cloud_save_heads where owner_id=actor);
@@ -222,6 +231,8 @@ begin
     assert (select gear_pending from ro_guard.cloud_save_heads where owner_id=account);
     if account=one then
       update ro_guard.cloud_save_heads set gear_pending=null where owner_id=account returning revision into rev;
+      assert public.ro_cloud_bag_over_limit() is true;
+      assert (select active_owner is null from ro_guard.gear_rollout where stage='admit');
       assert not public.ro_cloud_claim(device) ? 'defer_gear';
       select active_until into strict until_at from ro_guard.gear_rollout where stage='admit' and active_owner=one;
       select ctid into strict before_tid from ro_guard.legacy_gear_hints where owner_id=one and revision=rev and pending;

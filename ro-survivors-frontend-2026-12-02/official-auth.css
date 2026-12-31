@@ -58,15 +58,8 @@ a { display: block; color: #304f91; text-align: center; margin-top: 12px; paddin
 .warehouse-risk svg { flex: none; margin-top: 1px; }
 #warehouse-title { font-size: 16px; }
 #warehouse-risk { margin: 4px 0 0; }
-#warehouse-backup { text-wrap: balance; }
-#warehouse-home {
-  background: #304f91; color: white; font-size: 16px; font-weight: 600; text-decoration: none;
-  border-radius: 8px; padding: 11px 12px; margin-bottom: 10px;
-}
-#warehouse-home:hover { background: #213c74; }
-#warehouse-continue { color: #304f91; background: white; border-color: #bccce5; }
-#warehouse-continue:hover { background: #edf3fc; }
-#warehouse-notice:not([hidden]) ~ #cancel { border-color: transparent; min-height: 40px; margin-top: 4px; }
+#warehouse-help { text-wrap: balance; }
+#warehouse-continue { font-size: 16px; }
 
 /* The login window and the embedded inbox have separate layouts. */
 body.inbox {

@@ -7,7 +7,7 @@ import {createOfficialInbox} from "./official-inbox.js";
 import {pageLanguage, text} from "./official-text.js";
 import {createClient} from "./vendor/supabase-client.js";
 
-const [mode, state, frameIndex] = location.hash.slice(1).split("/");
+const [mode, state, frameIndex, siteMode] = location.hash.slice(1).split("/");
 const byId = id => document.getElementById(id);
 const main = document.querySelector("main");
 const section = document.querySelector("section");
@@ -63,7 +63,7 @@ async function officialClient(refresh, saved, config) {
   const {publishableKey, turnstileSiteKey} = config ?? await configuration();
   async function request(url, options) {
     const send = (init, ms = 15000) => fetch(url, {...init, redirect:"error", credentials:"omit", signal:AbortSignal.timeout(ms)});
-    const response = await send(options);
+    const response = await send(options, new URL(url).pathname === "/rest/v1/rpc/ro_cloud_bag_over_limit" ? 2500 : 15000);
     // The mail guard can require a second proof before consuming the first.
     if (response.status !== 429 || new URL(url).pathname !== "/auth/v1/otp" ||
         response.headers.get("x-sb-error-code") !== "mail_challenge_required") return response;
@@ -98,13 +98,22 @@ async function connectGame(site, client, user, remembered) {
   parent.postMessage({type:"authorized", state, id, approval:remembered?.id}, site, [game.port2]);
 }
 
-async function accept(site, sessions, {tokens, remember}, legacy) {
+// The official origin checks the authenticated cloud save. A missing RPC or
+// a transient outage must not force an otherwise valid player to sign in again.
+async function bagOverLimit(client) {
+  try {
+    const {data, error} = await client.rpc("ro_cloud_bag_over_limit");
+    return !error && data === true;
+  } catch { return false; }
+}
+
+async function accept(site, sessions, {tokens, remember, bagNoticeSeen}) {
   const saved = remember === true && sessions.available() ? sessions.create() : null;
   const client = await officialClient(true, saved);
   const {data, error} = await client.auth.setSession(tokens);
   if (error || !data.user || data.user.is_anonymous) throw new Error("Login failed");
   sessions.forgetPrevious();
-  const remembered = saved?.activate(legacy) ? saved : null;
+  const remembered = saved?.activate(bagNoticeSeen === true) ? saved : null;
   await connectGame(site, client, data.user, remembered);
 }
 
@@ -113,10 +122,7 @@ async function accept(site, sessions, {tokens, remember}, legacy) {
 async function restore(site, approval, legacy) {
   const saved = siteSessions(site).restore(approval);
   const missing = () => parent.postMessage({type:"missing", state}, site);
-  // Pre-warehouse clients run resume in a hidden dialog. Their existing
-  // "missing" path returns to sign-in without opening a game port or syncing.
-  // Require the visible review once per approval, before contacting Auth.
-  if (!saved || (legacy && !saved.sawWarehouseNotice())) return missing();
+  if (!saved) return missing();
   try {
     const client = await officialClient(true, saved);
     const {data, error} = await client.auth.getUser();
@@ -125,6 +131,12 @@ async function restore(site, approval, legacy) {
       if (error && (!error.status || error.status >= 500 || error.status === 429)) throw error;
       saved.forget();
       saved.clearSession();
+      return missing();
+    }
+    // Legacy resume uses a hidden frame. Only an oversized bag needs
+    // the old client's interactive sign-in flow for a visible reminder.
+    if (legacy && !saved.sawWarehouseNotice() && await bagOverLimit(client)) {
+      client.auth.stopAutoRefresh();
       return missing();
     }
     await connectGame(site, client, data.user, saved);
@@ -176,7 +188,7 @@ function startReview(site, legacy, popup) {
       return parent.postMessage({type:"cancelled", state}, site);
     }
     try {
-      await accept(site, sessions, data, legacy);
+      await accept(site, sessions, data);
       if (!popup) {
         form.reset();
         byId("account").textContent = "";
@@ -216,7 +228,6 @@ async function pairFromGame(site, legacy) {
   section.hidden = false;
   byId("site").textContent = site;
   parent.postMessage({type:"ready", state}, site);
-  if (legacy && !await confirmWarehouse()) return end("cancelled");
   form.remove();
   status.className = "info";
   status.textContent = text("正在準備官方登入頁…", "Preparing official sign-in…");
@@ -259,7 +270,7 @@ async function pairFromGame(site, legacy) {
         stop();
         byId("cancel").disabled = true;
         status.textContent = text("正在登入…", "Signing in…");
-        await accept(site, sessions, result.session, legacy);
+        await accept(site, sessions, result.session);
         main.remove();
         document.body.classList.remove("email-login");
         return;
@@ -281,7 +292,9 @@ async function pairFromGame(site, legacy) {
     status.textContent = "";
     showNumber(pair.code, text("請在 5 分鐘內前往 ro.philforge.com，核對號碼後再登入。無須輸入號碼。",
       "Open ro.philforge.com within 5 minutes. Check that the numbers match. No typing required."));
-    link.href = pair.url;
+    // Only the visible official review page has both the player and the
+    // authenticated account. The fragment carries no account information.
+    link.href = pair.url + (legacy ? "/legacy" : "");
     link.hidden = false;
     link.onclick = () => {
       link.onclick = null;
@@ -316,44 +329,32 @@ async function pairOnOfficialSite() {
       "Match the site and number with your game. Do not sign in through a link sent by someone else."));
     status.className = "";
     byId("allow").textContent = text("同意授權", "Allow access");
-    review(null,pairing);
+    review(null,{...pairing,legacy:siteMode === "legacy"});
   } catch {
     status.className = "";
     status.textContent = text("連結已失效或無法連線，請關閉此頁並從遊戲重新登入。", "Link expired or unavailable. Close this page and start again in the game.");
   }
 }
 
-// The official popup and the visible email/pairing frames can show this
-// even when the fork has never updated its login code.
-function confirmWarehouse() {
+function showBagNotice(onContinue) {
   const notice = byId("warehouse-notice");
   const proceed = byId("warehouse-continue");
-  const cancel = byId("cancel");
-  byId("title").textContent = text("分站版本提醒", "Site update needed");
-  byId("warehouse-title").textContent = text("此分站尚未支援卡普拉倉庫", "Kafra Storage is unavailable on this site");
-  byId("warehouse-risk").textContent = text("繼續遊玩可能導致雲端同步失敗。建議改用主站或已更新的分站。", "Cloud saves may fail here. Play on the main site or an updated site.");
-  byId("warehouse-backup").textContent = text("若有尚未同步的進度，請先在原裝置的選角畫面匯出存檔。", "If you have unsynced progress, export your save from character selection on the original device first.");
-  byId("warehouse-home").textContent = text("前往主站", "Open main site");
-  proceed.textContent = text("我已了解，繼續登入此分站", "I understand. Sign in here anyway");
-  form.hidden = true;
+  byId("title").textContent = text("背包整理提醒", "Make room in your bag");
+  byId("warehouse-title").textContent = text("背包裝備已超過 1,000 件", "Your bag holds more than 1,000 items");
+  byId("warehouse-risk").textContent = text("裝備太多可能導致雲端同步失敗。穿戴中的裝備不計入背包件數。", "Too much equipment can prevent cloud saves. Equipped items do not count toward this limit.");
+  byId("warehouse-help").textContent = text("登入後，請找礦石商人賣掉不需要的裝備，將背包整理到 1,000 件以下。", "After signing in, sell unwanted gear to the Ore Merchant until you have 1,000 items or fewer in your bag.");
+  proceed.textContent = text("我已了解，繼續登入", "I understand. Continue signing in");
   notice.hidden = false;
-  return new Promise(resolve => {
-    function finish(accepted) {
-      proceed.onclick = cancel.onclick = null;
-      if (accepted) {
-        notice.hidden = true;
-        form.hidden = false;
-        byId("title").textContent = permission.title;
-        window.scrollTo(0, 0);
-      }
-      resolve(accepted);
-    }
-    proceed.onclick = () => finish(true);
-    cancel.onclick = () => finish(false);
-  });
+  proceed.onclick = () => {
+    proceed.onclick = null;
+    notice.hidden = true;
+    onContinue();
+  };
+  window.scrollTo(0,0);
+  proceed.focus({preventScroll:true});
 }
 
-async function review(port, {site, canRemember, finish, legacy}, byCode = false) {
+function review(port, {site, canRemember, finish, legacy}, byCode = false) {
   const risk = byId("risk");
   const allow = byId("allow");
   risk.onchange = () => { allow.disabled = !risk.checked; };
@@ -364,16 +365,17 @@ async function review(port, {site, canRemember, finish, legacy}, byCode = false)
   section.hidden = false;
   status.textContent = "";
   if (byCode) document.body.classList.add("email-login");
-  if (legacy && !await confirmWarehouse()) {
-    port.postMessage("cancel");
-    if (!byCode) window.close();
-    return;
-  }
   const email = form.elements.email;
   const code = form.elements.code;
   const next = byId("next");
   const change = byId("change-email");
-  let client, session, config, sentTo;
+  let client, session, config, sentTo, bagNoticeSeen = false;
+  function showConsent() {
+    byId("title").textContent = text("允許分站使用遊戲帳號？", "Allow this site to use your game account?");
+    byId("consent").hidden = false;
+    byId("cancel").focus({preventScroll:true});
+    window.scrollTo(0,0);
+  }
   function codeStep(address) {
     sentTo = address;
     email.readOnly = Boolean(address);
@@ -438,11 +440,14 @@ async function review(port, {site, canRemember, finish, legacy}, byCode = false)
       allow.disabled = true;
       byId("account").textContent = session.user.email;
       form.hidden = true;
-      byId("title").textContent = text("允許分站使用遊戲帳號？", "Allow this site to use your game account?");
-      byId("consent").hidden = false;
       if (finish) byId("pair-hint").hidden = true;
-      byId("cancel").focus({preventScroll:true});
-      if (byCode || finish) window.scrollTo(0,0);
+      if (legacy && await bagOverLimit(client)) {
+        if (byId("cancel").disabled) return;
+        showBagNotice(() => {
+          bagNoticeSeen = true;
+          showConsent();
+        });
+      } else if (!byId("cancel").disabled) showConsent();
     } catch {
       status.textContent = retry;
     } finally {
@@ -480,7 +485,7 @@ async function review(port, {site, canRemember, finish, legacy}, byCode = false)
     risk.disabled = allow.disabled = byId("cancel").disabled = true;
     const grant = {
       tokens:{access_token:session.access_token, refresh_token:session.refresh_token},
-      remember:byId("remember").checked,
+      remember:byId("remember").checked, bagNoticeSeen,
     };
     if (finish) return decide(grant);
     status.textContent = text("正在連線…", "Connecting…");

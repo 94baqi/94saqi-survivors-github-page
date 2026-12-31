@@ -122,6 +122,30 @@ end;
 $$;
 revoke all on function ro_guard.unequipped_count(jsonb,jsonb) from public,anon,authenticated;
 
+-- Official login checks only this player's bag, without taking a play
+-- lease, consuming a migration slot, or transmitting any inventory data.
+create or replace function public.ro_cloud_bag_over_limit() returns boolean
+language sql stable security definer set search_path='' as $$
+  select coalesce((
+    select case
+      when h.bag_slots is not null then false -- legacy split bags fit in 512
+      when h.bag_unworn is not null then h.bag_unworn > 1000
+      when h.gear_pending then true
+      -- A bundled checkpoint was created only for exactly 1,000 unworn items.
+      when jsonb_typeof(h.run_account)='array' then false
+      -- Unclassified legacy saves and bags with existing storage can lack
+      -- the cached count. Never count warehouse, reserve or worn items.
+      when jsonb_array_length(coalesce(h.run_account,h.save#>'{data,ro-survivors.account.v1}')->'inventory') <= 1000 then false
+      when jsonb_array_length(coalesce(h.run_account,h.save#>'{data,ro-survivors.account.v1}')->'inventory') > 1200 then true
+      else ro_guard.unequipped_count(
+        coalesce(h.run_account,h.save#>'{data,ro-survivors.account.v1}')->'inventory',
+        h.save#>'{data,ro-survivors.characters.v1}') > 1000
+    end from ro_guard.cloud_save_heads h where h.owner_id=public.ro_cloud_actor()
+  ),false);
+$$;
+revoke all on function public.ro_cloud_bag_over_limit() from public,anon,authenticated;
+grant execute on function public.ro_cloud_bag_over_limit() to authenticated;
+
 -- The normal writer classifies every size, including oversized accounts
 -- and already migrated heads. A renewal can read just the flag and version.
 create or replace function ro_guard.gear_claim(claim jsonb) returns jsonb
@@ -682,7 +706,7 @@ revoke all on function ro_guard.archive_progress(uuid),
   from public, anon, authenticated;
 -- After changing this file, run: node scripts/database-schema.mjs update
 insert into ro_guard.schema_versions(file,version)
-  values ('cloud-bag.sql',2) -- fingerprint 5adee9b0ed32
+  values ('cloud-bag.sql',3) -- fingerprint 4e97f2a927a3
   on conflict (file) do update set version=excluded.version;
 
 notify pgrst, 'reload schema';
