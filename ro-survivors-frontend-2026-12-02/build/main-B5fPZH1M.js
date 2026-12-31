@@ -6045,6 +6045,7 @@ function WU(a,e){
     return `<span class="card-gems${filled?" has":""}">${"◆".repeat(filled)}${"◇".repeat(slots-filled)}</span>`;
   };
   const list=xo("smith-list"),filters=xo("smith-filters");
+  const pages=createItemPages(list,S,24);
   const parts = xo("smith-parts"), single = xo("smith-go"), auto = xo("smith-auto"), target = xo("smith-target");
   const slotKey = saveKey(Ir);
   const selectionKey = saveKey(a);
@@ -6110,7 +6111,7 @@ function WU(a,e){
   const activeFilter=()=>j0.find(filter=>filter.id===L$)??j0[0];
   // Preserve inventory order for ties even after a piece moves up the list.
   const compare=(left,right)=>right.equipped-left.equipped||right.score-left.score||left.order-right.order;
-  let candidates=[];
+  let candidates=[],visible=[];
   function renderFilters(){
     smithSkills.refresh(candidates.map(entry => entry.item));
     filters.innerHTML=j0.map(filter=>{
@@ -6164,17 +6165,45 @@ function WU(a,e){
   }
   function renderList(){
     renderFilters();
-    const filter=activeFilter(),visible=candidates.filter(entry=>matches(entry,filter)).sort(compare);
-    list.innerHTML=visible.length?visible.map(({item,equipped,score})=>{
-      return `<div class="cand${item.quality?` q${item.quality}`:""}${item.uid===s?" sel":""}" data-uid="${Ns(item.uid)}">
-        <div class="ico"><img src="${Ee(item.itemId)}"></div>
-        <div class="cand-info"><b style="color:${l(item)}">${Ns(ea(item))}</b><small>${pieceLabel(item, equipped)}</small></div>
-        <div class="cand-side">${u(item)}<span class="gs">GS <b>${score}</b></span></div>
-      </div>`;
-    }).join(""):emptyList();
-    // Gamepad navigation discovers selectable rows through their onclick property.
-    for(const row of list.querySelectorAll(".cand"))row.onclick=selectPiece;
+    renderPages();
     updateTarget();
+  }
+  function renderPages(){
+    const filter=activeFilter();
+    visible=candidates.filter(entry=>matches(entry,filter)).sort(compare);
+    pages.show(visible,[!!reroll,filter.id,part,mine,smithSkills.scope].join("|"),entries=>{
+      if(!entries.length){list.innerHTML=emptyList();return}
+      const rows=entries.map(entry=>{
+        entry.row??=pieceRow(entry);
+        entry.row.classList.toggle("sel",entry.item.uid===s);
+        return entry.row;
+      });
+      // Leave unchanged rows in place, or auto-refine would swallow a click on one.
+      for(const node of [...list.children])if(!rows.includes(node))node.remove();
+      rows.forEach((row,index)=>{
+        if(list.children[index]!==row)list.insertBefore(row,list.children[index]??null);
+      });
+    });
+  }
+  // The filters can hide the selected piece. Being on another page does not.
+  function isListed(){
+    return visible.some(entry=>entry.item.uid===s);
+  }
+  // From the first page, go to the selected piece wherever the order places it.
+  function showSelected(){
+    pages.step(Math.floor(visible.findIndex(entry=>entry.item.uid===s)/24));
+    list.querySelector(".cand.sel")?.scrollIntoView({block:"nearest"});
+  }
+  function pieceRow({item,equipped,score}){
+    const row=document.createElement("div");
+    row.className=`cand${item.quality?` q${item.quality}`:""}`;
+    row.dataset.uid=item.uid;
+    row.innerHTML=`<div class="ico"><img src="${Ee(item.itemId)}"></div>
+        <div class="cand-info"><b style="color:${l(item)}">${Ns(ea(item))}</b><small>${pieceLabel(item, equipped)}</small></div>
+        <div class="cand-side">${u(item)}<span class="gs">GS <b>${score}</b></span></div>`;
+    // Gamepad navigation discovers selectable rows through their onclick property.
+    row.onclick=selectPiece;
+    return row;
   }
   function selectPiece(event){
     const row=event.currentTarget;
@@ -6206,32 +6235,18 @@ function WU(a,e){
   function refreshLocalPiece(){
     const position=candidates.findIndex(candidate=>candidate.item.uid===s);
     if(position<0)return refreshSmith();
-    const row=list.querySelector(".cand.sel"),item=r(s);
+    const item=r(s);
     if(!item){
       candidates.splice(position,1);
-      row?.remove();
-      if(!list.childElementCount)list.innerHTML=emptyList();
       s=null;
       j$.delete(selectionKey);
-      // Removing the last piece of a slot can return the filter to all armor.
-      if (part) renderList();
-      else renderFilters();
+      renderList();
     }else{
       const entry=candidates[position];
       entry.item=item;
       entry.score=c(item);
-      if(row){
-        row.querySelector(".cand-info b").textContent=ea(item);
-        row.querySelector(".cand-info small").innerHTML=pieceLabel(item, entry.equipped);
-        row.querySelector(".gs b").textContent=entry.score;
-        const filter=activeFilter();
-        let index=0;
-        for(const other of candidates)if(matches(other,filter)&&compare(other,entry)<0)index++;
-        if(list.children[index]!==row){
-          row.remove();
-          list.insertBefore(row,list.children[index]??null);
-        }
-      }
+      entry.row=null;
+      renderPages();
     }
     renderDetail();
   }
@@ -6287,7 +6302,7 @@ function WU(a,e){
       showMode();
       list.scrollTop = 0;
       reloadSmith();
-      list.querySelector(".cand.sel")?.scrollIntoView({block:"nearest"});
+      showSelected();
     };
   }
   showMode();
@@ -6296,7 +6311,7 @@ function WU(a,e){
     if (reroll) return;
     const goal = Number(target.value);
     target.classList.toggle("risk", goal > j_());
-    auto.disabled = !batch && (single.disabled || !goal || !list.querySelector(".cand.sel"));
+    auto.disabled = !batch && (single.disabled || !goal || !isListed());
   }
   function renderControls() {
     const item = r(s), level = item?.refine ?? 0;
@@ -6452,7 +6467,7 @@ function WU(a,e){
     active:() => i && !!reroll,
     busy:() => Bl || !!batch,
     piece:() => r(s),
-    selected:() => list.querySelector(".cand.sel") && r(s),
+    selected:() => isListed() && r(s),
     result:() => ({message:n, failed:o}),
     say(message, failed = false) { n = message; o = failed; },
     saveKey:() => xa(Ir), slotChanged:() => slotKey !== saveKey(Ir), read:Lw, write:jw,
@@ -6496,6 +6511,7 @@ function WU(a,e){
   s = j$.get(selectionKey) ?? null;
   refreshSmith();
   gt("smith");
+  showSelected();
 }
 const Dt=a=>document.getElementById(a),Yt=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),Dl=a=>a.toLocaleString(d("es-ES")),XU="Joyero";let Nl="set",Wp="all";const YU=450;let br=!1;const pu=a=>re.icons.get(_s[a].icon)??"",Xp=a=>`<div class="item-cell q${a.quality} jw-cell"><img src="${pu(a.color)}" alt=""></div>`,JA=a=>a?ia(a):"inherit",vr=a=>`<b style="color:${JA(a.quality)}">${Yt(Yn(a))}</b>`;function saveLocalJewelSocket(characterId,uid,hole,key){
   const character=st(characterId);
