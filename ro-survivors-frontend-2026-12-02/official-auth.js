@@ -98,22 +98,25 @@ async function connectGame(site, client, user, remembered) {
   parent.postMessage({type:"authorized", state, id, approval:remembered?.id}, site, [game.port2]);
 }
 
-async function accept(site, sessions, {tokens, remember}) {
+async function accept(site, sessions, {tokens, remember}, legacy) {
   const saved = remember === true && sessions.available() ? sessions.create() : null;
   const client = await officialClient(true, saved);
   const {data, error} = await client.auth.setSession(tokens);
   if (error || !data.user || data.user.is_anonymous) throw new Error("Login failed");
   sessions.forgetPrevious();
-  const remembered = saved?.activate() ? saved : null;
+  const remembered = saved?.activate(legacy) ? saved : null;
   await connectGame(site, client, data.user, remembered);
 }
 
 // A reload uses the previously approved site's own session. The parent can
 // only supply the ID returned on approval, never credentials or permissions.
-async function restore(site, approval) {
+async function restore(site, approval, legacy) {
   const saved = siteSessions(site).restore(approval);
   const missing = () => parent.postMessage({type:"missing", state}, site);
-  if (!saved) return missing();
+  // Pre-warehouse clients run resume in a hidden dialog. Their existing
+  // "missing" path returns to sign-in without opening a game port or syncing.
+  // Require the visible review once per approval, before contacting Auth.
+  if (!saved || (legacy && !saved.sawWarehouseNotice())) return missing();
   try {
     const client = await officialClient(true, saved);
     const {data, error} = await client.auth.getUser();
@@ -135,19 +138,20 @@ async function restore(site, approval) {
 // or the official frame itself holds the credential channel.
 // Never take a port, a claimed site name or an identity from the parent.
 function bridge() {
-  let site;
+  let site, legacy;
   function receive(event) {
     if (event.data?.state !== state) return;
     if (!site && event.source === parent && event.origin.startsWith("https://") && event.origin !== officialSite) {
+      legacy = event.data.warehouse !== true;
       if (event.data.type === "resume") {
         window.removeEventListener("message", receive);
-        void restore(event.origin, event.data.approval);
+        void restore(event.origin, event.data.approval, legacy);
       } else if (event.data.type === "pair") {
         window.removeEventListener("message", receive);
-        void pairFromGame(event.origin);
+        void pairFromGame(event.origin, legacy);
       } else if (event.data.type === "email") {
         window.removeEventListener("message", receive);
-        startReview(event.origin);
+        startReview(event.origin, legacy);
       } else if (event.data.type === "attach") {
         site = event.origin;
       }
@@ -157,12 +161,12 @@ function bridge() {
         !event.source || event.source === parent || event.source.top !== event.source ||
         event.source.opener !== parent) return;
     window.removeEventListener("message", receive);
-    startReview(site, event.source);
+    startReview(site, legacy, event.source);
   }
   window.addEventListener("message", receive);
 }
 
-function startReview(site, popup) {
+function startReview(site, legacy, popup) {
   const sessions = siteSessions(site);
   const {port1, port2} = new MessageChannel();
   port1.onmessage = async ({data}) => {
@@ -172,7 +176,7 @@ function startReview(site, popup) {
       return parent.postMessage({type:"cancelled", state}, site);
     }
     try {
-      await accept(site, sessions, data);
+      await accept(site, sessions, data, legacy);
       if (!popup) {
         form.reset();
         byId("account").textContent = "";
@@ -186,7 +190,7 @@ function startReview(site, popup) {
     }
     port1.close();
   };
-  const info = {type:"review", state, site, canRemember:sessions.available()};
+  const info = {type:"review", state, site, legacy, canRemember:sessions.available()};
   if (popup) popup.postMessage(info, officialSite, [port2]);
   else {
     prepare();
@@ -203,18 +207,19 @@ function showNumber(code, hint) {
 
 // Home Screen apps may suspend this entire document while the official site
 // is open. Check immediately on return, with at most one outstanding pickup.
-async function pairFromGame(site) {
+async function pairFromGame(site, legacy) {
   const sessions = siteSessions(site);
   const link = byId("pair-open");
   let pair, timer, expiry, stopped = false, busy = false;
   prepare();
   document.body.classList.add("email-login");
-  form.remove();
   section.hidden = false;
   byId("site").textContent = site;
+  parent.postMessage({type:"ready", state}, site);
+  if (legacy && !await confirmWarehouse()) return end("cancelled");
+  form.remove();
   status.className = "info";
   status.textContent = text("正在準備官方登入頁…", "Preparing official sign-in…");
-  parent.postMessage({type:"ready", state}, site);
   function stop() {
     stopped = true;
     clearTimeout(timer);
@@ -254,7 +259,7 @@ async function pairFromGame(site) {
         stop();
         byId("cancel").disabled = true;
         status.textContent = text("正在登入…", "Signing in…");
-        await accept(site, sessions, result.session);
+        await accept(site, sessions, result.session, legacy);
         main.remove();
         document.body.classList.remove("email-login");
         return;
@@ -318,7 +323,37 @@ async function pairOnOfficialSite() {
   }
 }
 
-function review(port, {site, canRemember, finish}, byCode = false) {
+// The official popup and the visible email/pairing frames can show this
+// even when the fork has never updated its login code.
+function confirmWarehouse() {
+  const notice = byId("warehouse-notice");
+  const proceed = byId("warehouse-continue");
+  const cancel = byId("cancel");
+  byId("title").textContent = text("分站版本提醒", "Site update needed");
+  byId("warehouse-title").textContent = text("此分站尚未支援卡普拉倉庫", "Kafra Storage is unavailable on this site");
+  byId("warehouse-risk").textContent = text("繼續遊玩可能導致雲端同步失敗。建議改用主站或已更新的分站。", "Cloud saves may fail here. Play on the main site or an updated site.");
+  byId("warehouse-backup").textContent = text("若有尚未同步的進度，請先在原裝置的選角畫面匯出存檔。", "If you have unsynced progress, export your save from character selection on the original device first.");
+  byId("warehouse-home").textContent = text("前往主站", "Open main site");
+  proceed.textContent = text("我已了解，繼續登入此分站", "I understand. Sign in here anyway");
+  form.hidden = true;
+  notice.hidden = false;
+  return new Promise(resolve => {
+    function finish(accepted) {
+      proceed.onclick = cancel.onclick = null;
+      if (accepted) {
+        notice.hidden = true;
+        form.hidden = false;
+        byId("title").textContent = permission.title;
+        window.scrollTo(0, 0);
+      }
+      resolve(accepted);
+    }
+    proceed.onclick = () => finish(true);
+    cancel.onclick = () => finish(false);
+  });
+}
+
+async function review(port, {site, canRemember, finish, legacy}, byCode = false) {
   const risk = byId("risk");
   const allow = byId("allow");
   risk.onchange = () => { allow.disabled = !risk.checked; };
@@ -328,6 +363,12 @@ function review(port, {site, canRemember, finish}, byCode = false) {
   if (!canRemember) byId("persistence").textContent = text("瀏覽器限制網站儲存，這次只能在此頁面登入。", "Browser storage is restricted. Sign-in is available for this page only.");
   section.hidden = false;
   status.textContent = "";
+  if (byCode) document.body.classList.add("email-login");
+  if (legacy && !await confirmWarehouse()) {
+    port.postMessage("cancel");
+    if (!byCode) window.close();
+    return;
+  }
   const email = form.elements.email;
   const code = form.elements.code;
   const next = byId("next");
@@ -343,7 +384,6 @@ function review(port, {site, canRemember, finish}, byCode = false) {
     status.textContent = address ? text("請輸入信件中的登入驗證碼。", "Enter the code from your email.") : "";
   }
   if (byCode) {
-    document.body.classList.add("email-login");
     form.elements.password.closest("label").remove();
     byId("help").remove();
     byId("code-text").textContent = text("Email 驗證碼", "Email code");

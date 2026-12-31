@@ -5,6 +5,12 @@ export const pageLanguage = {zh:"zh-Hant", es:"es", ja:"ja", pt:"pt-BR"}[languag
 
 const translations = {
   es: {
+    "Site update needed": "Actualización necesaria",
+    "Kafra Storage is unavailable on this site": "Este sitio no admite el almacén de Kafra",
+    "Cloud saves may fail here. Play on the main site or an updated site.": "Es posible que falle la sincronización en la nube. Juega en el sitio principal o en uno actualizado.",
+    "If you have unsynced progress, export your save from character selection on the original device first.": "Si tienes progreso sin sincronizar, primero exporta tu partida desde la selección de personaje en el dispositivo original.",
+    "Open main site": "Ir al sitio principal",
+    "I understand. Sign in here anyway": "Lo entiendo. Iniciar sesión aquí",
     "Could not connect. Close this window and try again from the game.": "No se pudo conectar. Cierra esta ventana e inténtalo de nuevo desde el juego.",
     "Official account sign-in": "Inicio de sesión oficial",
     "Site requesting access": "Sitio que solicita acceso",
@@ -59,6 +65,12 @@ const translations = {
     "No other players online.": "No hay más jugadores conectados.",
   },
   ja: {
+    "Site update needed": "サイトの更新が必要です",
+    "Kafra Storage is unavailable on this site": "このサイトはカプラ倉庫に未対応です",
+    "Cloud saves may fail here. Play on the main site or an updated site.": "クラウド同期に失敗する可能性があります。公式サイトまたは更新済みのサイトでプレイしてください。",
+    "If you have unsynced progress, export your save from character selection on the original device first.": "未同期の進行状況がある場合は、先に元の端末のキャラクター選択画面でセーブデータを書き出してください。",
+    "Open main site": "公式サイトへ",
+    "I understand. Sign in here anyway": "了承してこのサイトにログイン",
     "Could not connect. Close this window and try again from the game.": "接続できません。この画面を閉じ、ゲームからやり直してください。",
     "Official account sign-in": "公式アカウントでログイン",
     "Site requesting access": "接続を求めているサイト",
@@ -113,6 +125,12 @@ const translations = {
     "No other players online.": "ほかにオンラインのプレイヤーはいません。",
   },
   pt: {
+    "Site update needed": "Atualização necessária",
+    "Kafra Storage is unavailable on this site": "Este site não oferece o Armazém Kafra",
+    "Cloud saves may fail here. Play on the main site or an updated site.": "A sincronização na nuvem pode falhar. Jogue no site principal ou em um site atualizado.",
+    "If you have unsynced progress, export your save from character selection on the original device first.": "Se houver progresso não sincronizado, primeiro exporte o jogo salvo na seleção de personagem no dispositivo original.",
+    "Open main site": "Ir para o site principal",
+    "I understand. Sign in here anyway": "Entendi. Entrar mesmo assim",
     "Could not connect. Close this window and try again from the game.": "Não foi possível conectar. Feche esta janela e tente de novo pelo jogo.",
     "Official account sign-in": "Entrar com a conta oficial",
     "Site requesting access": "Site que pede acesso",

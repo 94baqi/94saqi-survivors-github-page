@@ -2,7 +2,7 @@
 // No browser requests, credentials or saves are sent to live services.
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
-import {existsSync} from "node:fs";
+import {existsSync, readFileSync} from "node:fs";
 import {fileURLToPath} from "node:url";
 import {chromium,webkit} from "playwright";
 import {guildDatabase} from "./fixtures/guild-db.mjs";
@@ -42,6 +42,27 @@ const gate = createWhisperTransport({
   },
   onWhisper:({text})=>tempMessages.push(text),
 });
+// Reproduce the pre-warehouse handshake while serving the current official
+// documents. Old sites cannot open their hidden automatic login frame.
+async function useLegacyLogin(page) {
+  const script = readFileSync(new URL("official-login.js", root),"utf8");
+  const old = script.replace(", warehouse:true", "");
+  assert.notEqual(old, script);
+  await page.route("**/official-login.js", route => route.fulfill({contentType:"application/javascript",body:old}));
+}
+async function checkNotice(view) {
+  await view.locator("#warehouse-notice").waitFor();
+  assert.equal(await view.locator("#signin").isVisible(),false);
+  assert.equal(await view.locator("#consent").isVisible(),false);
+  assert.match(await view.locator("#warehouse-title").textContent(),/卡普拉倉庫/);
+  assert.match(await view.locator("#warehouse-risk").textContent(),/雲端同步失敗/);
+  assert.match(await view.locator("#warehouse-backup").textContent(),/匯出存檔/);
+  const home = view.getByRole("link",{name:"前往主站",exact:true});
+  assert.equal(await home.evaluate(a=>a.href),officialSite + "/");
+  assert.equal(await home.getAttribute("rel"),"noopener noreferrer");
+  assert.ok(await view.locator("body").evaluate(el=>el.scrollWidth<=innerWidth));
+}
+
 async function verifyHomeScreen(context, usePassword) {
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
@@ -51,6 +72,7 @@ async function verifyHomeScreen(context, usePassword) {
     Object.defineProperty(navigator,"standalone",{value:true});
     window.open = () => { throw new Error("No popup in a Home Screen app"); };
   });
+  await useLegacyLogin(page);
   await page.goto(base,{waitUntil:"domcontentloaded"});
   const start = page.getByRole("button",{name:usePassword ? "使用 RO Survivors 官方帳號登入" : "使用 Email 驗證碼登入"});
   const modal = page.locator("#official-whispers");
@@ -70,6 +92,21 @@ async function verifyHomeScreen(context, usePassword) {
       .map(a=>a.finished.catch(()=>{}))));
     await target.screenshot({path:process.env.RO_HOME_PREVIEW+"/"+name+".png",fullPage:target!==page});
   };
+  // Old standalone sites use the official frame for both pairing and email.
+  await start.click();
+  await checkNotice(frame);
+  if (usePassword) await capture("legacy-phone");
+  await activate(frame.locator("#cancel"));
+  await modal.waitFor({state:"detached"});
+  assert.equal(await page.evaluate(()=>Boolean(window.gamePort)),false);
+  await start.click();
+  await activate(frame.locator("#warehouse-continue"));
+  await frame.locator(usePassword ? "#pair-open" : "#signin").waitFor();
+  await activate(frame.locator("#cancel"));
+  await modal.waitFor({state:"detached"});
+  assert.deepEqual(requests,[]);
+  await page.unroute("**/official-login.js");
+  await page.reload({waitUntil:"domcontentloaded"});
   await start.waitFor();
   await capture("home");
   if (!usePassword) {
@@ -300,6 +337,12 @@ async function run() {
       "access-control-allow-origin":officialSite,"access-control-allow-headers":req.headers()["access-control-request-headers"],
       "access-control-allow-methods":"GET,POST,PATCH,PUT,DELETE",
     }});
+    // The public player count is requested by the game itself, even on a fork.
+    if (url.pathname === "/rest/v1/rpc/ro_online_count") {
+      assert.equal(req.method(),"GET");
+      assert.equal(req.headers().authorization,undefined);
+      return route.fulfill({json:2,headers:{"access-control-allow-origin":req.headers().origin}});
+    }
     const body = req.postDataJSON();
     if (url.pathname.includes("/events/")) {
       if (name === "whisper") {
@@ -310,7 +353,7 @@ async function run() {
     }
     requests.push(name);
     const reply = json => route.fulfill({json,headers:{"access-control-allow-origin":officialSite}});
-    assert.equal(req.headers().origin,officialSite);
+    assert.equal(req.headers().origin,officialSite,req.method()+" "+url.pathname);
     if (name === "otp") {
       assert.equal(body.email,alice.email);
       assert.equal(body.create_user,false);
@@ -421,6 +464,7 @@ async function run() {
     return popup;
   }
   const cancelled = await start();
+  assert.equal(await cancelled.locator("#warehouse-notice").isVisible(),false);
   // Only the embedded official document can provide the grant. Neither an
   // unsolicited parent message nor a copied popup URL should sign us in.
   await page.evaluate(() => {
@@ -715,12 +759,47 @@ async function run() {
   const storage = await page.evaluate(() => JSON.stringify([localStorage,sessionStorage]));
   for (const secret of [access,refresh,password,alice.email,alice.id]) assert.ok(!storage.includes(secret));
   console.log("A fresh tab renewed the official session. Another site could not use a copy of the approval reference.");
+  // An existing unacknowledged approval must not silently enter an old fork.
+  // The pre-upgrade game handles "missing" by returning to its sign-in button.
+  await useLegacyLogin(page);
+  const priorCalls = requests.length;
+  await page.reload({waitUntil:"domcontentloaded"});
+  await login.waitFor();
+  await page.locator("#sp-login-panel .primary:enabled").waitFor();
+  assert.deepEqual(await page.evaluate(()=>responses.map(m=>m.type)),["missing"]);
+  assert.equal(await page.evaluate(key=>localStorage.getItem(key),marker),null);
+  assert.equal(await page.evaluate(()=>Boolean(window.gamePort)),false);
+  const warning = await start();
+  await checkNotice(warning);
+  if (process.env.RO_HOME_PREVIEW) await warning.screenshot({path:process.env.RO_HOME_PREVIEW+"/legacy-desktop.png",fullPage:true});
+  await warning.locator("#cancel").click();
+  await page.locator("#official-whispers").waitFor({state:"detached"});
+  assert.equal(await page.evaluate(()=>Boolean(window.gamePort)),false);
+  assert.ok(!requests.slice(priorCalls).some(name=>["user","token","ro_cloud_claim","ro_cloud_commit","ro_cloud_saves"].includes(name)));
+  const legacy = await start();
+  await checkNotice(legacy);
+  await legacy.locator("#warehouse-continue").click();
+  await legacy.locator('[name="email"]').fill(alice.email);
+  await legacy.locator('[name="password"]').fill(password);
+  await legacy.locator("#next").click();
+  await legacy.locator("#consent").waitFor();
+  assert.ok(await legacy.locator("#allow").isDisabled());
+  await approve(legacy);
+  await page.locator("#slot-info .n").getByText("ForkHero").waitFor();
+  const renewed = await page.evaluate(key=>localStorage.getItem(key),marker);
+  assert.ok(renewed && renewed !== approval);
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.locator("#slot-info .n").getByText("ForkHero").waitFor();
+  assert.equal(await page.evaluate(key=>localStorage.getItem(key),marker),renewed);
+  assert.ok(await page.evaluate(()=>Boolean(window.gamePort)));
+  await page.unroute("**/official-login.js");
+  console.log("Legacy silent sign-in paused until visible warehouse notice and fresh consent. New approval resumes.");
   await page.locator("#save-cloud").click();
   await page.locator("#cloud-save").getByRole("button",{name:"登出",exact:true}).click();
   await page.locator("iframe[src*='authorize']").waitFor({state:"detached"});
   assert.equal(await page.evaluate(key => localStorage.getItem(key),marker),null);
   // A stale or copied marker is insufficient after the official frame signs out.
-  await page.evaluate(({key,value}) => localStorage.setItem(key,value),{key:marker,value:approval});
+  await page.evaluate(({key,value}) => localStorage.setItem(key,value),{key:marker,value:renewed});
   await page.reload({waitUntil:"domcontentloaded"});
   await login.waitFor();
   await page.locator("#sp-login-panel .primary:enabled").waitFor();
