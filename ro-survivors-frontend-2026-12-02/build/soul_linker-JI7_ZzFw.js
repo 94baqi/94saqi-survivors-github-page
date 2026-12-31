@@ -5739,7 +5739,7 @@ class mJ{constructor(e,a,o,s,n=!1,initPosition){_(this,"view",new fe);_(this,"sp
   t.doubleChance+=IP*t.dex,t.powerMelee*=xr(t.atk,e),t.powerRanged*=xr(t.atkRanged,e),t.powerMagic*=xr(t.matk,e),t.powerHybrid*=xr(t.atkRanged+t.matk,e),t.poisonIntX=1+bU*Math.max(0,t.intPoints-1);const n=i=>xr(i,e)/xr(i,1);t.jumpMelee=n(t.atk),t.jumpRanged=n(t.atkRanged),t.jumpMagic=n(t.matk),t.jumpHybrid=n(t.atkRanged+t.matk);const r=fU[a]??1;if(r!==1){const i=l=>xr(l,e,r)/xr(l,e);t.skillMelee=i(t.atk),t.skillRanged=i(t.atkRanged),t.skillMagic=i(t.matk),t.skillHybrid=i(t.atkRanged+t.matk)}t.basicExpBonus+=yU[e],t.haste+=aU*t.agi,t.flee+=jP*t.agi;
   const vitMultiplier = 1 + _U * t.vit;
   if (t.ext.advancedJob) applyAdvancedJobHp(t, vitMultiplier);
-  else t.maxHp *= vitMultiplier + t.maxHpPct;
+  else t.maxHp *= vitMultiplier * (1 + t.maxHpPct);
   if (t.ext.alarmHp) t.maxHp *= 1 + t.ext.alarmHp;
   if (t.ext.giantWhisperHp || t.ext.darkIllusion) t.maxHp *= knightsHpFactor(t.ext);
   t.regen+=xU*t.vit,t.potionMult+=SU*t.vit,t.critChance+=tU*t.luk,t.flee+=oU*t.luk,t.doubleChance+=sU*t.luk,t.berserk>0&&(t.maxHp*=.4)

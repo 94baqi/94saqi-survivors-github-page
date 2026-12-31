@@ -320,7 +320,7 @@ export function expeditionMaxHp(s){
   const vit=1+.02*(30+(s.vit??0)),pct=s.maxHpPct??0;
   const hp={baseMaxHp:s.jobHp,maxHp:s.jobHp+(s.maxHp??0),maxHpPct:pct,maxHpMultiplier:1};
   if(s.advancedHp)applyAdvancedJobHp(hp,vit);
-  else hp.maxHp*=vit+pct;
+  else hp.maxHp*=vit*(1+pct);
   return hp.maxHp*(1+(s.alarmHp??0))*knightsHpFactor(s);
 }
 // Bonuses from any gear to combat stats. The PK arena brings the player's own.

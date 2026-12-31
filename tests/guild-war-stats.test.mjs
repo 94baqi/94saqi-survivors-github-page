@@ -6,7 +6,7 @@ import {join} from "node:path";
 import vm from "node:vm";
 import {createLedger} from "./fixtures/guild-war-ledger.mjs";
 import {warLoadout} from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-loadout.js";
-import {WAR_ATTRIBUTES,freshBuild,warBaseStats,warBudget,warBuild,warSpent,warStatCost,warStats}
+import {WAR_ATTRIBUTES,freshBuild,warBaseStats,warBudget,warBuild,warSpent,warStatCost,warStats,expeditionMaxHp}
   from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 
 const job="swordsman",profile={name:"騎士",look:{job,gender:"m"}};
@@ -78,6 +78,11 @@ test("guild war HP follows the job and its advancement",()=>{
   // Job HP, issued gear HP, then 2% per VIT. Advancing adds 25% to the job's part.
   assert.deepEqual([hp("crusader"),hp("wizard"),hp("rogue")],[(380+260)*2.98,(205+120)*2.98,205*2.98].map(Math.round));
   assert.deepEqual([hp("crusader","paladin"),hp("rogue","stalker")],[1415+260*2.98,763].map(Math.round));
+  // A percent bonus gives the same share before and after advancing, whatever the VIT.
+  for(const vit of [0,69])for(const advancedHp of [false,true]){
+    const kit={jobHp:360,advancedHp,vit,maxHp:200};
+    assert.ok(Math.abs(expeditionMaxHp({...kit,maxHpPct:.2})/expeditionMaxHp(kit)-1.2)<1e-9);
+  }
 });
 
 test("server applies attributes once and locks the allocation during reconnect and restart",t=>{

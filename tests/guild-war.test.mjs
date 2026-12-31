@@ -777,7 +777,7 @@ test("native tree constraints, locked talents and HP survive a rejoin",()=>{
   assert.equal(join({...kit,talents:{"hunter.0.blitz_cd":1}}).error,"build");
   const tank={...build(),talents:{"swordsman.2.hard_skin":5}};
   // 1 VIT. As on an expedition, a first job adds HP percentages to the VIT bonus.
-  assert.equal(warStats("swordsman",tank).mhp,Math.round((130+260)*(1.02+.15)));
+  assert.equal(warStats("swordsman",tank).mhp,Math.round((130+260)*1.02*1.15));
 });
 
 test("a journal from the previous protocol replaces incompatible gear without unlocking skills",t=>{

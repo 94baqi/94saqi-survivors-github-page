@@ -85,6 +85,19 @@ async function checkWarCrests(a,b,war){
 // Advance only the disposable arena clock between hits, never the browser's.
 // HP a resolved blow takes from a player at the default ratio, below the cap.
 const PVP_HIT=300;
+// Endure and healing soften blows. attack() stops as soon as the target falls.
+const lethal=mhp=>2*Math.ceil(mhp/PVP_HIT);
+// Real blows leave this player at least 1 HP. Only staged ones can kill.
+let staged=false;
+function stage(run){
+  staged=true;
+  try{return run();}finally{staged=false;}
+}
+function cheatDeath(war,id){
+  const player=war.arena.player(id);
+  let {hp}=player;
+  Object.defineProperty(player,"hp",{enumerable:true,configurable:true,get:()=>hp,set:next=>{hp=staged?next:Math.max(1,next);}});
+}
 function attack(war, target, epoch, hits, guild="other", damage=PVP_HIT) {
   const {id} = war.arena.join(
     {seat:"attacker-"+guild, guild, name:guild==="other"?"遠征騎士團":"攻城旅團", emblem:5,pixels:war.pixels},
@@ -96,7 +109,7 @@ function attack(war, target, epoch, hits, guild="other", damage=PVP_HIT) {
     // The target may already be hurt. Stop on death so the respawn timer does not run out.
     if(target>0&&!(war.arena.player(target).hp>0))break;
     war.advance(2000);
-    war.arena.resolve(id, {t:"native", seq, life:1, hits:[[target,target>0?damage/PVP_RATIO:3000,epoch]]});
+    stage(()=>war.arena.resolve(id, {t:"native", seq, life:1, hits:[[target,target>0?damage/PVP_RATIO:3000,epoch]]}));
   }
   war.arena.leave(id);
 }
@@ -330,7 +343,7 @@ async function verifyProgression(a,b,war){
   // Stop on the first death to avoid advancing the respawn timer.
   const target=war.arena.player(killer);
   for(let i=0;i<Math.ceil(target.mhp/PVP_HIT)*2 && target.hp>0;i++){
-    war.advance(2000);war.arena.blow(source,[[killer,PVP_HIT/PVP_RATIO,victim[6]]]);
+    war.advance(2000);stage(()=>war.arena.blow(source,[[killer,PVP_HIT/PVP_RATIO,victim[6]]]));
   }
   assert.equal(target.deaths,1,"the server recorded the first death");
   await b.waitForFunction(()=>window.__warGame().player.dead,null,{timeout:5000});
@@ -1576,8 +1589,11 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
       }
     };
   });
-  await prepare(a,"desktop");
-  await prepare(b,"mobile");
+  // Monsters and the rival fight for real. Only the deaths staged below may count.
+  for(const [page,size] of [[a,"desktop"],[b,"mobile"]]){
+    await prepare(page,size);
+    cheatDeath(war,await page.evaluate(()=>window.__warGame().guildWar.me));
+  }
   for(const [observer,hat] of [[a,2206],[b,5528]]){
     await observer.waitForFunction(expected=>[...window.__warPeers.values()].some(peer=>
       peer.look.equip.headTop===expected && peer.player?.sprite.sheets.headgear.length===1 &&
@@ -1628,7 +1644,8 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
   await checkWarCrests(a,b,war);
   const me=await a.evaluate(()=>window.__warGame().guildWar.me);
   const maxHp=war.arena.roster().find(p=>p.id===me).mhp;
-  attack(war,me,1,Math.ceil(maxHp/PVP_HIT));
+  attack(war,me,1,lethal(maxHp));
+  assert.equal(war.arena.player(me).deaths,1,"the server has recorded the first death");
   // The lethal hit starts the server countdown immediately.
   war.advance(1000);
   const countdown=a.locator("#guild-war-respawn");
@@ -1678,7 +1695,7 @@ export async function verifyWar({a,b,alice,bob,guildDB,war,click,guild,screen}){
   const pose=peerPose();
   assert.equal(pose[8],1,"revived client should be ready");
   const peerHP=war.arena.roster().find(p=>p.id===peer).mhp;
-  attack(war,peer,pose[6],Math.ceil(peerHP/PVP_HIT));
+  attack(war,peer,pose[6],lethal(peerHP));
   war.advance(1000);
   assert.equal(peerPose()[9],2,"server has recorded the second death");
   const secondDeath=b.locator("#guild-war-respawn").filter({hasText:"第 2 次陣亡"});
