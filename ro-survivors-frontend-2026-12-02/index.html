@@ -150,6 +150,7 @@
     <template data-scene-styles>
       <link rel="stylesheet" href="./standalone-wiki.css">
       <link rel="stylesheet" href="./standalone-inventory-skills.css">
+      <link rel="stylesheet" href="./standalone-card-album.css">
       <link rel="stylesheet" href="./standalone-skill-seals.css">
       <link rel="stylesheet" href="./standalone-skill-test.css">
       <link rel="stylesheet" href="./standalone-tower-defense.css">
@@ -681,7 +682,12 @@
           </div>
           <div id="cp-tab-cards" class="tab hidden">
             <div class="browse-layout">
-              <div class="inv-box"><div class="box-title">Cartas</div><div id="cp-card-filters" class="inv-filters"></div><div id="cp-cards" class="item-grid"></div></div>
+              <div class="inv-box">
+                <div id="cp-card-summary"></div>
+                <div id="cp-card-filters" class="inv-filters"></div>
+                <div id="cp-card-tools" class="cg-filters"></div>
+                <div id="cp-cards" class="item-grid"></div>
+              </div>
               <div id="cp-card-detail" class="inv-box browse-detail"></div>
             </div>
           </div>

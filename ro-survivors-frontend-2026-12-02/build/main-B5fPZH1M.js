@@ -58,7 +58,7 @@ import { createStandalonePresets, STANDALONE_PRESET_SLOTS, standalonePresetHelp 
 import { createItemPages } from "../standalone-item-pages.js";
 import { createInventorySkills, skillCatalogue, itemBonuses } from "../standalone-inventory-skills.js";
 import { saveKey, sessionSave } from "../save-slots.js";
-import { progressSaved } from "../save-storage.js";
+import { isProgressKey, progressSaved } from "../save-storage.js";
 import { canContinueCloudPlay, playerSession } from "../cloud-save.js";
 import { installSaveTransfer } from "../save-transfer.js";
 import { createParadePool, paradeRoster, profilePortraits, loadParadeSheet } from "../standalone-parade.js";
@@ -77,7 +77,7 @@ import { battlePace } from "../standalone-battle-pace.js";
 import { FlowField } from "../standalone-flow-field.js";
 import { DARK_SET_CARDS, darkSetText } from "../standalone-glast-heim.js";
 import { createIdlePause } from "../standalone-idle-ticker.js";
-import { createStandaloneCollectionStore, showStandaloneCollection, createStandaloneWikiSection } from "../standalone-content.js";
+import { STANDALONE_CARD_IDS, createStandaloneCollectionStore, showStandaloneCollection, createStandaloneWikiSection } from "../standalone-content.js";
 import { mountBattleControls, mountMinimapToggle, pickSkillDeity, wantsAutoDeity, wantsAutoSell } from "../standalone-battle-controls.js";
 import { mountSkillToggles, skillToggleNote } from "../standalone-skill-toggle.js";
 installPartyPickerTaps();
@@ -4403,6 +4403,9 @@ function bindAlbumCardTips(panel, key, getCount) {
   if (tt) return;
   tn(panel, `[data-${key}]`, element => {
     const id = Number(element.dataset[key]), n = getCount(id) ?? 0;
+    if (element.dataset.group === "missing") {
+      return `<div class="album-missing-tip">${rd(id, '<div class="muted">' + S("No disponible","Not owned","未擁有","Não possui","未所持") + '</div>')}</div>`;
+    }
     return rd(id, `<div class="muted">${d("Tienes {n} en el álbum", {n})}</div>${AM(id, n)}`);
   });
   return () => {
@@ -4840,7 +4843,8 @@ function EG(a,e,t){
   gt("stages");
   selectStage(initial);
 }
-const Se=a=>document.getElementById(a),ot=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),ma=a=>`${Math.round(a*100)}%`,k0=[{id:"all",name:"Todo",slots:null},{id:"weapon",name:"Armas",slots:["weapon"]},{id:"head",name:"Cabeza",slots:["head_top","head_mid","head_low"]},{id:"armor",name:"Armadura",slots:["armor"]},{id:"shield",name:"Escudo",slots:["shield"]},{id:"garment",name:"Capa",slots:["garment"]},{id:"shoes",name:"Calzado",slots:["shoes"]},{id:"acc",name:"Accesorios",slots:["acc"]}],ZM="mats",CG=[Ut.phracon,Ut.emveretarcon,Ut.oridecon,Ut.elunium,Ut.enrichedOridecon,Ut.enrichedElunium],x0=[{id:"all",name:"Todo",slot:null},{id:"weapon",name:"Arma",slot:"weapon"},{id:"headgear",name:"Casco",slot:"headgear"},{id:"armor",name:"Armadura",slot:"armor"},{id:"shield",name:"Escudo",slot:"shield"},{id:"garment",name:"Capa",slot:"garment"},{id:"shoes",name:"Calzado",slot:"shoes"},{id:"accessory",name:"Accesorio",slot:"accessory"}];let S0="all",e$="all",M0=!1,t$=!1;const TG=[{id:"gs",name:"Puntuación"},{id:"quality",name:"Calidad"},{id:"tier",name:"Tier"},{id:"new",name:"Llegada"}];let zd="gs",pi=0,Da="weapon";function AG(a,e){const s=Math.max(...da.map(({id:h})=>e[h])),n=Math.min(ul,Math.max(20,Math.ceil(s/10)*10)),o=(h,m)=>{const f=(h*60-90)*Math.PI/180;return[Math.cos(f)*m,Math.sin(f)*m]},i=h=>da.map((m,f)=>o(f,h(f)).map(g=>g.toFixed(1)).join(",")).join(" "),r=[1,2/3,1/3].map(h=>`<polygon class="ring${h===1?" outer":""}" points="${i(()=>78*h)}"/>`).join(""),l=da.map((h,m)=>{const[f,g]=o(m,78);return`<line class="spoke" x1="0" y1="0" x2="${f.toFixed(1)}" y2="${g.toFixed(1)}"/>`}).join(""),c=h=>m=>78*Math.min(h[da[m].id],n)/n,u=da.map(({id:h,name:m},f)=>{const[g,y]=o(f,100),p=e[h]-a[h];return`<text x="${g.toFixed(1)}" y="${(y-3).toFixed(1)}"><tspan class="lbl">${m}</tspan><tspan class="num" x="${g.toFixed(1)}" dy="13">${a[h]}${p?`<tspan class="bon"> +${p}</tspan>`:""}</tspan></text>`}).join("");return`<svg viewBox="-135 -112 270 228" role="img" aria-label="${d("Estadísticas")}">${r}${l}<polygon class="total" points="${i(c(e))}"/><polygon class="base" points="${i(c(a))}"/>${u}<text class="scale" x="133" y="112">${d("escala")} 0–${n}</text></svg>`}let Hd=null;
+const Se=a=>document.getElementById(a),ot=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),ma=a=>`${Math.round(a*100)}%`,k0=[{id:"all",name:"Todo",slots:null},{id:"weapon",name:"Armas",slots:["weapon"]},{id:"head",name:"Cabeza",slots:["head_top","head_mid","head_low"]},{id:"armor",name:"Armadura",slots:["armor"]},{id:"shield",name:"Escudo",slots:["shield"]},{id:"garment",name:"Capa",slots:["garment"]},{id:"shoes",name:"Calzado",slots:["shoes"]},{id:"acc",name:"Accesorios",slots:["acc"]}],ZM="mats",CG=[Ut.phracon,Ut.emveretarcon,Ut.oridecon,Ut.elunium,Ut.enrichedOridecon,Ut.enrichedElunium],x0=[{id:"all",name:"Todo",slot:null},{id:"weapon",name:"Arma",slot:"weapon"},{id:"headgear",name:"Casco",slot:"headgear"},{id:"armor",name:"Armadura",slot:"armor"},{id:"shield",name:"Escudo",slot:"shield"},{id:"garment",name:"Capa",slot:"garment"},{id:"shoes",name:"Calzado",slot:"shoes"},{id:"accessory",name:"Accesorio",slot:"accessory"}];const albumFilters = { slot: "all", sort: "gs", direction: -1 };
+let S0="all",M0=!1,t$=!1;const TG=[{id:"gs",name:"Puntuación"},{id:"quality",name:"Calidad"},{id:"tier",name:"Tier"},{id:"new",name:"Llegada"}];let zd="gs",pi=0,Da="weapon";function AG(a,e){const s=Math.max(...da.map(({id:h})=>e[h])),n=Math.min(ul,Math.max(20,Math.ceil(s/10)*10)),o=(h,m)=>{const f=(h*60-90)*Math.PI/180;return[Math.cos(f)*m,Math.sin(f)*m]},i=h=>da.map((m,f)=>o(f,h(f)).map(g=>g.toFixed(1)).join(",")).join(" "),r=[1,2/3,1/3].map(h=>`<polygon class="ring${h===1?" outer":""}" points="${i(()=>78*h)}"/>`).join(""),l=da.map((h,m)=>{const[f,g]=o(m,78);return`<line class="spoke" x1="0" y1="0" x2="${f.toFixed(1)}" y2="${g.toFixed(1)}"/>`}).join(""),c=h=>m=>78*Math.min(h[da[m].id],n)/n,u=da.map(({id:h,name:m},f)=>{const[g,y]=o(f,100),p=e[h]-a[h];return`<text x="${g.toFixed(1)}" y="${(y-3).toFixed(1)}"><tspan class="lbl">${m}</tspan><tspan class="num" x="${g.toFixed(1)}" dy="13">${a[h]}${p?`<tspan class="bon"> +${p}</tspan>`:""}</tspan></text>`}).join("");return`<svg viewBox="-135 -112 270 228" role="img" aria-label="${d("Estadísticas")}">${r}${l}<polygon class="total" points="${i(c(e))}"/><polygon class="base" points="${i(c(a))}"/>${u}<text class="scale" x="133" y="112">${d("escala")} 0–${n}</text></svg>`}let Hd=null;
 // Character and siege use the same controls, costs, radar and stat breakdown.
 // The owner supplies a character and decides where point changes are written.
 function createStatPanel({tab,read,calculate,onChange}){
@@ -5082,6 +5086,23 @@ function saveEquipmentChange(hero, slot, uid, moveCards) {
   if (charactersKey === Cw) notifyCloudCheckpoint();
   return true;
 }
+function albumSources(id) {
+  const sources = new Set();
+  if (isBossCard(id)) {
+    for (const mode of Object.keys(BOSS_MODES)) {
+      if (bossOf(mode).card === id) sources.add(bossTitle(mode,S));
+    }
+  }
+  for (const {stage, mob, ball} of sK().get(id) ?? []) {
+    if (!We[stage]) continue;
+    const name = ball !== undefined ? d(Xs[ball]) : uu(mob);
+    sources.add(d(We[stage].name) + " · " + name);
+  }
+  if (STANDALONE_CARD_IDS.includes(id)) {
+    sources.add(S("Colección", "Collection shop", "收藏商店", "Coleção", "コレクションショップ"));
+  }
+  return [...sources];
+}
 function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandalonePvpBuild(a);
   const inventoryPages = createItemPages(Se("cp-inventory"), S);
   const equipmentPages = createItemPages(Se("cp-eq-list"), S, 24);
@@ -5316,13 +5337,45 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
   I.querySelectorAll("[data-equip-slot]").forEach(button => {
     button.onclick = () => B(P.uid, button.dataset.equipSlot);
   });
-  const Ge=document.getElementById("cp-chatlink");Ge&&(Ge.onclick=()=>lG(P.uid));const Pe=document.getElementById("cp-inv-cards");Pe&&(Pe.onclick=()=>O(P.uid));const Je=document.getElementById("cp-inv-sockets");Je&&(Je.onclick=()=>O(P.uid)),Se("cp-safe").onclick=()=>{P.safe?delete P.safe:P.safe=!0,n(),J()};const Ye=document.getElementById("cp-discard");Ye&&(Ye.onclick=()=>ga(d("Tirar objeto"),d("¿Tirar {what}? Las cartas encajadas vuelven a tu álbum.",{what:`<b>${ot(l(P))}</b>`}),d("Tirar"),()=>{J5(t,P.uid),F4(P.uid),_=null,n(),Ja()}))};let oe=null;const ht=rt("cards",()=>{const I=Object.entries(t.cards).map(([Pe,Je])=>({id:Number(Pe),n:Je})).filter(({id:Pe,n:Je})=>Je>0&&Zt[Pe]),P=(Pe,Je)=>!Pe.slot||Zt[Je].compound===Pe.slot,X=x0.find(Pe=>Pe.id===e$)??x0[0];Se("cp-card-filters").innerHTML=x0.map(Pe=>{const Je=I.filter(Ye=>P(Pe,Ye.id)).length;return`<button class="inv-chip${Pe.id===X.id?" active":""}" data-f="${Pe.id}"${Je||Pe.id==="all"?"":" disabled"}>${d(Pe.name)} <small>${Je}</small></button>`}).join(""),Se("cp-card-filters").querySelectorAll(".inv-chip").forEach(Pe=>{Pe.onclick=()=>{e$=Pe.dataset.f,ht()}});const Z=I.filter(Pe=>P(X,Pe.id)).sort((Pe,Je)=>Wl(Je.id,t.job)-Wl(Pe.id,t.job)),ae=Se("cp-cards");I.length?Z.length?(ae.innerHTML=Z.map(({id:Pe,n:Je})=>`<div class="item-cell card-cell${oe===Pe?" sel":""}" data-card="${Pe}"><img src="${menuCard(Pe)}"><span class="qty">${Je}</span></div>`).join(""),ae.querySelectorAll(".item-cell").forEach(Pe=>{Pe.onclick=()=>{oe=Number(Pe.dataset.card),ht()}})):ae.innerHTML=`<div class="empty-note">${d("Nada de este tipo.")}</div>`:ae.innerHTML=`<div class="empty-note">${d("Sin cartas. Cada monstruo puede soltar la suya.")}</div>`;const pe=Se("cp-card-detail"),de=oe!==null?Zt[oe]:void 0,le=oe!==null?t.cards[oe]??0:0,Ge=oe!==null?t.inventory.filter(Pe=>Lo(t,Pe)).reduce((Pe,Je)=>Pe+Je.cards.filter(Ye=>Ye===oe).length,0):0;if(!de||oe===null||!le&&!Ge){oe=null,pe.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="empty-note">${d("Selecciona una carta para ver lo que da.")}</div>`;return}pe.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="eq-item"><img class="card-art" src="${menuCard(oe)}"><div class="eq-info">
-      <div class="eq-name"><b>${ot(jt(oe))}</b>${y(Wl(oe,t.job))}</div>
-      <span class="muted">${d("Se encaja en")}: ${a$(de.compound)}</span>${AM(oe,le)}
-      ${g(de.bonuses)}${cardSetNote(de)}${de.uniquePerCharacter?`<div class="muted">${uniqueCardNote(de)}</div>`:""}
-      <div class="muted">${d("Tienes {n} en el álbum",{n:le})}${Ge?` · ${d("{n} encajadas",{n:Ge})}`:""}</div>
-      <div class="muted">${d("Se encajan desde Equipo, con «Añadir cartas».")}</div>
-    </div></div>`});let Me=null;const fe=I=>We.filter(P=>{const X=pt[P.id];return X&&!X.story&&(P.monsters.includes(I)||X.bosses.some(Z=>Z.id===I))}).map(P=>d(P.name)),De=rt("pets",()=>{var Je;const I=Bc(),P=Ye=>!!I.pets[Ye],X=N_(I);Se("cp-pet-count").textContent=`${X.filter(Ye=>P(Ye.id)).length}/${X.length}`,Se("cp-pets").innerHTML=X.map(Ye=>{const $t=P(Ye.id),Ce=$t?Tt(Wo(oo(Ye.id,I))):"",wt=$t&&Ce?`<img class="pet-pic" src="${Ce}" alt="">`:`<img src="${Ee(Ye.egg)}" alt="">`;return`<div class="item-cell pet-cell${$t?"":" locked"}${Me===Ye.id?" sel":""}${t.pet===Ye.id&&$t?" equipped":""}" data-pet="${Ye.id}" title="${ot(Aa(Ye.id))}">${wt}</div>`}).join(""),Se("cp-pets").querySelectorAll(".pet-cell").forEach(Ye=>{Ye.onclick=()=>{Me=Ye.dataset.pet,De()}});const Z=Se("cp-pet-detail"),ae=Me?$n[Me]:void 0;if(!ae){Z.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="empty-note">${d("Los pets son de la cuenta: su huevo cae de su monstruo y cada personaje lleva uno, que le sigue en partida y le da su bonus.")}</div>`;return}const pe=I.pets[ae.id],de=Tt(Wo(pe?oo(ae.id,I):ae.id),1.5),le=wa().kills,Ge=ae.hint?ae.hint(S):isStandaloneSnakePet(ae)?S("Derrota a Evil Snake Lord en el Festival de los Faroles: un 1% de probabilidad base de que caiga su huevo.","Defeat Evil Snake Lord in the Lantern Festival for a 1% base chance to drop its pet egg.","在龍之城燈籠祭擊敗蛇王，有 1% 基礎機率掉落寵物蛋。","Derrote Evil Snake Lord no Festival das Lanternas para ter 1% de chance base de obter seu ovo.","灯籠祭でEvil Snake Lordを倒すと、基本確率1%でペットの卵をドロップします。"):ae.secret?d("Pet única: no sale de ningún huevo ni de ninguna evolución."):ae.from?petEvolutionHint(ae):d("Su huevo cae de {m} ({where}).",{m:Aa(ae.id),where:fe(ae.id).join(", ")});let Pe;if(pe){const Ye=N5(pe.intimacy),$t=tl.find(ha=>ha.min>pe.intimacy),Ce=Math.round(pe.intimacy/fb*100),wt=ae.acc?pe.acc?`<div class="pet-acc"><img src="${Ee(ae.acc)}" alt=""><span>${ot(kt(ae.acc))} <small>(${d("bonus ×{m}",{m:Qe(gn,1)})})</small></span></div>`:`<div class="pet-acc off"><img src="${Ee(ae.acc)}" alt=""><span>${ot(kt(ae.acc))} <small>${d(pe.intimacy>=gb?"Lo vende la Cuidadora de pets de la plaza (bonus ×{m}).":"En Cordial, la Cuidadora de pets de la plaza te venderá su accesorio (bonus ×{m}).",{m:Qe(gn,1)})}</small></span></div>`:"";Pe=`<div class="muted">${d("Intimidad")}: <b>${d(Ye.name)}</b>${$t?` · ${d("{tier} en {n}",{tier:d($t.name),n:$t.min})}`:""}</div>
+  const Ge=document.getElementById("cp-chatlink");Ge&&(Ge.onclick=()=>lG(P.uid));const Pe=document.getElementById("cp-inv-cards");Pe&&(Pe.onclick=()=>O(P.uid));const Je=document.getElementById("cp-inv-sockets");Je&&(Je.onclick=()=>O(P.uid)),Se("cp-safe").onclick=()=>{P.safe?delete P.safe:P.safe=!0,n(),J()};const Ye=document.getElementById("cp-discard");Ye&&(Ye.onclick=()=>ga(d("Tirar objeto"),d("¿Tirar {what}? Las cartas encajadas vuelven a tu álbum.",{what:`<b>${ot(l(P))}</b>`}),d("Tirar"),()=>{J5(t,P.uid),F4(P.uid),_=null,n(),Ja()}))};
+  let renderAlbum;
+  const ht = rt("cards", async () => {
+    if (renderAlbum) return renderAlbum();
+    const panel = Se("cp-tab-cards");
+    const grid = Se("cp-cards");
+    grid.textContent = S("Cargando…","Loading…","載入中…","Carregando…","読み込み中…");
+    let module;
+    try {
+      module = await import("../standalone-card-album.js");
+    } catch {
+      if (Hd !== Xh) return;
+      const retry = document.createElement("button");
+      retry.className = "ro-btn";
+      retry.textContent = S("Reintentar","Retry","重新載入卡冊","Tentar novamente","再読み込み");
+      retry.onclick = ht;
+      grid.replaceChildren(retry);
+      return;
+    }
+    if (Hd !== Xh) return;
+    renderAlbum ??= module.createCardAlbum(panel, {
+      tr: S, translate: d, escape: Tc, definitions: Zt, slots: x0, filters: albumFilters,
+      cardName: jt, cardImage: menuCard, cardSource: albumSources,
+      read: () => ({
+        stash: Pt(), score: id => Wl(id, t.job),
+        // Some saves split stored gear from the shared inventory. Read only the active slot.
+        stored: ["ro-survivors.warehouse.v1", "ro-survivors.reserve.v1"].filter(isProgressKey).map(key => Lw(xa(key))),
+      }),
+      cardInfo: ({ id, loose, inserted, tier, gs }) => {
+        const card = Zt[id];
+        return `<div class="album-meta">${a$(card.compound)} · T${tier} · ${y(gs)}${AM(id,loose)}</div>
+          ${g(card.bonuses)}${cardSetNote(card)}${card.uniquePerCharacter ? `<div class="muted">${uniqueCardNote(card)}</div>` : ""}
+          <div class="muted">${d("Tienes {n} en el álbum",{n:loose})}${inserted ? " · " + d("{n} encajadas",{n:inserted}) : ""}</div>
+          ${loose ? `<div class="muted">${d("Se encajan desde Equipo, con «Añadir cartas».")}</div>` : ""}`;
+      }
+    });
+    renderAlbum();
+  });
+  let Me=null;const fe=I=>We.filter(P=>{const X=pt[P.id];return X&&!X.story&&(P.monsters.includes(I)||X.bosses.some(Z=>Z.id===I))}).map(P=>d(P.name)),De=rt("pets",()=>{var Je;const I=Bc(),P=Ye=>!!I.pets[Ye],X=N_(I);Se("cp-pet-count").textContent=`${X.filter(Ye=>P(Ye.id)).length}/${X.length}`,Se("cp-pets").innerHTML=X.map(Ye=>{const $t=P(Ye.id),Ce=$t?Tt(Wo(oo(Ye.id,I))):"",wt=$t&&Ce?`<img class="pet-pic" src="${Ce}" alt="">`:`<img src="${Ee(Ye.egg)}" alt="">`;return`<div class="item-cell pet-cell${$t?"":" locked"}${Me===Ye.id?" sel":""}${t.pet===Ye.id&&$t?" equipped":""}" data-pet="${Ye.id}" title="${ot(Aa(Ye.id))}">${wt}</div>`}).join(""),Se("cp-pets").querySelectorAll(".pet-cell").forEach(Ye=>{Ye.onclick=()=>{Me=Ye.dataset.pet,De()}});const Z=Se("cp-pet-detail"),ae=Me?$n[Me]:void 0;if(!ae){Z.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="empty-note">${d("Los pets son de la cuenta: su huevo cae de su monstruo y cada personaje lleva uno, que le sigue en partida y le da su bonus.")}</div>`;return}const pe=I.pets[ae.id],de=Tt(Wo(pe?oo(ae.id,I):ae.id),1.5),le=wa().kills,Ge=ae.hint?ae.hint(S):isStandaloneSnakePet(ae)?S("Derrota a Evil Snake Lord en el Festival de los Faroles: un 1% de probabilidad base de que caiga su huevo.","Defeat Evil Snake Lord in the Lantern Festival for a 1% base chance to drop its pet egg.","在龍之城燈籠祭擊敗蛇王，有 1% 基礎機率掉落寵物蛋。","Derrote Evil Snake Lord no Festival das Lanternas para ter 1% de chance base de obter seu ovo.","灯籠祭でEvil Snake Lordを倒すと、基本確率1%でペットの卵をドロップします。"):ae.secret?d("Pet única: no sale de ningún huevo ni de ninguna evolución."):ae.from?petEvolutionHint(ae):d("Su huevo cae de {m} ({where}).",{m:Aa(ae.id),where:fe(ae.id).join(", ")});let Pe;if(pe){const Ye=N5(pe.intimacy),$t=tl.find(ha=>ha.min>pe.intimacy),Ce=Math.round(pe.intimacy/fb*100),wt=ae.acc?pe.acc?`<div class="pet-acc"><img src="${Ee(ae.acc)}" alt=""><span>${ot(kt(ae.acc))} <small>(${d("bonus ×{m}",{m:Qe(gn,1)})})</small></span></div>`:`<div class="pet-acc off"><img src="${Ee(ae.acc)}" alt=""><span>${ot(kt(ae.acc))} <small>${d(pe.intimacy>=gb?"Lo vende la Cuidadora de pets de la plaza (bonus ×{m}).":"En Cordial, la Cuidadora de pets de la plaza te venderá su accesorio (bonus ×{m}).",{m:Qe(gn,1)})}</small></span></div>`:"";Pe=`<div class="muted">${d("Intimidad")}: <b>${d(Ye.name)}</b>${$t?` · ${d("{tier} en {n}",{tier:d($t.name),n:$t.min})}`:""}</div>
         <div class="chr-bar"><span style="width:${Ce}%"></span><em>${pe.intimacy} / ${fb}</em></div>
         ${g(F5(ae.id,I))}
         ${Ye.mult<1?`<div class="muted">${d("En Leal")}: ${vu(ae.id,pe.acc?gn:1).join(" · ")}</div>`:""}

@@ -10,7 +10,7 @@ import {CENTER,HOUR,WAR_RESTART_MS,DEFENDER_PRIORITY_MS,CELL,HALL,WAR_MAP,WAR_PR
   from "../ro-survivors-frontend-2026-12-02/standalone-guild-war-rules.js";
 import {PARTY_LIMIT,validatePartyProfile} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 
-import {defaults,validRules,upgradeRules,withCap,currentSlot,nextSlot,castleAt,durationFor,openCommands} from "./guild-war-settings.mjs";
+import {defaults,limits,validRules,upgradeRules,withCap,currentSlot,nextSlot,castleAt,durationFor,openCommands} from "./guild-war-settings.mjs";
 import {createWarCards} from "./guild-war-cards.mjs";
 import {createGuildWarHistory} from "./guild-war-history.mjs";
 
@@ -637,7 +637,7 @@ export function createGuildWar({now=Date.now,random=Math.random,file=null,owner=
       boundary(at);
       if(failed)return {error:"unavailable"};
     }
-    return {version:version(),activeId,rules,now:at,start:round.start,end:round.end,open:!round.idle,
+    return {version:version(),activeId,rules,pvpStep:limits.pvp[2],now:at,start:round.start,end:round.end,open:!round.idle,
       ...scheduleStatus(true),hp:round.hp,
       players:[...players.values()].filter(p=>!p.offline).length,owner:round.owner?.name??null,
       queue:queue.map(q=>({...q,effectiveAt:Number.isFinite(due(q))?due(q):null})),history:commands.recent()};
