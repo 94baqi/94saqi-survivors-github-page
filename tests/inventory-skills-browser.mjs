@@ -134,6 +134,10 @@ try {
   const shot = name=>page.screenshot({path:fileURLToPath(new URL(name+".png",results))});
   await page.route("**/build/main-B5fPZH1M.js",route=>route.fulfill({contentType:"text/javascript",body:main+hook}));
   await page.route("https://**/*",route=>route.abort());
+  // The reroll loads with the smith. Keep it unreachable until its own checks below.
+  const rerollFile = "**/standalone-smith-reroll.js";
+  let rerollRequests = 0;
+  await page.route(rerollFile,route=>{rerollRequests++;return route.abort();});
   await page.goto(url,{waitUntil:"domcontentloaded"});
   await page.waitForFunction(()=>window.testInventory&&!document.querySelector("#sp-play").disabled,null,{timeout:90000});
   const tab=page.locator('#charpanel [data-tab="inv"]');
@@ -446,7 +450,14 @@ try {
     await page.evaluate(()=>{window.skillServices.seedReroll();window.skillServices.smith();});
     const rollMode = smith.locator('[data-mode="reroll"]');
     const readStash = () => page.evaluate(()=>window.skillServices.stash());
+    assert.ok(rerollRequests > 0,"opening the smith fetches the reroll");
     await rollMode.click();
+    await smith.locator(".ref-result.fail").filter({hasText:/載入失敗/}).waitFor();
+    assert.ok(await auto.isVisible(),"a failed download leaves refining usable");
+    assert.equal(await rollMode.getAttribute("aria-pressed"),"false");
+    await page.unroute(rerollFile);
+    await rollMode.click();
+    await smith.locator('[data-mode="reroll"][aria-pressed="true"]').waitFor();
     assert.ok(await auto.isHidden() && await target.isHidden());
     await smith.locator("#smith-mine").uncheck();
     assert.deepEqual((await smith.locator("#smith-list .cand").evaluateAll(rows=>rows.map(r=>r.dataset.uid))).sort(),
