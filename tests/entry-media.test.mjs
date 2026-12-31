@@ -199,8 +199,8 @@ test("each icon and 96x128 card thumbnail ships once outside the combat packs", 
   assert.equal(originals.size + art.size, 0);
   // 850 000 bytes until the nine Abyss Lake cards, 880 000 until the seven Sphinx Dungeon ones,
   // 905 000 until the seven Turtle Island ones, 935 000 until Phreeoni's, 942 000 until the four Ice Dungeon ones.
-  // The eight abbey cards take it to 1 007 000.
-  assert.ok(size < 1007000, "media packs hold " + size + " bytes");
+  // The eight abbey cards take it to 1 007 000, the eleven New Year Festival ones to 1 050 000.
+  assert.ok(size < 1050000, "media packs hold " + size + " bytes");
   for (const pack of index.battle.packs) {
     const data = JSON.parse(gunzipSync(await read(pack.file)));
     assert.ok(Object.keys(data).every(key => !key.startsWith("items/")));

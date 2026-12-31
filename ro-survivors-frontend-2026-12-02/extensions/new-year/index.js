@@ -4,6 +4,7 @@
 // standalone-festivals.js; docs/new-year-festival.md explains the design.
 import { ICE_GEAR, ICE_STAGE } from "../../standalone-ice-dungeon.js";
 import { TURTLE_GEAR } from "../../standalone-turtle-island.js";
+import { NEW_YEAR_BALL_CARDS } from "./cards.js";
 import { NEW_YEAR_MONSTERS, NEW_YEAR_PETS, NEW_YEAR_TRAITS, newYearMoves } from "./monsters.js";
 import { MIDNIGHT, NEW_YEAR_CUES, applyNewYearSky } from "./sky.js";
 import { NEW_YEAR_ITEM_NAMES, NEW_YEAR_TRANSLATIONS, NEW_YEAR_WIKI } from "./texts.js";
@@ -65,6 +66,7 @@ export const NEW_YEAR = Object.freeze({
     Object.freeze({ index: 8, item: 22891, fragment: 7023, name: "Cápsula sellada", glow: 0x7fe0c4 }),
   ]),
   ballBosses: Object.freeze({ miyabi_ningyo: 6, shinobi: 6, tengu: 6, event_ricecake: 6, kasa: 7, incantation_samurai: 8 }),
+  ballCards: NEW_YEAR_BALL_CARDS,
   cosmetics: Object.freeze([
     ...cosmetics(6, { head_top: [20262, 5458, 5575, 5673, 5768, 18834, 19804, 20284], head_low: [18712] }),
     ...cosmetics(7, { head_top: [18940, 19806, 5069], head_mid: [5933, 20047], head_low: [19112] }),

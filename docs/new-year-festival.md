@@ -47,7 +47,7 @@
 | 火鳥 | `kasa` | 99 | MVP，HP 1,950 萬（水晶龍的 1.25 倍） |
 | 元靈武士 | `incantation_samurai` | 99 | 稀有頭目，HP 3,200 萬 |
 
-普怪沿用冰之洞窟與烏龜島中角色相近的怪物的裝備表（`NEW_YEAR_GEAR_DROPS`）。本關的怪物與頭目沒有卡片。
+普怪沿用冰之洞窟與烏龜島中角色相近的怪物的裝備表（`NEW_YEAR_GEAR_DROPS`）。每種怪物都有卡片，普怪在戰鬥中掉落，頭目的卡片只從轉蛋取得，見 [new-year-cards.md](new-year-cards.md)。
 
 ## 稀有頭目：元靈武士
 

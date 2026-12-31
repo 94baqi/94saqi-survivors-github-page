@@ -16419,6 +16419,136 @@
         "Compound on: Shoes",
         "Weight: 1"
       ]
+    },
+    "4286": {
+      "name": "Karakasa Card",
+      "image": "cards/4286.png",
+      "description": [
+        "Armor +1.",
+        "Every 10 seconds an umbrella blocks the next projectile.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Armor",
+        "Weight: 1"
+      ]
+    },
+    "4231": {
+      "name": "Increase Soil Card",
+      "image": "cards/4231.png",
+      "description": [
+        "Damage taken from minibosses and MVPs -5%.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Shield",
+        "Weight: 1"
+      ]
+    },
+    "4175": {
+      "name": "Poison Toad Card",
+      "image": "cards/4175.png",
+      "description": [
+        "Melee physical damage +8%.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Accessory",
+        "Weight: 1"
+      ]
+    },
+    "4215": {
+      "name": "Blazer Card",
+      "image": "cards/4215.png",
+      "description": [
+        "5% chance on hit to burn the target for 3 seconds.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Accessory",
+        "Weight: 1"
+      ]
+    },
+    "4160": {
+      "name": "Firelock Soldier Card",
+      "image": "cards/4160.png",
+      "description": [
+        "Ranged physical damage +8%.",
+        "On shoes refined to +9 or higher, another +2%.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Shoes",
+        "Weight: 1"
+      ]
+    },
+    "4208": {
+      "name": "Miyabi Doll Card",
+      "image": "cards/4208.png",
+      "description": [
+        "INT +3.",
+        "Cold Bolt, Frost Diver, Frost Nova and Storm Gust damage +6%.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Shoes",
+        "Weight: 1"
+      ]
+    },
+    "4230": {
+      "name": "Shinobi Card",
+      "image": "cards/4230.png",
+      "description": [
+        "AGI +3.",
+        "5% chance when taking physical damage to vanish for 2 seconds.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Accessory",
+        "Weight: 1"
+      ]
+    },
+    "4282": {
+      "name": "Tengu Card",
+      "image": "cards/4282.png",
+      "description": [
+        "Meat healing +15%.",
+        "Picking up meat gives movement speed +10% for 5 seconds.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Accessory",
+        "Weight: 1"
+      ]
+    },
+    "95103": {
+      "name": "Pounded Mochi Card",
+      "image": "cards/95103.png",
+      "description": [
+        "LUK +3.",
+        "Max HP +30.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Headgear",
+        "Weight: 1"
+      ]
+    },
+    "4431": {
+      "name": "Kasa Card",
+      "image": "cards/4431.png",
+      "description": [
+        "Flee +3%.",
+        "8% chance on a physical hit to cast Lv 5 Fire Bolt.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Garment",
+        "Weight: 1"
+      ]
+    },
+    "4263": {
+      "name": "Samurai Specter Card",
+      "image": "cards/4263.png",
+      "description": [
+        "Damage +20%.",
+        "Per-second HP recovery does not work.",
+        "Every 10 seconds you lose 3% of max HP.",
+        "_______________________",
+        "Type: Card",
+        "Compound on: Weapon",
+        "Weight: 1"
+      ]
     }
   },
   "equipment": {

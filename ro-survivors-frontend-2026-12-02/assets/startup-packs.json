@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "manifestHash": "2b31e91afe241cc038ede2adc5136091329c2c330752fe5edd8ba7077ca42d7f",
+  "manifestHash": "310f96eefd2d34463676b4e128430976f6f6b56ee6b984714c0c9c4604278380",
   "silentMaps": [
     "prt_fild08",
     "prontera",
@@ -1408,14 +1408,16 @@
         ]
       },
       {
-        "file": "packs/entry-cards-dcdb7a877824e7f5.bin",
-        "sha256": "dcdb7a877824e7f56b3e9076d272b5c8ac2a0d2d0e142c527a5b5542544444b6",
+        "file": "packs/entry-cards-20d88c19b4a3fafe.bin",
+        "sha256": "20d88c19b4a3fafe8dbcb23b1bc844be784908ec71d817c8a9f46b493bbf75c8",
         "keys": [
+          "cards/4160.png",
           "cards/4166.png",
           "cards/4168.png",
           "cards/4169.png",
           "cards/4172.png",
           "cards/4174.png",
+          "cards/4175.png",
           "cards/4178.png",
           "cards/4179.png",
           "cards/4183.png",
@@ -1429,26 +1431,30 @@
           "cards/4199.png",
           "cards/4204.png",
           "cards/4206.png",
+          "cards/4208.png",
           "cards/4210.png",
           "cards/4211.png",
           "cards/4212.png",
+          "cards/4215.png",
           "cards/4216.png",
           "cards/4217.png",
           "cards/4220.png",
           "cards/4221.png",
           "cards/4222.png",
           "cards/4224.png",
-          "cards/4225.png",
-          "cards/4227.png",
-          "cards/4229.png",
-          "cards/4235.png",
-          "cards/4239.png"
+          "cards/4225.png"
         ]
       },
       {
-        "file": "packs/entry-cards-307d4c9bcaa8367c.bin",
-        "sha256": "307d4c9bcaa8367cfdc92e007cf4114d7f6dc8c1d054b29bd1aacb7a43510eb8",
+        "file": "packs/entry-cards-1da49746a7079d8d.bin",
+        "sha256": "1da49746a7079d8dc5166b0b33dcf04edec74801c29c142a8a9cee8081597b0d",
         "keys": [
+          "cards/4227.png",
+          "cards/4229.png",
+          "cards/4230.png",
+          "cards/4231.png",
+          "cards/4235.png",
+          "cards/4239.png",
           "cards/4243.png",
           "cards/4244.png",
           "cards/4246.png",
@@ -1457,11 +1463,14 @@
           "cards/4255.png",
           "cards/4256.png",
           "cards/4259.png",
+          "cards/4263.png",
           "cards/4266.png",
           "cards/4268.png",
           "cards/4275.png",
           "cards/4277.png",
+          "cards/4282.png",
           "cards/4283.png",
+          "cards/4286.png",
           "cards/4287.png",
           "cards/4290.png",
           "cards/4291.png",
@@ -1471,7 +1480,13 @@
           "cards/4297.png",
           "cards/4299.png",
           "cards/4301.png",
-          "cards/4303.png",
+          "cards/4303.png"
+        ]
+      },
+      {
+        "file": "packs/entry-cards-64c6e2725bfbe7fd.bin",
+        "sha256": "64c6e2725bfbe7fd2dc328da3f8fd4a36d861219ba4037c91a43ff6ed49cbd9a",
+        "keys": [
           "cards/4305.png",
           "cards/4306.png",
           "cards/4311.png",
@@ -1480,13 +1495,7 @@
           "cards/4315.png",
           "cards/4318.png",
           "cards/4319.png",
-          "cards/4322.png"
-        ]
-      },
-      {
-        "file": "packs/entry-cards-f65828048d9bf5ea.bin",
-        "sha256": "f65828048d9bf5eaa0c855b977e368e6495f82f6346205b4969f8443a39b5844",
-        "keys": [
+          "cards/4322.png",
           "cards/4323.png",
           "cards/4324.png",
           "cards/4328.png",
@@ -1509,6 +1518,13 @@
           "cards/4417.png",
           "cards/4418.png",
           "cards/4419.png",
+          "cards/4431.png"
+        ]
+      },
+      {
+        "file": "packs/entry-cards-d7997707019e5b36.bin",
+        "sha256": "d7997707019e5b36cf78406b1fd94fb9561c95310e9372b62d9f4e8a6c9ca542",
+        "keys": [
           "cards/4435.png",
           "cards/4436.png",
           "cards/4437.png",
@@ -1517,15 +1533,10 @@
           "cards/4440.png",
           "cards/4441.png",
           "cards/4524.png",
-          "cards/4525.png"
-        ]
-      },
-      {
-        "file": "packs/entry-cards-15bcaddea98e4837.bin",
-        "sha256": "15bcaddea98e4837c275ed7c47e0913a5f1dace7aab95e5179317b710e08d66f",
-        "keys": [
+          "cards/4525.png",
           "cards/4625.png",
           "cards/4626.png",
+          "cards/95103.png",
           "cards/300297.png"
         ]
       }

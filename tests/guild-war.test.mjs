@@ -249,7 +249,9 @@ test("guild war uses the current Tower pools and all distinct monster cards, inc
     ["accessory","shoes","accessory","accessory","headgear","shield","weapon","shoes"]);
   assert.deepEqual(WAR_CARDS[4145], {slot:"accessory",mvp:true,stats:{castHaste:.15,haste:.05,magicDamage:.05}});
   assert.deepEqual(WAR_CARDS[4440], {slot:"weapon",stats:{int:4,magicDamage:.05}});
-  assert.equal(Object.keys(WAR_CARDS).length,208);
+  // Eleven New Year Festival cards.
+  assert.deepEqual(WAR_CARDS[4263], {slot:"weapon",mvp:true,stats:{damageMult:.2,newYearCurse:.03}});
+  assert.equal(Object.keys(WAR_CARDS).length,219);
 });
 
 test("Tower starts empty and each class can choose its innate skill in any slot",()=>{

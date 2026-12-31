@@ -208,7 +208,7 @@ test("the gacha follows the Snow Festival's balls and only holds client cosmetic
   const tables = { items: [], fragments: [], names: [], cards: [], bosses: {} };
   addFestivalBalls(tables);
   for (const id of bosses) assert.ok(ids.includes(tables.bosses[id]), id);
-  assert.deepEqual(ids.map(id => tables.cards[id]), [[], [], []]);
+  assert.deepEqual(ids.map(id => tables.cards[id]), [[4208, 4230, 4282, 95103], [4431], [4263]]);
   assert.deepEqual([tables.bosses.kasa, tables.bosses[rare.id]], [7, 8]);
   const imported = json("parts/equip/new-year-import-provenance.json");
   for (const output of imported.outputs) assert.equal(sha(read(output.file)), output.sha256, output.file);
