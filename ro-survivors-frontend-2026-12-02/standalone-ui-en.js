@@ -281,7 +281,7 @@ export default {
   "離開": "Leave",
   "廣場": " plaza",
   "南門活動範圍小地圖": "South Gate minimap",
-  "在線包含南門與組隊出團的連線玩家": "Online includes players at the South Gate and on party expeditions",
+  "在線包含所有登入中的玩家，單人遠征與噴泉廣場也計入": "Online includes every signed-in player, including solo expeditions and the Fountain Plaza",
   "在線": "Online",
   "南門": "South Gate",
   "人": "",

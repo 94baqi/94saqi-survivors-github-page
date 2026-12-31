@@ -126,6 +126,8 @@ create index concurrently if not exists analytics_events_session_id on public.an
 
 南門好友邀請還需要 [遊戲防護](../server/game-guard/README.md)。套用 [town-friends.sql](../server/town-friends.sql) 後，啟用 `townFriendsEnabled`、`friendsEnabled` 與 `saveProtection`。南門只公開本次造訪的隨機代碼。開啟選單和送出邀請時，伺服器會核對裝置、玩家與好友狀態。通知沿用帳號的私人連線，漏接時仍可在好友清單回覆。
 
+套用 [online-count.sql](../server/online-count.sql) 後，南門的「在線」會顯示所有登入中的帳號數。查詢只回傳總數，不需登入，也不影響存檔。未套用時顯示「—」。
+
 接著套用 [friend-presence.sql](../server/friend-presence.sql)，更新遊戲防護服務與前端。只在角色或場景改變、重新取得遊玩權限時回報狀態，沿用 60 秒的遊玩權限判斷是否在線。開啟名單期間每 6 秒更新一次。只有已互相接受的好友能讀到角色與所在位置，邀請中的玩家看不到。若伺服器還沒更新，名單顯示「狀態未知」。
 
 **既有站台啟用玩家名稱**時，請在發布前端前重新執行新版 [friend-presence.sql](../server/friend-presence.sql)。這會在 `ro_player_profiles` 新增可留空的 `display_name` 欄位，更新好友搜尋、名單和私人訊息。原有 ID、好友關係和角色存檔都會保留。尚未更新的站台仍可使用 ID 搜尋與加好友，前端會隱藏改名按鈕。

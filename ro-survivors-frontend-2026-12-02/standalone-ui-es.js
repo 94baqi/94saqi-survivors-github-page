@@ -281,7 +281,7 @@ export default {
   "離開": "Salir",
   "廣場": " de la plaza",
   "南門活動範圍小地圖": "Minimapa de la Puerta Sur",
-  "在線包含南門與組隊出團的連線玩家": "En línea incluye a los jugadores de la Puerta Sur y de expediciones en grupo",
+  "在線包含所有登入中的玩家，單人遠征與噴泉廣場也計入": "En línea incluye a todos los jugadores con sesión iniciada, también en expediciones en solitario y en la Plaza de la Fuente",
   "在線": "En línea",
   "南門": "Puerta Sur",
   "人": "",
