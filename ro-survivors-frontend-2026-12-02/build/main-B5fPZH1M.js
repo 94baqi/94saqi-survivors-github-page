@@ -11993,6 +11993,10 @@ function launchGuildWar({session,build,create,quit,active,takeParty}) {
       skillId(g,w){
         return w.id===g.basicAttack?g.weaponBasic:w.id;
       },
+      touch:tt,
+      jobName:look=>d(La(_e(look.promotion??look.job),look.gender)),
+      groundMarker:canvas=>game.groundSprite(Mn.from(canvas),false,false),
+      sound:(name,volume=.5)=>H.play(name,volume,2),
       avatar(g,row,label){
         const peer=new KA({id:row.id,name:row.name,look:row.look,x:g.player.x,y:g.player.y,f:0},g.entityLayer,label,60);
         const ghost=new wU(g,()=>peer.player);
