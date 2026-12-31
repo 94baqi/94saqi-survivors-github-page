@@ -79,7 +79,7 @@
 - 對方倒下後保留鎖定，復活後繼續攻擊。對方離場才解除。隊友無法鎖定。
 - 技能射程不夠時改打射程內的其他人，不會停手。
 
-所有技能都經由引擎的九個取敵函式選擇目標，[targets.js](../ro-survivors-frontend-2026-12-02/extensions/pk-arena/targets.js) 只在這一場戰鬥中把鎖定的人排到最前面，因此單體、多目標、範圍、連鎖技能一體適用，日後新增的技能也不必個別修改。範圍技能以鎖定的人為中心。鎖定當下正在詠唱的技能也會轉向新目標。服務端用同樣的順序再判定一次：先打瀏覽器指定的人，打不到才找最近的敵人。
+二轉以前的技能都經由引擎的九個取敵函式選擇目標，進階二轉的技能另外查詢 `lockedTarget`，[targets.js](../ro-survivors-frontend-2026-12-02/extensions/pk-arena/targets.js) 只在這一場戰鬥中把鎖定的人排到最前面，因此單體、多目標、範圍、連鎖技能一體適用，日後新增的技能也不必個別修改。範圍技能以鎖定的人為中心。鎖定當下正在詠唱的技能也會轉向新目標。服務端用同樣的順序再判定一次：先打瀏覽器指定的人，打不到才找最近的敵人。
 
 ## 傷害
 
@@ -167,7 +167,8 @@
 |---|---|
 | `extensions/pk-arena/protocol.js` | 兩端共用的規則、數值與訊息驗證 |
 | `extensions/pk-arena/arena.js` | 一場戰鬥：連線、替身、送出動作、播放結果、鎖定 |
-| `extensions/pk-arena/targets.js` | 鎖定目標優先與點擊判定 |
+| `extensions/pk-arena/targets.js` | 鎖定目標優先、點擊判定、`Tab` 與紅圈，公會戰也使用 |
+| `extensions/pk-arena/target-panel.js`、`target-panel.css` | 目標面板與鎖定名牌的樣式，公會戰也使用 |
 | `extensions/pk-arena/picks.js` | 技能與強化的選取、自動選取與沿用 |
 | `extensions/pk-arena/service.js` | 查詢戰鬥服務是否開放、版本是否相同，決定 NPC 是否出現 |
 | `extensions/pk-arena/news.js`、`hours.js` | 南門公告的時機與開放時段的文字 |

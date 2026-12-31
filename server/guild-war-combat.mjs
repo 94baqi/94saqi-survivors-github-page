@@ -138,8 +138,24 @@ export function prepareCombat(p,at,changed){
   }
   rebuild(p);
 }
-export function combatProgress(p){
-  return {bonus:p.bonus,personalXP:p.personalXP,training:[...p.training],deity:p.deity,
+// The heals also hit enemies, but nobody casts them for that.
+const HEALS=new Set(["heal","sanctuary","aqua_benedicta","advanced_slim_pitcher"]);
+const attacks=(id,a)=>!a.basic&&(a.type!=="buff"||!!a.stun)&&!HEALS.has(id);
+function skillRange({s},a,m){
+  const radius=Math.min(520,a.radius*(1+(s.areaMult??0)+(m.area??0)));
+  return {radius,range:a.self?radius:Math.min(900,a.reach*(1+(s.reachMult??0)+(m.reach??0))+30)};
+}
+// How far each attack skill reaches now. A skill saved for the metal waits until it is this close.
+export function skillReach(p,level){
+  const out={};
+  for(const id of p.skills){
+    const a=profiles[id];
+    if(attacks(id,a))out[id]=Math.floor(skillRange(stats.get(p),a,skillMods(p,id,level)).range);
+  }
+  return out;
+}
+export function combatProgress(p,level){
+  return {reach:skillReach(p,level),bonus:p.bonus,personalXP:p.personalXP,training:[...p.training],deity:p.deity,
     kit:kit(p),cooldowns:{...p.cooldowns}};
 }
 export function gainPersonal(p,amount,level){
@@ -421,12 +437,15 @@ export function createWarCombat({players,targets,level,random,record,strike,onDa
     if(p.cooldowns[key]>at||p.stunnedUntil>at||buff(p,"silence",at))return;
     if(id==="advanced_martyr"&&p.hp<=p.mhp*.35)return;
     const m=skillMods(p,id,level());
-    const radius=Math.min(520,a.radius*(1+(s.areaMult??0)+(m.area??0)));
-    const range=a.self?radius:Math.min(900,a.reach*(1+(s.reachMult??0)+(m.reach??0))+30);
+    const {radius,range}=skillRange(stats.get(p),a,m);
     const enemies=(a.type==="buff"&&!a.stun)||id==="advanced_slim_pitcher"?[]:targets(p,at);
     const eligible=enemies.filter(q=>dist(p,q)<=range).sort((x,y)=>dist(p,x)-dist(p,y));
     if(id==="shadowstep")eligible.sort((x,y)=>(y.hp??0)-(x.hp??0));
-    const primary=preferred==null||a.self?eligible[0]:eligible.find(q=>q.id===preferred);
+    // The chosen target comes first, not alone: out of reach, the skill takes the nearest one.
+    // An attack skill meant for the metal hits the metal or is not cast at all.
+    const chosen=preferred==null?null:eligible.find(q=>q.id===preferred);
+    if(siege&&preferred===0&&!chosen&&attacks(id,a))return;
+    const primary=(a.self?null:chosen)??eligible[0];
     if(!primary&&!a.self&&a.type!=="buff")return;
     if(support(p,id,a,m,at,radius)===false)return;
     const delay=cooldown(p,a,m,at);
