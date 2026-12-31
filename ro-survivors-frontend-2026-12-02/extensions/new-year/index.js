@@ -58,7 +58,7 @@ const cosmetics = (ball, slots) => Object.entries(slots).flatMap(([slot, ids]) =
 export const NEW_YEAR = Object.freeze({
   id: "new-year", stage: STAGE, map: MAP, mapName: "Campos de Amatsu", script: NEW_YEAR_SCRIPT, traits: NEW_YEAR_TRAITS,
   entry: Object.freeze({ id: STAGE, name: "Festival de Año Nuevo", place: "Amatsu", levels: "95–99", tier: 4, gsMin: 0 }),
-  npc: Object.freeze({ id: "new-year", sprite: "npc_shrine_maiden", name: "Doncella del santuario", talk: "Hablar con la doncella del santuario", x: 657, y: 165, dir: 0 }),
+  npc: Object.freeze({ id: "new-year", sprite: "npc_shrine_maiden", name: "Doncella del santuario", talk: "Hablar con la doncella del santuario", x: 517, y: 150, dir: 0 }),
   // Gacha balls continue after the Snow Festival's 3–5. The four minibosses give the wish capsule.
   balls: Object.freeze([
     Object.freeze({ index: 6, item: 14712, fragment: 12311, name: "Cápsula de los deseos", glow: 0xff9ec8 }),

@@ -7,7 +7,7 @@ import { BOSSES } from "../standalone-world-boss-protocol.js";
 import { SKILL_TEST, practiceStage, practiceBattle, openPractice, mountPractice } from "../standalone-skill-test.js";
 import { extendStealth, buffKey, effectiveBuff, visibleBuffs, applyWeaponCrit, critWithBonus } from "../standalone-stealth.js";
 import { FESTIVALS, FESTIVAL_TRAITS, FESTIVAL_SHEETS, festivalOfStage, festivalOfBall, festivalBallIds, addFestivalBalls, addFestivalGlows, festivalControls, addFestivalMoves, applyFestivalSky, festivalStep, festivalRitual, registerFestivalPets } from "../standalone-festivals.js";
-import { XMAS_STAGE, XMAS_STAGE_ENTRY, XMAS_NPC, XMAS_BALLS, XMAS_BALL_IDS, XMAS_PANEL, XMAS_STOCKING, XMAS_BLIND, xmasBlindStep, extendFestivalTables, applyXmasWeather, drawXmasSnow, xmasIceStep, xmasIceFriction, addXmasIce, XMAS_GARM_EGG, XMAS_GARM_PET } from "../standalone-xmas.js";
+import { XMAS_STAGE, XMAS_STAGE_ENTRY, XMAS_BALLS, XMAS_BALL_IDS, XMAS_PANEL, XMAS_STOCKING, XMAS_BLIND, xmasBlindStep, extendFestivalTables, applyXmasWeather, drawXmasSnow, xmasIceStep, xmasIceFriction, addXmasIce, XMAS_GARM_EGG, XMAS_GARM_PET } from "../standalone-xmas.js";
 import { renderCharacterSlot } from "../standalone-character-previews.js";
 import { loadPortrait } from "../standalone-entry-media.js";
 import { collisionLoader, EnemyCollisions } from "../standalone-collision.js";
@@ -4797,17 +4797,19 @@ function revealExpeditionSelection() {
 }
 window.addEventListener("resize", revealExpeditionSelection);
 function EG(a,e,t){
-  const s=hl(a), solo=!t?.party, n=DA(a,s,solo), open=Ff(a,s,solo);
+  const s=hl(a), solo=!t?.party, festivals=t?.festivals, n=festivals?new Set:DA(a,s,solo), open=festivals?[...festivals.keys()].map(id=>We.findIndex(stage=>stage.id===id)):Ff(a,s,solo);
   const isGlastStory = stage => isStandaloneGame() && !t?.party && stage.id === "glast_heim";
   const storyStage = stage => isGlastStory(stage) || stage.storyOnly ? stage.id : stage.story;
   // The chapter and expedition share a card but have different final MVPs.
   const labChapter = stage => stage.id === BIOLAB_ID && !(a.stagesCleared ?? []).includes(stage.story)
     ? sn(stage.story) : null;
-  try { ds.setItem(BA(a.id), JSON.stringify(open.map(index => We[index].id))); } catch {}
+  // The festival host's list has no "new expedition" marks of its own.
+  if (!festivals) try { ds.setItem(BA(a.id), JSON.stringify(open.map(index => We[index].id))); } catch {}
   const available = open.filter(index => !t?.only || t.only.has(We[index].id));
-  const lastId = a.lastExpeditionStage ?? Ah(a.id)?.stage;
+  const lastId = festivals ? a.lastFestivalStage : a.lastExpeditionStage ?? Ah(a.id)?.stage;
   const last = available.find(index => We[index].id === lastId && !expeditionStageRequirements(a,index,s,solo).closed);
-  const pages = expeditionPages(t?.only);
+  const pages = expeditionPages(festivals ?? t?.only);
+  document.querySelector("#stages .ro-title").textContent = t?.title ?? d("Expediciones");
   const list = va("stg-list"), pager = va("stg-pages");
   const initial = last ?? (available.length ? Math.max(...available) : pages[0]?.[0]);
   const selections = pages.map(page => page[0]);
@@ -4874,7 +4876,8 @@ function EG(a,e,t){
     const preview = labStory ?? p;
     const gear = k.gear.map(id => `<span class="stg-loot" data-gear="${id}"><img src="${Ee(id)}" alt="${jo(to(id,""))}"></span>`);
     const cards = k.cards.map(id => `<span class="stg-loot card" data-card="${id}"><img src="${menuCard(id)}" alt="${jo(jt(id))}"></span>`);
-    const loot = [...gear, ...cards].join("") || `<span class="stg-empty">${d("Aún por descubrir")}</span>`;
+    const balls = (festivals?.get(p.id) ?? []).map(ball => `<span class="stg-loot" title="${jo(d(Xs[ball]))}"><img src="${Ee(Fc[ball])}" alt="${jo(d(Xs[ball]))}"></span>`);
+    const loot = [...balls, ...gear, ...cards].join("") || `<span class="stg-empty">${d("Aún por descubrir")}</span>`;
     va("stg-detail").innerHTML=`
       <div class="stg-banner${p.map?"":" nomap"}" style="--art:url('${x}')">
         <span class="stg-banner-lv${p.season?" season":""}">${p.tier>=4?`T${p.tier} · `:""}${stageLevelLabel(p)}</span>
@@ -4919,7 +4922,11 @@ function EG(a,e,t){
   }
   const hideTips = bindStageTips(va("stg-detail"), target => stageLootTip(target, We[o].tier), () => pt[We[o].id]);
   va("stg-gs").innerHTML=`${d("Tu gearscore")}: <b>${s}</b>`,va("stg-close").onclick=()=>{ve("stages"),t&&t.onClose&&t.onClose()},va("stg-go").onclick=()=>{va("stg-go").disabled||(ve("stages"),e(We[o].id))},va("stg-skip").onclick=()=>{const p=storyStage(We[o]);va("stg-skip").classList.contains("hidden")||!p||!t||(ve("stages"),t.onSkip(p))},va("stg-story").onclick=()=>{const p=storyStage(We[o]);va("stg-story").disabled||!p||(ve("stages"),e(p))};
-  const actions = () => [va("stg-skip"), va("stg-story"), va("stg-go")].filter(button => !button.classList.contains("hidden") && !button.disabled);
+  const panel = va("stg-festival");
+  panel.classList.toggle("hidden", !festivals);
+  panel.textContent = d("Gacha y colección");
+  panel.onclick = () => { ve("stages"); t.onPanel(We[o].id); };
+  const actions = () => [va("stg-skip"), va("stg-story"), panel, va("stg-go")].filter(button => !button.classList.contains("hidden") && !button.disabled);
   ro("stages", ({focused, kind, dx, dy}) => {
     if (focused?.classList.contains("stg-card")) {
       if (kind === "move") {
@@ -4944,7 +4951,7 @@ function EG(a,e,t){
     Ct(list.querySelector(".sel"));
     return true;
   }, focused => focused && actions().includes(focused)
-    ? [["A",focused.textContent??""], ...actions().length>1?[["←/→","Historia / Partir"]]:[], ["B","Volver"]]
+    ? [["A",focused.textContent??""], ...actions().length>1?[["←/→",festivals?"Gacha y colección / Partir":"Historia / Partir"]]:[], ["B","Volver"]]
     : [["A","Elegir"],["B","Cerrar"]]);
   gt("stages");
   selectStage(initial);
@@ -5302,7 +5309,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
   const V=()=>{const I=Se("cp-inv-detail"),P=F===null?0:Pt().materials[F]??0;if(F===null||!(P>0)){F=null,I.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="empty-note">${d("Selecciona un material para ver para qué sirve.")}</div>`;return}const X=vi.indexOf(F);if(X>=0){I.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="eq-item"><img class="big" src="${Ee(F)}"><div class="eq-info">
         <div class="eq-name"><b>${ot(kt(F))}</b></div>
         <span class="muted">${d("Fragmento de la {ball}",{ball:d(Xs[X])})} · ${d("tienes {n}",{n:P.toLocaleString(d("es-ES"))})}</span>
-        <div>${festivalOfBall(X)?d(festivalOfBall(X).fragmentSource):XMAS_BALL_IDS.includes(X)?d("Sale al repetir un cosmético de su regalo con Papá Noel."):d("Sale al repetir un cosmético de su bola. Con {n} se craftea un incienso en la Anfitriona del Festival.",{n:$b.incense[X]})}</div>
+        <div>${festivalOfBall(X)?d(festivalOfBall(X).fragmentSource):XMAS_BALL_IDS.includes(X)?d("Sale al repetir un cosmético de su regalo con la Anfitriona del Festival."):d("Sale al repetir un cosmético de su bola. Con {n} se craftea un incienso en la Anfitriona del Festival.",{n:$b.incense[X]})}</div>
       </div></div>`;return}I.innerHTML=`<div class="box-title">${d("Detalle")}</div><div class="eq-item"><img class="big" src="${Ee(F)}"><div class="eq-info">
       <div class="eq-name"><b>${ot(kt(F))}</b></div>
       <span class="muted">${d("Mineral de refine")} · ${d("tienes {n}",{n:P.toLocaleString(d("es-ES"))})}</span>
@@ -5495,7 +5502,7 @@ function LG(a,e){document.getElementById("cp-pvp-build").onclick=()=>openStandal
       <div class="eq-name"><b>${ot(Aa(ae.id))}</b>${pe?`<span class="gs">GS <b>${U5(ae.id,t.job)}</b></span>`:""}</div>
       <span class="muted">${Ge}</span>
       ${Pe}
-    </div></div>`,(Je=Z.querySelector("[data-pet-use]"))==null||Je.addEventListener("click",()=>{t.pet=t.pet===ae.id?void 0:ae.id,H.ui("ef_blessing",.3),n(),De(),zh()})});let he="head_top";const He=zP.filter(I=>Object.values(_a).some(P=>P.slot===I));let zt;const la=I=>{var P;if(!zt){zt=new Set;for(const X of We){for(const Z of X.monsters)zt.add(Z);for(const Z of X.minis)zt.add(Z.id);zt.add(X.mvp.id)}}return(P=_a[I].drop)==null?void 0:P.find(X=>zt.has(X))},ii=I=>{const P=_a[I];return!!(P.collection||P.tower||P.kills||P.ball!==void 0||P.drop&&la(I))};let us;const Q1=I=>ua.find(P=>P.id===I).name,Z1=I=>{var X;const P=_a[I];if(P.slot==="weapon"){const Z=(X=zo(t).find(ae=>ae.slot==="weapon"))==null?void 0:X.def;if((Z==null?void 0:Z.wtype)!==P.wtype)return d("Se ve con un arma de tipo {w} equipada.",{w:Hm(P.wtype)});if(t.equipped.shield&&!Dc(t))return d("No se ve llevando un arma en cada mano.")}else if(P.slot==="shield"&&!Dc(t))return d("Se ve con un escudo equipado.");return lm(P.slot.startsWith("head")?"head":P.slot,CE(Cn(t)),t.look.gender,I)?null:d("No tiene aspecto para tu job.")},B3=I=>{var pe,de;const P=_a[I];if(P.tower)return d("Se consigue al superar el piso {n} de la Endless Tower.",{n:P.tower});if(P.ball!==void 0)return festivalOfBall(P.ball)?d(festivalOfBall(P.ball).ballSource,{ball:d(Xs[P.ball])}):XMAS_BALL_IDS.includes(P.ball)?d("Sale en el {ball}: ábrelo con Papá Noel en la plaza.",{ball:d(Xs[P.ball])}):d("Sale en la {ball}: ábrela con la Anfitriona del Festival de la plaza.",{ball:d(Xs[P.ball])});if (P.collection && !la(I)) return S(
+    </div></div>`,(Je=Z.querySelector("[data-pet-use]"))==null||Je.addEventListener("click",()=>{t.pet=t.pet===ae.id?void 0:ae.id,H.ui("ef_blessing",.3),n(),De(),zh()})});let he="head_top";const He=zP.filter(I=>Object.values(_a).some(P=>P.slot===I));let zt;const la=I=>{var P;if(!zt){zt=new Set;for(const X of We){for(const Z of X.monsters)zt.add(Z);for(const Z of X.minis)zt.add(Z.id);zt.add(X.mvp.id)}}return(P=_a[I].drop)==null?void 0:P.find(X=>zt.has(X))},ii=I=>{const P=_a[I];return!!(P.collection||P.tower||P.kills||P.ball!==void 0||P.drop&&la(I))};let us;const Q1=I=>ua.find(P=>P.id===I).name,Z1=I=>{var X;const P=_a[I];if(P.slot==="weapon"){const Z=(X=zo(t).find(ae=>ae.slot==="weapon"))==null?void 0:X.def;if((Z==null?void 0:Z.wtype)!==P.wtype)return d("Se ve con un arma de tipo {w} equipada.",{w:Hm(P.wtype)});if(t.equipped.shield&&!Dc(t))return d("No se ve llevando un arma en cada mano.")}else if(P.slot==="shield"&&!Dc(t))return d("Se ve con un escudo equipado.");return lm(P.slot.startsWith("head")?"head":P.slot,CE(Cn(t)),t.look.gender,I)?null:d("No tiene aspecto para tu job.")},B3=I=>{var pe,de;const P=_a[I];if(P.tower)return d("Se consigue al superar el piso {n} de la Endless Tower.",{n:P.tower});if(P.ball!==void 0)return festivalOfBall(P.ball)?d(festivalOfBall(P.ball).ballSource,{ball:d(Xs[P.ball])}):XMAS_BALL_IDS.includes(P.ball)?d("Sale en el {ball}: ábrelo con la Anfitriona del Festival de la plaza.",{ball:d(Xs[P.ball])}):d("Sale en la {ball}: ábrela con la Anfitriona del Festival de la plaza.",{ball:d(Xs[P.ball])});if (P.collection && !la(I)) return S(
     "Consigue esta arma en la tienda de colección de la plaza.",
     "Get this weapon from the Collection shop in the plaza.",
     "在噴泉廣場的收藏商店取得這把武器即可解鎖。",
@@ -7084,7 +7091,7 @@ function wikiLibrary(createWikiLibrary) {
   return createWikiLibrary({
     native: [a3,P9,q9,I9,R9,N9,O9,Q9,z9,H9,tK,...standaloneWikiSections(),nK,oK,K9],
     tr:S, wikiLink, box:Le, paragraph:Oe, chips:Ng, image:vt, sprite:Tt, art:xs, icon:lo, banner:ra,
-    item:kt, card:jt, cardCount:()=>sK().size, presetHelp:()=>standalonePresetHelp(S), santa:XMAS_NPC.sprite, text:d,
+    item:kt, card:jt, cardCount:()=>sK().size, presetHelp:()=>standalonePresetHelp(S), festivalHost:"npc_lantern_girl", text:d,
     challenges:Br, legendaryBonus:Mq, challengeTier:Oi, speeds:hh,
     affixPool:skillAffixPool, weaponName:type=>Jd[type]?.() ?? type,
     gear:Object.entries(Ae).filter(([,def])=>!def.starter)
@@ -10139,6 +10146,9 @@ function serviceNotice(id, featureKey, legacyKey) {
 }
 const warehouseNotice = serviceNotice("presets", "ro-survivors.kafra-warehouse-seen.v1", "ro-survivors.preset-kafra-seen.v1");
 const rerollNotice = serviceNotice("smith", "ro-survivors.smith-reroll-seen.v1");
+// The Festival Host's list, and the opening of each festival with its own NPC.
+const festivalNotices = new Map([["festival", serviceNotice("festival", "ro-survivors.festival-list-seen.v1")],
+  ...FESTIVALS.map(({ stage, npc }) => [npc.id, serviceNotice(npc.id, `ro-survivors.festival-${stage}-seen.v1`)])]);
 function kafraServiceName() {
   return isStandaloneGame()
     ? S("Kafra · Almacén y presets","Kafra · Warehouse & Presets","卡普拉・倉庫與預設組合","Kafra · Armazém e Presets","カプラ・倉庫とプリセット")
@@ -10153,8 +10163,8 @@ function talkToSmith(characterId) {
   rerollNotice.dismiss();
 }
 // South Gate services reuse the original panels. standalone-town-services.js places them.
-const SOUTH_GATE_SERVICE_SHEETS = ["npc_vendor","npc_weapons","npc_smith","npc_jeweler","npc_minister","npc_petkeeper","npc_vending","npc_kafra","npc_stylist","npc_librarian","npc_postman","npc_lantern_girl","npc_santa",...FESTIVAL_SHEETS];
-// The festival host, Santa and Ms008 start their battle from here and come back here.
+const SOUTH_GATE_SERVICE_SHEETS = ["npc_vendor","npc_weapons","npc_smith","npc_jeweler","npc_minister","npc_petkeeper","npc_vending","npc_kafra","npc_stylist","npc_librarian","npc_postman","npc_lantern_girl",...FESTIVAL_SHEETS];
+// The festival NPCs and Ms008 start their battle from here and come back here.
 function southGateServices(gacha, characterId, onBack, specialDungeonParts, postman, modNpcs) {
   const refresh = () => void tc(characterId);
   return [
@@ -10170,12 +10180,10 @@ function southGateServices(gacha, characterId, onBack, specialDungeonParts, post
     { id:"stylist", sheet:"npc_stylist", name:d("Estilista"), action:d("Hablar con el estilista"), open:() => b9(characterId, refresh) },
     { id:"librarian", sheet:"npc_librarian", name:d("Bibliotecario"), action:d("Hablar con el bibliotecario"), open:() => i3() },
     ...(postman ? [postman] : []),
-    { id:"festival", sheet:"npc_lantern_girl", name:d("Anfitriona del Festival"), action:d("Hablar con la anfitriona"),
-      open:({ solo }) => x9(localFestivalControls, () => solo(d("Anfitriona del Festival"), guard => launchSouthGateStage(characterId, onBack, guard, "louyang", d("Anfitriona del Festival")))) },
-    { id:"xmas", sheet:XMAS_NPC.sprite, name:d(XMAS_NPC.name), action:d(XMAS_NPC.talk),
-      open:({ solo }) => x9(xmasFestivalControls, () => solo(d(XMAS_NPC.name), guard => launchSouthGateStage(characterId, onBack, guard, XMAS_STAGE, d(XMAS_NPC.name))), "gacha", XMAS_PANEL) },
-    ...FESTIVALS.map(({ stage, npc, panel }) => ({ id:npc.id, sheet:npc.sprite, name:d(npc.name), action:d(npc.talk),
-      open:({ solo }) => x9(festivalPanels.get(stage), () => solo(d(npc.name), guard => launchSouthGateStage(characterId, onBack, guard, stage, d(npc.name))), "gacha", panel) })),
+    { id:"festival", sheet:"npc_lantern_girl", name:d("Anfitriona del Festival"), action:d("Hablar con la anfitriona"), alert:festivalNotices.get("festival").pending,
+      open:({ solo }) => openFestivalHost(characterId, stage => solo(d("Anfitriona del Festival"), guard => launchSouthGateStage(characterId, onBack, guard, stage, d("Anfitriona del Festival")))) },
+    ...FESTIVALS.map(festival => ({ id:festival.npc.id, sheet:festival.npc.sprite, name:d(festival.npc.name), action:d(festival.npc.talk), alert:festivalNotices.get(festival.npc.id).pending,
+      open:({ solo }) => openFestivalNpc(festival, stage => solo(d(festival.npc.name), guard => launchSouthGateStage(characterId, onBack, guard, stage, d(festival.npc.name)))) })),
     { id:"event", avatar:{ classDef:_e(tV), parts:specialDungeonParts }, name:specialDungeonNpcName(), action:d("Hablar con {name}",{name:specialDungeonNpcName()}),
       open:({ solo, getParty }) => openSpecialDungeons(characterId, (_, stage = Ou) => solo(specialDungeonNpcName(), guard => launchSouthGateStage(characterId, onBack, guard, stage, specialDungeonNpcName())), getParty) },
     // MODs bring their own NPCs (townNpcs in extensions/registry.js).
@@ -11291,7 +11299,7 @@ function RV(a){if(towerDefense)return towerDefense.escape();if(gi("npc-dialog"))
       }
     }
   }
-  Gt.hide(),Ws();const i=ce=new mU(n,Oc(e),o,e.name,Es);setupTownAuras(i,e,townGuildGear(e));ce.setPet(Zn(e)&&oo(Zn(e)));const r=ce.world3d.whenReady();r.then(()=>{if(ce===i){ve("loading");mountTownExtensions(Hf,a)}}),e.dev||r.then(()=>ce===i&&i.goOnline(e.name,i.look,WA(e))),e.dev||(Dv=window.setInterval(()=>{if(ce!==i||XB()<CV)return;Ws(),WB(),Yc(),playEntryMusic(),Gt.welcome(),qe(d("Ausente"),`<p>${d("Has estado 5 minutos sin moverte y has salido del juego. Pulsa Jugar para volver; si el servidor está lleno, entrarás por la cola.")}</p>`,[{label:d("Aceptar"),primary:!0}]);const l=document.getElementById("npc-dialog");l.classList.add("over-splash"),od().then(()=>l.classList.remove("over-splash"))},TV)),Fv=!1,ce.ipLimitHook=l=>{if(ce!==i)return;Ws(),Yc(),playEntryMusic(),Gt.welcome();const c=l.startsWith("wait:");(l==="max"||c)&&qe(d("Otra cuenta de tu red"),c?`<p>${d("Otra cuenta de tu misma red (la misma conexión a internet) ha entrado hace poco. Para evitar granjas de cuentas, entre una cuenta y la siguiente tienen que pasar {m} minutos.",{m:10})}</p>`:`<p>${d("Desde tu misma red (la misma conexión a internet) ya hay {n} cuentas jugando, el máximo a la vez.",{n:3})}</p><p><b>${d("Entrarás solo cuando una de ellas lleve {m} minutos fuera del juego.",{m:5})}</b></p>`,[{label:d("Aceptar"),primary:!0}]),Ov(jc)},ce.partyHooks={describe:l=>GV(a,l),start:l=>UV(a,l),blocked:l=>L3(a,l),view:l=>KV(a,l)},pc=a,document.body.classList.add("in-lobby"),ce.addNpc("vendor","npc_vendor",d("Vendedor de minerales"),d("Hablar con el vendedor"),475,584,3,()=>KU(()=>{},a)),ce.addNpc("armory","npc_weapons",d(YA),d("Hablar con el armero"),362,720,3,()=>VU(a)),ce.addNpc("smith","npc_smith",d("Herrero Hollgrehenn"),d("Hablar con el herrero"),652,408,3,()=>talkToSmith(a)),ce.setNpcAlert("smith",rerollNotice.pending()),ce.addNpc("jeweler","npc_jeweler",d(XU),d("Hablar con el joyero"),560,496,3,()=>QU(a,()=>void tc(a))),ce.addNpc("captain","npc_knight",d("Capitán de expediciones"),d("Hablar con el capitán"),141,378,0,()=>OV(a)),ce.setNpcAlert("captain",$G(e)),ce.addNpc("chronicle","npc_minister",d("Cronista de hazañas"),d("Hablar con el cronista"),-153,384,6,()=>RG(()=>ce==null?void 0:ce.setNpcAlert("chronicle",!1))),ce.setNpcAlert("chronicle",AI().length>0),ce.addNpc("petkeeper","npc_petkeeper",d("Cuidadora de pets"),d("Hablar con la cuidadora"),-250,352,6,()=>f9(()=>void tc(a))),ce.addNpc("festival","npc_lantern_girl",d("Anfitriona del Festival"),d("Hablar con la anfitriona"),377,135,0,()=>x9(e.dev?null:isStandaloneGame()?localFestivalControls:{info:cT,roll:(l,c)=>$B(l,a,c),craft:EB,lit:dT,light:uT},()=>FV(a))),ce.addNpc(XMAS_NPC.id,XMAS_NPC.sprite,d(XMAS_NPC.name),d(XMAS_NPC.talk),XMAS_NPC.x,XMAS_NPC.y,XMAS_NPC.dir,()=>xmasPanel(a)),FESTIVALS.forEach(({stage,npc,panel})=>ce.addNpc(npc.id,npc.sprite,d(npc.name),d(npc.talk),npc.x,npc.y,npc.dir,()=>x9(isStandaloneGame()?festivalPanels.get(stage):null,()=>festivalTrip(a,stage),"gacha",panel))),e.dev||(ce.addNpc("presets","npc_kafra",kafraServiceName(),d("Hablar con la Kafra"),-362,720,5,()=>talkToPresetKafra(a)),ce.setNpcAlert("presets",warehouseNotice.pending())),ce.addNpc("stylist","npc_stylist",d("Estilista"),d("Hablar con el estilista"),-475,584,5,()=>b9(a,()=>void tc(a))),ce.addNpc("librarian","npc_librarian",d("Bibliotecario"),d("Hablar con el bibliotecario"),-211,910,0,()=>i3());ce.addNpc("tower","npc_tower",d("Guardián de la Torre"),d("Hablar con el guardián"),-652,408,7,()=>m9(a,(l,c)=>{const u=st(a);u&&(Ws(),Zi(u,void 0,{...An},"endless",null,1,null,l??null,c??null))}));{const l=ce;Ta(eV,aV,sV).then(c=>{ce===l&&l.addAvatarNpc("event",_e(tV),c,specialDungeonNpcName(),d("Hablar con {name}",{name:specialDungeonNpcName()}),259,257,0,()=>zV(a))}).catch(()=>{})}document.getElementById("lobby-char").onclick=()=>A3(a),Ah(a)&&j3(e,null),document.getElementById("lobby-switch").onclick=()=>{Ws(),jc()};
+  Gt.hide(),Ws();const i=ce=new mU(n,Oc(e),o,e.name,Es);setupTownAuras(i,e,townGuildGear(e));ce.setPet(Zn(e)&&oo(Zn(e)));const r=ce.world3d.whenReady();r.then(()=>{if(ce===i){ve("loading");mountTownExtensions(Hf,a)}}),e.dev||r.then(()=>ce===i&&i.goOnline(e.name,i.look,WA(e))),e.dev||(Dv=window.setInterval(()=>{if(ce!==i||XB()<CV)return;Ws(),WB(),Yc(),playEntryMusic(),Gt.welcome(),qe(d("Ausente"),`<p>${d("Has estado 5 minutos sin moverte y has salido del juego. Pulsa Jugar para volver; si el servidor está lleno, entrarás por la cola.")}</p>`,[{label:d("Aceptar"),primary:!0}]);const l=document.getElementById("npc-dialog");l.classList.add("over-splash"),od().then(()=>l.classList.remove("over-splash"))},TV)),Fv=!1,ce.ipLimitHook=l=>{if(ce!==i)return;Ws(),Yc(),playEntryMusic(),Gt.welcome();const c=l.startsWith("wait:");(l==="max"||c)&&qe(d("Otra cuenta de tu red"),c?`<p>${d("Otra cuenta de tu misma red (la misma conexión a internet) ha entrado hace poco. Para evitar granjas de cuentas, entre una cuenta y la siguiente tienen que pasar {m} minutos.",{m:10})}</p>`:`<p>${d("Desde tu misma red (la misma conexión a internet) ya hay {n} cuentas jugando, el máximo a la vez.",{n:3})}</p><p><b>${d("Entrarás solo cuando una de ellas lleve {m} minutos fuera del juego.",{m:5})}</b></p>`,[{label:d("Aceptar"),primary:!0}]),Ov(jc)},ce.partyHooks={describe:l=>GV(a,l),start:l=>UV(a,l),blocked:l=>L3(a,l),view:l=>KV(a,l)},pc=a,document.body.classList.add("in-lobby"),ce.addNpc("vendor","npc_vendor",d("Vendedor de minerales"),d("Hablar con el vendedor"),475,584,3,()=>KU(()=>{},a)),ce.addNpc("armory","npc_weapons",d(YA),d("Hablar con el armero"),362,720,3,()=>VU(a)),ce.addNpc("smith","npc_smith",d("Herrero Hollgrehenn"),d("Hablar con el herrero"),652,408,3,()=>talkToSmith(a)),ce.setNpcAlert("smith",rerollNotice.pending()),ce.addNpc("jeweler","npc_jeweler",d(XU),d("Hablar con el joyero"),560,496,3,()=>QU(a,()=>void tc(a))),ce.addNpc("captain","npc_knight",d("Capitán de expediciones"),d("Hablar con el capitán"),141,378,0,()=>OV(a)),ce.setNpcAlert("captain",$G(e)),ce.addNpc("chronicle","npc_minister",d("Cronista de hazañas"),d("Hablar con el cronista"),-153,384,6,()=>RG(()=>ce==null?void 0:ce.setNpcAlert("chronicle",!1))),ce.setNpcAlert("chronicle",AI().length>0),ce.addNpc("petkeeper","npc_petkeeper",d("Cuidadora de pets"),d("Hablar con la cuidadora"),-250,352,6,()=>f9(()=>void tc(a))),ce.addNpc("festival","npc_lantern_girl",d("Anfitriona del Festival"),d("Hablar con la anfitriona"),377,135,0,()=>openFestivalHost(a,stage=>festivalTrip(a,stage),e.dev?null:isStandaloneGame()?localFestivalControls:{info:cT,roll:(l,c)=>$B(l,a,c),craft:EB,lit:dT,light:uT})),ce.setNpcAlert("festival",festivalNotices.get("festival").pending()),FESTIVALS.forEach(festival=>{const{npc}=festival;ce.addNpc(npc.id,npc.sprite,d(npc.name),d(npc.talk),npc.x,npc.y,npc.dir,()=>openFestivalNpc(festival,stage=>festivalTrip(a,stage))),ce.setNpcAlert(npc.id,festivalNotices.get(npc.id).pending())}),e.dev||(ce.addNpc("presets","npc_kafra",kafraServiceName(),d("Hablar con la Kafra"),-362,720,5,()=>talkToPresetKafra(a)),ce.setNpcAlert("presets",warehouseNotice.pending())),ce.addNpc("stylist","npc_stylist",d("Estilista"),d("Hablar con el estilista"),-475,584,5,()=>b9(a,()=>void tc(a))),ce.addNpc("librarian","npc_librarian",d("Bibliotecario"),d("Hablar con el bibliotecario"),-211,910,0,()=>i3());ce.addNpc("tower","npc_tower",d("Guardián de la Torre"),d("Hablar con el guardián"),-652,408,7,()=>m9(a,(l,c)=>{const u=st(a);u&&(Ws(),Zi(u,void 0,{...An},"endless",null,1,null,l??null,c??null))}));{const l=ce;Ta(eV,aV,sV).then(c=>{ce===l&&l.addAvatarNpc("event",_e(tV),c,specialDungeonNpcName(),d("Hablar con {name}",{name:specialDungeonNpcName()}),259,257,0,()=>zV(a))}).catch(()=>{})}document.getElementById("lobby-char").onclick=()=>A3(a),Ah(a)&&j3(e,null),document.getElementById("lobby-switch").onclick=()=>{Ws(),jc()};
   if (isStandaloneGame()) ce.addNpc("skilltest", "npc_librarian", uiText("技能測試場"), uiText("與技能測試場交談"), 320, 440, 3, () => offerPractice(a));
   gacha?.mount(ce);
   const townEntry = document.getElementById("lobby-town");
@@ -11382,9 +11390,29 @@ function Yf(a,gear=Qs(a)){
   const {hideShield, ...equip} = gear;
   if (hideShield) delete equip.shield;
   return{job:a.job,...a.promotion?{promotion:a.promotion}:{},...cC(a)?{peco:!0}:{},gender,hair,hairColor,cloth,...advancedOutfit?{advancedOutfit:true}:{},...hideShield===true?{hideShield:true}:{},...costumeFields(a.look),equip,...Zn(a)?{pet:oo(Zn(a),a.pvpPets??Ln())}:{}}}
-function Ws(){closePracticeSetup?.();closePracticeSetup=undefined;leaveTownExtensions?.();leaveTownExtensions=undefined;ce&&(ve("npc-dialog"),ve("shop"),ve("chronicle"),ve("petkeeper"),ve("presets"),ve("festival"),ve("mailbox"),t3(),o3()),clearInterval(Dv),Dv=0,ce==null||ce.destroy(),ce=null,pc=null,re.entryMedia?.pauseMenu(),document.body.classList.remove("in-lobby")}const BV=3e3,mE="ro-survivors.gl-reload";function DV(){const a=new Set;let e=0;const t=()=>{clearTimeout(e),a.size&&(document.hidden||(e=window.setTimeout(()=>{for(const n of a)n.isConnected||a.delete(n);if(!a.size)return;let s=0;try{s=Number(sessionStorage.getItem(mE))||0,sessionStorage.setItem(mE,String(Date.now()))}catch{}if(Date.now()-s<3e4){yt==null||yt.toast(d("Se han perdido los gráficos. Recarga la página para recuperarlos."));return}Ts(),ah("webgl"),location.reload()},BV)))};document.addEventListener("webglcontextlost",s=>{var n;Jo(`WebGL perdido (${(n=s.target.classList)!=null&&n.contains("world3d")?"mundo 3D":"capa 2D"})`),a.add(s.target),t()},!0),document.addEventListener("webglcontextrestored",s=>{Jo("WebGL recuperado"),a.delete(s.target),t()},!0),document.addEventListener("visibilitychange",t)}const V0=10;let om=null,W0=0,fE=0;function NV(a){if(a.isSkillTest)return;if(Ot&&!a.standaloneParty&&Ht&&!Js&&a.state!=="over"){const e=performance.now();e>=fE&&(fE=e+V0*1e3,k3(Ht.id))}(om==null?void 0:om.deref())!==a&&(om=new WeakRef(a),W0=a.time+V0),!(a.state!=="playing"||a.time<W0)&&(W0=a.time+V0,Ts())}function Ts(){if(W?.raid||W?.guildWar||W?.modScene||W?.isSkillTest)return false;return Ot&&W&&!W.standaloneParty&&Ht&&!Js&&W.state!=="over"&&(W.player.dead?k3(Ht.id):$V(Ht.id,{...W.snapshot(),...Jx()})),Ot||!W||!Ht||Ht.id==="dev"||Js||W.state==="over"||W.player.dead||W.story||W.endless?!1:(kI(Ht.id,{...W.snapshot(),...Jx()}),!0)}function OV(a){const e=st(a);e&&(EG(e,t=>{var n;const s=st(a);if(s){if(ce!=null&&ce.inParty()&&((n=pt[t])!=null&&n.story))return qe(d("Grupo"),d("Las historias se juegan en solitario: sal del grupo para jugarla."),[{label:d("Vale"),primary:!0}]);if(ce!=null&&ce.inParty())return U1(s,t);K1(s,t)}},{canSkip:t=>P3(a,t),onSkip:t=>void aW(a,t)}),ce==null||ce.setNpcAlert("captain",!1))}function FV(a){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,"louyang");K1(e,"louyang")}}
-function xmasPanel(a){x9(isStandaloneGame()?xmasFestivalControls:null,()=>xmasTrip(a),"gacha",XMAS_PANEL)}
-function xmasTrip(a){festivalTrip(a,XMAS_STAGE)}function festivalTrip(a,stage){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,stage);K1(e,stage)}}function specialDungeonNpcName(){return isStandaloneGame()?S("Mazmorra especial","Special Dungeon","特殊副本","Masmorra especial","特殊ダンジョン"):aE}
+function Ws(){closePracticeSetup?.();closePracticeSetup=undefined;leaveTownExtensions?.();leaveTownExtensions=undefined;ce&&(ve("npc-dialog"),ve("shop"),ve("chronicle"),ve("petkeeper"),ve("presets"),ve("festival"),ve("mailbox"),t3(),o3()),clearInterval(Dv),Dv=0,ce==null||ce.destroy(),ce=null,pc=null,re.entryMedia?.pauseMenu(),document.body.classList.remove("in-lobby")}const BV=3e3,mE="ro-survivors.gl-reload";function DV(){const a=new Set;let e=0;const t=()=>{clearTimeout(e),a.size&&(document.hidden||(e=window.setTimeout(()=>{for(const n of a)n.isConnected||a.delete(n);if(!a.size)return;let s=0;try{s=Number(sessionStorage.getItem(mE))||0,sessionStorage.setItem(mE,String(Date.now()))}catch{}if(Date.now()-s<3e4){yt==null||yt.toast(d("Se han perdido los gráficos. Recarga la página para recuperarlos."));return}Ts(),ah("webgl"),location.reload()},BV)))};document.addEventListener("webglcontextlost",s=>{var n;Jo(`WebGL perdido (${(n=s.target.classList)!=null&&n.contains("world3d")?"mundo 3D":"capa 2D"})`),a.add(s.target),t()},!0),document.addEventListener("webglcontextrestored",s=>{Jo("WebGL recuperado"),a.delete(s.target),t()},!0),document.addEventListener("visibilitychange",t)}const V0=10;let om=null,W0=0,fE=0;function NV(a){if(a.isSkillTest)return;if(Ot&&!a.standaloneParty&&Ht&&!Js&&a.state!=="over"){const e=performance.now();e>=fE&&(fE=e+V0*1e3,k3(Ht.id))}(om==null?void 0:om.deref())!==a&&(om=new WeakRef(a),W0=a.time+V0),!(a.state!=="playing"||a.time<W0)&&(W0=a.time+V0,Ts())}function Ts(){if(W?.raid||W?.guildWar||W?.modScene||W?.isSkillTest)return false;return Ot&&W&&!W.standaloneParty&&Ht&&!Js&&W.state!=="over"&&(W.player.dead?k3(Ht.id):$V(Ht.id,{...W.snapshot(),...Jx()})),Ot||!W||!Ht||Ht.id==="dev"||Js||W.state==="over"||W.player.dead||W.story||W.endless?!1:(kI(Ht.id,{...W.snapshot(),...Jx()}),!0)}function OV(a){const e=st(a);e&&(EG(e,t=>{var n;const s=st(a);if(s){if(ce!=null&&ce.inParty()&&((n=pt[t])!=null&&n.story))return qe(d("Grupo"),d("Las historias se juegan en solitario: sal del grupo para jugarla."),[{label:d("Vale"),primary:!0}]);if(ce!=null&&ce.inParty())return U1(s,t);K1(s,t)}},{canSkip:t=>P3(a,t),onSkip:t=>void aW(a,t)}),ce==null||ce.setNpcAlert("captain",!1))}
+// The Festival Host keeps the past festivals: a list like the expedition captain's, with the capsules
+// each one drops. A festival's own panel (gacha, collection, charm) opens from the list.
+const festivalHostStages = new Map([["louyang", Xl], [XMAS_STAGE, XMAS_BALL_IDS]]);
+function openFestivalHost(characterId, depart, lanternControls = localFestivalControls) {
+  const character = st(characterId);
+  if (!character) return;
+  festivalNotices.get("festival").dismiss();
+  const remember = stage => rememberPickerChoice(character, "lastFestivalStage", stage);
+  EG(character, stage => { remember(stage); depart(stage); }, {
+    festivals: festivalHostStages, title: d("Anfitriona del Festival"), canSkip: () => false,
+    onPanel: stage => {
+      remember(stage);
+      if (stage === XMAS_STAGE) x9(isStandaloneGame() ? xmasFestivalControls : null, () => depart(stage), "gacha", XMAS_PANEL);
+      else x9(lanternControls, () => depart(stage));
+    },
+  });
+}
+function openFestivalNpc({ stage, npc, panel }, depart) {
+  festivalNotices.get(npc.id).dismiss();
+  x9(isStandaloneGame() ? festivalPanels.get(stage) : null, () => depart(stage), "gacha", panel);
+}
+function festivalTrip(a,stage){const e=st(a);if(e){if(ce!=null&&ce.inParty())return U1(e,stage);K1(e,stage)}}function specialDungeonNpcName(){return isStandaloneGame()?S("Mazmorra especial","Special Dungeon","特殊副本","Masmorra especial","特殊ダンジョン"):aE}
 function specialDungeonPrizeClaimed(){try{return Pt().unlocks.includes(STANDALONE_ARENA_PRIZE_UNLOCK)}catch{return!1}}
 function specialDungeonGo(a,stage=Ou){if(stage===Ou)return HV(a);if(stage===TOWER_DEFENSE_STAGE)return void openTowerDefense(a,()=>os(a));const e=st(a);e&&K1(e,stage)}
 function openSpecialDungeons(a,go=specialDungeonGo,getParty=null){

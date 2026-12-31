@@ -1039,3 +1039,8 @@ body.in-shared-hunt #hud.has-battle-controls #speed-btn { display: none; }
 .st-toggle { display: flex; flex-direction: column; padding: 6px 10px; color: #1f7a3a; font-size: var(--fs-sm); border-top: 1px solid var(--ro-border); }
 .st-toggle.off { color: #b3261e; }
 .st-toggle span { color: var(--ro-text); }
+
+/* The Festival Host's list has two actions: keep both on one row on a phone. */
+@media (max-width: 480px) {
+  #stg-festival:not(.hidden), #stg-festival:not(.hidden) ~ .stg-go { min-width: 0; padding-inline: 14px; }
+}
