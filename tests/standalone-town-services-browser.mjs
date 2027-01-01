@@ -133,31 +133,36 @@ async function checkChatControls(page,keyboard=0){
   assert.deepEqual(blocked,[],`controls must be tappable at ${width}×${height} with keyboard height ${keyboard}`);
 }
 
-async function checkTownDock(page) {
-  const dock=await page.evaluate(()=>{
-    const ids=['chat-toggle','town-friends','town-party','town-character','town-exit'];
-    const box=id=>document.getElementById(id).getBoundingClientRect();
-    const row=ids.map(id=>{
-      const button=document.getElementById(id),rect=box(id);
+async function checkTownDock(page,matching=false) {
+  const dock=await page.evaluate(queued=>{
+    const ids=['chat-toggle','town-friends',...(queued?[]:['town-party']),'town-character','lobby-options','town-exit'];
+    const measure=id=>{
+      const button=document.getElementById(id),rect=button.getBoundingClientRect();
       return {id,x:rect.left,right:rect.right,y:rect.top,bottom:rect.bottom,
-        icons:button.querySelectorAll('svg.phone-icon').length,
+        icons:button.querySelectorAll('svg').length,
         tappable:button.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2))};
-    });
-    return {row,height:innerHeight,width:innerWidth,settings:box('lobby-options').toJSON()};
-  });
-  const {row,height,width,settings}=dock;
-  const quick=page.getByRole('button',{name:'快速組隊',exact:true});
-  const button=await quick.boundingBox(),map=await page.locator('.town-minimap').boundingBox();
-  assert.ok(button && button.height>=44 && button.x+button.width<=settings.left-4);
-  assert.equal(await quick.locator('svg.phone-icon').count(),1);
-  if(map)assert.ok(map.y>=button.y+button.height+4 && map.y<=button.y+button.height+12,'map sits one gap below Quick party');
+    };
+    return {row:ids.map(measure),tools:['town-room-open','town-guild'].map(measure),height:innerHeight,width:innerWidth};
+  },matching);
+  const {row,tools,height,width}=dock;
+  for(const item of [...row,...tools]){
+    assert.ok(item.tappable && item.right-item.x>=44 && item.bottom-item.y>=44,item.id+' has a usable touch target');
+    assert.ok(item.x>=0 && item.right<=width && item.y>=0 && item.bottom<=height,item.id+' is on screen');
+  }
+  assert.ok(tools[0].right<=tools[1].x && tools[0].y===tools[1].y,'room and guild sit side by side');
   for(const [i,item] of row.entries()) {
     assert.equal(item.icons,item.id==='town-character'?0:1,item.id+' uses the expected icon type');
-    assert.ok(item.tappable && item.right-item.x>=44 && item.bottom-item.y>=44,item.id+' has a usable touch target');
-    assert.ok(item.x>=0 && item.right<=width && item.y>height/2 && item.bottom<=height,item.id+' is on screen');
-    assert.ok(Math.abs(item.y-row[0].y)<=1 && (!i || item.x>=row[i-1].right-1),item.id+' is in dock order');
+    assert.ok(item.y>height/2 && Math.abs(item.y-row[0].y)<=1 && (!i || item.x>=row[i-1].right-1),item.id+' is in dock order');
   }
-  assert.ok(settings.x>width/2 && settings.y<height/2 && settings.width>=44 && settings.height>=44);
+  if(matching)return;
+  const quick=page.getByRole('button',{name:'快速組隊',exact:true});
+  const button=await quick.boundingBox(),map=await page.locator('.town-minimap').boundingBox();
+  assert.ok(button && button.height>=44 && button.x>=tools[1].right+4 && button.x+button.width<=width);
+  assert.equal(await quick.locator('svg.phone-icon').count(),1);
+  if(map){
+    assert.ok(Math.abs(map.x-button.x)<1 && Math.abs(map.width-button.width)<1,'Quick party aligns with the minimap');
+    assert.ok(map.y>=button.y+button.height+4 && map.y<=button.y+button.height+12,'map sits one gap below Quick party');
+  }
 }
 
 async function verifyMobileChat(){
@@ -184,6 +189,11 @@ async function verifyMobileChat(){
   await page.locator('#town-party svg').waitFor();
   await checkTownDock(page);
   assert.deepEqual(await characterButton('#town-character'),plazaCharacter,'same pixel character and label in both places');
+  const roomIcon=()=>page.locator('#town-room-open').evaluate(el=>getComputedStyle(el,'::before').backgroundImage);
+  assert.match(await roomIcon(),/chat-room\.svg/);
+  assert.match(await page.locator('#town-guild').evaluate(el=>getComputedStyle(el,'::before').backgroundImage),/guild\.svg/);
+  await page.locator('#town-guild').tap();
+  await page.locator('#game-guild[open] #guild-close').tap();
   await page.locator('#town-friends').tap();
   await page.locator('#friends-close').tap();
   await page.locator('#town-character').tap();
@@ -193,6 +203,7 @@ async function verifyMobileChat(){
   await page.locator('#stg-go').tap();
   await page.locator('#town-quick-party').waitFor();
   assert.ok(await page.locator('#town-party').isHidden(),'quick matching takes over the party action');
+  await checkTownDock(page,true);
   await page.locator('[data-quick-party="cancel"]').tap();
   await checkTownDock(page);
   await page.locator('#town-party').tap();
@@ -201,6 +212,8 @@ async function verifyMobileChat(){
   if(await page.locator('[data-party-action="close"]').isVisible())await page.locator('[data-party-action="close"]').tap();
   const settings=page.locator('.town-actions #lobby-options');
   assert.equal(await settings.locator('svg').count(),1);
+  assert.equal(await settings.getAttribute('aria-label'),'設定');
+  assert.equal(await settings.evaluate(el=>getComputedStyle(el,'::after').content),'"設定"');
   assert.ok(await settings.locator('kbd').isHidden());
   await settings.tap();
   await page.locator('#options:not(.hidden)').waitFor();
@@ -256,6 +269,7 @@ async function verifyMobileChat(){
   await form.getByRole('button',{name:'取消',exact:true}).tap();
   assert.ok(await input.isHidden(),'room still owns input when settings close');
   await page.locator('#town-room-leave').tap();
+  assert.match(await roomIcon(),/chat-room\.svg/,'leaving a room preserves the icon');
   await input.waitFor();
   assert.equal(await input.inputValue(),'先去找武器商人','room actions preserve the public draft');
   await page.locator('#chat-toggle').tap();
@@ -280,6 +294,8 @@ async function verifyMobileChat(){
   await page.locator('#town-exit').tap();
   await page.locator('#lobby-actions #lobby-options').waitFor();
   await page.locator('#loading').waitFor({state:'hidden'});
+  const plazaSettings=await page.locator('#lobby-actions #lobby-options').boundingBox();
+  assert.ok(plazaSettings.y<60 && plazaSettings.x>300,'settings returns to the top right in the plaza');
   assert.ok(await page.locator('#lobby-guild').isHidden(),'plaza retains its original five slots');
   await page.locator('#lobby-town').tap();
   await page.locator('#town-party svg').waitFor();

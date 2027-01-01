@@ -625,14 +625,16 @@ html.phone-ui #charselect .brand {
 .phone-ui .in-south-gate-town #lobby-ui #chat-toggle.on { background:#d8e9ff; }
 .phone-ui :is(#lobby-actions,.town-actions) .phone-icon,
 .phone-ui #lobby-options svg { width:24px; height:24px; color:#315995; }
-.phone-ui #lobby-actions #lobby-options,
-.phone-ui #south-gate-town:not(.town-compact-bar) .town-actions #lobby-options {
+.phone-ui #lobby-actions #lobby-options {
   position:fixed; top:var(--ph-top); right:var(--ph-right); height:44px; width:44px;
   font-size:0; gap:0; border:1px solid #647da8; border-radius:50%; background:var(--ph-chrome); box-shadow:var(--ph-shadow);
 }
 .phone-ui :is(#lobby-friends,#town-friends) { grid-column:2; grid-row:1; }
 .phone-ui :is(#lobby-town,#town-party) { grid-column:3; grid-row:1; }
-.phone-ui :is(#lobby-char,#town-character) { grid-column:-3; grid-row:1; }
+.phone-ui #lobby-char { grid-column:-3; grid-row:1; }
+.phone-ui #town-character { grid-column:-4; grid-row:1; }
+.phone-ui .town-actions #lobby-options { grid-column:-3; grid-row:1; }
+.phone-ui #south-gate-town:not(.town-compact-bar) #lobby-options::after { content:attr(aria-label); }
 .phone-ui :is(#lobby-switch,#town-exit) { grid-column:-2; grid-row:1; }
 .phone-ui #lobby-actions #lobby-town { font-size:11px; }
 .phone-ui #lobby-actions #lobby-char::before,
@@ -680,13 +682,12 @@ html.phone-ui #charselect .brand {
   overflow:hidden; text-overflow:ellipsis;
 }
 .phone-ui #south-gate-town {
-  --town-shortcut:clamp(96px,100vw - 224px,120px);
-  --town-map-width:clamp(94px,28vw,116px);
+  --town-map-width:clamp(104px,30vw,120px);
 }
 .phone-ui #south-gate-town .town-long { display:none; }
 .phone-ui #south-gate-town:not(.town-compact-bar) .town-heading {
   box-sizing:border-box; min-width:0;
-  max-width:calc(100vw - var(--ph-left) - var(--ph-right) - var(--town-shortcut) - 60px);
+  max-width:calc(100vw - var(--ph-left) - var(--ph-right) - var(--town-map-width) - 8px);
   padding:7px 9px 8px;
 }
 .phone-ui #south-gate-town .town-heading > .ro-title {
@@ -701,17 +702,38 @@ html.phone-ui #charselect .brand {
 .phone-ui #south-gate-town #town-player-id { color:inherit; }
 .phone-ui #south-gate-town:is([data-connection="error"],[data-connection="reconnecting"]) #town-link { color:#ffe099; }
 .phone-ui #south-gate-town:not(.town-compact-bar) .town-heading-tools {
-  display:flex; gap:6px; margin-top:7px;
+  display:flex; overflow:hidden;
+  gap:1px; margin-top:7px; border-radius:10px; background:#a5bcdc;
+  box-shadow:0 2px 3px #0c214780;
 }
-.phone-ui #south-gate-town:not(.town-compact-bar) :is(.town-heading-tools .ro-btn,#town-retry) {
+.phone-ui #south-gate-town:not(.town-compact-bar) .town-heading-tools .ro-btn,
+.phone-ui #south-gate-town:not(.town-compact-bar) #town-retry {
   min-width:0; min-height:44px; margin:0; padding:3px 4px; font-size:13px; line-height:1.2;
   background:var(--ph-chrome); color:var(--ph-ink); white-space:normal; overflow-wrap:anywhere;
 }
-.phone-ui #south-gate-town:not(.town-compact-bar) .town-quick-actions {
-  inset:var(--ph-top) calc(var(--ph-right) + 52px) auto auto;
-  width:var(--town-shortcut); transform:none;
+/* The room opener replaces its contents on reconnect. Keep its icon on the button. */
+.phone-ui #south-gate-town:not(.town-compact-bar) .town-heading-tools .ro-btn {
+  position:relative; display:flex; flex:1 1 0; flex-direction:column; align-items:center; justify-content:center;
+  gap:1px; min-height:48px; padding:4px 2px 5px; font-weight:600; border:0; border-radius:0;
+  background:var(--ph-panel); box-shadow:inset 0 1px white,inset 0 -2px #b1c9e9;
 }
-/* Keep PvP in the party menu. The phone only needs one shortcut beside Settings. */
+.phone-ui #south-gate-town .town-heading-tools .ro-btn:focus-visible { outline-offset:-3px; }
+.phone-ui #south-gate-town:not(.town-compact-bar) .town-heading-tools .ro-btn::before {
+  content:""; width:22px; height:22px; background:center / contain no-repeat;
+}
+.phone-ui #south-gate-town:not(.town-compact-bar) .town-heading-tools #town-room-open::before { background-image:url("./splash/phone/chat-room.svg"); }
+.phone-ui #south-gate-town:not(.town-compact-bar) .town-heading-tools #town-guild::before { background-image:url("./splash/phone/guild.svg"); }
+.phone-ui #south-gate-town:not(.town-compact-bar) #town-guild[data-unread]::after {
+  position:absolute; top:5px; right:6px; margin:0;
+}
+.phone-ui #south-gate-town:not(.town-compact-bar) .town-heading-tools .ro-btn:enabled:active {
+  background:#c9e0ff; box-shadow:inset 0 2px 4px #224c8940; transform:none;
+}
+.phone-ui #south-gate-town:not(.town-compact-bar) .town-quick-actions {
+  inset:var(--ph-top) var(--ph-right) auto auto;
+  width:var(--town-map-width); transform:none;
+}
+/* Keep PvP in the party menu. */
 .phone-ui #south-gate-town #town-quick-pvp,
 .phone-ui #south-gate-town .town-quick-actions:has(#town-quick[hidden]) { display:none; }
 .phone-ui #south-gate-town:not(.town-compact-bar) #town-quick {
@@ -740,14 +762,16 @@ html.phone-ui #charselect .brand {
 .phone-ui #south-gate-town .town-actions .ro-btn { min-width:0; overflow-wrap:anywhere; }
 /* Reserve extra space for longer labels such as Personagem. */
 .phone-ui #south-gate-town:not(:lang(zh),.town-compact-bar,.quick-party-active) .town-actions.has-party {
-  grid-template-columns:20% 19% 19% 1fr 15%;
+  grid-template-columns:calc(100% / 6) 1fr minmax(44px,.95fr) 1.45fr 1fr minmax(44px,.9fr);
 }
-.phone-ui #south-gate-town:not(:lang(zh),.town-compact-bar) .town-actions .ro-btn { font-size:12px; gap:2px; }
+.phone-ui .in-south-gate-town #lobby-ui .phone-chat-label:not(:lang(zh)),
+.phone-ui #south-gate-town:not(:lang(zh),.town-compact-bar) .town-actions .ro-btn {
+  font-size:clamp(11px,3.1vw,12px); padding-inline:0; gap:2px;
+}
 .phone-ui #south-gate-town .town-wb-ticker {
   top:calc(var(--ph-top) + 112px); max-width:calc(100vw - 2 * var(--town-map-width) - 32px);
 }
-.phone-ui .in-south-gate-town #lobby-ui:not(:has(#town-party)),
-.phone-ui #lobby-ui:has(.quick-party-active) { --dock-slots:4; }
+.phone-ui #lobby-ui:has(#south-gate-town:not(.quick-party-active) #town-party) { --dock-slots:6; }
 .phone-ui #south-gate-town #town-quick-party { margin-top:6px; }
 /* When the keyboard covers the dock, keep the same controls reachable
    above the chat input. Hide the icons only in this compact row. */
@@ -765,7 +789,7 @@ html.phone-ui #charselect .brand {
   .phone-ui #lobby-ui:has(#lobby-chat:not(.collapsed,.hidden)) .town-minimap { display:none; }
 }
 @media (max-height:500px) and (orientation:landscape) {
-  .phone-ui #south-gate-town:not(.town-compact-bar) .town-heading { padding-right:139px; }
+  .phone-ui #south-gate-town:not(.town-compact-bar) .town-heading { padding-right:139px; min-height:60px; }
   .phone-ui #south-gate-town:not(.town-compact-bar) .town-place-body { display:block; }
   .phone-ui #south-gate-town:not(.town-compact-bar) #town-quick-party { margin-right:-130px; }
   .phone-ui #south-gate-town:not(.town-compact-bar) .town-heading-tools {

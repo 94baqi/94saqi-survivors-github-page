@@ -259,6 +259,9 @@ function mountPhone() {
   const send = button(byId("chat-form"), "phone-send", "send", () => byId("chat-form").requestSubmit());
   const chat = add(byId("chat-toggle"),"span","phone-chat-label");
   const swap = add(byId("lobby-switch"),"span","phone-switch-label");
+  const settings = byId("lobby-options");
+  const originalLabel = settings.getAttribute("aria-label");
+  cleanup.push(() => settings.setAttribute("aria-label", originalLabel));
   const updateProfile = () => { account.textContent = byId("pb-name").textContent; };
   observe(byId("pb-name"), {childList:true, characterData:true, subtree:true}, updateProfile);
   updateProfile();
@@ -274,6 +277,7 @@ function mountPhone() {
     chat.textContent = chatText;
     send.setAttribute("aria-label", ({zh:"送出", es:"Enviar", pt:"Enviar", ja:"送信"})[document.documentElement.lang.slice(0,2)] || "Send");
     swap.textContent = swapText;
+    settings.setAttribute("aria-label", ({zh:"設定", es:"Ajustes", pt:"Opções", ja:"設定"})[document.documentElement.lang.slice(0,2)] || "Settings");
   }
   translate();
   window.addEventListener("ro-lang", translate, {signal});
