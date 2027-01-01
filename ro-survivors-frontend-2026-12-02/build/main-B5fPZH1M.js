@@ -60,7 +60,7 @@ import { createStandalonePresets, STANDALONE_PRESET_SLOTS, standalonePresetHelp 
 import { createItemPages } from "../standalone-item-pages.js";
 import { createInventorySkills, skillCatalogue, itemBonuses } from "../standalone-inventory-skills.js";
 import { addGear, editGear, filterGear, writeBag } from "../bag-changes.js";
-import { BAG_LIMIT, LOW_SPACE, STORAGE_KEYS, bagCount, gearSpace, markOverflow, removeBoundGear, storeExcess, wornGear } from "../kafra-storage.js";
+import { BAG_LIMIT, LOW_SPACE, STORAGE_KEYS, bagCount, gearSpace, markOverflow, removeBoundGear, returnStoredStarters, storeExcess, wornGear } from "../kafra-storage.js";
 import { progressStorage as kafraStorage } from "../save-storage.js";
 import { saveKey, sessionSave } from "../save-slots.js";
 import { isProgressKey, progressSaved } from "../save-storage.js";
@@ -734,7 +734,18 @@ function migrateShieldVisibility(characters) {
   if (changed) sd(characters);
 }
 function js(){
-  const a = Pt(), characters = Tn();
+  const characters = Tn();
+  if (isStandaloneGame() && xa(Ir) === Ir && !cloudPlayBlocked && canContinueCloudPlay()) {
+    try {
+      if (returnStoredStarters(kafraStorage,saveKey,characters)) {
+        Qm = null;
+        notifyCloudCheckpoint();
+      }
+    } catch (error) {
+      console.error("Return stored starter gear",error);
+    }
+  }
+  const a = Pt();
   // Split old accounts before normalizing the active bag. The vault keeps
   // the original gear objects, including all sockets, flags and affixes.
   if (autoStoreGear(a, characters, undefined, true)) Qm = null;
@@ -6077,7 +6088,7 @@ if(isStandaloneGame()){
  button.textContent=S("Colección","Collection","收藏商店","Coleção","コレクション");
  button.onclick=()=>openCollection(a,o);document.getElementById("npc-text").append(button);
 }
-(h=document.activeElement)==null||h.blur()},i=l=>{n=!1,H.ui("ef_coin",.5),s=d("Has comprado {what} por {price}. Lo tienes en el inventario de {who}.",{what:`<b>${Rl(kt(l))}</b>`,price:`<b>${Wd(Ml)} ${d("Puntos Kafra")}</b>`,who:Rl(e.name)}),o()},r=l=>{if(n||Pt().kafra<Ml)return;if(en()){n=!0,o(),AB(l,a).then(()=>i(l)).catch(u=>{n=!1,s=Rl(u.message),o()});return}const c=Pt();if(c.inventory.length>=BAG_LIMIT && !gearSpace(kafraStorage,saveKey,c.inventory,wornGear(Tn())))return standaloneGearNotice(storageWarning(0));c.kafra-=Ml,addGear(c.inventory,{...Lh(l,Ae[l].cardSlots),owner:a,isNew:!0}),Yo(c),i(l)};o()}const xo=a=>document.getElementById(a),A$=a=>{var e;return!!((e=a.jewels)!=null&&e.some(Boolean))},Ns=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),j0=[{id:"all",name:"Todo",weapon:null},{id:"weapon",name:"Armas",weapon:!0},{id:"armor",name:"Armaduras",weapon:!1}];let L$="all";const j$=new Map;let Bl=!1,So=null;
+(h=document.activeElement)==null||h.blur()},i=l=>{n=!1,H.ui("ef_coin",.5),s=d("Has comprado {what} por {price}. Lo tienes en el inventario de {who}.",{what:`<b>${Rl(kt(l))}</b>`,price:`<b>${Wd(Ml)} ${d("Puntos Kafra")}</b>`,who:Rl(e.name)}),o()},r=l=>{if(n||Pt().kafra<Ml)return;if(en()){n=!0,o(),AB(l,a).then(()=>i(l)).catch(u=>{n=!1,s=Rl(u.message),o()});return}const c=Pt();if(!Ae[l].starter && c.inventory.length>=BAG_LIMIT && !gearSpace(kafraStorage,saveKey,c.inventory,wornGear(Tn())))return standaloneGearNotice(storageWarning(0));c.kafra-=Ml,addGear(c.inventory,{...Lh(l,Ae[l].cardSlots),owner:a,isNew:!0}),Yo(c),i(l)};o()}const xo=a=>document.getElementById(a),A$=a=>{var e;return!!((e=a.jewels)!=null&&e.some(Boolean))},Ns=a=>a.replace(/[&<>"]/g,e=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[e]),j0=[{id:"all",name:"Todo",weapon:null},{id:"weapon",name:"Armas",weapon:!0},{id:"armor",name:"Armaduras",weapon:!1}];let L$="all";const j$=new Map;let Bl=!1,So=null;
 const loadSmithReroll = () => import("../standalone-smith-reroll.js");
 function WU(a,e){
   let t=st(a),s=null,n="",o=false,i=true;
