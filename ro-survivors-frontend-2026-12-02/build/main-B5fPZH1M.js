@@ -22,7 +22,6 @@ import {openPvpBuildEditor} from "../standalone-pvp-build-ui.js";
 import { mountPvpBattle } from "../standalone-pvp.js";
 import { BIOLAB_AURA } from "../standalone-biolab-aura.js";
 import { DOPPELGANGER_FRENZY, expireDoppelgangerFrenzy, activateBossFury, bossAttackRate, captureBossFury, restoreBossFury, limitFuryDamage as nativeFuryLimit, inFuryBurst } from "../standalone-boss-fury.js";
-import { damageEffects } from "../standalone-boss-effects.js";
 import { TIME_STOP, petrify, startTimeStop, updateClockCast, releaseTimeStop, captureTimeStop, restoreTimeStop, freezeHero } from "../standalone-time-stop.js";
 import { BIOLAB_ID, BIOLAB_NAME, BIOLAB_PREREQUISITE, BIOLAB_STORY_ID, BIOLAB_TRAITS, createLabHeal, resumeBiolab, spawnBiolabPair } from "../standalone-biolab.js";
 import { ABYSS_LEVELS, ABYSS_BOSS_HIT, RAID_BLINK, abyssLevel, ABYSS_RAID_NAME, ABYSS_ID, ABYSS_NAME, ABYSS_TRAITS, ABYSS_HINT, FIRE_BREATH, DARK_BREATH, DRAGON_FEAR, HEADS, headAngles, pushProgress, abyssCardDamage, abyssMagicWard, abyssCardCounter } from "../standalone-abyss-lake.js";
@@ -10839,13 +10838,14 @@ async function startTowerDefense(module, squad, back) {
 }
 
 // Load with battle assets, before any scene creates the HUD.
-let cardHud, battleShortcuts, lootFeed;
+let cardHud, battleShortcuts, lootFeed, damageEffects;
 async function loadBattleHud() {
   if (!cardHud) {
-    [cardHud, battleShortcuts, lootFeed] = await Promise.all([
+    [cardHud, battleShortcuts, lootFeed, { damageEffects }] = await Promise.all([
       import("../standalone-card-cooldowns.js"),
       import("../standalone-battle-controls.js"),
       import("../standalone-party-loot-feed.js"),
+      import("../standalone-boss-effects.js"),
     ]);
   }
   await cardHud.loadStyles();
