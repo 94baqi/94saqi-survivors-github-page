@@ -373,6 +373,11 @@ test("the SQL catalog matches the released game",async()=>{
     set("localStorage",{getItem(){},setItem(){}});
     set("location",new URL("http://localhost/"));
     const {bg:items,bG:cards}=await import("../ro-survivors-frontend-2026-12-02/build/soul_linker-JI7_ZzFw.js");
+    const {isStarterGear}=await import("../ro-survivors-frontend-2026-12-02/kafra-storage.js");
+    const starters=Object.keys(items).filter(id=>items[id].starter);
+    assert.deepEqual(Object.keys(items).filter(id=>isStarterGear({itemId:Number(id)})),starters);
+    const bag=await readFile(new URL("../server/cloud-bag.sql",import.meta.url),"utf8");
+    assert.ok(bag.includes("starter_ids constant jsonb[] := '{"+starters.join(",")+"}';"));
     const sql=await readFile(new URL("../server/game-security.sql",import.meta.url),"utf8");
     for(const [label,ids] of Object.entries({
       items:Object.keys(items),cards:Object.keys(cards),
