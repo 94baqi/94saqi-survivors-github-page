@@ -325,13 +325,13 @@ try {
     w.collect({kind:"card",ref:4003,quality:5});
     const feed = document.querySelector("#party-loot-feed"), ordinary = feed.firstElementChild;
     w.collect({kind:"card",ref:4147,quality:2});
-    const mvp = feed.children[1];
+    const mvp = feed.firstElementChild;
     w.collect({kind:"egg",ref:9148,quality:4});
-    const egg = feed.children[2];
+    const egg = feed.children[1];
     for (let i=0; i<6; i++) w.collect({kind:"loot",ref:2311,quality:0});
     const cards = [...feed.children];
     return { playing:w.state, awarded:w.runCards.slice(before), egg:w.runEggs.at(-1),
-      pinned:cards[0] === ordinary && cards[1] === mvp && cards[2] === egg,
+      pinned:cards[0] === mvp && cards[1] === egg && cards[2] === ordinary,
       highlights:cards.map(el=>el.dataset.special ?? ""),
       animation:cards.map(el=>getComputedStyle(el.querySelector(".party-loot-art")).animationName),
       durations:cards.map(el=>parseFloat(getComputedStyle(el).animationDuration)) };
@@ -340,7 +340,7 @@ try {
   assert.deepEqual(compact.awarded, [4003,4147]);
   assert.equal(compact.egg, 9148);
   assert.ok(compact.pinned);
-  assert.deepEqual(compact.highlights, ["card","mvp","egg",""]);
+  assert.deepEqual(compact.highlights, ["mvp","egg","card",""]);
   assert.equal(new Set(compact.animation).size, 4, "Regular cards, MVPs, eggs and gear have distinct animations");
   assert.deepEqual(compact.durations, [8,8,8,4.2]);
   await page.waitForFunction(() => [...document.querySelectorAll(".party-loot img")].every(img=>img.naturalWidth));
@@ -348,20 +348,24 @@ try {
   await page.screenshot({path:fileURLToPath(new URL("compact-drops.png", artifacts)), clip:{x:500,y:0,width:780,height:340}});
   await page.locator(".party-loot:not([data-special])").first().waitFor({state:"detached"});
   assert.equal(await loot.count(), 3, "All cards and eggs outlast gear");
+  // A late MVP jumps ahead of both eggs and displaces a partially shown card.
+  // A second card is already waiting. Neither timer may run while hidden.
   await page.evaluate(() => {
     const w = window.__battleTest.world();
-    w.collect({kind:"egg",ref:9148,quality:4});
+    w.collect({kind:"egg",ref:9001,quality:1});
     w.collect({kind:"card",ref:4003,quality:2});
-    w.collect({kind:"card",ref:4147,quality:2});
+    w.collect({kind:"card",ref:4144,quality:2});
     w.collect({kind:"loot",ref:2311,quality:0});
   });
-  assert.equal(await loot.filter({visible:true}).count(), 4);
-  assert.deepEqual(await loot.filter({visible:false}).evaluateAll(items => items.map(el => el.dataset.special)), ["card","mvp"]);
-  assert.equal(await loot.last().isVisible(), false);
-  assert.deepEqual(await page.evaluate(() => window.__battleTest.world().runCards.slice(-2)), [4003,4147]);
+  const kinds = items => items.map(el => el.dataset.special);
+  assert.deepEqual(await loot.filter({visible:true}).evaluateAll(kinds), ["mvp","mvp","egg","egg"]);
+  assert.deepEqual(await loot.filter({visible:false}).evaluateAll(kinds), ["card","card"]);
+  assert.deepEqual(await page.evaluate(() => window.__battleTest.world().runCards.slice(-2)), [4003,4144]);
   await loot.last().waitFor({state:"visible"});
-  await page.waitForFunction(() => document.querySelectorAll(".party-loot").length === 3);
-  assert.deepEqual(await loot.evaluateAll(items => items.map(item => item.dataset.special)), ["egg","card","mvp"]);
+  assert.deepEqual(await loot.evaluateAll(kinds), ["mvp","egg","card","card"]);
+  const durations = await loot.evaluateAll(items => items.slice(-2).map(el => parseFloat(el.style.getPropertyValue("--loot-life"))));
+  assert.ok(durations[0] > 0 && durations[0] < 4000, "The displaced card resumes with only its unused time");
+  assert.equal(durations[1], 8000, "The waiting card gets a full eight seconds");
   await loot.first().waitFor({state:"detached"});
   assert.equal(await loot.count(), 0);
   await display.click();

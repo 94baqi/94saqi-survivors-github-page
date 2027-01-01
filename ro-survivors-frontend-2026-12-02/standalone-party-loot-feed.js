@@ -3,16 +3,32 @@ const LIMIT = 4;
 const LIFETIME_MS = 4200;
 const SPECIAL_LIFETIME_MS = 8000;
 
+const PRIORITY = { mvp: 3, egg: 2, card: 1 };
+const clocks = new WeakMap();
+
 function startNotice(item) {
+  const remaining = clocks.get(item)?.remaining ?? (item.dataset.special ? SPECIAL_LIFETIME_MS : LIFETIME_MS);
   item.hidden = false;
-  const lifetime = item.dataset.special ? SPECIAL_LIFETIME_MS : LIFETIME_MS;
-  item.style.setProperty("--loot-life", `${lifetime}ms`);
-  setTimeout(() => {
+  item.style.setProperty("--loot-life", `${remaining}ms`);
+  const timer = setTimeout(() => {
     const feed = item.parentElement;
     item.remove();
-    const waiting = feed?.querySelector(".party-loot[hidden]");
-    if (waiting) startNotice(waiting);
-  }, lifetime);
+    const next = feed?.children[LIMIT - 1];
+    if (next?.hidden) startNotice(next);
+  }, remaining);
+  clocks.set(item, { timer, expires: performance.now() + remaining });
+}
+
+function displaceNotice(item) {
+  const { timer, expires } = clocks.get(item);
+  clearTimeout(timer);
+  const remaining = expires - performance.now();
+  if (!item.dataset.special || remaining <= 0) {
+    item.remove();
+    return;
+  }
+  item.hidden = true;
+  clocks.set(item, { remaining });
 }
 
 export function showPartyLootDrop({ name, label, image, card = false, color, qualityClass = "", special = "" }, doc = document) {
@@ -60,17 +76,30 @@ export function showPartyLootDrop({ name, label, image, card = false, color, qua
   sub.append(label);
   text.append(title, sub);
   item.append(art, text);
-  // Keep cards and eggs in arrival order. If all slots are pinned, another
-  // special drop waits for its own full display time. Rewards never wait.
-  feed.insertBefore(item, feed.querySelector(".party-loot:not([data-special])"));
-  if (feed.children.length > LIMIT) {
-    if (feed.lastElementChild.dataset.special) item.hidden = true;
-    else feed.lastElementChild.remove();
+  // Visible and waiting notices share one priority order. Keep ties FIFO
+  // for cards and eggs, and retain the existing newest-first gear feed.
+  const priority = PRIORITY[special] ?? 0;
+  let index = 0;
+  while (index < feed.children.length) {
+    const other = PRIORITY[feed.children[index].dataset.special] ?? 0;
+    if (!other || other < priority) break;
+    index++;
   }
-  if (item.parentElement && !item.hidden) startNotice(item);
+  if (index >= LIMIT && !special) return item;
+  feed.insertBefore(item, feed.children[index] ?? null);
+  if (index >= LIMIT) {
+    item.hidden = true;
+  } else {
+    const displaced = feed.children[LIMIT];
+    if (displaced) displaceNotice(displaced);
+    startNotice(item);
+  }
   return item;
 }
 
 export function clearPartyLootDrops(doc = document) {
-  doc.getElementById("party-loot-feed")?.replaceChildren();
+  const feed = doc.getElementById("party-loot-feed");
+  if (!feed) return;
+  for (const item of feed.children) clearTimeout(clocks.get(item)?.timer);
+  feed.replaceChildren();
 }
