@@ -466,6 +466,155 @@ revoke all on function ro_guard.write_cloud_save() from public,anon,authenticate
 create or replace trigger ro_write_cloud_save instead of insert or update or delete on public.ro_cloud_saves
   for each row execute function ro_guard.write_cloud_save();
 
+-- A single private recovery copy, never a playable head or history entry.
+-- Only the lease/revision-locked HTTP writer below can reach this table.
+create table if not exists ro_guard.legacy_save_rescue (
+  owner_id uuid primary key references auth.users(id) on delete cascade,
+  base_revision uuid not null,
+  captured_at timestamptz not null default clock_timestamp(),
+  next_at timestamptz not null,
+  candidate jsonb not null
+);
+alter table ro_guard.legacy_save_rescue enable row level security;
+revoke all on ro_guard.legacy_save_rescue from public,anon,authenticated;
+
+-- New warehouse versions must pass expandWarehouse() in existing browsers.
+-- Match canonicalJSON for the portable gear subset, including nested affixes.
+-- Refuse keys with ambiguous JS enumeration order and numbers that could
+-- be rounded or written in exponent notation. Never guess a list digest.
+create or replace function ro_guard.gear_json(v jsonb, depth int default 0)
+returns text language plpgsql immutable strict set search_path='' as $$
+declare
+  result text;
+  n numeric;
+begin
+  if depth>12 then return null; end if;
+  case jsonb_typeof(v)
+    when 'object' then
+      select case when count(piece)=count(*) then '{'||coalesce(
+        string_agg(piece,',' order by key collate "C"),'')||'}' end into result
+      from (select key,case when key collate "C" ~ '^[a-zA-Z_][a-zA-Z0-9_-]*$'
+        then to_jsonb(key)::text||':'||ro_guard.gear_json(value,depth+1) end piece
+        from jsonb_each(v) offset 0) parts;
+    when 'array' then
+      select case when count(piece)=count(*) then '['||coalesce(
+        string_agg(piece,',' order by i),'')||']' end into result
+      from (select i,ro_guard.gear_json(value,depth+1) piece
+        from jsonb_array_elements(v) with ordinality a(value,i) offset 0) parts;
+    when 'number' then
+      n:=trim_scale(v::numeric);
+      if abs(n)>9007199254740991 or (scale(n)>0 and
+         (abs(n)<0.000001 or length(replace(abs(n)::text,'.',''))>15)) then return null; end if;
+      result:=n::text;
+    else result:=v::text;
+  end case;
+  return result;
+end;
+$$;
+
+-- Only complete flat v1 updates to an already split account get here.
+-- Match by UID and exact JSON, never by item type or by array position alone.
+-- NULL means ambiguous. No writes, history rotation or quota charges here.
+create or replace function ro_guard.legacy_split(actor uuid, previous jsonb, candidate jsonb)
+returns jsonb language plpgsql set search_path='' as $$
+declare
+  bag_path constant text[]:='{data,ro-survivors.account.v1,inventory}';
+  vault constant text:='ro-survivors.warehouse.v1';
+  reserve constant text:='ro-survivors.reserve.v1';
+  incoming jsonb:=candidate#>bag_path;
+  prior_bag jsonb:=previous#>bag_path;
+  heroes jsonb:=candidate#>'{data,ro-survivors.characters.v1}';
+  refs jsonb:='{}';
+  stored jsonb:='[]';
+  warehouse jsonb:='[]';
+  k text;
+  ref jsonb;
+  items jsonb;
+  n integer:=jsonb_array_length(incoming);
+  positions jsonb;
+  protected_ids jsonb;
+  worn jsonb;
+  bag jsonb;
+  overflow jsonb;
+  encoded text;
+  token text;
+  amount integer;
+begin
+  if jsonb_typeof(prior_bag) is distinct from 'array' or
+      exists(select from jsonb_array_elements(heroes) c where c ? 'inventory') then return null; end if;
+  -- Reject impossible sizes before reading a large reserve. Count only
+  -- actually equipped pieces again when splitting the remaining bag.
+  select coalesce(jsonb_object_agg(slot.value#>>'{}',true),'{}') into worn
+    from jsonb_array_elements(heroes) c cross join lateral jsonb_each(c->'equipped') slot
+    where jsonb_typeof(slot.value)='string';
+  if n>6000+least(200,(select count(*) from jsonb_object_keys(worn)))+
+      coalesce((previous->'data'->reserve->>'count')::int,0) then return null; end if;
+  foreach k in array array[vault,reserve] loop
+    ref:=previous->'data'->k;
+    if ref is null then continue; end if;
+    if jsonb_typeof(ref)<>'object' then return null; end if;
+    select w.items into items from public.ro_cloud_warehouses w
+      where w.owner_id=actor and w.digest=ref->>'digest' and w.item_count=(ref->>'count')::int;
+    if items is null or jsonb_array_length(items)<>(ref->>'count')::int then return null; end if;
+    if k=vault then warehouse:=items; end if;
+    stored:=stored||items;
+    refs:=refs||jsonb_build_object(k,ref);
+  end loop;
+  if n<jsonb_array_length(stored) then return null; end if;
+
+  select coalesce(jsonb_object_agg(incoming->i->>'uid',i),'{}') into positions
+    from generate_series(0,n-1) i;
+  select coalesce(jsonb_object_agg(stored->i->>'uid',true),'{}') into protected_ids
+    from generate_series(0,jsonb_array_length(stored)-1) i;
+  if (select count(*) from jsonb_object_keys(positions))<>n
+     or (select count(distinct prior_bag->i->>'uid') from generate_series(0,jsonb_array_length(prior_bag)-1) i)
+          <>jsonb_array_length(prior_bag)
+     or (select count(*) from jsonb_object_keys(protected_ids))<>jsonb_array_length(stored)
+     or exists(select from generate_series(0,jsonb_array_length(stored)-1) i
+       where worn ? (stored->i->>'uid') or
+         incoming->((positions->>(stored->i->>'uid'))::int) is distinct from stored->i)
+     or exists(select from generate_series(0,jsonb_array_length(prior_bag)-1) i
+       where protected_ids ? (prior_bag->i->>'uid') or
+        incoming->((positions->>(prior_bag->i->>'uid'))::int)->'itemId' <> prior_bag->i->'itemId')
+    then return null; end if;
+
+  -- Keep worn gear and the first 1,000 unworn items (protected first).
+  -- Store newly overflowing pieces in order. Never sell or grow the reserve.
+  with active as (
+    select i, worn ? (incoming->i->>'uid') equipped, coalesce(incoming->i->'safe'='true'::jsonb,false) safe
+    from generate_series(0,n-1) i where not protected_ids ? (incoming->i->>'uid')
+  ), ranked as (
+    select i, equipped or row_number() over(partition by equipped order by safe desc,i)<=1000 keep
+      from active
+  )
+  select coalesce(jsonb_agg(incoming->i order by i) filter(where keep),'[]'),
+         coalesce(jsonb_agg(incoming->i order by i) filter(where not keep),'[]')
+    into bag,overflow from ranked;
+  if jsonb_array_length(bag)>1200 then return null; end if;
+  if overflow<>'[]'::jsonb then
+    amount:=jsonb_array_length(warehouse)+jsonb_array_length(overflow);
+    if amount>5000 or not refs ? vault then return null; end if;
+    -- The ordinary audit sees the active bag. Validate gear moved straight
+    -- into storage as well, including its card, jewel and equipment registry.
+    begin
+      perform ro_guard.inventory(jsonb_build_object('ro-survivors.account.v1',jsonb_build_object('inventory',overflow)));
+    exception when sqlstate 'PT422' or data_exception then return null;
+    end;
+    encoded:=ro_guard.gear_json(warehouse||overflow);
+    if encoded is null then return null; end if;
+    token:=encode(sha256(convert_to(encoded,'UTF8')),'hex');
+    ref:=jsonb_build_object('digest',token,'count',amount);
+    if warehouse='[]'::jsonb then ref:=ref||jsonb_build_object('items',overflow);
+    else ref:=ref||jsonb_build_object('base',refs->vault->>'digest','append',overflow); end if;
+    refs:=jsonb_set(refs,array[vault],ref);
+  end if;
+  return jsonb_set(candidate,'{data}',
+    jsonb_set(candidate->'data','{ro-survivors.account.v1,inventory}',bag)||refs);
+end;
+$$;
+revoke all on function ro_guard.gear_json(jsonb,integer),ro_guard.legacy_split(uuid,jsonb,jsonb)
+  from public,anon,authenticated;
+
 -- Preserve the lock order, ownership and retention policy of the original
 -- writer. Lock only the compact row. Read a full snapshot for history or
 -- for equality comparison with a complete upload, never for a patch alone.
@@ -481,6 +630,7 @@ declare
   next_save jsonb := p_save;
   head jsonb;
   snapshot jsonb;
+  legacy_bytes integer;
 begin
   perform 1 from public.ro_cloud_leases where owner_id = actor
     and session_id = (auth.jwt()->>'session_id')::uuid
@@ -505,6 +655,39 @@ begin
     snapshot := previous.save;
   elsif jsonb_typeof(next_save#>'{data,ro-survivors.account.v1,inventory}')='array' then
     select save into snapshot from public.ro_cloud_saves where owner_id=actor;
+  end if;
+  -- A legacy mirror has no storage keys at all. Do not reinterpret deltas,
+  -- partial references, explicit replacements or history restores as flat.
+  if p_restore is null and p_manual is false and snapshot is not null
+     and (snapshot#>'{data,ro-survivors.warehouse.v1}' is not null
+       or snapshot#>'{data,ro-survivors.reserve.v1}' is not null)
+     and next_save#>'{data,ro-survivors.warehouse.v1}' is null
+     and next_save#>'{data,ro-survivors.reserve.v1}' is null
+     and jsonb_typeof(next_save#>'{data,ro-survivors.account.v1,inventory}')='array' then
+    legacy_bytes:=ro_guard.checked_backup_bytes(next_save);
+    -- Leave room for both extra key names and empty arrays. The normal
+    -- writer still checks the exact expanded size after splitting.
+    if legacy_bytes>16777216-80 then next_save:=null;
+    else next_save:=ro_guard.legacy_split(actor,snapshot,next_save); end if;
+    if next_save is null then
+      if current_setting('request.method',true) is distinct from 'POST' then
+        raise sqlstate 'PT422' using message='Invalid inventory';
+      end if;
+      -- Returning the rejection keeps the rescue copy in this transaction.
+      -- Raising here would roll back both. Compare content only after the
+      -- cooldown and ignore timestamp/upload ID churn on repeated failures.
+      if not exists(select from ro_guard.legacy_save_rescue where owner_id=actor
+          and next_at>clock_timestamp()) then
+        insert into ro_guard.legacy_save_rescue(owner_id,base_revision,candidate,next_at)
+          values(actor,p_revision,p_save,clock_timestamp()+
+            case when legacy_bytes>=1048576 then interval '1 hour' else interval '5 minutes' end)
+          on conflict(owner_id) do update set base_revision=excluded.base_revision,
+            candidate=excluded.candidate,captured_at=excluded.captured_at,next_at=excluded.next_at
+          where legacy_save_rescue.base_revision<>excluded.base_revision
+            or legacy_save_rescue.candidate->'data' is distinct from excluded.candidate->'data';
+      end if;
+      return ro_guard.reject_save(actor,'sync','Invalid inventory',p_save);
+    end if;
   end if;
   if snapshot->'data' = next_save->'data' then
     return jsonb_build_object('revision',previous.revision,'updated_at',previous.updated_at);
@@ -706,7 +889,7 @@ revoke all on function ro_guard.archive_progress(uuid),
   from public, anon, authenticated;
 -- After changing this file, run: node scripts/database-schema.mjs update
 insert into ro_guard.schema_versions(file,version)
-  values ('cloud-bag.sql',3) -- fingerprint 4e97f2a927a3
+  values ('cloud-bag.sql',4) -- fingerprint 7ca6d3994290
   on conflict (file) do update set version=excluded.version;
 
 notify pgrst, 'reload schema';
