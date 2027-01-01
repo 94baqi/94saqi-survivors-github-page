@@ -10415,12 +10415,15 @@ function showBattleLootCard(drop, compact = false, sold = "") {
   const quality = Math.max(0, drop.quality), info = Ue[quality] ?? Ue[0];
   const card = drop.kind === "card", egg = drop.kind === "egg", art = card && Ca(drop.id);
   const pet = compact && egg && B5[drop.id];
+  let special = "";
+  if (compact && card) special = isMvpCard(drop.id) ? "mvp" : "card";
+  if (compact && egg) special = "egg";
   const label = card ? d("Carta") : egg ? d("Huevo de pet")
     : `${d(info.name)}${drop.tier ? ` · Tier ${drop.tier}` : ""}`;
   lootFeed.showPartyLootDrop({
     name: pet ? d(Aa(pet)) : battleDropName(drop), label: sold ? `${sold} · ${label}` : label,
     image: art || Ee(drop.id), card: !!art, color: ia(quality), qualityClass: info.cls,
-    special: compact && egg ? "egg" : compact && card && isMvpCard(drop.id) ? "mvp" : "",
+    special,
   });
 }
 
