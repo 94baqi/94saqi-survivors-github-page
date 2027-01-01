@@ -6,12 +6,12 @@ import { readFileSync } from "node:fs";
 import { crc32, deflateSync, inflateSync } from "node:zlib";
 
 const HOUR = 60 * 60_000;
-// A guest answers before the second hunt, then once the last answer is this old.
-export const GUEST_ANSWER = 2 * HOUR;
-// A signed-in player answers after this many hunts in a row.
+// A guest answers after this many hunts in a row, then once the last answer is this old.
+export const GUEST_HUNTS = 2, GUEST_ANSWER = 2 * HOUR;
+// A signed-in player answers after every this many hunts in a row.
 export const ACCOUNT_HUNTS = 3;
 // A break this long ends the row.
-export const ACCOUNT_BREAK = 2 * HOUR;
+export const BREAK = 2 * HOUR;
 const OPEN = 2 * 60_000;            // time to answer one question
 // Every third wrong answer pauses the questions, longer each time, so guessing
 // does not pay. A right answer starts over.
@@ -77,33 +77,38 @@ export function createBattleQuiz({now = Date.now, draw = picture} = {}) {
   // Kept in memory only; after a restart everyone counts from the start.
   const players = new Map(), open = new Map();
 
+  const rested = player => now() - Math.max(player.seenAt, player.answeredAt ?? 0) >= BREAK;
   function needed(pid, account, mode, eventId) {
     const player = players.get(pid);
     // Nobody is asked twice to return to a hunt they already joined.
     if (!player?.seenAt || player.last[mode] === eventId) return false;
-    if (account) return player.hunts >= ACCOUNT_HUNTS && now() - player.seenAt < ACCOUNT_BREAK;
-    return player.answeredAt === null || now() - player.answeredAt >= GUEST_ANSWER;
+    // Once asked, only a right answer helps: waiting at the question is no break.
+    if (player.due) return true;
+    if (rested(player)) return false;
+    if (!account && player.answeredAt !== null) return now() - player.answeredAt >= GUEST_ANSWER;
+    return player.hunts >= (account ? ACCOUNT_HUNTS : GUEST_HUNTS);
   }
   function remember(pid) {
-    const player = players.get(pid) ?? {hunts:0, last:{}, answeredAt:null, seenAt:0, misses:0, pauses:0, until:0, missedAt:0};
+    const player = players.get(pid) ?? {hunts:0, last:{}, answeredAt:null, due:false, seenAt:0, misses:0, pauses:0, until:0, missedAt:0};
     // Reinserting keeps the map in order of use, so the oldest goes first.
     players.delete(pid);
     players.set(pid, player);
     if (players.size > MOST) players.delete(players.keys().next().value);
     return player;
   }
-  function attended(pid, account, mode, eventId) {
-    const player = remember(pid), at = now();
+  function attended(pid, mode, eventId) {
+    const player = remember(pid);
     if (player.last[mode] === eventId) return;
-    if (account && at - player.seenAt >= ACCOUNT_BREAK) player.hunts = 0;
+    if (rested(player)) Object.assign(player, {hunts:0, answeredAt:null});
     player.hunts++;
     player.last[mode] = eventId;
-    player.seenAt = at;
+    player.seenAt = now();
   }
 
   // bond: what the answer must come back with (device, network, traits).
   function ask(pid, bond, wrong = false) {
     const player = players.get(pid);
+    if (player) player.due = true;
     if (player?.until > now()) return {error:"battle_quiz_wait", minutes:Math.ceil((player.until - now()) / 60_000)};
     // One open question per player; a new one replaces it.
     for (const [id, quiz] of open) if (quiz.pid === pid) open.delete(id);
@@ -122,7 +127,7 @@ export function createBattleQuiz({now = Date.now, draw = picture} = {}) {
     const picks = Array.isArray(value.picks) ? value.picks : [];
     const right = picks.length === quiz.want.length && quiz.want.every(kind => picks.includes(quiz.cells.indexOf(kind)));
     const player = remember(quiz.pid);
-    if (right) Object.assign(player, {answeredAt:now(), hunts:0, misses:0, pauses:0});
+    if (right) Object.assign(player, {answeredAt:now(), due:false, hunts:0, misses:0, pauses:0});
     else {
       player.missedAt = now();
       if (++player.misses >= MISSES) {

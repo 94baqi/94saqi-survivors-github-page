@@ -52,11 +52,13 @@ try{
     page.on("response",async response=>{if(response.url().endsWith("/battle-entry")&&response.status()===409){const body=await response.json().catch(()=>null);if(body?.quiz)await page.evaluate(want=>{window.__want={want};},body.quiz.want).catch(()=>{});}});
     const asked=async wrong=>{await dialog.waitFor();await page.waitForFunction(w=>!!window.__want&&document.querySelector("dialog.battle-quiz .battle-quiz-note").classList.contains("wrong")===w,wrong);await page.waitForTimeout(80);};
 
-    await enter();
-    const first=await settled();
-    assert.ok(first.access?.entry,name+": the first hunt asks nothing "+JSON.stringify(first));
-    await fight(first.access);
-    time+=3600000;
+    for(let i=1;i<=2;i++){
+      await enter();
+      const free=await settled();
+      assert.ok(free.access?.entry,name+": hunt "+i+" asks nothing "+JSON.stringify(free));
+      await fight(free.access);
+      time+=3600000;
+    }
     await enter();await asked(false);
     assert.equal(await dialog.locator("h3").textContent(),title);
     assert.equal(await squares.count(),9);
@@ -82,7 +84,12 @@ try{
     assert.equal(await dialog.count(),0);
     await fight(second.access);
 
-    time+=2*3600000;
+    time+=3600000;
+    await enter();
+    const third=await settled();
+    assert.ok(third.access?.entry,name+": one answer lasts two hours "+JSON.stringify(third));
+    await fight(third.access);
+    time+=3600000;
     await enter();await asked(false);
     await page.keyboard.press("Escape");
     const left=await settled();

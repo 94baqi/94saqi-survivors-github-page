@@ -16,6 +16,8 @@ function world(options={}) {
   const ask=(device,mode,extra={},ip="192.0.2.1")=>guard.enter({device,mode,fingerprint:"a".repeat(64),...extra},ip,host,m=>hunts[m]);
   let n=1;
   return {guard,ask,advance:ms=>{time+=ms;},
+    // Fight until the next hunt asks a guest.
+    async untilAsked(device){for(let i=0;i<2;i++){await this.play(device,"world");this.next("world");}},
     next(mode){hunts[mode]={...hunts[mode],id:mode[0]+ ++n};},
     // Enter the current hunt, fight and leave.
     async play(device,mode,extra){const seat=await ask(device,mode,extra);if(seat.entry){guard.joined(seat.entry);guard.release(seat.entry,"192.0.2.1");}return seat;}};
@@ -23,18 +25,47 @@ function world(options={}) {
 const solve=({quiz})=>({id:quiz.id,picks:quiz.want.map(kind=>quiz.image.indexOf(kind))});
 const miss=({quiz})=>({id:quiz.id,picks:quiz.image.map((kind,i)=>quiz.want.includes(kind)?-1:i).filter(i=>i>=0).slice(0,2)});
 
-test("a guest answers before the second hunt and every two hours after that",async()=>{
+test("a guest answers before the third hunt and every two hours after that",async()=>{
   const w=world(), me=w.guard.device();
+  // Both kinds of hunt share one count and one answer.
   assert.ok((await w.play(me,"world")).entry);
   w.advance(30*MIN);
-  const first=await w.ask(me,"dungeon");
-  assert.equal(first.error,"battle_quiz");
-  assert.equal(first.entry,undefined);
-  assert.ok((await w.play(me,"dungeon",{answer:solve(first)})).entry);
-  // Both hunts share one answer until it is two hours old.
-  for(let i=0;i<3;i++){w.advance(30*MIN);w.next("world");assert.ok((await w.play(me,"world")).entry,"hunt "+i);}
+  assert.ok((await w.play(me,"dungeon")).entry);
+  w.advance(30*MIN);w.next("world");
+  const third=await w.ask(me,"world");
+  assert.equal(third.error,"battle_quiz");
+  assert.equal(third.entry,undefined);
+  assert.ok((await w.play(me,"world",{answer:solve(third)})).entry);
+  for(let i=0;i<3;i++){w.advance(30*MIN);w.next("dungeon");assert.ok((await w.play(me,"dungeon")).entry,"hunt "+i);}
   w.advance(30*MIN);w.next("world");
   assert.equal((await w.ask(me,"world")).error,"battle_quiz");
+});
+
+test("a two-hour rest gives a guest two free hunts again, answered before or not",async()=>{
+  const w=world(), me=w.guard.device();
+  const hunt=()=>{w.advance(30*MIN);w.next("world");return w.play(me,"world");};
+  await hunt();
+  for(let round=0;round<2;round++){
+    w.advance(90*MIN);
+    assert.ok((await hunt()).entry);
+    assert.ok((await hunt()).entry);
+    const due=await hunt();
+    assert.equal(due.error,"battle_quiz");
+    assert.ok((await w.play(me,"world",{answer:solve(due)})).entry);
+    assert.ok((await hunt()).entry);
+  }
+});
+
+test("waiting at an unanswered question is not a rest",async()=>{
+  for(const account of [false,true]){
+    const w=world(), me=w.guard.device(), extra=()=>account?{pass:randomUUID()}:{};
+    for(let i=0;i<(account?3:2);i++){w.next("world");assert.ok((await w.play(me,"world",extra())).entry);}
+    for(let i=0;i<20;i++){w.advance(30*MIN);w.next("world");assert.equal((await w.play(me,"world",extra())).error,"battle_quiz");}
+    const due=await w.ask(me,"world",extra());
+    assert.ok((await w.play(me,"world",{...extra(),answer:solve(due)})).entry);
+    w.advance(30*MIN);w.next("world");
+    assert.ok((await w.play(me,"world",extra())).entry);
+  }
 });
 
 test("an account answers after three hunts in a row; a two-hour rest starts over",async()=>{
@@ -45,38 +76,38 @@ test("an account answers after three hunts in a row; a two-hour rest starts over
   assert.equal(due.error,"battle_quiz");
   assert.ok((await w.play(me,"world",{...pass(),answer:solve(due)})).entry);
   for(let i=0;i<2;i++)assert.ok((await hunt()).entry);
+  // A rest before the question starts the count again.
+  w.advance(90*MIN);
+  for(let i=0;i<3;i++)assert.ok((await hunt()).entry);
   // The count follows the account to another browser.
   w.advance(30*MIN);w.next("world");
   assert.equal((await w.ask(w.guard.device(),"world",pass())).error,"battle_quiz");
-  w.advance(HOUR);
-  w.next("world");
-  assert.equal((await w.ask(me,"world",pass())).error,"battle_quiz");
-  w.advance(30*MIN);w.next("world");
-  for(let i=0;i<3;i++)assert.ok((await hunt()).entry);
-  assert.equal((await hunt()).error,"battle_quiz");
 });
 
 test("only a joined hunt counts, and returning to it never asks",async()=>{
   const w=world(), me=w.guard.device();
   const unused=await w.ask(me,"world");
   w.guard.release(unused.entry,"192.0.2.1");
-  w.next("world");
-  assert.ok((await w.play(me,"world")).entry);
-  assert.ok((await w.play(me,"world")).entry);
+  for(let i=0;i<2;i++){
+    w.next("world");
+    for(let again=0;again<3;again++)assert.ok((await w.play(me,"world")).entry);
+  }
   w.next("world");
   assert.equal((await w.ask(me,"world")).error,"battle_quiz");
   // A dungeon hunt counts from its first live report.
-  const other=w.guard.device(), seat=await w.ask(other,"dungeon");
-  assert.ok(w.guard.report({entry:seat.entry,id:seat.pid,eventId:seat.eventId,liveRun:seat.run},"dungeon","192.0.2.1",{boss:"phreeoni"}));
-  w.guard.release(seat.entry,"192.0.2.1");
-  w.next("dungeon");
+  const other=w.guard.device();
+  for(let i=0;i<2;i++){
+    const seat=await w.ask(other,"dungeon");
+    assert.ok(w.guard.report({entry:seat.entry,id:seat.pid,eventId:seat.eventId,liveRun:seat.run},"dungeon","192.0.2.1",{boss:"phreeoni"}));
+    w.guard.release(seat.entry,"192.0.2.1");
+    w.next("dungeon");
+  }
   assert.equal((await w.ask(other,"dungeon")).error,"battle_quiz");
 });
 
 test("an answer works once, for its own player and network, within two minutes",async()=>{
   const w=world(), me=w.guard.device(), other=w.guard.device();
-  await w.play(me,"world");await w.play(other,"world");
-  w.next("world");
+  await w.untilAsked(me);await w.untilAsked(other);
   const mine=await w.ask(me,"world"), answer=solve(mine);
   assert.equal((await w.ask(other,"world",{answer})).error,"battle_quiz");
   assert.equal((await w.ask(me,"world",{answer},"198.51.100.9")).error,"battle_quiz");
@@ -92,7 +123,7 @@ test("an answer works once, for its own player and network, within two minutes",
 
 test("three wrong answers pause the questions, longer each time until one is right",async()=>{
   const w=world(), me=w.guard.device();
-  await w.play(me,"world");w.next("world");
+  await w.untilAsked(me);
   let quiz=await w.ask(me,"world");
   assert.equal(quiz.quiz.wrong,undefined);
   // Selecting every square is not an answer.
@@ -114,12 +145,13 @@ test("three wrong answers pause the questions, longer each time until one is rig
   const again=await w.ask(me,"world");
   assert.ok((await w.play(me,"world",{answer:solve(again)})).entry);
   w.advance(2*HOUR);w.next("world");
+  await w.untilAsked(me);
   assert.equal((await fail()).minutes,5);
 });
 
 test("an unclear question can be swapped without counting as wrong",async()=>{
   const w=world(), me=w.guard.device();
-  await w.play(me,"world");w.next("world");
+  await w.untilAsked(me);
   let quiz=await w.ask(me,"world");
   for(let i=0;i<5;i++){
     const next=await w.ask(me,"world",{answer:{id:quiz.quiz.id,skip:true}});
@@ -137,7 +169,7 @@ test("an unclear question can be swapped without counting as wrong",async()=>{
 test("a network proof is spent once even when the question is also due",async()=>{
   const proofs=new Set(["once"]);
   const w=world({sitekey:"site",verify:async proof=>proofs.delete(proof)}), me=w.guard.device();
-  await w.play(me,"world");w.next("world");
+  await w.untilAsked(me);
   assert.ok((await w.ask(w.guard.device(),"world")).entry);
   assert.equal((await w.ask(me,"world")).error,"battle_verify");
   const due=await w.ask(me,"world",{proof:"once"});

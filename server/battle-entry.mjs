@@ -102,7 +102,7 @@ export function createBattleEntry({secret = randomBytes(32), sitekey, verify, re
   // Only a seat that really joined the hunt counts towards the next question.
   function attend(seat) {
     seat.joined = true;
-    if (seat.eventId) questions?.attended(seat.pid, seat.account, seat.mode, seat.eventId);
+    if (seat.eventId) questions?.attended(seat.pid, seat.mode, seat.eventId);
   }
   async function enter(value, ip, origin, currentEvent) {
     const {mode, fingerprint, proof, pass} = value;
