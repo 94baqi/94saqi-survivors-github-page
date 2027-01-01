@@ -119,7 +119,7 @@ async function selectCharacter(options){
 
 async function checkChatControls(page,keyboard=0){
   const blocked=await page.evaluate(kb=>{
-    const selectors=['#town-room-open','#town-guild','#town-character','#town-friends','#town-party','#town-exit','#lobby-options','#town-quick','#town-quick-pvp','#chat-input','#chat-emote','#chat-form .phone-send'];
+    const selectors=['#town-room-open','#town-guild','#town-character','#town-friends','#town-party','#town-exit','#lobby-options','#town-quick','#chat-input','#chat-emote','#chat-form .phone-send'];
     if(!kb)selectors.push('#chat-toggle','#lobby-prompt');
     if(innerHeight-kb>=250)selectors.push('#chat-tabs .general','#chat-tabs .whisper');
     if(!document.querySelector('#emote-panel').classList.contains('hidden'))selectors.push('#emote-panel .emote-cell');
@@ -129,6 +129,7 @@ async function checkChatControls(page,keyboard=0){
     });
   },keyboard);
   const {width,height}=page.viewportSize();
+  assert.ok(await page.locator('#town-quick-pvp').isHidden(),'no quick PvP shortcut in phone mode');
   assert.deepEqual(blocked,[],`controls must be tappable at ${width}×${height} with keyboard height ${keyboard}`);
 }
 
@@ -145,6 +146,11 @@ async function checkTownDock(page) {
     return {row,height:innerHeight,width:innerWidth,settings:box('lobby-options').toJSON()};
   });
   const {row,height,width,settings}=dock;
+  const quick=page.getByRole('button',{name:'快速組隊',exact:true});
+  const button=await quick.boundingBox(),map=await page.locator('.town-minimap').boundingBox();
+  assert.ok(button && button.height>=44 && button.x+button.width<=settings.left-4);
+  assert.equal(await quick.locator('svg.phone-icon').count(),1);
+  if(map)assert.ok(map.y>=button.y+button.height+4 && map.y<=button.y+button.height+12,'map sits one gap below Quick party');
   for(const [i,item] of row.entries()) {
     assert.equal(item.icons,item.id==='town-character'?0:1,item.id+' uses the expected icon type');
     assert.ok(item.tappable && item.right-item.x>=44 && item.bottom-item.y>=44,item.id+' has a usable touch target');
@@ -189,8 +195,10 @@ async function verifyMobileChat(){
   assert.ok(await page.locator('#town-party').isHidden(),'quick matching takes over the party action');
   await page.locator('[data-quick-party="cancel"]').tap();
   await checkTownDock(page);
-  await page.locator('#town-quick-pvp').tap();
+  await page.locator('#town-party').tap();
+  await page.locator('[data-party-action="quick-pvp"]').tap();
   await page.locator('[data-quick-format="cancel"]').tap();
+  if(await page.locator('[data-party-action="close"]').isVisible())await page.locator('[data-party-action="close"]').tap();
   const settings=page.locator('.town-actions #lobby-options');
   assert.equal(await settings.locator('svg').count(),1);
   assert.ok(await settings.locator('kbd').isHidden());
@@ -290,6 +298,8 @@ try{
   await page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:60000});await page.locator('#loading').waitFor({state:'hidden'});
   const settings=page.locator('.town-actions #lobby-options');
   assert.ok(await settings.locator('kbd').isVisible());
+  await page.locator('#town-quick-pvp').click();
+  await page.locator('[data-quick-format="cancel"]').click();
   await settings.click();
   await page.locator('#options:not(.hidden)').waitFor();
   await page.keyboard.press('Escape');

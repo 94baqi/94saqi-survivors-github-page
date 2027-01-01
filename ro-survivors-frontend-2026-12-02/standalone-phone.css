@@ -590,13 +590,10 @@ html.phone-ui #charselect .brand {
 .phone-ui #lobby-place small { font-size:12px; color:#e0ecff; }
 .phone-ui #lobby-place :is(#lobby-quick,#lobby-pvp-build) {
   position:fixed; right:calc(var(--ph-right) + 52px); top:var(--ph-top);
-}
-.phone-ui #lobby-place #lobby-pvp-build { top:calc(var(--ph-top) + 50px); }
-.phone-ui #lobby-place :is(#lobby-quick,#lobby-pvp-build),
-.phone-ui #south-gate-town:not(.town-compact-bar) .town-quick-actions .ro-btn {
   min-height:44px; padding:6px 12px; margin:0; background:var(--ph-blue); color:white;
   font-size:14px; border:1px solid #234381; box-shadow:0 2px 4px #17315f55;
 }
+.phone-ui #lobby-place #lobby-pvp-build { top:calc(var(--ph-top) + 50px); }
 .phone-ui #lobby-actions,
 .phone-ui #south-gate-town:not(.town-compact-bar) .town-actions {
   position:absolute;
@@ -683,7 +680,7 @@ html.phone-ui #charselect .brand {
   overflow:hidden; text-overflow:ellipsis;
 }
 .phone-ui #south-gate-town {
-  --town-shortcut:clamp(88px,26vw,110px);
+  --town-shortcut:clamp(96px,100vw - 224px,120px);
   --town-map-width:clamp(94px,28vw,116px);
 }
 .phone-ui #south-gate-town .town-long { display:none; }
@@ -712,16 +709,29 @@ html.phone-ui #charselect .brand {
 }
 .phone-ui #south-gate-town:not(.town-compact-bar) .town-quick-actions {
   inset:var(--ph-top) calc(var(--ph-right) + 52px) auto auto;
-  width:var(--town-shortcut); transform:none; flex-direction:column; gap:6px;
+  width:var(--town-shortcut); transform:none;
 }
-.phone-ui #south-gate-town:not(.town-compact-bar) .town-quick-actions .ro-btn {
-  width:100%; height:44px; padding:2px 4px; white-space:normal; line-height:1.1; overflow-wrap:anywhere;
+/* Keep PvP in the party menu. The phone only needs one shortcut beside Settings. */
+.phone-ui #south-gate-town #town-quick-pvp,
+.phone-ui #south-gate-town .town-quick-actions:has(#town-quick[hidden]) { display:none; }
+.phone-ui #south-gate-town:not(.town-compact-bar) #town-quick {
+  display:flex; align-items:center; justify-content:center; gap:6px;
+  width:100%; min-height:44px; margin:0; padding:4px 6px;
+  border:1px solid #183e80; border-radius:14px;
+  background:linear-gradient(#5f9deb,#3976cf 46%,#285eb5 54%,#204990);
+  box-shadow:inset 0 1px 0 #ffffffa8,inset 0 -2px 0 #173c78,0 0 0 1px #e5f0ffde,0 3px 6px #10254b55;
+  color:white; text-shadow:0 1px 2px #17366d; font-weight:800;
+  font-size:clamp(13px,4vw,15px); line-height:1.15; white-space:normal; text-wrap:balance;
+}
+.phone-ui #south-gate-town:not(.town-compact-bar) #town-quick:not(:lang(zh)) { font-size:13px; gap:4px; }
+.phone-ui #town-quick .phone-icon {
+  width:23px; height:23px; fill:#ffe394; stroke:none; filter:drop-shadow(0 1px 1px #18366b80);
+}
+.phone-ui #south-gate-town:not(.town-compact-bar) #town-quick:active {
+  transform:translateY(1px); background:#24549f; box-shadow:inset 0 2px 4px #12346988;
 }
 .phone-ui #south-gate-town .town-minimap {
   top:calc(var(--ph-top) + 52px); right:var(--ph-right); width:var(--town-map-width);
-}
-.phone-ui #south-gate-town .town-quick-actions:has(#town-quick-pvp):has(#town-quick:not([hidden])) ~ .town-minimap {
-  top:calc(var(--ph-top) + 102px);
 }
 .phone-ui #south-gate-town #town-count {
   display:flex; flex-wrap:wrap; justify-content:center; gap:0 4px; padding:4px 2px; font-size:11px;
@@ -748,27 +758,19 @@ html.phone-ui #charselect .brand {
   min-width:44px; height:44px; background:var(--ph-chrome); color:var(--ph-ink);
 }
 .phone-ui #south-gate-town.town-compact-bar .town-quick-actions .ro-btn { background:var(--ph-blue); color:white; }
-.phone-ui #south-gate-town.town-compact-bar .phone-icon { display:none; }
+.phone-ui #south-gate-town.town-compact-bar :is(.phone-icon,.town-minimap) { display:none; }
 .phone-ui .in-south-gate-town #lobby-ui:has(.town-compact-bar) { --chat-clearance:8px; }
 .phone-ui .in-south-gate-town #lobby-ui:has(.town-compact-bar) :is(#lobby-prompt,#chat-toggle) { display:none; }
 @media (max-height:550px) {
   .phone-ui #lobby-ui:has(#lobby-chat:not(.collapsed,.hidden)) .town-minimap { display:none; }
 }
 @media (max-height:500px) and (orientation:landscape) {
-  .phone-ui #south-gate-town { --town-shortcut:clamp(84px,16vw,110px); }
-  .phone-ui #south-gate-town:not(.town-compact-bar) .town-heading {
-    max-width:calc(100vw - var(--ph-left) - var(--ph-right) - 2 * var(--town-shortcut) - 66px);
-    padding-right:139px;
-  }
+  .phone-ui #south-gate-town:not(.town-compact-bar) .town-heading { padding-right:139px; }
   .phone-ui #south-gate-town:not(.town-compact-bar) .town-place-body { display:block; }
   .phone-ui #south-gate-town:not(.town-compact-bar) #town-quick-party { margin-right:-130px; }
   .phone-ui #south-gate-town:not(.town-compact-bar) .town-heading-tools {
     position:absolute; right:6px; top:5px; width:124px; margin:0;
   }
-  .phone-ui #south-gate-town:not(.town-compact-bar) .town-quick-actions {
-    width:auto; flex-direction:row;
-  }
-  .phone-ui #south-gate-town:not(.town-compact-bar) .town-quick-actions .ro-btn { width:var(--town-shortcut); }
   .phone-ui #south-gate-town .town-minimap { display:none; }
   .phone-ui .in-south-gate-town #lobby-ui #lobby-chat { left:var(--ph-left); width:min(360px,50vw); }
   .phone-ui #south-gate-town #town-party-window { bottom:calc(var(--dock-top) + 8px); }

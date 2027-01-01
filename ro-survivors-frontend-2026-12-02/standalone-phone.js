@@ -15,6 +15,7 @@ const paths = {
   pin: "M20 10C20 16 12 22 12 22S4 16 4 10a8 8 0 1 1 16 0M9 10a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
   heart: "M12 21 3.7 12.4C-1.8 5.5 6.7-.3 12 6.5 17.4-.3 25.8 5.6 20.3 12.4Z",
   users: "M5 8a3.6 3.6 0 1 0 7.2 0A3.6 3.6 0 1 0 5 8M2 20v-1a5 5 0 0 1 5-5h3a5 5 0 0 1 5 5v1m1-15a3.4 3.4 0 0 1 0 6.5M18 14a5 5 0 0 1 4 5v1",
+  quickParty: "M3 8.5a3.8 3.8 0 1 0 7.6 0 3.8 3.8 0 1 0-7.6 0M.5 20v-1.5a6.3 5 0 0 1 12.6 0V20ZM12 6.7a3.1 3.1 0 1 1-.5 4.7A5.3 5.3 0 0 0 12 6.7M12.4 13.8c4.4-1.2 7.6 1.2 7.6 4.6V20h-5.4v-1.5q0-2.7-2.2-4.7M19.5 2h2v2.5H24v2h-2.5V9h-2V6.5H17v-2h2.5Z",
   swap: "M3 7h17l-4-4M21 17H4l4 4",
   chat: "M4 17a8 8 0 0 1-1.5-5C2.5 7 6.7 3 12 3s9.5 4 9.5 9-4.3 8.5-9.5 8.5c-1.5 0-3-.2-4.2-.8L3 21l1-4ZM8 12h.1m3.9 0h.1m3.9 0h.1",
   potion: "M9 3h6M10 3v6a6.5 6.5 0 1 0 4 0V3M6 14q3-2 6 0t6 0",
@@ -229,7 +230,7 @@ function mountPhone() {
   // have its entire text replaced when the roster changes.
   const townIcons = {
     ".town-heading > .ro-title":"pin", "#town-friends":"heart",
-    "#town-party":"users", "#town-exit":"exit",
+    "#town-party":"users", "#town-exit":"exit", "#town-quick":"quickParty",
   };
   let town;
   function decorateTown() {
