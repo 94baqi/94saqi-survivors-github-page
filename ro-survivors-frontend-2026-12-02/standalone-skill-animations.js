@@ -210,7 +210,7 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
     let player, waited = 0, elapsed = 0, speed = 1;
     request(name);
     const effect = {
-      view, upright: true, animation: name,
+      visualOnly: true, view, upright: true, animation: name,
       get firstSprite() { return player?.sprites[0]; },
       update(ms) {
         if (effect.stopped || effect.cast?.done) return true;
@@ -339,6 +339,7 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
   }
 
   function impact(id, x, y) {
+    if (quality() === "off") return;
     const spec = resolve(id);
     // The old single-stage effects already include the impact.
     if (legacy(id) && !spec.hit && skillAnimations[id].hit) return;
@@ -469,10 +470,18 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
     return ms => { frame += ms*.06; };
   }
 
-  function movingView(id, arrow, fallback) {
+  // An orbit may survive a settings change. Give the simulation a stable
+  // transform, and build its art on the first visible tick.
+  function movingView(id, arrow, fallback, view = new Container()) {
+    if (quality() === "off") {
+      if (arrow) view.addChild(arrow);
+      view.update = ms => {
+        if (quality() !== "off") movingView(id, arrow, fallback, view).update(ms);
+      };
+      return view;
+    }
     const spec = resolve(id);
     const effect = clip(spec.projectile ?? spec.name, 0, 0, 1, Infinity, true);
-    const view = new Container();
     view.addChild(effect.view);
     const trail = Sprite && !legacy(id) && (id === "shield_boomerang" || id === "spear_boomerang")
       ? flightTrail(view, effect, id === "shield_boomerang") : null;
@@ -486,6 +495,7 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
       view.addChild(placeholder);
     }
     view.update = ms => {
+      if (quality() === "off") return;
       effect.update(ms);
       trail?.(ms);
       if (placeholder && effect.view.children.length) {
@@ -505,7 +515,7 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
     const view = movingView("potion_pitcher");
     let elapsed = 0;
     const bottle = {
-      view, anchor, upright: true, animation: view.animation, lift: 30,
+      visualOnly: true, view, anchor, upright: true, animation: view.animation, lift: 30,
       update(ms) {
         elapsed += ms;
         const t = Math.min(1, elapsed / 380);
@@ -531,6 +541,7 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
     const anchor = { x: from.x, y: from.y };
     let elapsed = 0;
     const effect = {
+      visualOnly: true, cancelVisual: own?.cancelVisual,
       view, anchor, animation: view.animation, upright: true, lift: 34,
       update(ms) {
         elapsed += ms;
@@ -560,16 +571,22 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
     }
   }
 
-  function axeView(fallback) {
+  function axeView(fallback, root = new Container()) {
+    if (quality() === "off") {
+      root.update = ms => {
+        if (quality() !== "off") axeView(fallback, root).update(ms);
+      };
+      return root;
+    }
     const name = resolve("axe_boomerang").projectile;
     // FP moves and spins this view. Centre the STR's elevated artwork on
     // the existing projectile, leaving its position and collider untouched.
-    const root = new Container();
     const axe = clip(name, 0, 80, 1, Infinity, true);
     let pendingIcon = axe.view.children.length ? null : fallback();
     if (pendingIcon) root.addChild(pendingIcon);
     root.addChild(axe.view);
     root.update = ms => {
+      if (quality() === "off") return;
       axe.update(ms);
       if (pendingIcon && axe.view.children.length) {
         pendingIcon.destroy();
