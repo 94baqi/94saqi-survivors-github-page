@@ -34,6 +34,7 @@ import { createBiolabStory } from "../standalone-biolab-story.js";
 import { CLOCK_TOWER_ID, CLOCK_TOWER_NAME, CLOCK_TOWER_TRAITS } from "../standalone-clock-tower.js";
 import { TIMEHOLDER, triggerTimeholder, triggerPunk, clockGuardDamage, applyRidewordBonus, captureClockCardTimers, restoreClockCardTimers } from "../standalone-clock-tower-cards.js";
 import { installXmasCardHooks, xmasCardOnCrit, xmasCardResistance, xmasIceTitanGuard, captureXmasCardState, restoreXmasCardState, XMAS_BALL_CARD_RATES } from "../standalone-xmas-cards.js";
+import { HOLD_LOOKS, showPvpCard } from "../standalone-pvp-card-fx.js";
 import { KASA_BOLT, NEW_YEAR_BALL_CARD_RATES, captureNewYearCardState, installNewYearCardHooks, newYearBossGuard, newYearCloak, newYearCursed, newYearMeat, newYearSpeed, newYearUmbrella, restoreNewYearCardState } from "../extensions/new-year/cards.js";
 import { GEFFEN_DUNGEON_ID, updateBossMelee } from "../standalone-geffen-dungeon.js";
 import { scoreStatChanges } from "../standalone-gear-score.js";
@@ -4053,18 +4054,25 @@ holdPvpPlayer(x,y) {
     this.updateCamera();
   }
 }
-renderPvpStun(player,active,dt) {
+renderPvpStun(player,active,dt,look = 0) {
   if (!player) return;
-  const show = active && !player.dead && this.state !== "over";
-  if (show && !player.stunMark) {
-    player.stunMark = new cs(re.sheet("fx_stun"),"a0");
+  const show = active && !player.dead && this.state !== "over", kind = HOLD_LOOKS[look] ?? "stun";
+  // Ice around the body, or stars and Z's over the head.
+  if (show && player.stunMark?.look !== kind) {
+    player.stunMark?.destroy();
+    player.stunMark = new cs(re.sheet("fx_" + kind),"a0");
+    player.stunMark.look = kind;
     player.stunMark.loop = true;
+    if (kind === "freeze") {
+      player.stunMark.scale.set(.6);
+      player.stunMark.alpha = .85;
+    }
     player.view.addChild(player.stunMark);
   }
   if (!player.stunMark) return;
   player.stunMark.visible = show;
   if (show) {
-    player.stunMark.y = -Math.max(72,player.sprite.height + 4);
+    player.stunMark.y = kind === "freeze" ? 0 : -Math.max(72,player.sprite.height + 4);
     player.stunMark.update(dt*1000);
   }
 }
@@ -10013,8 +10021,30 @@ function openSouthGateExpedition(characterId,onBack,canLaunch){
 }
 // What a player-against-player scene needs from the engine: the 1v1 duel and MOD
 // scenes (launchModScene) use the same feedback, reactions and cast descriptions.
+// Cards that the battle service fired, and the skills they cast for this player.
+function pvpCards(game) {
+  const own = new wU(game, () => game.player);
+  const fx = {
+    blank: () => new be,
+    impact: (element, x, y, r) => Fe(game, element, x, y, r),
+    ring: (x, y, r, color, ms) => Kn(game, { x, y }, r, color, ms),
+    sound: (name, volume) => H.play(name, volume, 2),
+    smoke: (x, y) => game.addFx(ze("fx_smoke", x, y, { add: !1, scale: .9 })),
+    guard(x, y) {
+      const effect = xt("str_guardstance", x, y);
+      if (effect) game.addFx(effect);
+      H.play("ef_shieldpress", .35, 2);
+    },
+    clock: (x, y) => playTimeholderCard(game, { x, y }),
+  };
+  return {
+    show: (event, actor, mine) => showPvpCard(game, event, actor, mine, fx),
+    cast: (cast, targets) => own.play(cast, targets),
+  };
+}
 function pvpNative(game) {
   return {
+    cards: pvpCards(game),
     close:()=>{rf();ve("skill-tip");},facing:()=>Ev(game.player.facingX,game.player.facingY)&7,
     healed:(actor,amount)=>game.addNumber(Math.ceil(amount),actor.x,actor.y,100,pM,1.8),
     magic:src=>!!we[src]?.tags?.includes("magic"),
@@ -11052,6 +11082,7 @@ function launchGuildWar({session,build,create,quit,active,takeParty}) {
     document.body.classList.add("in-standalone-party-battle");
     yt=new J6(game,name,parts);
     const war=create(game,{
+      cards:pvpCards(game),
       miss(g){g.addFx(hd(ze("fx_miss",g.player.x,g.player.y-95,{add:!1,ms:600}),95));},
       rewardMonster(g,enemy,dropChest){
         // No character XP, permanent equipment, achievements or account rolls.

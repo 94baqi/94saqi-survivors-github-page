@@ -32,6 +32,7 @@ export default {
   "神器材料寶箱": "Cofre de materiales de artefactos",
   "已開啟 {0} 箱，材料已存入公會。": "Cofres abiertos ×{0}. Los materiales se guardaron en el gremio.",
   "本次獲得 {0}。": "Has obtenido {0}.",
+  "卡片效果": "Efectos de cartas",
   "反射傷害": "Daño reflejado",
   "」？": "”?",
   "」。": "”.",
