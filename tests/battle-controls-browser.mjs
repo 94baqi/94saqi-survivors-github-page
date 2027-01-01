@@ -128,6 +128,20 @@ try {
       w.warnLayer.visible, w.numberLayer.visible, w.numbers.length-before];
   });
   assert.deepEqual(disabled, ["off",1,true,false,false,true,true,0]);
+  const kept = await page.evaluate(() => {
+    const w = window.__battleTest.world(), world = w.world3d, {x, y} = w.player;
+    const beam = world.addBeam(x, y, 0xffdd55);
+    w.firePatch(x, y, {r: 32, duration: 1000, warn: true});
+    const warning = world.cylinders.at(-1);
+    w.firePatch(x, y, {r: 32, duration: 1000});
+    const cosmetic = world.cylinders.at(-1);
+    world.lastFx = performance.now() - 25;
+    world.updateCylinders();
+    world.removeBeam(beam);
+    return [beam.age > 0, world.cylinders.includes(warning) && warning.age > 0,
+      world.cylinders.includes(cosmetic), cosmetic.age];
+  });
+  assert.deepEqual(kept, [true, true, false, 0], "Loot and hazard warnings still animate when decorative fire is off");
   assert.deepEqual(await graphics(), {...desktop, preferred:"off", effects:"off"});
   await quality.first().click();
   await page.locator("#opt-close").click();
