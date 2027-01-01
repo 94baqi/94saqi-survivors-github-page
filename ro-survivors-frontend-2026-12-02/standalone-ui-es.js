@@ -298,7 +298,7 @@ export default {
   "南門入口廣場": "Plaza de la Puerta Sur",
   "正在連線…": "Conectando…",
   "重新連線": "Reconectar",
-  "人物": "Personaje",
+  "角色": "Personaje",
   "好友": "Amigos",
   "離開": "Salir",
   "廣場": " de la plaza",

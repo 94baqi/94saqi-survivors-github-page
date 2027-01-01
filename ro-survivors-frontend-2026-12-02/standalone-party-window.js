@@ -189,11 +189,15 @@ export function mountPartyWindow({root, jobName = () => "", drawPortrait, labels
   const GAP = 8, PROMPT_CLEARANCE = 140;
   let frame = 0, watched = null;
   const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => schedule()) : null;
+  // The phone map can open or fold while the party window is on screen.
+  const map = root.querySelector(".town-minimap");
+  if (map) observer?.observe(map);
   const classes = new MutationObserver(() => schedule());
   function schedule() { if (!frame) frame = requestAnimationFrame(() => { frame = 0; layout(); }); }
   function watch(node) {
     if (node === watched) return;
-    observer?.disconnect(); classes.disconnect(); watched = node;
+    if (watched) observer?.unobserve(watched);
+    classes.disconnect(); watched = node;
     if (node) { observer?.observe(node); classes.observe(node, {attributes:true, attributeFilter:["class", "style", "hidden"]}); }
   }
   function layout() {
@@ -204,11 +208,13 @@ export function mountPartyWindow({root, jobName = () => "", drawPortrait, labels
     const height = window.innerHeight, box = panel.getBoundingClientRect();
     const across = rect => rect.width > 0 && rect.height > 0 && rect.left < box.right && rect.right > box.left;
     let top = GAP;
-    for (const node of root.querySelectorAll(".town-heading, .town-actions, .town-minimap, #town-quick")) {
-      const rect = node.getBoundingClientRect();
-      if (across(rect) && rect.top < height / 2) top = Math.max(top, rect.bottom + GAP);
-    }
     let bottom = compact ? height - (height > 500 ? PROMPT_CLEARANCE : GAP) : box.bottom;
+    for (const node of root.querySelectorAll(".town-heading, .town-actions, .town-minimap, .town-quick-actions")) {
+      const rect = node.getBoundingClientRect();
+      if (!across(rect)) continue;
+      if (rect.top < height / 2) top = Math.max(top, rect.bottom + GAP);
+      else bottom = Math.min(bottom, rect.top - GAP);
+    }
     const node = chat(); watch(node);
     const open = node && !node.classList.contains("collapsed") ? node.getBoundingClientRect() : null;
     if (open && across(open) && open.top < bottom && open.bottom > top) {

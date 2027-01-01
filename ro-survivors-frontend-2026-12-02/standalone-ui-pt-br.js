@@ -300,7 +300,7 @@ export default {
   "南門入口廣場": "Praça do Portão Sul",
   "正在連線…": "Conectando…",
   "重新連線": "Reconectar",
-  "人物": "Personagem",
+  "角色": "Personagem",
   "好友": "Amigos",
   "離開": "Sair",
   "廣場": " da praça",
