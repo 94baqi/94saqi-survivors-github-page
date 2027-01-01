@@ -638,7 +638,8 @@ html.phone-ui #charselect .brand {
 .phone-ui :is(#lobby-char,#town-character) { grid-column:-3; grid-row:1; }
 .phone-ui :is(#lobby-switch,#town-exit) { grid-column:-2; grid-row:1; }
 .phone-ui #lobby-actions #lobby-town { font-size:11px; }
-.phone-ui #lobby-actions #lobby-char::before {
+.phone-ui #lobby-actions #lobby-char::before,
+.phone-ui #south-gate-town:not(.town-compact-bar) #town-character::before {
   content:""; width:26px; height:26px; background:url("./splash/phone/swordsman.png") center 15% / 70px auto no-repeat; image-rendering:pixelated;
 }
 .phone-ui #lobby-actions #lobby-switch { font-size:0; }

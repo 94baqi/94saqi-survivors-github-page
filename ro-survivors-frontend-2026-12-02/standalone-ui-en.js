@@ -276,7 +276,7 @@ export default {
   "南門入口廣場": "South Gate plaza",
   "正在連線…": "Connecting…",
   "重新連線": "Reconnect",
-  "人物": "Character",
+  "角色": "Character",
   "好友": "Friends",
   "離開": "Leave",
   "廣場": " plaza",

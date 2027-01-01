@@ -109,7 +109,7 @@ function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
       </div>
     </div>
     <div class="town-quick-actions"><button class="ro-btn" id="town-quick" type="button" hidden>${uiText("快速組隊")}</button></div>
-    <div class="town-actions"><button class="ro-btn" id="town-character" type="button" aria-keyshortcuts="C">${uiText("人物")} <kbd class="desktop-only">C</kbd></button><button class="ro-btn" id="town-friends" type="button">${uiText("好友")}</button><button class="ro-btn" id="town-exit" type="button">${uiText("離開")}<span class="town-long">${uiText("廣場")}</span></button></div>
+    <div class="town-actions"><button class="ro-btn" id="town-character" type="button" aria-keyshortcuts="C">${uiText("角色")} <kbd class="desktop-only">C</kbd></button><button class="ro-btn" id="town-friends" type="button">${uiText("好友")}</button><button class="ro-btn" id="town-exit" type="button">${uiText("離開")}<span class="town-long">${uiText("廣場")}</span></button></div>
     <aside class="town-minimap ro-window" aria-label="${uiText("南門活動範圍小地圖")}">
       <div class="ro-title" id="town-count" title="${uiText("在線包含所有登入中的玩家，單人遠征與噴泉廣場也計入")}"><span>${uiText("在線")} <span id="town-online">—</span></span><span class="town-divider"> / </span><span>${uiText("南門")} <span id="town-local">—</span> ${uiText("人")}</span></div>
       <div class="town-minimap-image"><img src="assets/maps/prt_fild08/minimap.png" alt="${uiText("普隆德拉南門地圖")}" draggable="false"><span class="town-map-bounds"></span><i class="town-map-self"></i></div>

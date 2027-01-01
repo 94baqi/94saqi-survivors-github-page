@@ -146,7 +146,7 @@ async function checkTownDock(page) {
   });
   const {row,height,width,settings}=dock;
   for(const [i,item] of row.entries()) {
-    assert.equal(item.icons,1,item.id+' has one SVG');
+    assert.equal(item.icons,item.id==='town-character'?0:1,item.id+' uses the expected icon type');
     assert.ok(item.tappable && item.right-item.x>=44 && item.bottom-item.y>=44,item.id+' has a usable touch target');
     assert.ok(item.x>=0 && item.right<=width && item.y>height/2 && item.bottom<=height,item.id+' is on screen');
     assert.ok(Math.abs(item.y-row[0].y)<=1 && (!i || item.x>=row[i-1].right-1),item.id+' is in dock order');
@@ -156,10 +156,18 @@ async function checkTownDock(page) {
 
 async function verifyMobileChat(){
   const page=await selectCharacter({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const characterButton=selector=>page.locator(selector).evaluate(button=>{
+    const sprite=getComputedStyle(button,'::before');
+    return {label:button.innerText.trim(),image:sprite.backgroundImage,position:sprite.backgroundPosition,
+      size:sprite.backgroundSize,width:sprite.width,height:sprite.height,rendering:sprite.imageRendering};
+  });
   // Opening chat in the fountain plaza first leaves a top offset on the shared panel.
   await page.locator('#btn-play').tap();
   await page.locator('#lobby-town').waitFor();
   await page.locator('#loading').waitFor({state:'hidden'});
+  const plazaCharacter=await characterButton('#lobby-char');
+  assert.equal(plazaCharacter.label,'角色');
+  assert.match(plazaCharacter.image,/swordsman\.png/);
   await page.locator('#chat-toggle').tap();
   await page.locator('#lobby-chat').waitFor();
   const send=page.locator('#chat-form .phone-send');
@@ -169,6 +177,7 @@ async function verifyMobileChat(){
   await page.locator('#loading').waitFor({state:'hidden'});
   await page.locator('#town-party svg').waitFor();
   await checkTownDock(page);
+  assert.deepEqual(await characterButton('#town-character'),plazaCharacter,'same pixel character and label in both places');
   await page.locator('#town-friends').tap();
   await page.locator('#friends-close').tap();
   await page.locator('#town-character').tap();

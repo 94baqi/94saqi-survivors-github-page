@@ -4,7 +4,6 @@ const byId = id => document.getElementById(id);
 const paths = {
   back: "M20 12H4m7-7-7 7 7 7",
   exit: "M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5",
-  character: "M8 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4 21v-1a7 6 0 0 1 7-6h2a7 6 0 0 1 7 6v1Z",
   send: "M3 4l18 8-18 8 3-8zM6 12h14",
   prev: "M15 5l-7 7 7 7",
   next: "M9 5l7 7-7 7",
@@ -230,7 +229,7 @@ function mountPhone() {
   // have its entire text replaced when the roster changes.
   const townIcons = {
     ".town-heading > .ro-title":"pin", "#town-friends":"heart",
-    "#town-party":"users", "#town-character":"character", "#town-exit":"exit",
+    "#town-party":"users", "#town-exit":"exit",
   };
   let town;
   function decorateTown() {
