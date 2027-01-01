@@ -44,6 +44,11 @@ export function showPartyLootDrop({ name, label, image, card = false, color, qua
   if (special === "mvp") {
     sub.innerHTML = `<svg viewBox="0 0 24 20" fill="currentColor" aria-hidden="true">
       <path d="M2 4l6 4 4-7 4 7 6-4-2 10H4zm2 12h16v2H4z"/></svg>MVP `;
+  } else if (special === "card") {
+    sub.innerHTML = `<svg viewBox="0 0 24 20" fill="currentColor" aria-hidden="true">
+      <path d="M6 3 2 5l5 14 2-1L5 6l1-3Z"/>
+      <rect x="8" y="2" width="13" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
+      <path d="m14.5 5 1.4 3.6 3.6 1.4-3.6 1.4-1.4 3.6-1.4-3.6L9.5 10l3.6-1.4Z"/></svg>`;
   } else if (special === "egg") {
     sub.innerHTML = `<svg viewBox="0 0 24 20" fill="currentColor" aria-hidden="true">
       <ellipse cx="8" cy="4" rx="2.5" ry="3.5"/><ellipse cx="16" cy="4" rx="2.5" ry="3.5"/>
@@ -55,7 +60,7 @@ export function showPartyLootDrop({ name, label, image, card = false, color, qua
   sub.append(label);
   text.append(title, sub);
   item.append(art, text);
-  // Keep MVPs and eggs in arrival order. If all slots are pinned, another
+  // Keep cards and eggs in arrival order. If all slots are pinned, another
   // special drop waits for its own full display time. Rewards never wait.
   feed.insertBefore(item, feed.querySelector(".party-loot:not([data-special])"));
   if (feed.children.length > LIMIT) {

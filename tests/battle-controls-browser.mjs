@@ -325,43 +325,43 @@ try {
     w.collect({kind:"card",ref:4003,quality:5});
     const feed = document.querySelector("#party-loot-feed"), ordinary = feed.firstElementChild;
     w.collect({kind:"card",ref:4147,quality:2});
-    const first = feed.firstElementChild;
+    const mvp = feed.children[1];
     w.collect({kind:"egg",ref:9148,quality:4});
-    const egg = feed.children[1];
+    const egg = feed.children[2];
     for (let i=0; i<6; i++) w.collect({kind:"loot",ref:2311,quality:0});
-    w.collect({kind:"card",ref:4144,quality:2});
     const cards = [...feed.children];
     return { playing:w.state, awarded:w.runCards.slice(before), egg:w.runEggs.at(-1),
-      pinned:cards[0] === first && cards[1] === egg && !ordinary.isConnected,
+      pinned:cards[0] === ordinary && cards[1] === mvp && cards[2] === egg,
       highlights:cards.map(el=>el.dataset.special ?? ""),
       animation:cards.map(el=>getComputedStyle(el.querySelector(".party-loot-art")).animationName),
       durations:cards.map(el=>parseFloat(getComputedStyle(el).animationDuration)) };
   });
   assert.equal(compact.playing, "playing");
-  assert.deepEqual(compact.awarded, [4003,4147,4144]);
+  assert.deepEqual(compact.awarded, [4003,4147]);
   assert.equal(compact.egg, 9148);
   assert.ok(compact.pinned);
-  assert.deepEqual(compact.highlights, ["mvp","egg","mvp",""]);
-  assert.equal(new Set(compact.animation).size, 3, "MVPs, eggs and ordinary items have different animations");
+  assert.deepEqual(compact.highlights, ["card","mvp","egg",""]);
+  assert.equal(new Set(compact.animation).size, 4, "Regular cards, MVPs, eggs and gear have distinct animations");
   assert.deepEqual(compact.durations, [8,8,8,4.2]);
   await page.waitForFunction(() => [...document.querySelectorAll(".party-loot img")].every(img=>img.naturalWidth));
   await page.waitForTimeout(900);
   await page.screenshot({path:fileURLToPath(new URL("compact-drops.png", artifacts)), clip:{x:500,y:0,width:780,height:340}});
   await page.locator(".party-loot:not([data-special])").first().waitFor({state:"detached"});
-  assert.equal(await loot.count(), 3, "MVPs and eggs outlast ordinary drops");
+  assert.equal(await loot.count(), 3, "All cards and eggs outlast gear");
   await page.evaluate(() => {
     const w = window.__battleTest.world();
     w.collect({kind:"egg",ref:9148,quality:4});
+    w.collect({kind:"card",ref:4003,quality:2});
     w.collect({kind:"card",ref:4147,quality:2});
     w.collect({kind:"loot",ref:2311,quality:0});
   });
   assert.equal(await loot.filter({visible:true}).count(), 4);
-  assert.equal(await loot.last().getAttribute("data-special"), "mvp");
+  assert.deepEqual(await loot.filter({visible:false}).evaluateAll(items => items.map(el => el.dataset.special)), ["card","mvp"]);
   assert.equal(await loot.last().isVisible(), false);
-  assert.equal(await page.evaluate(() => window.__battleTest.world().runCards.at(-1)),4147);
+  assert.deepEqual(await page.evaluate(() => window.__battleTest.world().runCards.slice(-2)), [4003,4147]);
   await loot.last().waitFor({state:"visible"});
-  await page.waitForFunction(() => document.querySelectorAll(".party-loot").length === 2);
-  assert.deepEqual(await loot.evaluateAll(items => items.map(item => item.dataset.special)), ["egg","mvp"]);
+  await page.waitForFunction(() => document.querySelectorAll(".party-loot").length === 3);
+  assert.deepEqual(await loot.evaluateAll(items => items.map(item => item.dataset.special)), ["egg","card","mvp"]);
   await loot.first().waitFor({state:"detached"});
   assert.equal(await loot.count(), 0);
   await display.click();
@@ -476,10 +476,12 @@ try {
   await page.evaluate(() => {
     const w = window.__battleTest.world();
     w.collect({kind:"egg",ref:9001,quality:1});
+    w.collect({kind:"card",ref:4003,quality:2});
     w.collect({kind:"loot",ref:2311,quality:0});
   });
   assert.equal(await loot.first().getAttribute("data-special"), "egg");
   assert.equal(await loot.first().locator(".party-loot-art").evaluate(el=>getComputedStyle(el).animationName), "none");
+  assert.equal(await loot.nth(1).locator(".party-loot-art").evaluate(el=>getComputedStyle(el).animationName), "none");
   assert.match(await loot.last().textContent(), /已賣出/);
   await sell.click();
   await display.click();
@@ -708,12 +710,13 @@ try {
     });
     assert.ok(menuFits, name);
     await modes.locator('[data-drop-mode="compact"]')[bounds.touch ? "tap" : "click"]();
-    await page.evaluate(() => {
+    const portrait = bounds.touch && height > width;
+    await page.evaluate(portrait => {
       const w = window.__battleTest.world();
+      if (portrait) w.collect({kind:"card",ref:4003,quality:2});
       w.collect({kind:"card",ref:4147,quality:5});
       w.collect({kind:"egg",ref:9148,quality:4});
-    });
-    const portrait = bounds.touch && height > width;
+    }, portrait);
     const checkDrops = async state => {
       const layout = await page.locator("#party-loot-feed").evaluate(feed => {
         const r = feed.getBoundingClientRect(), strip = document.querySelector("#battle-controls");
@@ -750,7 +753,6 @@ try {
       await auto.tap();
       await page.evaluate(() => {
         const w = window.__battleTest.world();
-        w.collect({kind:"card",ref:4144,quality:5});
         w.collect({kind:"loot",ref:2311,quality:0});
       });
       assert.equal(await page.locator(".party-loot:visible").count(), 4);
