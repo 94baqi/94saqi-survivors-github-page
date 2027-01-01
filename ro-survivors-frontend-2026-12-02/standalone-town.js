@@ -91,6 +91,47 @@ function fitMobileChat(town, chat) {
   };
 }
 
+function mountPhoneMap(map) {
+  const title = map.querySelector("#town-count");
+  const line = document.createElement("span");
+  line.className = "town-map-counts";
+  line.append(...title.childNodes);
+  title.append(line);
+
+  // Reuse the battle map SVGs without its zoom, click handler or saved state.
+  const toggle = document.getElementById("minimap-toggle").cloneNode(true);
+  toggle.id = "town-map-toggle";
+  toggle.setAttribute("aria-controls", "town-map-image");
+  toggle.setAttribute("aria-describedby", title.id);
+  function expand(open) {
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.setAttribute("aria-label", open ? uiText("關閉") : uiText("南門活動範圍小地圖"));
+  }
+  expand(false);
+  toggle.onclick = () => expand(toggle.getAttribute("aria-expanded") !== "true");
+  toggle.onkeydown = event => {
+    if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+  };
+  map.append(toggle);
+
+  // Fit live counts and translations in the space left of the close icon.
+  let available = 0, required = 0;
+  const resize = new ResizeObserver(entries => {
+    for (const {target, contentRect} of entries) {
+      if (target === title) available = contentRect.width;
+      else required = contentRect.width;
+    }
+    if (required) line.style.setProperty("--count-fit", Math.min(1, available / required));
+  });
+  resize.observe(title);
+  resize.observe(line);
+  return () => {
+    resize.disconnect();
+    toggle.remove();
+    line.replaceWith(...line.childNodes);
+  };
+}
+
 function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
   const root = document.createElement("div");
   root.id = "south-gate-town";
@@ -111,8 +152,12 @@ function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
     <div class="town-quick-actions"><button class="ro-btn" id="town-quick" type="button" hidden>${uiText("快速組隊")}</button></div>
     <div class="town-actions"><button class="ro-btn" id="town-character" type="button" aria-keyshortcuts="C">${uiText("角色")} <kbd class="desktop-only">C</kbd></button><button class="ro-btn" id="town-friends" type="button">${uiText("好友")}</button><button class="ro-btn" id="town-exit" type="button">${uiText("離開")}<span class="town-long">${uiText("廣場")}</span></button></div>
     <aside class="town-minimap ro-window" aria-label="${uiText("南門活動範圍小地圖")}">
-      <div class="ro-title" id="town-count" title="${uiText("在線包含所有登入中的玩家，單人遠征與噴泉廣場也計入")}"><span>${uiText("在線")} <span id="town-online">—</span></span><span class="town-divider"> / </span><span>${uiText("南門")} <span id="town-local">—</span> ${uiText("人")}</span></div>
-      <div class="town-minimap-image"><img src="assets/maps/prt_fild08/minimap.png" alt="${uiText("普隆德拉南門地圖")}" draggable="false"><span class="town-map-bounds"></span><i class="town-map-self"></i></div>
+      <div class="ro-title" id="town-count" title="${uiText("在線包含所有登入中的玩家，單人遠征與噴泉廣場也計入")}">
+        <span class="town-online-count">${uiText("在線")} <span id="town-online">—</span></span>
+        <span class="town-divider"> / </span>
+        <span class="town-local-count"><span>${uiText("南門")}</span> <span><span id="town-local">—</span> ${uiText("人")}</span></span>
+      </div>
+      <div class="town-minimap-image" id="town-map-image"><img src="assets/maps/prt_fild08/minimap.png" alt="${uiText("普隆德拉南門地圖")}" draggable="false"><span class="town-map-bounds"></span><i class="town-map-self"></i></div>
       <span id="town-coordinates" class="town-coordinates"></span>
     </aside>`;
   document.getElementById("lobby-ui").append(root);
@@ -135,8 +180,14 @@ function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
   // Keep the compact window for narrow desktop browsers. On phones the
   // action row is a separate dock, with the guild next to the room opener.
   const compact = window.matchMedia("(max-width: 600px)");
+  let releasePhoneMap;
   const layout = () => {
     const phone = document.documentElement.classList.contains("phone-ui");
+    if (phone) releasePhoneMap ??= mountPhoneMap($(".town-minimap"));
+    else if (releasePhoneMap) {
+      releasePhoneMap();
+      releasePhoneMap = null;
+    }
     const guild = $("#town-guild");
     if (guild) {
       if (phone) $(".town-heading-tools").append(guild);
@@ -182,6 +233,7 @@ function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
       root.dataset.x = String(Math.round(x)); root.dataset.y = String(Math.round(y));
     },
     destroy() {
+      releasePhoneMap?.();
       unwatchProfile(); releaseChatLayout(); compact.removeEventListener("change", layout);
       window.removeEventListener("ro-phone-ui", layout);
       plazaActions.append(options);

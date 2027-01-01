@@ -172,6 +172,34 @@ async function checkPhoneDock(page,scene='town') {
   }
 }
 
+async function checkPhoneMap(page){
+  const toggle=page.locator('#town-map-toggle'),image=page.locator('#town-map-image');
+  const local=page.locator('#town-local'),online=page.locator('#town-online');
+  for(const [width,height,openFrom] of [[320,568,local],[568,320,toggle.locator('.mm-map')],[390,844,local]]){
+    await page.setViewportSize({width,height});
+    await checkPhoneDock(page);
+    assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    assert.ok(await image.isHidden() && await local.isVisible());
+    assert.ok(await toggle.locator('.mm-map').isVisible());
+    const button=await toggle.boundingBox(),target=await openFrom.boundingBox();
+    assert.ok(button.height>=44 && button.width>=44);
+    // Both the headcount and the SVG sit under the same transparent button.
+    await page.touchscreen.tap(target.x+target.width/2,target.y+target.height/2);
+    await image.waitFor();
+    assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+    assert.match(await image.locator('img').getAttribute('src'),/prt_fild08\/minimap\.png$/);
+    assert.ok(await image.locator('.town-map-self').isVisible() && await image.locator('.town-map-bounds').isVisible());
+    assert.ok(await page.locator('#town-coordinates').isHidden());
+    const close=await toggle.locator('.mm-close').boundingBox(),title=await page.locator('#town-count').boundingBox();
+    const total=await online.boundingBox(),count=await local.boundingBox();
+    assert.ok(total && count && Math.abs(total.y-count.y)<1 && total.x<count.x,'both counts on one line');
+    assert.ok(count.x+count.width<close.x && close.y+close.height<=title.y+title.height,'close icon at the right of the title');
+    await page.touchscreen.tap(close.x+close.width/2,close.y+close.height/2);
+    assert.ok(await image.isHidden());
+  }
+  report.mobileMap=true;
+}
+
 async function verifyMobileChat(){
   const page=await selectCharacter({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
   const characterButton=selector=>page.locator(selector).evaluate(button=>{
@@ -207,7 +235,7 @@ async function verifyMobileChat(){
   await page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:60000});
   await page.locator('#loading').waitFor({state:'hidden'});
   await page.locator('#town-party svg').waitFor();
-  await checkPhoneDock(page);
+  await checkPhoneMap(page);
   assert.deepEqual(await quickStyle('#town-quick'),plazaQuick,'same Quick party shortcut in both places');
   assert.deepEqual(await characterButton('#town-character'),plazaCharacter,'same pixel character and label in both places');
   const roomIcon=()=>page.locator('#town-room-open').evaluate(el=>getComputedStyle(el,'::before').backgroundImage);
@@ -320,6 +348,7 @@ async function verifyMobileChat(){
   await page.locator('#town-party svg').waitFor();
   await page.locator('#loading').waitFor({state:'hidden'});
   await checkPhoneDock(page);
+  assert.equal(await page.locator('#town-map-toggle').getAttribute('aria-expanded'),'false');
   await page.context().close();
   report.mobileDock=true;
   report.mobileChat=true;
@@ -331,6 +360,8 @@ try{
   const page=await selectCharacter({viewport:{width:1280,height:900},locale:'zh-TW'});
   await page.locator('#btn-town').click();
   await page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:60000});await page.locator('#loading').waitFor({state:'hidden'});
+  assert.ok(await page.locator('#town-map-toggle').isHidden());
+  assert.ok(await page.locator('.town-minimap-image').isVisible() && await page.locator('#town-coordinates').isVisible());
   const settings=page.locator('.town-actions #lobby-options');
   assert.ok(await settings.locator('kbd').isVisible());
   await page.locator('#town-quick-pvp').click();

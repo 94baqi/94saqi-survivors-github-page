@@ -189,11 +189,15 @@ export function mountPartyWindow({root, jobName = () => "", drawPortrait, labels
   const GAP = 8, PROMPT_CLEARANCE = 140;
   let frame = 0, watched = null;
   const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => schedule()) : null;
+  // The phone map can open or fold while the party window is on screen.
+  const map = root.querySelector(".town-minimap");
+  if (map) observer?.observe(map);
   const classes = new MutationObserver(() => schedule());
   function schedule() { if (!frame) frame = requestAnimationFrame(() => { frame = 0; layout(); }); }
   function watch(node) {
     if (node === watched) return;
-    observer?.disconnect(); classes.disconnect(); watched = node;
+    if (watched) observer?.unobserve(watched);
+    classes.disconnect(); watched = node;
     if (node) { observer?.observe(node); classes.observe(node, {attributes:true, attributeFilter:["class", "style", "hidden"]}); }
   }
   function layout() {

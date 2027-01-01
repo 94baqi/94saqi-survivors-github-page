@@ -760,13 +760,73 @@ html.phone-ui #charselect .brand {
 .phone-ui #south-gate-town:not(.town-compact-bar) #town-quick:active {
   transform:translateY(1px); background:#24549f; box-shadow:inset 0 2px 4px #12346988;
 }
+/* Keep the same right-hand slot for the count button and the open map. */
 .phone-ui #south-gate-town .town-minimap {
-  top:var(--ph-top); right:var(--ph-right); width:var(--town-map-width);
+  --map-end:clamp(36px,11vw,44px);
+  top:var(--ph-top); right:var(--ph-right); width:var(--town-map-width); border-radius:14px;
 }
+.phone-ui .town-minimap-image { margin:4px; }
 .phone-ui #south-gate-town #town-count {
-  display:flex; flex-wrap:wrap; justify-content:center; gap:0 4px; padding:4px 2px; font-size:11px;
+  display:flex; justify-content:center; align-items:center; line-height:1.2;
 }
-.phone-ui #south-gate-town .town-divider { display:none; }
+.phone-ui #south-gate-town .town-divider,
+.phone-ui #town-coordinates,
+.phone-ui #town-map-toggle[aria-expanded="true"] .mm-map,
+.phone-ui #town-map-toggle[aria-expanded="false"] .mm-close,
+.phone-ui .town-minimap:has([aria-expanded="false"]) .town-minimap-image,
+.phone-ui .town-minimap:has([aria-expanded="false"]) .town-online-count { display:none; }
+.phone-ui #south-gate-town #town-map-toggle {
+  position:absolute; top:-1px; right:-1px; z-index:1;
+  height:44px; width:44px; border:0; margin:0; padding:0; background:none;
+  display:grid; place-items:center; color:#fff; touch-action:manipulation;
+}
+.phone-ui #south-gate-town #town-map-toggle:focus-visible { outline-offset:-4px; }
+.phone-ui #town-map-toggle svg {
+  width:20px; height:20px; stroke:currentColor; stroke-linecap:round;
+  stroke-linejoin:round; stroke-width:2.5; pointer-events:none;
+}
+.phone-ui #south-gate-town .town-minimap:has([aria-expanded="true"]) #town-count {
+  height:28px; padding:0 22px 0 4px; font-size:clamp(8px, 2.56vw - 1px, 9px);
+  flex-flow:row nowrap;
+}
+.phone-ui #south-gate-town .town-map-counts {
+  display:flex; align-items:center; gap:4px; flex:none; white-space:nowrap;
+  transform:scaleX(var(--count-fit,1));
+}
+.phone-ui #south-gate-town .town-map-counts:lang(zh) { word-spacing:-.08em; }
+.phone-ui #town-map-toggle .mm-close {
+  position:absolute; width:16px; height:16px; top:7px; right:4px;
+  filter:drop-shadow(0 1px 1px #15377180);
+}
+.phone-ui #town-map-toggle:active svg { opacity:.65; }
+.phone-ui #south-gate-town .town-minimap:has([aria-expanded="false"]) {
+  border-color:#6681ae; background:var(--ph-chrome); box-shadow:var(--ph-shadow);
+}
+.phone-ui #south-gate-town #town-map-toggle[aria-expanded="false"] {
+  width:calc(100% + 2px); padding-left:calc(100% + 2px - var(--map-end)); color:var(--ro-blue-3);
+}
+.phone-ui #town-map-toggle .mm-map { width:27px; height:27px; stroke-width:1.7; }
+.phone-ui #town-map-toggle[aria-expanded="false"]::before {
+  content:""; position:absolute; right:var(--map-end); width:1px; height:26px;
+  background:#afc3e2; box-shadow:1px 0 0 white;
+}
+.phone-ui #south-gate-town .town-minimap:has([aria-expanded="false"]) #town-count {
+  background:none; border:0; box-shadow:none; text-shadow:none;
+  color:#1f3c6e; padding:0 var(--map-end) 0 0; min-height:42px;
+}
+.phone-ui .town-minimap:has([aria-expanded="false"]) .town-local-count {
+  display:flex; flex-direction:column; align-items:center; gap:1px; line-height:1.15;
+  font-size:13px; font-weight:600;
+}
+.phone-ui .town-minimap:has([aria-expanded="false"]) .town-local-count > :first-child {
+  display:flex; align-items:center; gap:4px; color:#375785; font-size:11px; font-weight:600;
+}
+.phone-ui #south-gate-town[data-connection="online"] .town-minimap:has([aria-expanded="false"]) .town-local-count > :first-child::before {
+  content:""; width:6px; height:6px; border-radius:50%; background:#1ca776;
+  box-shadow:0 0 0 1px #14845f66,inset 0 1px 0 #a0f6d3;
+}
+.phone-ui .town-minimap:has([aria-expanded="false"]) #town-local { font-size:clamp(14px,4vw,16px); }
+
 .phone-ui #lobby-actions .ro-btn,
 .phone-ui #south-gate-town .town-actions .ro-btn { min-width:0; overflow-wrap:anywhere; }
 /* Reserve extra space for longer labels such as Personagem. */
@@ -818,8 +878,7 @@ html.phone-ui #charselect .brand {
   .phone-ui #south-gate-town:not(.town-compact-bar) .town-heading-tools {
     position:absolute; right:6px; top:5px; width:124px; margin:0;
   }
-  .phone-ui #south-gate-town { --town-map-space:0px; }
-  .phone-ui #south-gate-town .town-minimap { display:none; }
+  .phone-ui #south-gate-town { --town-map-width:clamp(84px,var(--town-row) - var(--ph-quick-width) - 285px,116px); }
   .phone-ui .in-south-gate-town #lobby-ui #lobby-chat { left:var(--ph-left); width:min(360px,50vw); }
   .phone-ui #south-gate-town #town-party-window { bottom:calc(var(--dock-top) + 8px); }
   .phone-ui .in-south-gate-town #lobby-ui:has(#town-party-window:not([hidden])) #lobby-prompt {
