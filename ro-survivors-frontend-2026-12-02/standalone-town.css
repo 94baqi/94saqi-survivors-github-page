@@ -17,13 +17,15 @@
 .in-south-gate-town #lobby-actions,
 .in-south-gate-town #party-frame { display: none !important; }
 
+#south-gate-town, .phone-ui #lobby-actions, .phone-ui #lobby-quick {
+  font-family: Nunito, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+}
 #south-gate-town {
   position: fixed;
   inset: 0;
   z-index: 4;
   pointer-events: none;
   color: #263b56;
-  font-family: Nunito, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
   font-size: 14px;
   line-height: 1.5;
 }

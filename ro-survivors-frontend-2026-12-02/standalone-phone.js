@@ -219,7 +219,7 @@ function mountPhone() {
   const shortcuts = {
     "pb-exit":"back",
     "lobby-place":"pin", "lobby-friends":"heart", "lobby-town":"users",
-    "lobby-switch":"swap", "chat-toggle":"chat",
+    "lobby-switch":"swap", "chat-toggle":"chat", "lobby-quick":"quickParty",
   };
   for (const [id, symbol] of Object.entries(shortcuts)) {
     const svg = icon(symbol);
@@ -259,6 +259,8 @@ function mountPhone() {
   const send = button(byId("chat-form"), "phone-send", "send", () => byId("chat-form").requestSubmit());
   const chat = add(byId("chat-toggle"),"span","phone-chat-label");
   const swap = add(byId("lobby-switch"),"span","phone-switch-label");
+  const gate = add(byId("lobby-town"),"span","phone-gate-label");
+  gate.setAttribute("aria-hidden","true");
   const settings = byId("lobby-options");
   const originalLabel = settings.getAttribute("aria-label");
   cleanup.push(() => settings.setAttribute("aria-label", originalLabel));
@@ -277,6 +279,7 @@ function mountPhone() {
     chat.textContent = chatText;
     send.setAttribute("aria-label", ({zh:"送出", es:"Enviar", pt:"Enviar", ja:"送信"})[document.documentElement.lang.slice(0,2)] || "Send");
     swap.textContent = swapText;
+    gate.textContent = ({zh:"南門", es:"Puerta", pt:"Portão", ja:"南門"})[document.documentElement.lang.slice(0,2)] || "Gate";
     settings.setAttribute("aria-label", ({zh:"設定", es:"Ajustes", pt:"Opções", ja:"設定"})[document.documentElement.lang.slice(0,2)] || "Settings");
   }
   translate();
