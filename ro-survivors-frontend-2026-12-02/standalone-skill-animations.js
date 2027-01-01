@@ -213,7 +213,7 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
       view, upright: true, animation: name,
       get firstSprite() { return player?.sprites[0]; },
       update(ms) {
-        if (effect.stopped) return true;
+        if (effect.stopped || effect.cast?.done) return true;
         if (!player) {
           if (!scene.strs.get(key)?.data.ready) {
             waited += ms;
@@ -232,6 +232,11 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
           view.addChild(player.view);
           // Only old custom clips were authored to fit the cast duration.
           if (fitDuration && duration && !loop) speed = player.end * 1000 / player.data.fps / duration;
+        }
+        // Follow the actual wind-up, including shortened casts and late texture loads.
+        if (effect.cast) {
+          const time = effect.cast.progress * player.end * 1000 / player.data.fps;
+          return player.update(time - player.t);
         }
         // The visual clock never schedules damage pulses.
         elapsed += ms;
@@ -320,6 +325,17 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
     if (spec.caster) add(spec.caster, game.player, false);
     if (spec.second) add(spec.second, actor, false);
     add(spec.name, actor, spec.ground, loop && !spec.field, cue);
+  }
+
+  function chant(game, id, cast) {
+    const spec = resolve(id);
+    if (!spec?.self || legacy(id) || !game.fxRoom?.()) return;
+    const actor = game.player;
+    const effect = clip(spec.name, actor.x, actor.y, spec.scale);
+    effect.anchor = actor;
+    effect.lift = 38; // Keep the lettering above the caster's progress bar.
+    effect.cast = cast;
+    game.addFx(effect);
   }
 
   function impact(id, x, y) {
@@ -588,5 +604,5 @@ export function createSkillAnimations(scene, Container, makeStr, quality, flyFal
   }
 
   advanced.legacy = legacy;
-  return { legacy, request, clip, preload, play, impact, follow, waitingTrap, cone, movingView, areaGold, pitch, arrow, volley, axeView, advanced };
+  return { legacy, request, clip, preload, play, chant, impact, follow, waitingTrap, cone, movingView, areaGold, pitch, arrow, volley, axeView, advanced };
 }
