@@ -51,6 +51,7 @@ function fitMobileChat(town, chat) {
   const lobbyUI = town.parentElement;
   const mobile = window.matchMedia("(max-width: 600px), (any-pointer: coarse)");
   const controls = [...town.querySelectorAll(".town-heading, .town-actions, .town-quick-actions, .town-minimap")];
+  const actions = town.querySelector(".town-actions");
   function fit() {
     const keyboardHeight = parseFloat(chat.style.getPropertyValue("--kb")) || 0;
     const height = window.innerHeight - keyboardHeight;
@@ -58,14 +59,19 @@ function fitMobileChat(town, chat) {
     // At less than 250px even the normal heading and the composer compete.
     const raised = mobile.matches && keyboardHeight > 0 && chat.getClientRects().length > 0;
     const tight = raised && height < 250;
-    town.classList.toggle("town-compact-bar", tight);
+    const phone = document.documentElement.classList.contains("phone-ui");
+    // Above the keyboard, use one compact group of shortcuts so the
+    // composer keeps the full height left by short landscape keyboards.
+    town.classList.toggle("town-compact-bar", tight || (phone && raised));
     town.classList.toggle("town-hide-map", raised && height < 410);
     chat.classList.toggle("town-compact-chat", tight);
     if (!mobile.matches) {
       lobbyUI.style.removeProperty("--town-chat-top");
       return;
     }
-    const edge = Math.max(...controls.map(node => node.getBoundingClientRect().bottom));
+    // Only top controls limit chat height. The phone dock is below chat.
+    const edge = Math.max(...controls.map(node =>
+      phone && !raised && node === actions ? 0 : node.getBoundingClientRect().bottom));
     lobbyUI.style.setProperty("--town-chat-top", Math.ceil(edge + 8) + "px");
   }
   const resize = new ResizeObserver(fit);
@@ -126,14 +132,22 @@ function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
     $("#town-player-id").textContent = playerId ? `ID：${playerId}` : "";
     $("#town-player-id").hidden = !playerId;
   });
-  // Phones keep 離開 in the title bar and the other actions in the heading grid.
+  // Keep the compact window for narrow desktop browsers. On phones the
+  // action row is a separate dock, with the guild next to the room opener.
   const compact = window.matchMedia("(max-width: 600px)");
   const layout = () => {
-    if (compact.matches) { $(".town-heading-tools").append(actions); $(".town-heading > .ro-title").after(exit); }
+    const phone = document.documentElement.classList.contains("phone-ui");
+    const guild = $("#town-guild");
+    if (guild) {
+      if (phone) $(".town-heading-tools").append(guild);
+      else $("#town-friends").after(guild);
+    }
+    if (compact.matches && !phone) { $(".town-heading-tools").append(actions); $(".town-heading > .ro-title").after(exit); }
     else { $(".town-minimap").before(actions); actions.append(exit); }
     actions.append(options);
   };
-  layout(); compact.addEventListener("change", layout);
+  compact.addEventListener("change", layout);
+  window.addEventListener("ro-phone-ui", layout);
   const releaseChatLayout = fitMobileChat(root, chatUI.chat.root);
   let local = 0, battles = null, signedIn = null;
   const renderCounts = () => {
@@ -148,7 +162,7 @@ function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
     width: `${(area.bounds.x1 - area.bounds.x0) / area.w * 100}%`, height: `${(area.bounds.y1 - area.bounds.y0) / area.h * 100}%`,
   });
   return {
-    root, options,
+    root, options, layout,
     status(value) {
       root.dataset.connection = value;
       renderCounts();
@@ -169,6 +183,7 @@ function createUI(lobby, area, onExit, onCharacter, onRetry, chatUI) {
     },
     destroy() {
       unwatchProfile(); releaseChatLayout(); compact.removeEventListener("change", layout);
+      window.removeEventListener("ro-phone-ui", layout);
       plazaActions.append(options);
       root.remove();
     },
@@ -231,6 +246,8 @@ export async function mountSouthGateTown({ lobby, area, three, camera, tileSize,
     },
     stop() { lobby.keys.clear(); lobby.movePath = null; },
   });
+  // The guild service has now added its own button.
+  ui.layout();
   const partyInvites = party ? mountTownPartyInvites({lobby,townFriends,getNetwork:()=>network,getParty:()=>partyUI,system:chatUI.system,whisperTo:chatUI.whisperTo,getQuick:()=>quickParty,getChallenge:()=>partyUI?pvpChallenges:null,
     inspect:inspector?peerId=>inspector.request(peerId):null}) : null;
   ui.root.querySelector("#town-friends").onclick = () => {

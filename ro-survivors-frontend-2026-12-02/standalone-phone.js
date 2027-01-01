@@ -3,6 +3,8 @@ const coarse = matchMedia("(pointer: coarse)");
 const byId = id => document.getElementById(id);
 const paths = {
   back: "M20 12H4m7-7-7 7 7 7",
+  exit: "M10 4H4v16h6m-1-8h12m-5-5 5 5-5 5",
+  character: "M8 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4 21v-1a7 6 0 0 1 7-6h2a7 6 0 0 1 7 6v1Z",
   send: "M3 4l18 8-18 8 3-8zM6 12h14",
   prev: "M15 5l-7 7 7 7",
   next: "M9 5l7 7-7 7",
@@ -224,6 +226,36 @@ function mountPhone() {
     byId(id).prepend(svg);
     cleanup.push(() => svg.remove());
   }
+  // Town is mounted after the plaza. Its party button can be recreated or
+  // have its entire text replaced when the roster changes.
+  const townIcons = {
+    ".town-heading > .ro-title":"pin", "#town-friends":"heart",
+    "#town-party":"users", "#town-character":"character", "#town-exit":"exit",
+  };
+  let town;
+  function decorateTown() {
+    if (!town) return;
+    for (const [selector, symbol] of Object.entries(townIcons)) {
+      const target = town.querySelector(selector);
+      if (target && !target.querySelector(".phone-icon")) target.prepend(icon(symbol));
+    }
+  }
+  const actionsObserver = new MutationObserver(decorateTown);
+  function syncTown() {
+    const next = byId("south-gate-town");
+    if (town === next) return;
+    actionsObserver.disconnect();
+    town = next;
+    if (!town) return;
+    actionsObserver.observe(town.querySelector(".town-actions"), {childList:true, subtree:true});
+    decorateTown();
+  }
+  observe(byId("lobby-ui"), {childList:true}, syncTown);
+  syncTown();
+  cleanup.push(() => {
+    actionsObserver.disconnect();
+    town?.querySelectorAll(".phone-icon").forEach(node => node.remove());
+  });
   const send = button(byId("chat-form"), "phone-send", "send", () => byId("chat-form").requestSubmit());
   const chat = add(byId("chat-toggle"),"span","phone-chat-label");
   const swap = add(byId("lobby-switch"),"span","phone-switch-label");
@@ -319,6 +351,7 @@ function syncPhone() {
     unmount();
     unmount = null;
   }
+  window.dispatchEvent(new Event("ro-phone-ui"));
 }
 
 coarse.addEventListener("change", syncPhone);

@@ -119,7 +119,7 @@ async function selectCharacter(options){
 
 async function checkChatControls(page,keyboard=0){
   const blocked=await page.evaluate(kb=>{
-    const selectors=['#town-room-open','#town-character','#town-party','#town-exit','#lobby-options','#town-quick','#town-quick-pvp','#chat-input','#chat-emote','#chat-form .phone-send'];
+    const selectors=['#town-room-open','#town-guild','#town-character','#town-friends','#town-party','#town-exit','#lobby-options','#town-quick','#town-quick-pvp','#chat-input','#chat-emote','#chat-form .phone-send'];
     if(!kb)selectors.push('#chat-toggle','#lobby-prompt');
     if(innerHeight-kb>=250)selectors.push('#chat-tabs .general','#chat-tabs .whisper');
     if(!document.querySelector('#emote-panel').classList.contains('hidden'))selectors.push('#emote-panel .emote-cell');
@@ -130,6 +130,28 @@ async function checkChatControls(page,keyboard=0){
   },keyboard);
   const {width,height}=page.viewportSize();
   assert.deepEqual(blocked,[],`controls must be tappable at ${width}×${height} with keyboard height ${keyboard}`);
+}
+
+async function checkTownDock(page) {
+  const dock=await page.evaluate(()=>{
+    const ids=['chat-toggle','town-friends','town-party','town-character','town-exit'];
+    const box=id=>document.getElementById(id).getBoundingClientRect();
+    const row=ids.map(id=>{
+      const button=document.getElementById(id),rect=box(id);
+      return {id,x:rect.left,right:rect.right,y:rect.top,bottom:rect.bottom,
+        icons:button.querySelectorAll('svg.phone-icon').length,
+        tappable:button.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2))};
+    });
+    return {row,height:innerHeight,width:innerWidth,settings:box('lobby-options').toJSON()};
+  });
+  const {row,height,width,settings}=dock;
+  for(const [i,item] of row.entries()) {
+    assert.equal(item.icons,1,item.id+' has one SVG');
+    assert.ok(item.tappable && item.right-item.x>=44 && item.bottom-item.y>=44,item.id+' has a usable touch target');
+    assert.ok(item.x>=0 && item.right<=width && item.y>height/2 && item.bottom<=height,item.id+' is on screen');
+    assert.ok(Math.abs(item.y-row[0].y)<=1 && (!i || item.x>=row[i-1].right-1),item.id+' is in dock order');
+  }
+  assert.ok(settings.x>width/2 && settings.y<height/2 && settings.width>=44 && settings.height>=44);
 }
 
 async function verifyMobileChat(){
@@ -145,6 +167,21 @@ async function verifyMobileChat(){
   await page.locator('#lobby-town').tap();
   await page.locator('#south-gate-town[data-connection="online"]').waitFor({timeout:60000});
   await page.locator('#loading').waitFor({state:'hidden'});
+  await page.locator('#town-party svg').waitFor();
+  await checkTownDock(page);
+  await page.locator('#town-friends').tap();
+  await page.locator('#friends-close').tap();
+  await page.locator('#town-character').tap();
+  await page.locator('#cp-back').tap();
+  await page.locator('#town-quick').tap();
+  await page.locator('#stg-list .stg-card[data-i="0"]').tap();
+  await page.locator('#stg-go').tap();
+  await page.locator('#town-quick-party').waitFor();
+  assert.ok(await page.locator('#town-party').isHidden(),'quick matching takes over the party action');
+  await page.locator('[data-quick-party="cancel"]').tap();
+  await checkTownDock(page);
+  await page.locator('#town-quick-pvp').tap();
+  await page.locator('[data-quick-format="cancel"]').tap();
   const settings=page.locator('.town-actions #lobby-options');
   assert.equal(await settings.locator('svg').count(),1);
   assert.ok(await settings.locator('kbd').isHidden());
@@ -168,6 +205,7 @@ async function verifyMobileChat(){
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     const chat=await page.locator('#lobby-chat').boundingBox(),talk=await prompt.boundingBox();
     assert.ok(chat.y+chat.height<=talk.y,'NPC talk prompt stays below the chat');
+    await checkTownDock(page);
     await checkChatControls(page);
     await page.locator('#chat-emote').tap();
     await checkChatControls(page);
@@ -222,7 +260,16 @@ async function verifyMobileChat(){
   await page.locator('#npc-dialog .cg-pick').waitFor();
   await page.locator('#npc-options button:not(.primary)').tap();
   await prompt.filter({hasText:'卡片轉蛋機'}).waitFor();
+  await page.locator('#town-exit').tap();
+  await page.locator('#lobby-actions #lobby-options').waitFor();
+  await page.locator('#loading').waitFor({state:'hidden'});
+  assert.ok(await page.locator('#lobby-guild').isHidden(),'plaza retains its original five slots');
+  await page.locator('#lobby-town').tap();
+  await page.locator('#town-party svg').waitFor();
+  await page.locator('#loading').waitFor({state:'hidden'});
+  await checkTownDock(page);
   await page.context().close();
+  report.mobileDock=true;
   report.mobileChat=true;
 }
 try{

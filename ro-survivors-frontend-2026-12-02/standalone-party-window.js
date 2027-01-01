@@ -204,11 +204,13 @@ export function mountPartyWindow({root, jobName = () => "", drawPortrait, labels
     const height = window.innerHeight, box = panel.getBoundingClientRect();
     const across = rect => rect.width > 0 && rect.height > 0 && rect.left < box.right && rect.right > box.left;
     let top = GAP;
-    for (const node of root.querySelectorAll(".town-heading, .town-actions, .town-minimap, #town-quick")) {
-      const rect = node.getBoundingClientRect();
-      if (across(rect) && rect.top < height / 2) top = Math.max(top, rect.bottom + GAP);
-    }
     let bottom = compact ? height - (height > 500 ? PROMPT_CLEARANCE : GAP) : box.bottom;
+    for (const node of root.querySelectorAll(".town-heading, .town-actions, .town-minimap, .town-quick-actions")) {
+      const rect = node.getBoundingClientRect();
+      if (!across(rect)) continue;
+      if (rect.top < height / 2) top = Math.max(top, rect.bottom + GAP);
+      else bottom = Math.min(bottom, rect.top - GAP);
+    }
     const node = chat(); watch(node);
     const open = node && !node.classList.contains("collapsed") ? node.getBoundingClientRect() : null;
     if (open && across(open) && open.top < bottom && open.bottom > top) {
