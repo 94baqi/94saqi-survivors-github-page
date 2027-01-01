@@ -50,27 +50,23 @@ function showUnderBar(row, list) {
   });
 }
 
-export const bossEffects = {
-  id: "boss-effects", apiVersion: 1,
-  hooks: {
-    battle({ bosses, language }) {
-      loadStyles();
-      const bar = document.getElementById("boss-bar");
-      const update = () => {
-        const visible = bar.getClientRects().length > 0;
-        bosses().forEach((boss, i) => {
-          const list = describeEffects(boss.effects, language);
-          // The bar has one row per boss, in this order. Past its limit, the last row only counts them.
-          const row = visible && bar.children[i]?.matches(":not(.boss-more)") ? bar.children[i] : null;
-          if (row) showUnderBar(row, list);
-          boss.note(row ? "" : list.map(effect => effect.short).join("  "));
-        });
-      };
-      const timer = setInterval(update, 250);
-      return () => {
-        clearInterval(timer);
-        for (const box of bar.querySelectorAll(".boss-effects")) box.remove();
-      };
-    },
-  },
-};
+// Runs for one battle and returns its cleanup.
+export function showBossEffects({ bosses, language }) {
+  loadStyles();
+  const bar = document.getElementById("boss-bar");
+  const update = () => {
+    const visible = bar.getClientRects().length > 0;
+    bosses().forEach((boss, i) => {
+      const list = describeEffects(boss.effects, language);
+      // The bar has one row per boss, in this order. Past its limit, the last row only counts them.
+      const row = visible && bar.children[i]?.matches(":not(.boss-more)") ? bar.children[i] : null;
+      if (row) showUnderBar(row, list);
+      boss.note(row ? "" : list.map(effect => effect.short).join("  "));
+    });
+  };
+  const timer = setInterval(update, 250);
+  return () => {
+    clearInterval(timer);
+    for (const box of bar.querySelectorAll(".boss-effects")) box.remove();
+  };
+}
