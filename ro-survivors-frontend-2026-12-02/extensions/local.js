@@ -3,6 +3,7 @@ import { p2p } from "./p2p/index.js";
 import { costumes } from "./costumes/index.js";
 import { guide } from "./guide/index.js";
 import { pkArena } from "./pk-arena/index.js";
+import { bossEffects } from "./boss-effects/index.js";
 
 // Fullarea v1. Each value is the fraction of the cast radius hit per tick.
 const fullarea = {
@@ -13,7 +14,7 @@ const fullarea = {
   },
 };
 
-const mods = [p2p, fullarea, costumes, guide, pkArena];
+const mods = [p2p, fullarea, costumes, guide, pkArena, bossEffects];
 const query = new URLSearchParams(globalThis.location?.search);
 const disabled = new Set(query.getAll("nomod"));
 if (query.has("nop2p")) disabled.add("p2p");
