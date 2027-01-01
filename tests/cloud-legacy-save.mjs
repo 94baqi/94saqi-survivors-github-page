@@ -108,6 +108,31 @@ export async function verifyLegacySave(sql) {
   assert.deepEqual(row(),before);
   await assert.rejects(gameRequest({gameQuery:op=>({data:op==="save" ? before : {parts:[[]]}})},player,"save",null,{}),
     /Missing warehouse version/);
+  // A compact bag does not hide a large run. A throttled automatic
+  // upload stays unacknowledged on the port. A later, newer save wins.
+  const freshState={};
+  const large=(await gameRequest(client,player,"save",null,freshState)).data.save;
+  large.data[heroes][0].padding="x".repeat(1048576);
+  const request={name:"ro_cloud_commit",args:{
+    p_lease:token,p_revision:cold,p_manual:false,p_restore:null,p_save:large,
+  }};
+  const busy = await gameRequest({rpc(name,args) {
+    assert.equal(name,"ro_cloud_commit");
+    assert.ok(Array.isArray(args.p_save.data[BAG].inventory));
+    return {error:{code:"PT429"},status:429};
+  }},player,"rpc",request,freshState);
+  assert.deepEqual(busy,{error:{code:"PT429",status:429}});
+  assert.equal(freshState.base.revision,cold);
+  const huge=commit(cold,large).revision;
+  assert.ok(huge && huge!==cold);
+  large.data[heroes][0].level++;
+  assert.throws(()=>commit(huge,large),/Retry legacy save later/);
+  assert.equal(row().revision,huge);
+  assert.deepEqual(JSON.parse(rescue()),missing);
+  sql(`update ro_guard.legacy_save_pacing set next_at='-infinity' where owner_id='${player}'`);
+  const newest=commit(huge,large).revision;
+  assert.ok(newest && newest!==huge);
+  assert.equal(row().save.data[heroes][0].level,large.data[heroes][0].level);
   sql(`delete from auth.users where id='${player}'`);
   assert.equal(rescue(),"");
 }

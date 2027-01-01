@@ -37,10 +37,11 @@ begin
 end;
 $$;
 
--- NULL means unknown (including pre-upgrade saves). -1 means the entire
--- list fits without counting worn gear. Only 1,001..1,200 need an exact
--- count for admission. Do not rewrite any saves just to fill the cache.
-alter table ro_guard.cloud_save_heads add column if not exists bag_unworn smallint;
+-- A fresh cache avoids trusting pre-upgrade bag_unworn values, which
+-- included loose starters. NULL means unknown, -1 means the list fits
+-- even before exemptions. No need to rewrite any existing saves.
+alter table ro_guard.cloud_save_heads add column if not exists bag_used integer;
+
 alter table ro_guard.cloud_save_heads add column if not exists gear_pending boolean;
 -- Old rows have no classification yet. A metadata UPDATE on a save would
 -- change its revision. Cache a first read separately until the next write.
@@ -49,6 +50,8 @@ create table if not exists ro_guard.legacy_gear_hints (
   revision uuid not null,
   pending boolean not null
 );
+-- Ignore pre-upgrade hints without touching existing saves or their revisions.
+alter table ro_guard.legacy_gear_hints add column if not exists excludes_starters boolean;
 revoke all on ro_guard.legacy_gear_hints from public,anon,authenticated;
 
 -- The compact account can contain a slot placeholder just like an inline one.
@@ -100,20 +103,23 @@ begin
 end;
 $$;
 
--- Match bagCount() on the client. Only UIDs actually in the inventory count
--- as worn. A stale slot or two heroes referencing the same UID must not
--- artificially reduce the bag size.
+create or replace function ro_guard.starter_item_ids()
+returns jsonb[] language sql immutable set search_path='' as $$
+  select '{1101,1201,1301,1501,1601,1701,1801,2101,2301,13101}'::jsonb[]
+$$;
+revoke all on function ro_guard.starter_item_ids() from public,anon,authenticated;
+
+-- Match bagCount() even for older saves without an owner on starter gear.
 create or replace function ro_guard.unequipped_count(inventory jsonb, heroes jsonb)
 returns integer language plpgsql immutable set search_path='' as $$
+declare
+  starter_ids constant jsonb[] := ro_guard.starter_item_ids();
 begin
-  if not exists(select from jsonb_array_elements(heroes) hero
-      where jsonb_typeof(hero->'equipped')='object' and hero->'equipped'<>'{}'::jsonb) then
-    return jsonb_array_length(inventory);
-  end if;
-  -- Index into the validated array to avoid materializing all item payloads.
-  -- The client compares UIDs strictly, so keep the original JSON types.
-  return (select count(*) from generate_series(0,jsonb_array_length(inventory)-1) as entries(pos)
-    where inventory->pos->'uid' not in (
+  -- Stream one item at a time. A worn starter is exempt only once.
+  return (select count(*) from (
+      select inventory->generate_series(0,jsonb_array_length(inventory)-1) as item
+    ) entries where coalesce(item->'itemId','null'::jsonb) <> all(starter_ids)
+    and item->'uid' not in (
       select slot.value from jsonb_array_elements(heroes) hero
       cross join lateral jsonb_each(case when jsonb_typeof(hero->'equipped')='object'
         then hero->'equipped' else '{}'::jsonb end) slot where jsonb_typeof(slot.value)='string'
@@ -129,14 +135,12 @@ language sql stable security definer set search_path='' as $$
   select coalesce((
     select case
       when h.bag_slots is not null then false -- legacy split bags fit in 512
-      when h.bag_unworn is not null then h.bag_unworn > 1000
-      when h.gear_pending then true
+      when h.bag_used is not null then h.bag_used > 1000
       -- A bundled checkpoint was created only for exactly 1,000 unworn items.
       when jsonb_typeof(h.run_account)='array' then false
       -- Unclassified legacy saves and bags with existing storage can lack
       -- the cached count. Never count warehouse, reserve or worn items.
       when jsonb_array_length(coalesce(h.run_account,h.save#>'{data,ro-survivors.account.v1}')->'inventory') <= 1000 then false
-      when jsonb_array_length(coalesce(h.run_account,h.save#>'{data,ro-survivors.account.v1}')->'inventory') > 1200 then true
       else ro_guard.unequipped_count(
         coalesce(h.run_account,h.save#>'{data,ro-survivors.account.v1}')->'inventory',
         h.save#>'{data,ro-survivors.characters.v1}') > 1000
@@ -157,29 +161,31 @@ declare
   gate ro_guard.gear_rollout%rowtype;
 begin
   if claim ? 'run_sync' then claim := claim || '{"run_storage":1}'; end if;
-  select h.revision, h.gear_pending into rev,pending
+  -- An old negative decision is still valid. Old positive decisions may
+  -- have counted loose starters, so check them once under the new rule.
+  select h.revision, case when h.bag_used is null and h.gear_pending then null else h.gear_pending end
+    into rev,pending
     from ro_guard.cloud_save_heads h where h.owner_id=actor;
   if not found then return claim; end if;
   if pending is null then
     select c.pending into pending from ro_guard.legacy_gear_hints c
-      where c.owner_id=actor and c.revision=rev;
+      where c.owner_id=actor and c.revision=rev and c.excludes_starters;
     if not found then
       select case
-        when h.bag_slots is not null or h.bag_unworn<=1000 then false
+        when h.bag_slots is not null or h.bag_used<=1000 then false
         when jsonb_typeof(h.run_account)='array' or
           h.save->'data' ?| array['ro-survivors.warehouse.v1','ro-survivors.reserve.v1'] then false
-        when h.bag_unworn is not null then true
+        when h.bag_used is not null then true
         when jsonb_array_length(coalesce(h.run_account,h.save#>'{data,ro-survivors.account.v1}')->'inventory') <= 1000
           then false
-        when jsonb_array_length(coalesce(h.run_account,h.save#>'{data,ro-survivors.account.v1}')->'inventory') > 1200
-          then true
         else coalesce(ro_guard.unequipped_count(
           coalesce(h.run_account,h.save#>'{data,ro-survivors.account.v1}')->'inventory',
           h.save#>'{data,ro-survivors.characters.v1}') > 1000,false)
       end into pending from ro_guard.cloud_save_heads h where h.owner_id=actor and h.revision=rev;
       if not found then return claim || '{"defer_gear":true}'; end if;
-      insert into ro_guard.legacy_gear_hints values(actor,rev,pending)
-        on conflict (owner_id) do update set revision=excluded.revision,pending=excluded.pending;
+      insert into ro_guard.legacy_gear_hints(owner_id,revision,pending,excludes_starters)
+        values(actor,rev,pending,true)
+        on conflict (owner_id) do update set revision=excluded.revision,pending=excluded.pending,excludes_starters=true;
     end if;
   end if;
   if not pending then return claim; end if;
@@ -321,27 +327,27 @@ begin
   -- The validator and both delta expanders have already run. Only an
   -- ordinary save can change inventory or worn UIDs. A run-only update
   -- skips this trigger and inherits the count on the same locked row.
-  new.bag_unworn := null;
+  new.bag_used := null;
   if n<=1000 and new.save#>'{data,ro-survivors.warehouse.v1}' is null then
     -- Avoid fetching a toasted account just to rule out a migration.
     -- A warehouse reference would require the exact count for bundling.
-    new.bag_unworn := -1;
-  elsif n between 1001 and 1200 then
-    if tg_op='UPDATE' and old.bag_unworn>=0
+    new.bag_used := -1;
+  elsif n>1000 then
+    if tg_op='UPDATE' and old.bag_used>=0
        and jsonb_path_query_array(old.save#>roster,'$[*].equipped') =
            jsonb_path_query_array(new.save#>roster,'$[*].equipped')
        and bag = (case
          when old.run_account is null then old.save#>path
          when jsonb_typeof(old.run_account)='array' then old.run_account#>'{0,ro-survivors.account.v1,inventory}'
          else old.run_account->'inventory' end) then
-      new.bag_unworn := old.bag_unworn;
+      new.bag_used := old.bag_used;
     else
-      new.bag_unworn := ro_guard.unequipped_count(bag,new.save#>roster);
+      new.bag_used := ro_guard.unequipped_count(bag,new.save#>roster);
     end if;
   end if;
-  new.gear_pending := (n>1200 or coalesce(new.bag_unworn>1000,false))
+  new.gear_pending := coalesce(new.bag_used>1000,false)
     and not (new.save->'data' ?| array['ro-survivors.warehouse.v1','ro-survivors.reserve.v1']);
-  if tg_op='UPDATE' and old.gear_pending is null then
+  if tg_op='UPDATE' and (old.gear_pending is null or (old.gear_pending and old.bag_used is null)) then
     delete from ro_guard.legacy_gear_hints where owner_id=new.owner_id;
   end if;
   if not new.gear_pending and tg_op='UPDATE' and old.gear_pending is distinct from false then
@@ -466,6 +472,44 @@ revoke all on function ro_guard.write_cloud_save() from public,anon,authenticate
 create or replace trigger ro_write_cloud_save instead of insert or update or delete on public.ro_cloud_saves
   for each row execute function ro_guard.write_cloud_save();
 
+-- Only automatic, flat v1 updates visit this gate. Same account
+-- across tabs, fresh leases and revisions. One timestamp per owner, no queue.
+create table if not exists ro_guard.legacy_save_pacing (
+  owner_id uuid primary key references auth.users(id) on delete cascade,
+  next_at timestamptz not null
+);
+alter table ro_guard.legacy_save_pacing enable row level security;
+revoke all on ro_guard.legacy_save_pacing from public,anon,authenticated;
+
+-- Estimate work without serializing a potentially 16 MiB document as text.
+-- Compact objects can still carry thousands of UIDs. The stricter tier wins.
+create or replace function ro_guard.legacy_delay(bytes integer, pieces integer)
+returns integer language sql immutable strict set search_path='' as $$
+  select case when bytes>=8388608 then 60
+              when bytes>=4194304 or pieces>=10000 then 30
+              when bytes>=1048576 or pieces>=4096 then 10
+              else 0 end
+$$;
+
+-- The lease and save row are already locked for this owner. A nonblocking
+-- transaction lock bounds work across owners, including history and rescue.
+-- Use a different key from first-time warehouse migration (534).
+create or replace function ro_guard.admit_legacy_save(actor uuid, seconds integer)
+returns boolean language plpgsql set search_path='' as $$
+begin
+  if seconds=0 then return true; end if;
+  if exists(select from ro_guard.legacy_save_pacing
+      where owner_id=actor and next_at>clock_timestamp()) then return false; end if;
+  if not pg_try_advisory_xact_lock(1347568467,535) then return false; end if;
+  insert into ro_guard.legacy_save_pacing(owner_id,next_at)
+    values(actor,clock_timestamp()+make_interval(secs=>seconds))
+    on conflict(owner_id) do update set next_at=excluded.next_at;
+  return true;
+end;
+$$;
+revoke all on function ro_guard.legacy_delay(integer,integer),ro_guard.admit_legacy_save(uuid,integer)
+  from public,anon,authenticated;
+
 -- A single private recovery copy, never a playable head or history entry.
 -- Only the lease/revision-locked HTTP writer below can reach this table.
 create table if not exists ro_guard.legacy_save_rescue (
@@ -531,6 +575,8 @@ declare
   ref jsonb;
   items jsonb;
   n integer:=jsonb_array_length(incoming);
+  starter_ids constant jsonb[]:=ro_guard.starter_item_ids();
+  pending_count integer:=coalesce((previous->'data'->reserve->>'count')::int,0);
   positions jsonb;
   protected_ids jsonb;
   worn jsonb;
@@ -547,8 +593,9 @@ begin
   select coalesce(jsonb_object_agg(slot.value#>>'{}',true),'{}') into worn
     from jsonb_array_elements(heroes) c cross join lateral jsonb_each(c->'equipped') slot
     where jsonb_typeof(slot.value)='string';
-  if n>6000+least(200,(select count(*) from jsonb_object_keys(worn)))+
-      coalesce((previous->'data'->reserve->>'count')::int,0) then return null; end if;
+  if n<pending_count+coalesce((previous->'data'->vault->>'count')::int,0) or
+     (n>6000+pending_count and ro_guard.unequipped_count(incoming,heroes)>6000+pending_count)
+    then return null; end if;
   foreach k in array array[vault,reserve] loop
     ref:=previous->'data'->k;
     if ref is null then continue; end if;
@@ -578,19 +625,19 @@ begin
         incoming->((positions->>(prior_bag->i->>'uid'))::int)->'itemId' <> prior_bag->i->'itemId')
     then return null; end if;
 
-  -- Keep worn gear and the first 1,000 unworn items (protected first).
+  -- Keep starters, worn gear and the first 1,000 other items (protected first).
   -- Store newly overflowing pieces in order. Never sell or grow the reserve.
   with active as (
-    select i, worn ? (incoming->i->>'uid') equipped, coalesce(incoming->i->'safe'='true'::jsonb,false) safe
+    select i, (worn ? (incoming->i->>'uid') or incoming->i->'itemId'=any(starter_ids)) exempt,
+      coalesce(incoming->i->'safe'='true'::jsonb,false) safe
     from generate_series(0,n-1) i where not protected_ids ? (incoming->i->>'uid')
   ), ranked as (
-    select i, equipped or row_number() over(partition by equipped order by safe desc,i)<=1000 keep
+    select i, exempt or row_number() over(partition by exempt order by safe desc,i)<=1000 keep
       from active
   )
   select coalesce(jsonb_agg(incoming->i order by i) filter(where keep),'[]'),
          coalesce(jsonb_agg(incoming->i order by i) filter(where not keep),'[]')
     into bag,overflow from ranked;
-  if jsonb_array_length(bag)>1200 then return null; end if;
   if overflow<>'[]'::jsonb then
     amount:=jsonb_array_length(warehouse)+jsonb_array_length(overflow);
     if amount>5000 or not refs ? vault then return null; end if;
@@ -631,6 +678,7 @@ declare
   head jsonb;
   snapshot jsonb;
   legacy_bytes integer;
+  flat_count integer;
 begin
   perform 1 from public.ro_cloud_leases where owner_id = actor
     and session_id = (auth.jwt()->>'session_id')::uuid
@@ -650,20 +698,28 @@ begin
     return head;
   end if;
 
-  -- Ignore timestamps in an otherwise identical upload.
-  if previous.bag_slots is null and previous.run_account is null then
-    snapshot := previous.save;
-  elsif jsonb_typeof(next_save#>'{data,ro-survivors.account.v1,inventory}')='array' then
-    select save into snapshot from public.ro_cloud_saves where owner_id=actor;
-  end if;
-  -- A legacy mirror has no storage keys at all. Do not reinterpret deltas,
-  -- partial references, explicit replacements or history restores as flat.
-  if p_restore is null and p_manual is false and snapshot is not null
-     and (snapshot#>'{data,ro-survivors.warehouse.v1}' is not null
-       or snapshot#>'{data,ro-survivors.reserve.v1}' is not null)
+  -- Check an automatic flat v1 upload before reconstructing a possibly
+  -- large predecessor. A pending, not-yet-split bag uses the same wire
+  -- format and needs the same write limit. A patch or partial storage
+  -- reference must never enter the compatibility converter.
+  if p_restore is null and p_manual is false
      and next_save#>'{data,ro-survivors.warehouse.v1}' is null
      and next_save#>'{data,ro-survivors.reserve.v1}' is null
      and jsonb_typeof(next_save#>'{data,ro-survivors.account.v1,inventory}')='array' then
+    flat_count:=jsonb_array_length(next_save#>'{data,ro-survivors.account.v1,inventory}');
+    if not ro_guard.admit_legacy_save(actor,ro_guard.legacy_delay(pg_column_size(next_save),flat_count)) then
+      raise sqlstate 'PT429' using message='Retry legacy save later';
+    end if;
+  end if;
+
+  -- Ignore timestamps in an otherwise identical upload.
+  if previous.bag_slots is null and previous.run_account is null then
+    snapshot := previous.save;
+  elsif flat_count is not null or jsonb_typeof(next_save#>'{data,ro-survivors.account.v1,inventory}')='array' then
+    select save into snapshot from public.ro_cloud_saves where owner_id=actor;
+  end if;
+  if flat_count is not null and (snapshot#>'{data,ro-survivors.warehouse.v1}' is not null
+       or snapshot#>'{data,ro-survivors.reserve.v1}' is not null) then
     legacy_bytes:=ro_guard.checked_backup_bytes(next_save);
     -- Leave room for both extra key names and empty arrays. The normal
     -- writer still checks the exact expanded size after splitting.
@@ -860,7 +916,7 @@ begin
       and refs ? 'ro-survivors.warehouse.v1'
       and coalesce(refs#>>'{ro-survivors.reserve.v1,count}','0')='0'
       and jsonb_array_length(account->'inventory') between 1000 and 1200
-      and coalesce(nullif(prev.bag_unworn,-1),ro_guard.unequipped_count(
+      and coalesce(nullif(prev.bag_used,-1),ro_guard.unequipped_count(
         account->'inventory',doc->'ro-survivors.characters.v1'))=1000 then
     account := jsonb_build_array(jsonb_build_object('ro-survivors.account.v1',account) || refs);
     -- Two nonempty JSONB objects join with ", " replacing the braces of
@@ -889,7 +945,7 @@ revoke all on function ro_guard.archive_progress(uuid),
   from public, anon, authenticated;
 -- After changing this file, run: node scripts/database-schema.mjs update
 insert into ro_guard.schema_versions(file,version)
-  values ('cloud-bag.sql',4) -- fingerprint 7ca6d3994290
+  values ('cloud-bag.sql',5) -- fingerprint 5044ba9cf090
   on conflict (file) do update set version=excluded.version;
 
 notify pgrst, 'reload schema';

@@ -1,6 +1,6 @@
 // Only loaded by the official frame for mirrors without warehouse support.
 // A cache belongs to one MessagePort. It is never persisted or shared.
-import {BAG, BAG_LIMIT, WAREHOUSE, WAREHOUSE_LIMIT, RESERVE, STORAGE_KEYS, bagCount, wornGear} from "./kafra-storage.js";
+import {BAG, BAG_LIMIT, WAREHOUSE, WAREHOUSE_LIMIT, RESERVE, STORAGE_KEYS, bagCount, wornGear, isStarterGear} from "./kafra-storage.js";
 import {expandWarehouse, progressDigest} from "./cloud-save-sync.js";
 import {accountQuery} from "./official-account.js";
 
@@ -56,7 +56,7 @@ async function plan(base, save) {
   const extra = inventory.slice(base.length);
   const vault = base.refs[WAREHOUSE];
   if (extra.length && (base.used !== BAG_LIMIT || !vault?.count || base.refs[RESERVE]?.count ||
-      vault.count + extra.length > WAREHOUSE_LIMIT || extra.some(piece => !piece?.uid || piece.safe))) return;
+      vault.count + extra.length > WAREHOUSE_LIMIT || extra.some(piece => !piece?.uid || piece.safe || isStarterGear(piece)))) return;
   if (await progressDigest(extra.length ? inventory.slice(0,base.length) : inventory) !== base.digest) return;
   let next = base;
   if (extra.length) {
@@ -67,7 +67,12 @@ async function plan(base, save) {
   }
   const wire = {...data, ...next.refs, [BAG]:{...data[BAG], inventory:{base:base.revision,count:base.count}}};
   if (extra.length) wire[WAREHOUSE] = {...next.refs[WAREHOUSE], base:vault.digest, append:extra};
-  return {next, save:{...save,data:wire}};
+  // A huge run or other non-gear data can dominate even after removing
+  // every item. Keep those full uploads on the database's paced path.
+  const compact = {...save,data:wire};
+  const body = JSON.stringify(compact);
+  if (body.length >= 1048576 || (body.length * 3 >= 1048576 && new Blob([body]).size >= 1048576)) return;
+  return {next, save:compact};
 }
 
 export async function legacyCommit(client, args, state) {

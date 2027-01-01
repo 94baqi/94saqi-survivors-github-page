@@ -41,14 +41,17 @@ begin
     jsonb_agg(piece order by i) filter(where i>size and i<=size+wh),
     jsonb_agg(piece order by i) filter(where i>size+wh)
     into gear,v,r from pieces;
+  if padding>0 then base:=jsonb_set(base,'{data,ro-survivors.run.v1.hero,padding}',to_jsonb(
+    (select string_agg(md5(i::text),'') from generate_series(1,padding/32)i))); end if;
   doc:=jsonb_set(base,bag,gear);
+  if scenario<>'archive' then doc:=doc#-'{data,ro-survivors.run.v1.hero,padding}'; end if;
   if wh>0 then doc:=jsonb_set(doc,vault,jsonb_build_object('digest',repeat('a',64),'count',wh,'items',v)); end if;
   if pending>0 then doc:=jsonb_set(doc,reserve,jsonb_build_object('digest',repeat('b',64),'count',pending,'items',r)); end if;
   rev:=(public.ro_cloud_commit(token,null,doc)->>'revision')::uuid;
   assert rev is not null;
   select save into strict saved from public.ro_cloud_saves where owner_id=actor;
   -- Exclude the periodic archive unless explicitly testing its rotation.
-  if scenario<>'rotate' then
+  if scenario not in ('rotate','archive') then
     insert into public.ro_cloud_history(owner_id,revision,updated_at,save)
       select owner_id,revision,updated_at,save from public.ro_cloud_saves where owner_id=actor;
   end if;
@@ -58,10 +61,8 @@ begin
     payload:=jsonb_build_object('format','ro-survivors-run-v1','body',
       (base#-'{data,ro-survivors.account.v1}')||jsonb_build_object('uploadId',gen_random_uuid()));
   else
-    payload:=jsonb_set(base,bag,gear||v||coalesce(r,'[]'::jsonb));
+    payload:=jsonb_set(base,bag,gear||coalesce(v,'[]'::jsonb)||coalesce(r,'[]'::jsonb));
     if scenario='unsafe' then payload:=jsonb_set(payload,bag||array['1000','refine'],'3'); end if;
-    if padding>0 then payload:=jsonb_set(payload,'{data,ro-survivors.run.v1.hero,padding}',to_jsonb(
-      (select string_agg(md5(i::text),'') from generate_series(1,padding/32)i))); end if;
   end if;
   insert into legacy_fixture values(actor,token,rev,scenario,payload,0);
 end;
@@ -101,11 +102,15 @@ begin
   perform set_config('response.status','',true);
   start_lsn:=pg_current_wal_insert_lsn();
   started:=clock_timestamp();
-  reply:=public.ro_cloud_commit(f.token,f.rev,p);
+  begin
+    reply:=public.ro_cloud_commit(f.token,f.rev,p);
+  exception when sqlstate 'PT429' then
+    reply:='{"code":"PT429"}';
+  end;
   rpc_ms:=round(extract(epoch from clock_timestamp()-started)*1000,3);
   wal:=pg_wal_lsn_diff(pg_current_wal_insert_lsn(),start_lsn);
   result:=case when reply ? 'revision' then 'saved' else reply->>'code' end;
-  assert result is not null and result in ('saved','PT422'),reply;
+  assert result is not null and result in ('saved','PT422','PT429'),reply;
   update legacy_fixture set tick=f.tick,rev=coalesce((reply->>'revision')::uuid,f.rev);
   return next;
 end;

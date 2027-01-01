@@ -6,7 +6,7 @@ import {existsSync} from "node:fs";
 import {readFile} from "node:fs/promises";
 import {chromium} from "playwright";
 import {accountSlot} from "../ro-survivors-frontend-2026-12-02/save-slots.js";
-import {progressDigest} from "../ro-survivors-frontend-2026-12-02/cloud-save-sync.js";
+import {measureProgress, progressDigest} from "../ro-survivors-frontend-2026-12-02/cloud-save-sync.js";
 
 const server = spawn("python3", ["serve_local.py", "--no-browser", "--port", "0"], {
   cwd: new URL("../", import.meta.url),
@@ -1080,6 +1080,25 @@ async function verifyWarehouse(base) {
   assert.deepEqual(bag.inventory.slice(-3).map(piece => piece.uid),taken);
   assert.equal(await storedName(second),"ChangedHero");
   await second.context().close();
+
+  // A pre-upgrade device had stored a bound shirt. Signing in elsewhere
+  // should return it and sync both lists, without visiting Kafra.
+  const shirt = {uid:"stored-shirt",itemId:2301,cards:[],owner:oldCharacter.id,safe:true};
+  const legacy = [shirt,...items];
+  const {versions:refs} = await measureProgress({[vault]:legacy});
+  versions.set(refs[vault].digest,legacy);
+  row.save.data[vault] = refs[vault];
+  row.revision = randomUUID();
+  const third = await startDevice(base,{width:1280,height:900},null,true,protection);
+  const returned = third.waitForResponse(r => r.url().endsWith("/rpc/ro_cloud_commit") &&
+    r.request().postDataJSON().p_save.data[vault]?.count === items.length, {timeout:30000});
+  const account = await passwordLogin(third,resetPassword);
+  await account.locator("#cloud-save-close").click();
+  await returned;
+  assert.deepEqual(versions.get(row.save.data[vault].digest),items);
+  assert.deepEqual(row.save.data[stash].inventory,[...bag.inventory,shirt]);
+  assert.ok(!Object.values(row.save.data[charactersKey][0].equipped ?? {}).includes(shirt.uid));
+  await third.context().close();
 }
 
 async function verifyLargeInventory(base) {
