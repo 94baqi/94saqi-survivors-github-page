@@ -309,6 +309,48 @@ try {
   assert.deepEqual(asura,{base:680,started:true,cancelled:true,during:6,pending:true,landed:true,instant:true});
   await page.evaluate(()=>window.practiceTest.world().exitPractice());
   await town();
+  // Each Magnus wave lands as four strikes that share one wave's damage and
+  // roll their hit effects once. The cast circle's ring marks the real area.
+  await begin("magnus_exorcismus","single");
+  await launch();
+  const magnus = await page.evaluate(() => {
+    const t=window.practiceTest, game=t.world(), weapon=game.weapons[0], cfg=weapon.cfg;
+    for (let i=0;i<15;i++) {
+      [...document.querySelectorAll(".practice-card strong")].find(el=>el.textContent==="傷害").closest("button").click();
+    }
+    weapon.noRepeat=true;
+    const waves=Math.round(cfg.ticks(weapon.level))+weapon.mod(game).count;
+    const sprite=game.groundSprite, sizes=[];
+    game.groundSprite=function(...args) { const ring=sprite.apply(this,args); sizes.push(ring); return ring; };
+    weapon.timer=0;
+    for (let i=0;i<40 && !weapon.casting;i++) t.tick(1);
+    const radius=weapon.casting.st.aim.r;
+    t.tick(5);
+    const ring=Math.round(Math.max(...sizes.map(s=>s.size))/2*.8)===Math.round(radius);
+    game.groundSprite=sprite;
+    weapon.endCast(game,false);
+    weapon.timer=Infinity;
+    const cast = strikes => {
+      let hits=0, effects=0, raw=0;
+      const damage=game.damageEnemy;
+      weapon.cfg={...cfg,hitsPerTick:strikes,hit:(...args)=>({...cfg.hit(...args),afterHit:()=>effects++})};
+      game.damageEnemy=function(enemy,amount,hit) {
+        if (hit?.src==="magnus_exorcismus") { hits++; raw+=amount; }
+        return damage.call(this,enemy,amount,hit);
+      };
+      weapon.fire(game);
+      for (const end=game.time+waves*cfg.interval+1;game.time<end;) t.tick(1);
+      game.damageEnemy=damage;
+      return {hits:hits/waves,effects:effects/waves,raw:Math.round(raw)};
+    };
+    const split=cast(cfg.hitsPerTick), whole=cast(1);
+    weapon.cfg=cfg;
+    return {ring,split,whole};
+  });
+  assert.deepEqual(magnus,{ring:true,split:{hits:4,effects:1,raw:magnus.whole.raw},whole:{hits:1,effects:1,raw:magnus.whole.raw}});
+  assert.ok(magnus.whole.raw>0);
+  await page.evaluate(()=>window.practiceTest.world().exitPractice());
+  await town();
   await begin("coldbolt","mvp",true);
   assert.equal(await toggle.getAttribute("aria-pressed"),"true");
   const edges = await page.evaluate(()=>[...document.querySelectorAll(".practice-modes button:nth-child(even), .practice-basic")]
