@@ -4,7 +4,7 @@ import {WebSocket} from "ws";
 import {createPartyServer} from "../server/party-server.mjs";
 import {openParty,listOpenParties,partyServerURL,partyHeartbeat,savedParty,waitingPartyBattle,subscribeBattleCount} from "../ro-survivors-frontend-2026-12-02/standalone-party-client.js";
 import {createSharedPartyLoot} from "../ro-survivors-frontend-2026-12-02/standalone-party-combat.js";
-import {PARTY_VERSION,validatePartyTrip} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
+import {PARTY_VERSION,validatePartyTrip,raidTrip} from "../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js";
 import {createWorldBoss} from "../server/world-boss.mjs";
 import {createWorldBossArena} from "../server/world-boss-arena.mjs";
 
@@ -40,6 +40,38 @@ test("a public join uses the regular party session and pauses recruitment during
   leader.setOpen(false);await until(()=>!guest.room.open);
   await assert.rejects(enter("丙",{listingId:entry.id}),/not_open/);
   assert.deepEqual(await listOpenParties(serverUrl),[]);
+});
+
+test("raid recruitment stays visible at four, accepts a fifth portrait and hides the full room",async t=>{
+  const app=createPartyServer(),serverUrl=await app.listen();
+  class LocalSocket extends WebSocket {constructor(url){super(url,{origin:"http://127.0.0.1"});}}
+  const clients=[];
+  t.after(async()=>{for(const client of clients)client.close();await app.close();});
+  const enter=async(name,options)=>{
+    const client=await openParty({serverUrl,profile:profile(name),WebSocketImpl:LocalSocket,storage:null,...options});
+    clients.push(client);await until(()=>client.online);return client;
+  };
+  const list=()=>listOpenParties(serverUrl,{stage:"abyss_03"});
+  const leader=await enter("甲",{open:true,trip:raidTrip("abyss_03",{raid:3,pace:2,bank:1})});
+  const listingId=leader.room.listingId;
+  await enter("乙",{listingId});await enter("丙",{listingId});await enter("丁",{listingId});
+  const [entry]=await list();
+  assert.equal(entry.size,4);
+  assert.equal(entry.looks.length,4);
+  assert.equal(entry.trip.diff.raid,3);
+  assert.deepEqual(await listOpenParties(serverUrl,{stage:"abbey_03"}),[]);
+  leader.setOpen(true,true);
+  await until(()=>leader.room.review);
+  const fifth=enter("戊",{listingId:leader.room.listingId,review:true});
+  await until(()=>leader.room.applicants?.length===1);
+  assert.equal((await list())[0].size,4);
+  leader.admit(leader.room.applicants[0].id,true);
+  const player=await fifth;
+  await until(()=>leader.room.members.length===5);
+  assert.deepEqual(await list(),[]);
+  player.close();
+  await until(()=>leader.room.members.length===4);
+  assert.equal((await list())[0].looks.length,4);
 });
 
 test("the stage directory exposes only portrait layers and applies its filter even with a legacy response",async t=>{

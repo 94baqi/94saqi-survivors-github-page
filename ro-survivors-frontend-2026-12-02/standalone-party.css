@@ -30,10 +30,10 @@
 .standalone-party .party-open input { flex: none; width: 18px; height: 18px; min-height: 0; padding: 0; margin: 0; accent-color: #385da5; cursor: inherit; }
 .party-open small { display: block; font-weight: 400; margin-top: 2px; }
 /* The stage picker keeps its existing story/solo actions. */
-#stg-party:not(.hidden) { display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap; }
+:is(#stg-party,#sd-party,#festival-party):not(.hidden) { display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap; }
 @media (max-width:700px),(max-height:500px){
-  .stages-window .btn-row:has(#stg-party:not(.hidden)) button { min-width:0;padding-inline:8px;margin-inline:1px;font-size:14px;min-height:38px; }
-  #stg-party svg { display:none; }
+  .stages-window .btn-row:has(:is(#stg-party,#sd-party,#festival-party):not(.hidden)) button { min-width:0;padding-inline:8px;margin-inline:1px;font-size:14px;min-height:38px; }
+  :is(#stg-party,#sd-party,#festival-party) svg { display:none; }
 }
 /* Expedition window. Keep the native overlay for input and lifecycle. */
 #ro-exp { container-type:inline-size; padding:0; isolation:isolate; font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif; line-height:1.45; font-size:14px; text-align:left; --ice:#eff5ff; --frost:#dce7fa; --sheet:#fff; --ink:#293e68; --sub:#4e6288; --edge:#a7bde3; --head:#375798; --light:#fafdff; --good:#257041; --stripe:#c6d8f7; --glow:#fff; --sh:#24518322; color:var(--ink); font-weight:500; }
@@ -1191,4 +1191,61 @@ body:has(#npc-dialog:not(.hidden) .raid-lobby) #town-party-window { visibility:h
   }
   #npc-dialog:has(.raid-lobby) #npc-options .party-row { display:contents }
   #npc-dialog:has(.raid-lobby) #npc-options .party-action { min-height:42px; margin:0 }
+}
+
+.fe-splash:has(#festival-party:not(.hidden)) :is(#festival-play,#festival-party) {
+  position:absolute;bottom:20px;z-index:1;min-width:0;min-height:44px;width:calc(50% - 24px);
+  margin:0;padding:6px 4px;font-size:16px;line-height:1.15;
+}
+#festival-party { left:20px; }
+.fe-splash:has(#festival-party:not(.hidden)) #festival-play { left:auto;right:20px; }
+
+/* The category stays visible as the map picker and results scroll. */
+#ro-exp .pd-tabs {
+  display:grid;grid-template-columns:.72fr repeat(3,1fr);flex:none;gap:3px;
+  background:linear-gradient(#d2e2fa,#e6efff);box-shadow:inset 0 1px 4px var(--sh);
+  border:1px solid var(--edge);border-radius:10px;margin:10px 12px 0;padding:3px;
+}
+#ro-exp .pd-tab {
+  appearance:none;background:none;color:#375583;border:1px solid transparent;border-radius:7px;
+  font:inherit;font-weight:600;line-height:1.2;cursor:pointer;min-width:0;min-height:36px;padding:3px;
+}
+#ro-exp .pd-tab:hover { background:#ffffff80; }
+#ro-exp .pd-tab[aria-pressed=true] {
+  background:linear-gradient(#fff5c7,#ffda79);border-color:#c69134;color:#744201;
+  box-shadow:inset 0 1px 1px white,0 1px 2px #805c3259;
+}
+#ro-exp .pd-raid .sg-avatars .rx-slot { --stand:clamp(32px,5.3cqw,47px); }
+#ro-exp .pd-crew.pd-raid { grid-template-columns:repeat(5,minmax(0,1fr)); }
+#ro-exp .pd-raid .rx-person .rx-slot { --stand:clamp(39px,12cqw,72px); }
+#ro-exp .pd-raid .rx-person>* { max-width:100%;overflow-wrap:anywhere; }
+#ro-exp .pd-raid-trip { font-size:13px;line-height:1.35;color:var(--sub); }
+#ro-exp .pd-raid-trip strong { font-size:14px;color:var(--ink); }
+#ro-exp .pd-raid-trip small { font-size:12px; }
+#ro-exp .raid-tank-option { margin:0;flex-wrap:wrap; }
+@container(max-width:655px){
+  #ro-exp .pd-maps.pd-four { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #ro-exp .pd-tabs { margin:7px 8px 0;font-size:14px;gap:2px; }
+  #ro-exp .pd-tab { padding-inline:1px; }
+  #ro-exp .pd-raid .sg-avatars { gap:3px; }
+}
+@container(max-width:510px){
+  #ro-exp .sg-card.pd-raid {
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:5px 8px;padding:8px 10px;
+  }
+  #ro-exp .pd-raid .sg-avatars { grid-area:2 / 1;gap:clamp(4px,1.8cqw,9px); }
+  #ro-exp .pd-raid .sg-avatars .rx-slot { --stand:clamp(27px,10cqw,43px); }
+  #ro-exp .pd-raid .sg-copy { grid-area:1 / 1;grid-template-columns:minmax(0,1fr) auto;gap:1px 4px;align-items:center; }
+  #ro-exp .pd-raid .sg-meta { grid-area:1 / 2; }
+  #ro-exp .pd-raid .sg-copy :is(.rx-jobs,.error) { grid-column:1/-1; }
+  #ro-exp .pd-raid .sg-admit { grid-area:1 / 2 / 3 / 3; }
+  #ro-exp .pd-raid .rx-person { padding-inline:2px; }
+  #ro-exp .pd-raid .rx-person :is(.sg-meta,.sg-rule,.sg-name) { font-size:12px; }
+  #ro-exp .pd-raid .rx-person .sg-crown { width:16px;height:15px; }
+}
+@container(max-width:365px){
+  #ro-exp .pd-tabs { font-size:12px; }
+  #ro-exp .sg-card.pd-raid { padding-inline:5px; }
+  #ro-exp .pd-raid .sg-avatars { gap:3px; }
+  #ro-exp .pd-raid .sg-avatars .rx-slot { --stand:clamp(24px,9.8cqw,32px); }
 }

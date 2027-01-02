@@ -558,9 +558,9 @@ export async function mountSouthGateTown({ lobby, area, three, camera, tileSize,
     party.chooseQuickTrip(trip=>{if(startQuick(trip))cancel();},cancel);
   };
   lobby.canBrowseParties=()=>!!partyUI&&!disposed&&!partyUI.room&&!partyUI.working&&!quickParty?.seeking;
-  lobby.openPartyDirectory=(stage,back,form)=>{
+  lobby.openPartyDirectory=(stage,back,form,defaults)=>{
     if(!lobby.canBrowseParties())return false;
-    return partyUI.openDirectory(stage,back,form);
+    return partyUI.openDirectory(stage,back,form,defaults);
   };
   // The same quick party, one click away at the top centre of the screen.
   const quickEntry=ui.root.querySelector("#town-quick");

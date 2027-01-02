@@ -2,7 +2,8 @@ import {uiText} from "./standalone-ui-text.js";
 import {partyInvitationURL} from "./standalone-party-invite.js";
 import {quickPartyTrip} from "./standalone-town-quick-party.js";
 import {listOpenParties,partyErrorText} from "./standalone-party-client.js";
-import {PARTY_LIMIT,PARTY_STAGES,PARTY_DEFAULT_TRIP,PARTY_PACES} from "./standalone-party-protocol.js";
+import {RAID_OPEN} from "./standalone-raid-menu.js";
+import {PARTY_STAGES,PARTY_DEFAULT_TRIP,PARTY_PACES,RAID_LIMIT,RAID_STAGES,DARK_LORD_RAID,isRaidStage,raidTrip,partyTripLimit} from "./standalone-party-protocol.js";
 import {partyDifficultyLabel} from "./standalone-party-window.js";
 
 const escape=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -66,6 +67,15 @@ function paintPortraits(root,members,drawPortrait,jobName){
 // Additional expeditions scroll inside the same map picker.
 const featured=["prontera","payon_cave","orc_village","labyrinth","gl_knt01"];
 const maps=[...new Set([...featured.filter(id=>PARTY_STAGES.includes(id)),...PARTY_STAGES])];
+const raids=RAID_STAGES.filter(id=>id!==DARK_LORD_RAID||RAID_OPEN);
+const destinations=[...maps,...raids];
+const supports=id=>destinations.includes(id);
+const categories=()=>({all:uiText("全部"),normal:uiText("一般遠征"),festival:uiText("節慶活動"),raid:uiText("大型遠征")});
+function categoryBar(active){
+  const tabs=Object.entries(categories()).map(([key,label])=>btn("category",label,"pd-tab","",
+    `data-category="${key}" aria-pressed="${key===active}"`));
+  return `<nav class="pd-tabs" aria-label="${uiText("招募目標")}">${tabs.join("")}</nav>`;
+}
 const svg=(name,size=18)=>name?icon(name,size):"";
 const image=(src,cls,alt="")=>src?`<img draggable="false" class="${cls}" alt="${escape(alt)}" src="${escape(src)}">`:"";
 const btn=(key,text,cls="sg-btn",glyph="",attrs="")=>`<button type="button" class="${cls}" data-party-action="${key}" ${attrs}>${svg(glyph)}${text}</button>`;
@@ -74,8 +84,11 @@ const nav=(key,text,glyph,attrs="")=>btn(key,text,"sg-nav",glyph,attrs);
 const footer=(...buttons)=>`<div class="sg-footer">${buttons.join("")}</div>`;
 const note=text=>text?`<p class="sg-note party-note" role="status">${escape(text)}</p>`:"";
 const warning=text=>text?`<p class="sg-note error" role="alert">${escape(text)}</p>`:"";
-const count=n=>`<span class="sg-rule">${uiText("{0} / {1} 人",n,PARTY_LIMIT)}</span>`;
-const difficulty=trip=>`${uiText(partyDifficultyLabel(trip.diff))} · ${trip.diff.pace}×`;
+const count=(n,limit)=>`<span class="sg-rule">${uiText("{0} / {1} 人",n,limit)}</span>`;
+function difficulty(trip,stageInfo){
+  const level=isRaidStage(trip.stage)?stageInfo(trip.stage).levels?.[trip.diff.raid]??uiText("固定難度"):uiText(partyDifficultyLabel(trip.diff));
+  return `${escape(level)} · ${trip.diff.pace}×`;
+}
 const bar=(title,tools="")=>`<div class="rx-head">${title}<span class="sg-grow"></span>${tools}</div>`;
 const close=(key="close",label=uiText("關閉，返回南門"))=>btn("close","","sg-close","close",`aria-label="${label}" data-dismiss="${key}"`);
 const emptySlot=()=>`<span class="rx-slot none" aria-label="${uiText("空位")}">${icon("plus",17)}</span>`;
@@ -87,15 +100,15 @@ function banner(info,big=false,tools=""){
     <h3><strong>${escape(info.name)}</strong></h3><p>${escape(info.subtitle)}</p>
     ${image(info.boss,"rx-mob "+info.id)}${tools}</div>`;
 }
-function filters(stage,stageInfo,route){
-  const all=btn("map",icon("people")+uiText("全部隊伍"),"rx-filter rx-all","",`data-directory-map="" aria-pressed="${!stage}"`);
-  const cards=maps.map(id=>{
+function filters(stage,stageInfo,route,choices){
+  const all=btn("map",icon("people")+uiText("全部地圖"),"rx-filter rx-all","",`data-directory-map="" aria-pressed="${!stage}"`);
+  const cards=choices.map(id=>{
     const info=stageInfo(id);
     return btn("map",image(info.art,"rx-art")+`<span>${escape(info.name)}<small>${escape(info.level)}</small></span>`,
       "rx-filter","",`data-directory-map="${id}" aria-pressed="${id===stage}" aria-label="${escape(info.name)}"`);
   });
   return `<aside class="sg-side" aria-label="${uiText("遠征地圖")}"><div class="sg-sidehead">${route?uiText("選擇地圖"):uiText("招募目標")}</div>
-    <nav class="pd-maps">${all}${cards.join("")}</nav></aside>`;
+    <nav class="pd-maps${choices.length===3?" pd-four":""}">${all}${cards.join("")}</nav></aside>`;
 }
 function slot(members,person,leader=false,interactive=true){
   if(!person)return emptySlot();
@@ -109,15 +122,16 @@ function card(entry,members,ctx,stage,ownListing){
   const own=ownListing===id;
   const blocked=ownListing?null:ctx.canStart(trip,"coop");
   const jobs=looks.map(look=>portraitJob(ctx.jobName,look));
-  const slots=Array.from({length:PARTY_LIMIT},(_,i)=>slot(members,i<size?{name:i?jobs[i]||uiText("隊員"):leader,look:looks[i]}:null,i===0)).join("");
+  const limit=partyTripLimit(trip);
+  const slots=Array.from({length:limit},(_,i)=>slot(members,i<size?{name:i?jobs[i]||uiText("隊員"):leader,look:looks[i]}:null,i===0)).join("");
   const line=stage?jobs.filter(Boolean).join("、"):ctx.tripName(trip);
   const text=review?uiText("申請"):uiText("加入");
   const join=btn("join-listing",text,"sg-btn sg-green","",`data-party-join="${id}" aria-label="${escape(uiText("{0} {1} 的隊伍",text,leader))}"${blocked||ownListing?" disabled":""}`);
-  return `<div class="party-listing sg-card${own?" sel pd-own":""}">
+  return `<div class="party-listing sg-card${isRaidStage(trip.stage)?" pd-raid":""}${own?" sel pd-own":""}">
     <div class="sg-avatars">${slots}</div>
     <div class="sg-copy"><span class="sg-name">${escape(uiText("{0}的隊伍",leader))}</span><span class="rx-jobs">${escape(line)}</span>
-      <span class="sg-meta">${difficulty(trip)}</span>${blocked?`<small class="error">${escape(blocked)}</small>`:""}</div>
-    <div class="sg-admit">${count(size)}${own?`<strong class="sg-rule">${uiText("招募中")}</strong>`:join}</div></div>`;
+      <span class="sg-meta">${difficulty(trip,ctx.stageInfo)}</span>${blocked?`<small class="error">${escape(blocked)}</small>`:""}</div>
+    <div class="sg-admit">${count(size,limit)}${own?`<strong class="sg-rule">${uiText("招募中")}</strong>`:join}</div></div>`;
 }
 
 // This controller owns only the view and the unsubmitted form. All membership,
@@ -125,10 +139,21 @@ function card(entry,members,ctx,stage,ownListing){
 export function createPartyDirectory(ctx){
   const {stageInfo,showDialog,dialogRoot,drawPortrait,jobName,render}=ctx;
   let page="list",stage=null,locked=false,back=null,previousPage="list",draft;
+  let category="all",defaults=null;
+  // Classify lazily so loading the town does not paint every map and MVP.
+  const groups=new Map();
+  function group(id){
+    if(!groups.has(id))groups.set(id,isRaidStage(id)?"raid":stageInfo(id).festival?"festival":"normal");
+    return groups.get(id);
+  }
+  const matches=id=>supports(id)&&(category==="all"||group(id)===category);
+  const choicesForMap=()=>locked?[stage]:destinations.filter(matches);
+  const allLabel=()=>category==="all"?uiText("全部隊伍"):categories()[category];
   let detail=null,selecting=false,posted=false,applying=null,scroll=0;
   let supportsOpen, supportsReview=false, stop=null;
   const dispose=()=>{stop?.();stop=null;};
-  function reset(id=null,returnTo=null,form=null){
+  function reset(id=null,returnTo=null,form=null,settings=null){
+    category="all";defaults=settings;
     dispose();stage=id;locked=!!id;back=returnTo;scroll=0;
     page=form?"create":"list";draft=form;previousPage="list";
     posted=selecting=false;detail=applying=null;
@@ -138,7 +163,7 @@ export function createPartyDirectory(ctx){
     const html=`<div id="ro-exp" class="standalone-party${directory?" party-directory":""}${scoped?" pd-locked":""}${extraClass}">
       ${emblem}<section class="sg-win" aria-label="${title}"><header class="sg-top">${badge}<h2>${title}</h2>
       <span class="sg-stars">${icon("sparkle",16)}</span>${tools}${x}</header>
-      <div class="sg-layout${side?"":" sg-wide"}">${side}<div class="sg-pane">${content}${controls}</div></div></section></div>`;
+      ${side?categoryBar(category):""}<div class="sg-layout${side?"":" sg-wide"}">${side}<div class="sg-pane">${content}${controls}</div></div></section></div>`;
     showDialog(title,html,[]);
     return dialogRoot().querySelector("#ro-exp");
   }
@@ -156,8 +181,8 @@ export function createPartyDirectory(ctx){
     dispose();
     const {room,coop,me,application,run,busy,connection,error,notice}=state;
     const enabled=!busy&&connection==="online"&&!state.challengeLocked;
-    const reviewing=posted&&room?.listingId&&room.members.length<PARTY_LIMIT;
-    const trip=state.trip;
+    const trip=state.trip,limit=partyTripLimit(trip);
+    const reviewing=posted&&room?.listingId&&room.members.length<limit;
     if(!reviewing)posted=false;
     const members=[];
 
@@ -170,7 +195,7 @@ export function createPartyDirectory(ctx){
     let directory=false,route=false,invites=[],choices=[];
     const selection=reviewing?trip.stage:stage;
     const info=selection?stageInfo(selection):null;
-    const restricted=selection&&!room?ctx.canStart({...PARTY_DEFAULT_TRIP,stage:selection},"coop"):null;
+    const restricted=selection&&!room?ctx.canStart(isRaidStage(selection)?raidTrip(selection):{...PARTY_DEFAULT_TRIP,stage:selection},"coop"):null;
     const pending=run?ctx.pendingBox(run):"";
     const guard=restricted&&!run?warning(uiText("尚未滿足組隊條件，{0}",restricted)):"";
     const fast=selection&&ctx.quick&&quickPartyTrip(selection)?action("quick-party",uiText("快速組隊"),"sg-blu","people",!!restricted||!!run):"";
@@ -199,7 +224,7 @@ export function createPartyDirectory(ctx){
       title=coop.departing?uiText("組隊出發"):uiText("我的隊伍");
       const leader=room.members.find(m=>m.mid===room.leader);
       const ordered=[leader,...room.members.filter(m=>m!==leader)].filter(Boolean);
-      const full=ordered.length>=PARTY_LIMIT;
+      const full=ordered.length>=limit;
       const listed=coop.leader&&room.open&&!full;
       const canQuick=coop.leader&&room.members.length<=2;
       const url=partyInvitationURL(document.baseURI,room.code);
@@ -214,16 +239,19 @@ export function createPartyDirectory(ctx){
         const armed=state.armedRemoval===m.mid;
         const remove=!m.online&&enabled&&state.canRemove
           ?btn("remove",armed?uiText("確定移出？"):uiText("移出隊伍"),"sg-btn party-remove","",`data-party-remove="${m.mid}" aria-label="${escape(uiText(armed?"再按一次將 {0} 移出隊伍":"將 {0} 移出隊伍",m.name))}"`):"";
-        const status=!m.online?uiText("重新連線中"):m===leader?uiText("隊長"):m.ready?uiText("已準備"):uiText("未準備");
+        const status=!m.online?uiText("重新連線中"):m===leader&&!coop.raid?uiText("隊長"):m.ready?(m.raidTank?uiText("坦克 · 已準備"):uiText("已準備")):uiText("未準備");
         return `<li>${person(m,m===leader,remove||status)}</li>`;
       }).join("");
       const empty=`<div class="rx-person pd-vacancy">${emptySlot()}<span class="sg-name">${uiText("空位")}</span><span class="sg-meta">${uiText("等待加入")}</span></div>`;
-      const roster=`<div class="rx-crew pd-crew"><ul class="party-members" style="--occupied:${ordered.length}">${rows}</ul>${empty.repeat(Math.max(0,PARTY_LIMIT-ordered.length))}</div>`;
-      const heading=`<details class="party-trip party-trip-text"${dialogRoot().querySelector("details.party-trip[open]")?" open":""}>
-        <summary class="rx-head" title="${uiText("遠征設定")}"><strong>${escape(uiText("{0}的隊伍",leader?.name))}</strong>　${count(ordered.length)}
-          <span class="sg-grow"></span>${difficulty(trip)}${icon("expand",14)}</summary>
+      const roster=`<div class="rx-crew pd-crew${coop.raid?" pd-raid":""}"><ul class="party-members" style="--occupied:${ordered.length}">${rows}</ul>${empty.repeat(Math.max(0,limit-ordered.length))}</div>`;
+      const heading=coop.raid?`<div class="party-trip-text pd-raid-trip">${ctx.tripSummary(trip)}</div>`:
+        `<details class="party-trip party-trip-text"${dialogRoot().querySelector("details.party-trip[open]")?" open":""}>
+        <summary class="rx-head" title="${uiText("遠征設定")}"><strong>${escape(uiText("{0}的隊伍",leader?.name))}</strong>　${count(ordered.length,limit)}
+          <span class="sg-grow"></span>${difficulty(trip,stageInfo)}${icon("expand",14)}</summary>
         <div class="sg-detail pd-summary">${ctx.tripSummary(trip)}</div></details>`;
-      content=banner(stageInfo(trip.stage),coop.departing,tripTools)+heading+roster;
+      const readiness=coop.raid?bar(`<strong>${uiText("隊伍成員")} ${count(ordered.length,limit)}</strong>`,
+        `${uiText("已準備")} ${ordered.filter(m=>m.ready&&m.online).length} / ${ordered.length}`):"";
+      content=banner(stageInfo(trip.stage),coop.departing,tripTools)+heading+readiness+roster+(coop.stance||"");
       if(coop.leader&&!full){
         const auto=listed&&typeof room.review==="boolean"?`<label class="pd-auto"><input type="checkbox" id="party-auto"${room.review?"":" checked"}${enabled?"":" disabled"}>${uiText("自動同意申請")}</label>`:"";
         content+=`<div class="rx-pair"><span class="sg-rule">${listed?uiText("已刊登在組隊列表"):uiText("私人隊伍")}</span>${auto}${typeof room.open==="boolean"?policy(listed?uiText("停止招募"):uiText("開放組隊")):""}</div>`;
@@ -238,21 +266,24 @@ export function createPartyDirectory(ctx){
       if(connection!=="online")content+=note(uiText("正在連線戰鬥服務…"));
       content+=pending||warning(coop.blocked);
       const self=room.members.find(m=>m.mid===me);
+      const ready=action("ready",self?.ready?uiText("取消準備"):uiText("準備"),self?.ready?"":"sg-green",self?.ready?"":"tick",state.readyBlocked);
       controls=footer(action("leave",coop.leader&&!full&&ordered.length===1?uiText("解散隊伍"):uiText("離開隊伍")),
-        coop.leader?action("start",coop.departing?uiText("出發中…"):uiText("出發"),"sg-gold","sword",!coop.canDepart):
-        action("ready",self?.ready?uiText("取消準備"):uiText("準備"),self?.ready?"":"sg-green",self?.ready?"":"tick",state.readyBlocked));
+        coop.raid||!coop.leader?ready:"",
+        coop.leader?action("start",coop.departing?uiText("出發中…"):uiText("出發"),"sg-gold","sword",!coop.canDepart):"");
     }else if(page==="create"&&!room){
       title=uiText("建立隊伍");
-      const selected=stageInfo(draft.stage);
+      const selected=stageInfo(draft.stage),raid=isRaidStage(draft.stage);
       const field=(id,label,items,current,disabled=false)=>`<label class="sg-formline"><span>${label}</span>
         <select id="pd-${id}"${disabled?" disabled":""}>${items.map(([value,text])=>`<option value="${value}"${value===current?" selected":""}>${escape(text)}</option>`).join("")}</select></label>`;
       const check=(id,label,checked,disabled)=>`<label class="sg-formline">${label}<input type="checkbox" id="party-${id}"${checked?" checked":""}${disabled?" disabled":""}></label>`;
       const blocked=ctx.canStart(draftTrip(),"coop");
       const hint=!draft.open?uiText("私人隊伍，只有受邀或持有房號的玩家可以加入。"):draft.auto?uiText("顯示在組隊列表，其他玩家可直接加入。"):uiText("顯示在組隊列表，由你審核入隊申請。");
       content=banner(selected)+`<div class="sg-detail rx-form">${person(ctx.profile(),true,uiText("隊長"),true)}<div>
-        ${field("map",uiText("遠征地圖"),(locked?[stage]:maps).map(id=>[id,stageInfo(id).name]),draft.stage,locked)}
-        ${field("difficulty",uiText("難度"),[[1,uiText("簡單")],[0,uiText("一般")]],draft.easy)}
-        ${field("pace",uiText("戰鬥速度"),PARTY_PACES.map(p=>[p,p+"×"]),draft.pace)}
+        ${field("map",uiText("遠征地圖"),choicesForMap().map(id=>[id,stageInfo(id).name]),draft.stage,locked)}
+        ${selected.levels?field("difficulty",uiText("難度"),selected.levels.map((name,i)=>[i,name]),draft.raid):
+          raid?note(uiText("固定五人難度 · 1 倍速")):field("difficulty",uiText("難度"),[[1,uiText("簡單")],[0,uiText("一般")]],draft.easy)}
+        ${draft.stage===DARK_LORD_RAID?"":field("pace",uiText("戰鬥速度"),PARTY_PACES.map(p=>[p,p+"×"]),draft.pace)}
+        ${selected.bankLabels?field("bank",selected.bankTitle,selected.bankLabels.map((name,i)=>[i,name]),draft.bank):""}
         ${check("open",uiText("開放組隊"),draft.open,supportsOpen===false)}
         ${check("auto",uiText("自動同意申請"),draft.auto,!draft.open||!supportsReview)}
       </div></div>`+note(hint)+(supportsOpen===false?warning(partyErrorText("directory_unsupported")):"")+(pending||warning(blocked));
@@ -263,17 +294,18 @@ export function createPartyDirectory(ctx){
       title=route?uiText("組隊遠征"):uiText("組隊列表");
       const all=!selection;
       tools=reviewing?"":(route?nav("list",uiText("組隊列表"),"people"):nav("route",uiText("組隊遠征"),"sword"))+(locked?"":extra);
-      if(!locked&&!reviewing)side=filters(stage,stageInfo,route);
+      if(!locked&&!reviewing)side=filters(stage,stageInfo,route,choicesForMap());
       if(reviewing)x=close("overview",uiText("關閉列表"));
       content=info?banner(info,route):"";
       if(route){
-        const stats=[[uiText("建議等級"),info.level],[uiText("遠征時間"),info.duration],[uiText("隊伍人數"),uiText("2～3 人")]];
+        const stats=[[uiText("建議等級"),info.level],[info.floors?uiText("樓層"):uiText("遠征時間"),info.duration],
+          [uiText("隊伍人數"),isRaidStage(selection)?uiText("1～{0} 人",RAID_LIMIT):uiText("2～3 人")]].filter(([,value])=>value);
         content+=`<div class="sg-detail rx-route"><div>${stats.map(([k,v])=>`<div class="sg-info-row"><strong>${k}</strong><span>${escape(v)}</span></div>`).join("")}
           <div class="sg-info-row"><strong>${uiText("招募中")}</strong><span data-directory-count>${uiText("讀取中…")}</span></div></div>
-          ${image(info.minimap,"",uiText("{0}小地圖",info.name))}</div><div class="rx-quick">${icon("time",16)}${fast?uiText("快速組隊採用一般難度、3× 速度"):uiText("這個關卡僅開放一般組隊")}</div><div class="pd-route-status"></div>`;
+          ${image(info.minimap,"",uiText("{0}小地圖",info.name))}</div><div class="rx-quick">${icon("time",16)}${isRaidStage(selection)?uiText("難度不會隨人數改變，單人也能出發。"):fast?uiText("快速組隊採用一般難度、3× 速度"):uiText("這個關卡僅開放一般組隊")}</div><div class="pd-route-status"></div>`;
         controls=footer(fast,create,action("list",uiText("找隊伍"),"sg-blu"));
       }else{
-        content+=bar(`<strong>${all?uiText("全部隊伍"):uiText("招募中")}</strong>　<span data-directory-count></span>`,reviewing?uiText("已組隊"):refresh())+
+        content+=bar(`<strong>${all?allLabel():uiText("招募中")}</strong>　<span data-directory-count></span>`,reviewing?uiText("已組隊"):refresh())+
           `<div class="party-directory-list" aria-live="polite">${note(uiText("正在讀取隊伍…"))}</div>`;
         controls=reviewing?footer(action("overview",uiText("返回我的隊伍"),"sg-blu","back")):footer(all?routeAction:fast,create);
       }
@@ -325,6 +357,7 @@ export function createPartyDirectory(ctx){
       detail=null;selecting=true;render();
     };
     function draftTrip(){
+      if(isRaidStage(draft.stage))return raidTrip(draft.stage,{pace:draft.pace,raid:draft.raid,bank:draft.bank||undefined});
       return {stage:draft.stage,diff:{...PARTY_DEFAULT_TRIP.diff,pace:draft.pace,...draft.easy?{easy:1}:{}}};
     }
     const actions={
@@ -336,12 +369,16 @@ export function createPartyDirectory(ctx){
         ctx.switchCharacter(chosen.id,locked?stage:null,{...draft});
       },
       portrait:node=>{detail=members[node.dataset.member];render();},
-      route:()=>{stage??=PARTY_DEFAULT_TRIP.stage;switchTo("route");},
+      category:node=>{
+        category=node.dataset.category;stage=null;scroll=0;switchTo("list");
+      },
+      route:()=>{stage??=choicesForMap()[0];switchTo("route");},
       list:()=>switchTo("list"),
       map:node=>{stage=node.dataset.directoryMap||null;scroll=picker.scrollTop;switchTo(stage?page:"list");},
       create:()=>{
         previousPage=page;
-        draft={stage:stage??PARTY_DEFAULT_TRIP.stage,easy:0,pace:3,open:false,auto:true};
+        const id=stage??choicesForMap()[0];
+        draft={stage:id,easy:0,pace:isRaidStage(id)?1:3,raid:1,bank:0,...defaults,open:false,auto:true};
         switchTo("create");
       },
       confirm:()=>{
@@ -352,7 +389,7 @@ export function createPartyDirectory(ctx){
       posted:()=>{posted=true;render();},overview:()=>{posted=false;render();},
       "toggle-open":node=>{if(ctx.setOpen(!room.open,!!room.review))node.disabled=true;},
       remove:node=>ctx.removeOffline(Number(node.dataset.partyRemove)),
-      trip:()=>ctx.pickTrip(),leave:ctx.leave,ready:ctx.ready,start:ctx.depart,
+      trip:()=>ctx.pickTrip(),leave:ctx.leave,ready:ctx.ready,start:coop?.raid?ctx.startRaid:ctx.depart,
       share:ctx.share,"quick-pvp":ctx.quickPvp,
       admit:node=>{if(ctx.admit(node.dataset.admit,true))node.disabled=true;},
       deny:node=>{if(ctx.admit(node.dataset.deny,false))node.disabled=true;},
@@ -365,12 +402,16 @@ export function createPartyDirectory(ctx){
     };
     root.onchange=({target})=>{
       if(room){
+        if(target.hasAttribute("data-raid-tank"))ctx.setTank(target.checked);
         if(target.id==="party-auto"&&ctx.setOpen(true,!target.checked))target.disabled=true;
         return;
       }
       if(!draft||busy)return;
-      if(target.id==="pd-map")draft.stage=target.value;
-      else if(target.id==="pd-difficulty")draft.easy=Number(target.value);
+      if(target.id==="pd-map"){
+        if(isRaidStage(draft.stage)!==isRaidStage(target.value))draft.pace=isRaidStage(target.value)?1:3;
+        draft.stage=target.value;
+      }else if(target.id==="pd-difficulty")draft[isRaidStage(draft.stage)?"raid":"easy"]=Number(target.value);
+      else if(target.id==="pd-bank")draft.bank=Number(target.value);
       else if(target.id==="pd-pace")draft.pace=Number(target.value);
       else if(target.id==="party-open")draft.open=target.checked;
       else if(target.id==="party-auto")draft.auto=target.checked;
@@ -428,6 +469,7 @@ export function createPartyDirectory(ctx){
       try{
         entries=await listOpenParties(ctx.serverUrl,{stage:selection,onSupport:value=>{support=value;}});
         if(!active())return;
+        entries=entries.filter(entry=>matches(entry.trip.stage));
         supportsOpen=true;supportsReview=!!support?.review;
         label.textContent=uiText("{0} 支隊伍",entries.length);
         if(own)entries.sort((a,b)=>Number(b.id===own)-Number(a.id===own));
@@ -463,5 +505,5 @@ export function createPartyDirectory(ctx){
     stop=()=>{stopped=true;clearTimeout(timer);pickerResize?.disconnect();};
     void update();
   }
-  return {show,reset,dispose,clearOverlay,quickWait};
+  return {show,reset,dispose,clearOverlay,quickWait,supports};
 }

@@ -28,9 +28,9 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
   try{partyServerURL(config.serverUrl);}catch{resume?.close();return null;}
   let quickAck=null,quickAbort=null,quickPending=false;
   let application=null;
-  function openDirectory(stage=null,back=null,form=null){
-    if(destroyed||challengeLocked||starting||busy||room||stage&&!partyStageAllowed(stage))return false;
-    directory.reset(stage,back,form);
+  function openDirectory(stage=null,back=null,form=null,defaults=null){
+    if(destroyed||challengeLocked||starting||busy||room||stage&&!directory.supports(stage))return false;
+    directory.reset(stage,back,form,defaults);
     more=false;invited=false;notice="";error="";
     opened=true;render();
     return true;
@@ -252,10 +252,11 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     jobName,drawPortrait,showDialog,dialogRoot,canStart,tripName:trip=>tripName(trip),
     stageInfo:stageInfo??(id=>({id,name:stageName?.(id)??id})),
     removeOffline,render,tripSummary,pendingBox,close:closeDialog,ready:toggleReady,
-    // Keep private groups large enough to gather for a raid. Public listings
-    // and quick matching use the three slots of an ordinary expedition.
+    // Public rooms use the destination's limit. Private groups can gather for
+    // a raid before selecting a destination.
     enter:options=>enter({...options,seats:options.open||options.listingId?0:RAID_LIMIT}),
     leave:leaveParty,depart,share:shareInvitation,quickPvp:chooseQuickPvp,
+    startRaid:()=>client?.start(),setTank:value=>{raidTank=value;},
     pickTrip:chooseTrip?()=>pickTrip(true):null,
     clearMessage:()=>{error=notice="";},
     more:()=>{more=true;focusMore=true;render();},
@@ -406,7 +407,7 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     if(!chooseTrip||!client||!room||room.phase!=="lobby"||room.leader!==client.me||busy||starting||destroyed||challengeLocked||proposal||connection!=="online"||interactionBlocked())return;
     opened=false;hideDialog();
     // Only the raids take this many. That window sets the trip through setTrip.
-    if(chooseRaid&&room.members.length>PARTY_LIMIT)return void chooseRaid(()=>api);
+    if(chooseRaid&&(room.members.length>PARTY_LIMIT||isRaidStage(room.trip.stage)))return void chooseRaid(()=>api);
     let settled=false;
     const back=()=>{if(settled||destroyed||starting)return false;settled=true;opened=returnToMenu;return true;};
     chooseTrip(trip=>{
@@ -474,9 +475,21 @@ export async function mountStandaloneParty({actions,profile,showDialog,hideDialo
     // The PK arena never touches a saved run.
     const run=room?.mode==="pvp"||room?.trip?.stage===PARTY_PK_ARENA_STAGE?null:pending();
     const joining=!room&&invited;
-    const coop=partyStageAllowed(room?.trip?.stage)?expedition():null;
+    const trip=proposal?.trip??room?.trip;
+    let coop=partyStageAllowed(room?.trip?.stage)?expedition():null;
+    // Keep raid readiness separate from ordinary expeditions. Even the leader
+    // chooses a stance and readies up, and a ready solo leader may start.
+    if(isRaidStage(trip?.stage)&&room.phase==="lobby"&&!room.warWaiting&&!matesHunting()&&room.mode!=="pvp"){
+      const self=room.members.find(m=>m.mid===client?.me);
+      const available=!proposal&&!challengeLocked&&!busy&&connection==="online";
+      const blocked=canStart(trip,room.mode,pvpRules(room));
+      const ready=room.members.every(m=>m.online&&m.ready);
+      coop={raid:true,leader:room.leader===client?.me,canPick:available,blocked,
+        canDepart:available&&!blocked&&ready,stance:raidTankOption(self?.ready?self.raidTank:raidTank,!!self?.ready||!available),
+        status:ready?uiText("全員已準備，可由隊長出發。"):uiText("全員準備後，由隊長出發。")};
+    }
     if(!quickPending&&!room?.quickQueue&&(coop||!room&&!invited&&!more)){
-      directory.show({room,coop,trip:proposal?.trip??room?.trip,me:client?.me,connection,challengeLocked,
+      directory.show({room,coop,trip,me:client?.me,connection,challengeLocked,
         readyBlocked:coop&&readyBlocked(coop),busy,application,run,error,notice,armedRemoval,removeFocus,
         canRemove:coop&&partyDecider(room.leader,room.members)===client?.me});
       const abandon=dialogRoot().querySelector("[data-party-abandon]");

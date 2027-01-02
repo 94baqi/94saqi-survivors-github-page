@@ -5,7 +5,7 @@ import {existsSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {WebSocket} from 'ws';
 import {openParty} from '../ro-survivors-frontend-2026-12-02/standalone-party-client.js';
-import {PARTY_DEFAULT_TRIP} from '../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js';
+import {PARTY_DEFAULT_TRIP,isRaidStage,raidTrip} from '../ro-survivors-frontend-2026-12-02/standalone-party-protocol.js';
 import {chromium} from 'playwright';
 import {createPartyServer} from '../server/party-server.mjs';
 import {townRealtimeFixture} from './fixtures/town-realtime.mjs';
@@ -112,7 +112,7 @@ async function checkRecruitment(page){
   class LocalSocket extends WebSocket {constructor(url){super(url,{origin:"http://127.0.0.1"});}}
   const sessions=[];
   const open=async(name,job,gender,hair,hairColor,stage,pace,review=false,easy=false,leader=null)=>{
-    const options=leader?{code:leader.room.code}:{open:true,review,trip:{stage,diff:{...PARTY_DEFAULT_TRIP.diff,pace,easy:Number(easy)}}};
+    const options=leader?{code:leader.room.code}:{open:true,review,trip:isRaidStage(stage)?raidTrip(stage,{pace,raid:2}):{stage,diff:{...PARTY_DEFAULT_TRIP.diff,pace,easy:Number(easy)}}};
     const client=await openParty({serverUrl:battleURL,profile:{name,level:55,look:{job,gender,hair,hairColor,equip:{}}},WebSocketImpl:LocalSocket,storage:null,...options});
     sessions.push(client);
     const end=Date.now()+5000;
@@ -139,6 +139,42 @@ async function checkRecruitment(page){
     await page.locator(".party-listing").nth(3).waitFor();
     await page.locator(".party-listing canvas").nth(5).waitFor();
     await shot("directory-all");
+    const festival=await open("小雨","wizard","f",4,8,"xmas",2,true);
+    await open("白雪","priest","f",7,6,null,null,false,false,festival);
+    await open("元宵","hunter","m",1,3,"louyang",3);
+    await open("初日","swordsman","m",6,2,"newyear",1);
+    const team=await open("伊芙","knight","f",5,2,"abyss_03",2);
+    await open("藍莓","priest","f",7,6,null,null,false,false,team);
+    await open("小黑","assassin","m",1,5,null,null,false,false,team);
+    await open("長弓","hunter","m",2,1,null,null,false,false,team);
+    await open("夏日","wizard","m",1,4,"abbey_03",1,true);
+    const filter=async(key,count)=>{
+      await page.locator(`[data-category="${key}"]`).click();
+      await page.locator(".party-listing").nth(count-1).waitFor();
+      assert.equal(await page.locator(".party-listing").count(),count);
+    };
+    const scoped=async(leader)=>{
+      await page.locator(".party-listing").filter({hasText:leader}).waitFor();
+      assert.equal(await page.locator(".party-listing").count(),1);
+      assert.equal(await page.locator(".pd-tabs,.pd-maps").count(),0);
+    };
+    assert.equal(await page.locator(".pd-tabs button").count(),4);
+    await filter("normal",4);
+    await filter("festival",3);
+    await page.locator(".party-listing canvas").nth(3).waitFor();
+    await shot("tabs-festival");
+    await filter("raid",2);
+    assert.equal(await page.locator(".pd-maps [data-directory-map]").count(),3);
+    await page.locator(".party-listing canvas").nth(4).waitFor();
+    for(const row of await page.locator(".party-listing").all())assert.equal(await row.locator(".rx-slot").count(),5);
+    for(const width of [320,390,1280]){
+      await page.setViewportSize({width,height:width===1280?900:844});
+      await page.waitForFunction(()=>[...document.querySelectorAll(".pd-tabs,.sg-layout,.sg-card,.sg-copy")].every(el=>el.scrollWidth<=el.clientWidth+1));
+      await shot("tabs-raid-"+width);
+    }
+    await page.setViewportSize({width:390,height:844});
+    await filter("all",9);
+    assert.equal(await page.locator(".party-listing.pd-raid").count(),2);
     await page.locator('[data-directory-map="labyrinth"]').click();
     await page.locator(".party-listing canvas").nth(4).waitFor();
     assert.equal(await page.locator(".party-listing").count(),3);
@@ -193,6 +229,65 @@ async function checkRecruitment(page){
     await shot("directory-stage");
     await click("close");
     await page.locator("#stg-close").click();
+    await page.locator('[data-town-service="festival"]').click();
+    await page.locator('#stg-list .stg-card:visible').last().click();
+    await page.screenshot({path:fileURLToPath(new URL("tabs-festival-entry.png",results)),animations:"disabled"});
+    await page.locator("#stg-party").click();
+    await scoped("小雨");
+    await shot("tabs-xmas");
+    await click("close");
+    await page.locator("#stg-festival").click();
+    await page.locator("#festival-party").click();
+    await scoped("小雨");
+    await click("close");
+    await page.locator("#festival-close").click();
+    await page.locator('[data-town-service="new-year"]').click();
+    await page.locator("#festival-party").waitFor();
+    await page.screenshot({path:fileURLToPath(new URL("tabs-year-entry.png",results)),animations:"disabled"});
+    await page.locator("#festival-party").click();
+    await scoped("初日");
+    await click("close");
+    await page.locator("#festival-close").click();
+    await page.locator('[data-town-service="event"]').click();
+    await page.locator('#sd-list [data-stage="abbey_03"]').click();
+    await page.locator("#sd-party").click();
+    await scoped("夏日");
+    await click("close");
+    await page.locator('#sd-list [data-stage="abyss_03"]').click();
+    await page.locator('#sd-detail [data-raid-raid="3"]').click();
+    await page.locator('#sd-detail [data-raid-pace="2"]').click();
+    await page.locator('#sd-detail [data-bank="1"]').click();
+    await page.screenshot({path:fileURLToPath(new URL("tabs-raid-entry.png",results)),animations:"disabled"});
+    await page.locator("#sd-party").click();
+    await scoped("伊芙");
+    await page.locator(".sg-avatars canvas").nth(3).waitFor();
+    await shot("tabs-abyss");
+    await click("create");
+    assert.equal(await page.locator("#pd-map").isDisabled(),true);
+    for(const [field,value] of Object.entries({map:"abyss_03",difficulty:"3",pace:"2",bank:"1"})){
+      assert.equal(await page.locator("#pd-"+field).inputValue(),value);
+    }
+    await page.locator("#party-open").check();
+    await shot("tabs-raid-create");
+    await click("confirm");
+    await page.locator(".pd-crew.pd-raid .rx-slot").nth(4).waitFor();
+    await page.locator("[data-party-view]").waitFor();
+    const code=await page.locator("#party-current-code").inputValue();
+    assert.deepEqual(battle.rooms.get(code).trip,raidTrip("abyss_03",{pace:2,raid:3,bank:1}));
+    await shot("tabs-raid-owner");
+    await click("leave");
+    await click("close");
+    await page.locator('[data-town-service="event"]').click();
+    await page.locator('#sd-list [data-stage="abyss_03"]').click();
+    await page.locator("#sd-party").click();
+    await scoped("伊芙");
+    await click("join-listing");
+    await page.locator(".party-members canvas").nth(4).waitFor();
+    assert.equal(await page.locator(".pd-crew .rx-slot").count(),5);
+    await shot("tabs-raid-crew");
+    await click("leave");
+    await click("close");
+    report.festivalAndRaidDirectories=true;
     report.realListingsAndMapTabs=true;
   }finally{for(const client of sessions)client.close();}
 }

@@ -1870,4 +1870,12 @@ export default {
   "顯示在組隊列表，其他玩家可直接加入。": "Listed publicly. Anyone can join.",
   "顯示在組隊列表，由你審核入隊申請。": "Listed publicly. You approve each request.",
   "（我）": " (me)",
+  "一般遠征": "Expeditions",
+  "全部": "All",
+  "固定五人難度 · 1 倍速": "Fixed 5-player difficulty · 1×",
+  "固定難度": "Fixed",
+  "樓層": "Floors",
+  "節慶活動": "Festivals",
+  "{0} 層樓": "{0} floors",
+  "全部地圖": "All maps",
 };

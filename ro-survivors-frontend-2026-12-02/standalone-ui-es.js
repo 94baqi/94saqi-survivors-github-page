@@ -2095,4 +2095,12 @@ export default {
   "顯示在組隊列表，其他玩家可直接加入。": "En la lista pública. Cualquiera puede entrar.",
   "顯示在組隊列表，由你審核入隊申請。": "En la lista pública. Tú apruebas cada solicitud.",
   "（我）": " (yo)",
+  "一般遠征": "Expediciones",
+  "全部": "Todo",
+  "固定五人難度 · 1 倍速": "Dificultad fija de 5 jugadores · 1×",
+  "固定難度": "Fija",
+  "樓層": "Pisos",
+  "節慶活動": "Festivales",
+  "{0} 層樓": "{0} pisos",
+  "全部地圖": "Todos los mapas",
 };

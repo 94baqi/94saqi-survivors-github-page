@@ -2,7 +2,7 @@ import { battleMessage, enterBattle, leaveBattle } from "./standalone-battle-ent
 import { uiText } from "./standalone-ui-text.js";
 import {DUEL_CAPABILITY} from "./standalone-duel-protocol.js";
 import {PVP_RULES_VERSION,PVP_CAPABILITY,PVP_TRIP,currentPvpRoom} from "./standalone-pvp-protocol.js";
-import {PARTY_WORLD_BOSS_STAGE, PARTY_VERSION, PARTY_LIMIT, PARTY_DEFAULT_TRIP, partyText, validRoomCode, validatePartyProfile, validatePartyTrip} from "./standalone-party-protocol.js";
+import {PARTY_WORLD_BOSS_STAGE, PARTY_VERSION, PARTY_LIMIT, partyTripLimit, PARTY_DEFAULT_TRIP, partyText, validRoomCode, validatePartyProfile, validatePartyTrip} from "./standalone-party-protocol.js";
 
 const messages = {
   application_denied:"隊長已拒絕這次入隊申請。",
@@ -64,7 +64,7 @@ export async function listOpenParties(serverUrl,{stage=null,onSupport,fetchImpl=
   const entries=[];
   for(const item of data.rooms){
     const trip=validatePartyTrip(item?.trip),leader=partyText(item?.leader,16);
-    if(!trip||!leader||!validListingId(item.id)||!Number.isInteger(item.size)||item.size<1||item.size>=PARTY_LIMIT)continue;
+    if(!trip||!leader||!validListingId(item.id)||!Number.isInteger(item.size)||item.size<1||item.size>=partyTripLimit(trip))continue;
     if(stage&&trip.stage!==stage)continue;
     const looks=Array.isArray(item.looks)?item.looks.slice(0,item.size).map(look=>validatePartyProfile({name:"隊員",look})?.look):[];
     entries.push({id:item.id,leader,trip,size:item.size,looks,review:item.review===true});
