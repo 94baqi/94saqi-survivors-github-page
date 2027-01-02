@@ -284,6 +284,54 @@ async function verifyWarningBackup(base) {
   await destination.context().close();
 }
 
+async function verifyPresets(base) {
+  row = null;
+  const key = "ro-survivors.presets.v1", hero = oldCharacter.id, slot = accountKey(base, key);
+  const lease = randomUUID();
+  const protection = {history:[], rpc(name, args) {
+    if (name === "ro_cloud_claim") return {lease_id:lease,head:row && {revision:row.revision,updated_at:row.updated_at}};
+    if (name === "ro_cloud_release") return true;
+    assert.equal(name,"ro_cloud_commit");
+    if (args.p_revision !== (row?.revision ?? null)) return null;
+    row = {revision:randomUUID(),updated_at:new Date().toISOString(),save:args.p_save};
+    return {revision:row.revision,updated_at:row.updated_at};
+  }};
+  const preset = (slot, at) => ({slot, at, name:"組合" + at, data:{v:1,j:oldCharacter.job,s:[1,1,1,1,1,1],t:{},e:{},d:0,p:""}});
+  const names = data => data?.[key]?.[hero]?.map(entry => entry.slot + entry.name);
+  const uploaded = async expected => {
+    for (let i = 0; i < 150 && String(names(row?.save.data)) !== String(expected); i++) await new Promise(done => setTimeout(done, 200));
+    assert.deepEqual(names(row.save.data), expected);
+  };
+  const shown = page => page.evaluate(async hero => {
+    const {createStandalonePresets} = await import("./standalone-presets.js");
+    const {progressStorage} = await import("./save-storage.js");
+    const {saveKey} = await import("./save-slots.js");
+    return createStandalonePresets(progressStorage, saveKey).list(hero).map(entry => entry.slot + entry.name);
+  }, hero);
+  // Both devices still keep their presets outside the save, as older versions did.
+  const device = async entries => {
+    const page = await startDevice(base,{width:390,height:740},oldCharacter,true,protection);
+    await page.evaluate(([slot,value]) => localStorage.setItem(slot,value),[slot,JSON.stringify({[hero]:entries})]);
+    await passwordLogin(page,resetPassword);
+    return page;
+  };
+  const first = await device([preset(0,1),preset(1,2)]);
+  await uploaded(["0組合1","1組合2"]);
+  assert.equal(await first.evaluate(slot => localStorage.getItem(slot),slot),null);
+  await first.context().close();
+  const second = await device([preset(0,3)]);
+  const all = ["0組合1","1組合2","2組合3"];
+  await uploaded(all);
+  assert.deepEqual(await shown(second),all,"the cloud save wins its slots, the local preset keeps a free one");
+  // A cloud version from before this key existed must not clear them.
+  const {[key]:_, ...data} = row.save.data;
+  row = {...row,revision:randomUUID(),save:{...row.save,uploadId:undefined,data}};
+  await second.reload({waitUntil:"domcontentloaded"});
+  await uploaded(all);
+  assert.deepEqual(await shown(second),all);
+  await second.context().close();
+}
+
 async function verifyRejectedFirstUpload(base) {
   row = null;
   const lease = randomUUID();
@@ -2575,6 +2623,8 @@ try {
   await verifyWarningBackup(base);
   console.log("Checking remembered email, sign-out, signed-in Play and South Gate entry");
   await verifyLoginOptions(base);
+  console.log("Checking preset sync and merging two devices that kept presets locally");
+  await verifyPresets(base);
   console.log("Checking existing-account registration guidance and recovery");
   await verifyExistingAccount(base);
   console.log("Checking address corrections, DNS errors, extra verification and mail limits");

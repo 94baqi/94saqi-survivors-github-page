@@ -143,6 +143,7 @@ try {
   await open("preset-alice");
   assert.equal(await page.locator("#ps-list [data-save]").count(), 5);
   assert.match(await page.locator("#ps-note").innerText(), /5 組預設組合/);
+  assert.match(await page.locator("#ps-note").innerText(), /登入後會存到雲端/);
   assert.match(await page.locator("#ps-note").innerText(), /專精.*技能封印/);
 
   await context.setOffline(true);
@@ -288,25 +289,44 @@ try {
   report.oldKatarSavesAndPresets = true;
 
   await open("preset-bob");
-  // A full browser storage disk must show failure, never a false success.
+  // Presets share the progress database. A full disk shows its warning, and
+  // the next successful write saves everything that was still pending.
+  const diskWarning = page.getByRole("alert").filter({ hasText: "本機存檔寫入失敗" });
   await page.evaluate(() => {
-    window.__originalStorageSet = Storage.prototype.setItem;
-    Storage.prototype.setItem = function(key, value) {
-      if (key.endsWith("presets.v1")) throw new DOMException("Storage full", "QuotaExceededError");
-      return window.__originalStorageSet.call(this, key, value);
-    };
+    window.__originalPut = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = () => { throw new DOMException("Storage full", "QuotaExceededError"); };
   });
   await page.locator("#ps-list [data-save='1']").click();
-  await page.locator("#ps-note .error").waitFor();
-  assert.equal(await page.locator("#ps-list [data-load='1']").count(), 0);
-  assert.equal((await page.evaluate(() => window.__presetTest.list("preset-bob"))).length, 1);
-  await page.evaluate(() => { Storage.prototype.setItem = window.__originalStorageSet; });
+  await diskWarning.waitFor();
+  await page.evaluate(() => { IDBObjectStore.prototype.put = window.__originalPut; });
+  await page.locator("#ps-list [data-save='2']").click();
+  await diskWarning.waitFor({ state: "detached" });
+  assert.equal((await page.evaluate(() => window.__presetTest.list("preset-bob"))).length, 3);
   await close();
+  const stored = () => page.evaluate(async () => {
+    const { progressStorage } = await import("./save-storage.js");
+    await progressStorage.flush();
+    return progressStorage.getItem("ro-survivors.presets.v1");
+  });
+  const browserCopy = () => page.evaluate(() => localStorage.getItem("ro-survivors.presets.v1"));
+  // Presets saved before they joined the progress database move over once.
+  const old = await stored();
   await page.evaluate(() => window.__presetTest.reset());
-  assert.equal(await page.evaluate(() => localStorage.getItem("ro-survivors.presets.v1")), null);
+  assert.equal(await stored(), "{}");
+  await page.evaluate(old => localStorage.setItem("ro-survivors.presets.v1", old), old);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await ready();
+  assert.equal((await page.evaluate(() => window.__presetTest.list("preset-bob"))).length, 3);
+  assert.equal(await stored(), old);
+  assert.equal(await browserCopy(), null);
+  report.oldBrowserCopyMoved = true;
+  await page.evaluate(() => window.__presetTest.reset());
+  assert.equal(await stored(), "{}");
+  await page.evaluate(() => localStorage.setItem("ro-survivors.presets.v1", "{broken"));
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await ready();
   await page.evaluate(() => {
     window.__presetTest.make("preset-online", 0);
-    localStorage.setItem("ro-survivors.presets.v1", "{broken");
     window.__presetTest.open("preset-online");
   });
   await page.locator("#ps-note").getByText(/無法讀取此瀏覽器/).waitFor();
@@ -329,7 +349,7 @@ try {
     ["POST", "presets/rename", {char: "hero one", slot: 1, name: "Boss"}],
     ["POST", "presets/forget", {char: "hero one"}],
   ]);
-  assert.equal(await page.evaluate(() => localStorage.getItem("ro-survivors.presets.v1")), "{broken");
+  assert.equal(await browserCopy(), "{broken");
   report.serverModeUnchanged = true;
   assert.deepEqual(report.errors, []);
   console.log("Standalone preset browser checks passed:", JSON.stringify(report));

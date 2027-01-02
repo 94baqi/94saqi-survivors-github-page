@@ -4,11 +4,12 @@ import {bindLegacySlot, slotPrefix} from "./save-slots.js";
 // Only portable progress moves. Auth, sync markers, preferences and session
 // data belong to other subsystems, even if they share an account prefix.
 export const mailKey = "ro-survivors.mail.v1";
+export const presetsKey = "ro-survivors.presets.v1";
 export const validLetterId = id => typeof id === "string" && /^[a-z0-9][a-z0-9-]{0,79}$/.test(id) && id !== "constructor" && id !== "prototype";
 export const validMailState = state => state !== null && typeof state === "object" && !Array.isArray(state)
   && Object.entries(state).every(([id, status]) => validLetterId(id) && (status === "read" || status === "deleted"));
 export const isProgressKey = key => key === mailKey ||
-  /^ro-survivors\.(?:(?:characters|account|warehouse|reserve|pets|achievements|cosmetics)\.v1|(?:run|stages-seen)\.v1\.[\w-]{1,40})$/.test(key);
+  /^ro-survivors\.(?:(?:characters|account|warehouse|reserve|pets|achievements|cosmetics|presets)\.v1|(?:run|stages-seen)\.v1\.[\w-]{1,40})$/.test(key);
 
 function prefixOf(key) {
   const prefix = key.slice(0, key.lastIndexOf(":") + 1);
@@ -99,7 +100,9 @@ function reserveWrites(records, key, value, changes) {
 async function loadProgress(db, storage) {
   const old = new Map();
   for (const key of Object.keys(storage)) {
-    if (prefixOf(key) === null) continue;
+    // Presets joined the portable progress later. standalone-presets.js moves
+    // them once the account's cloud save is settled, so a restore can't drop them.
+    if (prefixOf(key) === null || key.endsWith(presetsKey)) continue;
     const value = storage.getItem(key);
     if (value !== null) old.set(key, value);
   }
@@ -444,6 +447,8 @@ async function initialize() {
 export async function eraseProgress(prefix, storage = progressStorage) {
   const keys = typeof storage.keys === "function" ? [...storage.keys()] : Object.keys(storage);
   for (const key of keys) if (prefixOf(key) === prefix) storage.removeItem(key);
+  // Presets that have not moved into the progress store yet.
+  if (storage === progressStorage) localStorage.removeItem(prefix + presetsKey);
   await storage.flush?.();
 }
 
