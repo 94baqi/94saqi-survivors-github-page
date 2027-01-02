@@ -26,6 +26,8 @@ declare
   doc jsonb;
   payload jsonb;
   saved jsonb;
+  sold_count int;
+  sockets jsonb;
 begin
   insert into auth.users(id) values(actor);
   perform set_config('request.jwt.claims',jsonb_build_object('sub',actor,'session_id',gen_random_uuid())::text,true);
@@ -44,14 +46,14 @@ begin
   if padding>0 then base:=jsonb_set(base,'{data,ro-survivors.run.v1.hero,padding}',to_jsonb(
     (select string_agg(md5(i::text),'') from generate_series(1,padding/32)i))); end if;
   doc:=jsonb_set(base,bag,gear);
-  if scenario<>'archive' then doc:=doc#-'{data,ro-survivors.run.v1.hero,padding}'; end if;
+  if scenario not in ('archive','sale_archive') then doc:=doc#-'{data,ro-survivors.run.v1.hero,padding}'; end if;
   if wh>0 then doc:=jsonb_set(doc,vault,jsonb_build_object('digest',repeat('a',64),'count',wh,'items',v)); end if;
   if pending>0 then doc:=jsonb_set(doc,reserve,jsonb_build_object('digest',repeat('b',64),'count',pending,'items',r)); end if;
   rev:=(public.ro_cloud_commit(token,null,doc)->>'revision')::uuid;
   assert rev is not null;
   select save into strict saved from public.ro_cloud_saves where owner_id=actor;
   -- Exclude the periodic archive unless explicitly testing its rotation.
-  if scenario not in ('rotate','archive') then
+  if scenario not in ('rotate','archive','sale_archive') then
     insert into public.ro_cloud_history(owner_id,revision,updated_at,save)
       select owner_id,revision,updated_at,save from public.ro_cloud_saves where owner_id=actor;
   end if;
@@ -60,6 +62,19 @@ begin
   elsif scenario='run' then
     payload:=jsonb_build_object('format','ro-survivors-run-v1','body',
       (base#-'{data,ro-survivors.account.v1}')||jsonb_build_object('uploadId',gen_random_uuid()));
+  elsif scenario in ('sale','batch','clear','sale_archive','bad_sale') then
+    -- Legacy merchant sells the first N warehouse pieces. Each piece has
+    -- two slots, one affix, quality 2 and is worth 20*4 + 15 + 20 = 115.
+    sold_count:=case scenario when 'batch' then 1201 when 'clear' then wh else 1 end;
+    select jsonb_object_agg(card,qty) into sockets from (
+      select v->i->'cards'->>0 card,count(*) qty
+        from generate_series(0,sold_count-1)i group by 1
+    ) totals;
+    payload:=jsonb_set(base,bag,gear||coalesce((select jsonb_agg(v->i order by i)
+      from generate_series(sold_count,wh-1)i),'[]')||coalesce(r,'[]'));
+    payload:=jsonb_set(payload,'{data,ro-survivors.account.v1,kafra}',
+      to_jsonb(500+115*sold_count+case when scenario='bad_sale' then 1 else 0 end));
+    payload:=jsonb_set(payload,'{data,ro-survivors.account.v1,cards}',sockets);
   else
     payload:=jsonb_set(base,bag,gear||coalesce(v,'[]'::jsonb)||coalesce(r,'[]'::jsonb));
     if scenario='unsafe' then payload:=jsonb_set(payload,bag||array['1000','refine'],'3'); end if;

@@ -556,6 +556,74 @@ begin
 end;
 $$;
 
+-- The pre-warehouse merchant emits balances and the surviving items, no
+-- separate receipt. Reconcile against the *locked previous* items. A positive
+-- currency delta alone never authorizes a deletion. This is a consistency
+-- check, not evidence of a player click. Keep the normal asset audit too.
+create or replace function ro_guard.legacy_sale_matches(prior jsonb, proposed jsonb, sold jsonb, worn jsonb)
+returns boolean language plpgsql immutable strict set search_path='' as $$
+declare
+  -- Each gear entry is [base price, ore refund per level above +7].
+  -- Starters have no sale price. Cross-checked against the bundled catalogs.
+  gear_prices constant jsonb := '{"1104":[20,175],"1105":[20,175],"1107":[20,175],"1108":[20,175],"1110":[20,175],"1117":[20,175],"1118":[20,175],"1124":[120,175],"1125":[20,175],"1126":[20,175],"1127":[20,175],"1128":[20,175],"1131":[120,175],"1133":[60,175],"1135":[20,175],"1138":[120,175],"1152":[20,175],"1158":[20,175],"1163":[20,175],"1166":[20,175],"1189":[20,175],"1202":[20,175],"1207":[20,175],"1208":[20,175],"1209":[20,175],"1210":[20,175],"1213":[20,175],"1214":[20,175],"1216":[20,175],"1217":[20,175],"1218":[20,175],"1219":[20,175],"1220":[20,175],"1221":[20,175],"1222":[120,175],"1228":[20,175],"1234":[20,175],"1250":[40,175],"1252":[40,175],"1253":[40,175],"1254":[40,175],"1256":[40,175],"1258":[20,175],"1261":[120,175],"1262":[120,175],"1265":[120,175],"1277":[20,175],"1302":[20,175],"1304":[60,175],"1309":[20,175],"1351":[20,175],"1352":[20,175],"1355":[20,175],"1370":[120,175],"1377":[20,175],"1402":[20,175],"1405":[20,175],"1407":[20,175],"1408":[20,175],"1409":[20,175],"1413":[60,175],"1416":[20,175],"1452":[20,175],"1460":[20,175],"1461":[20,175],"1466":[60,175],"1477":[20,175],"1479":[20,175],"1502":[20,175],"1504":[40,175],"1505":[20,175],"1506":[20,175],"1508":[20,175],"1511":[20,175],"1513":[20,175],"1517":[20,175],"1518":[20,175],"1519":[40,175],"1524":[20,175],"1525":[20,175],"1528":[120,175],"1530":[60,175],"1550":[40,175],"1553":[40,175],"1555":[40,175],"1557":[120,175],"1558":[120,175],"1602":[20,175],"1604":[20,175],"1607":[20,175],"1610":[20,175],"1612":[20,175],"1613":[60,175],"1648":[20,175],"1663":[20,175],"1702":[20,175],"1704":[20,175],"1707":[20,175],"1708":[20,175],"1710":[20,175],"1711":[20,175],"1718":[20,175],"1722":[120,175],"1724":[20,175],"1734":[120,175],"1803":[40,175],"1805":[40,175],"1806":[20,175],"1809":[40,175],"1812":[120,175],"1813":[120,175],"1901":[40,175],"1905":[40,175],"1909":[40,175],"1913":[120,175],"1950":[40,175],"1954":[40,175],"1958":[40,175],"1964":[120,175],"2102":[20,125],"2103":[20,125],"2104":[20,125],"2107":[60,125],"2108":[60,125],"2110":[20,125],"2114":[20,125],"2115":[60,125],"2116":[20,125],"2124":[20,125],"2201":[20,175],"2205":[20,175],"2207":[20,125],"2209":[20,125],"2211":[20,125],"2212":[20,175],"2213":[20,125],"2214":[20,125],"2220":[20,125],"2221":[20,125],"2226":[20,125],"2227":[20,125],"2234":[40,125],"2235":[20,125],"2244":[20,125],"2245":[20,125],"2246":[20,125],"2247":[20,125],"2248":[20,125],"2250":[20,125],"2251":[20,125],"2252":[20,125],"2253":[20,125],"2254":[60,125],"2255":[60,125],"2256":[60,125],"2257":[20,125],"2260":[20,175],"2262":[20,175],"2263":[20,175],"2264":[20,125],"2265":[20,175],"2268":[20,175],"2272":[20,125],"2274":[20,125],"2275":[20,125],"2276":[20,175],"2277":[20,125],"2280":[20,125],"2282":[60,125],"2285":[20,125],"2286":[20,175],"2287":[20,125],"2288":[20,175],"2289":[20,125],"2291":[20,175],"2292":[20,175],"2296":[20,175],"2297":[20,175],"2298":[20,125],"2299":[20,125],"2302":[20,125],"2303":[20,125],"2304":[20,125],"2305":[20,125],"2306":[20,125],"2307":[20,125],"2308":[20,125],"2311":[120,125],"2314":[20,125],"2316":[20,125],"2320":[20,125],"2321":[20,125],"2322":[20,125],"2323":[20,125],"2324":[20,125],"2328":[20,125],"2329":[20,125],"2330":[20,125],"2333":[20,125],"2335":[20,125],"2336":[20,125],"2337":[20,125],"2353":[150,125],"2355":[20,125],"2357":[60,125],"2359":[20,125],"2367":[120,125],"2399":[20,125],"2402":[20,125],"2403":[20,125],"2404":[20,125],"2405":[20,125],"2406":[20,125],"2410":[60,125],"2411":[20,125],"2418":[120,125],"2419":[120,125],"2420":[20,125],"2424":[20,125],"2502":[20,125],"2503":[20,125],"2504":[20,125],"2505":[20,125],"2506":[20,125],"2507":[120,125],"2509":[20,125],"2511":[20,125],"2515":[120,125],"2526":[20,125],"2527":[20,125],"2553":[20,125],"2603":[20,175],"2604":[20,175],"2605":[20,175],"2607":[20,175],"2608":[20,175],"2609":[20,175],"2610":[20,175],"2614":[60,175],"2615":[20,175],"2616":[20,175],"2617":[20,175],"2619":[20,175],"2620":[20,175],"2623":[30,175],"2625":[20,175],"2626":[20,175],"2627":[20,175],"2629":[60,175],"2630":[60,175],"2666":[20,175],"2678":[120,175],"2679":[120,175],"2700":[20,175],"2708":[20,175],"2715":[20,175],"2986":[20,175],"5008":[20,125],"5010":[20,125],"5012":[20,125],"5013":[120,125],"5017":[20,125],"5019":[20,125],"5035":[20,125],"5038":[120,125],"5046":[20,125],"5087":[20,175],"5088":[20,175],"5089":[20,175],"5090":[20,175],"5113":[20,175],"5167":[20,125],"13001":[120,175],"13006":[20,175],"13007":[20,175],"13011":[20,175],"13030":[20,175],"13046":[20,175],"13104":[20,175],"13150":[20,175],"13151":[20,175],"13152":[20,175],"13156":[120,175],"13160":[120,175],"13301":[40,175],"13303":[120,175],"13420":[20,175],"13435":[60,175],"18677":[20,175],"18713":[20,125],"18725":[20,125],"18753":[20,125],"18893":[20,125],"20813":[40,125],"22847":[60,175],"28560":[20,175]}';
+  card_prices constant jsonb := '{"4001":150,"4002":150,"4003":150,"4004":150,"4006":150,"4007":150,"4008":150,"4009":150,"4010":203,"4012":150,"4014":150,"4015":150,"4016":150,"4017":150,"4019":150,"4020":150,"4021":150,"4022":203,"4023":150,"4024":150,"4025":203,"4026":150,"4027":150,"4028":150,"4029":203,"4030":150,"4033":203,"4034":203,"4035":150,"4037":203,"4038":203,"4040":150,"4041":273,"4044":203,"4047":3400,"4048":203,"4049":203,"4052":203,"4054":4590,"4055":150,"4060":273,"4061":203,"4064":369,"4066":203,"4069":150,"4073":150,"4074":203,"4075":273,"4077":203,"4079":273,"4080":273,"4084":203,"4085":273,"4086":203,"4089":150,"4090":203,"4091":273,"4093":203,"4094":203,"4095":203,"4098":203,"4099":369,"4100":203,"4102":150,"4103":203,"4104":369,"4109":8365,"4110":273,"4111":4590,"4112":369,"4113":369,"4114":273,"4115":273,"4117":273,"4118":273,"4120":273,"4121":22143,"4122":369,"4123":12150,"4125":4590,"4126":8365,"4127":369,"4128":9000,"4129":273,"4131":12150,"4133":369,"4136":273,"4137":9000,"4138":8365,"4140":6197,"4142":22143,"4143":16403,"4144":16403,"4145":22143,"4146":22143,"4147":9000,"4148":22143,"4155":6197,"4156":273,"4157":273,"4159":203,"4160":369,"4166":8365,"4168":16403,"4169":22143,"4172":203,"4174":4590,"4175":369,"4178":203,"4179":3400,"4183":4590,"4185":369,"4187":369,"4190":273,"4194":369,"4195":203,"4196":369,"4197":9000,"4199":203,"4204":8365,"4206":369,"4208":8365,"4210":4590,"4211":3400,"4212":203,"4215":369,"4216":369,"4217":4590,"4220":369,"4221":4590,"4222":369,"4224":273,"4225":203,"4227":4590,"4229":8365,"4230":8365,"4231":369,"4235":369,"4239":203,"4243":8365,"4244":369,"4246":8365,"4251":369,"4253":369,"4255":273,"4256":273,"4259":4590,"4263":22143,"4266":3400,"4268":369,"4275":369,"4277":22143,"4282":8365,"4283":203,"4286":369,"4287":203,"4290":4590,"4291":16403,"4292":273,"4293":369,"4296":150,"4297":369,"4299":369,"4301":273,"4303":8365,"4305":22143,"4306":3400,"4311":369,"4313":369,"4314":3400,"4315":369,"4318":22143,"4319":8365,"4322":6197,"4323":369,"4324":22143,"4328":4590,"4329":369,"4330":9000,"4331":369,"4372":12150,"4375":273,"4378":8365,"4379":369,"4380":369,"4381":369,"4382":369,"4383":369,"4384":8365,"4385":369,"4386":22143,"4415":8365,"4416":369,"4417":8365,"4418":8365,"4419":22143,"4431":22143,"4435":369,"4436":369,"4437":369,"4438":369,"4439":369,"4440":8365,"4441":8365,"4524":4590,"4525":12150,"4625":22143,"4626":8365,"94147":9000,"94148":9000,"95061":273,"95062":273,"95063":273,"95064":273,"95065":273,"95092":273,"95093":273,"95101":8365,"95102":8365,"95103":8365,"300297":16403}';
+  factors constant integer[] := '{1,2,4,8,16,24}';
+  old_cards jsonb := coalesce(prior->'cards','{}');
+  new_cards jsonb := coalesce(proposed->'cards','{}');
+  expected bigint := 0;
+  gain bigint;
+  item jsonb;
+  price jsonb;
+  card record;
+  refine int;
+  bonus double precision;
+  gross double precision;
+  refund int;
+begin
+  if jsonb_typeof(prior->'kafra') is distinct from 'number'
+      or jsonb_typeof(proposed->'kafra') is distinct from 'number'
+      or prior->>'kafra' !~ '^[0-9]{1,16}$' or proposed->>'kafra' !~ '^[0-9]{1,16}$'
+      or (proposed->>'kafra')::bigint>9007199254740991 then return false; end if;
+  gain:=(proposed->>'kafra')::bigint-(prior->>'kafra')::bigint;
+  if gain<=0 then return false; end if;
+  for item in select sold->generate_series(0,jsonb_array_length(sold)-1) loop
+    price:=gear_prices->(item->>'itemId');
+    if price is null or worn ? (item->>'uid') or coalesce(item->'safe','false')<>'false'
+        or jsonb_array_length(item->'cards')>4 or jsonb_array_length(item->'affixes')>8
+      then return false; end if;
+    refine:=ro_guard.amount(item->'refine',10);
+    -- Match the order of operations and positive Math.round in the old game.
+    gross:=((price->>0)::int*factors[1+ro_guard.amount(item->'quality',5)]
+      +15*coalesce(jsonb_array_length(item->'affixes'),0)+10*jsonb_array_length(item->'cards'))
+      *power(1.35::double precision,greatest(0,ro_guard.amount(item->'tier',99)-1));
+    bonus:=0;
+    for level in 5..refine loop
+      bonus:=bonus+case when level<=7 then 0.08::double precision else 0.2::double precision end;
+    end loop;
+    refund:=7*least(refine,4)+20*greatest(0,least(refine,7)-4)
+      +(price->>1)::int*greatest(0,refine-7);
+    expected:=expected+floor(gross*(1+bonus)+0.5)::bigint+refund;
+    if expected>gain then return false; end if;
+  end loop;
+  -- The merchant returns sockets and can sell loose cards in the same
+  -- operation. Reconcile every card ID separately, including duplicates.
+  for card in
+    select id,sum(delta) as qty from (
+      select key id,ro_guard.amount(value,2147483647) delta from jsonb_each(old_cards)
+      union all select key,-ro_guard.amount(value,2147483647) from jsonb_each(new_cards)
+      union all select slot,1 from generate_series(0,jsonb_array_length(sold)-1)i,
+        jsonb_array_elements_text(sold->i->'cards') slot where slot is not null
+    ) balances group by id having sum(delta)<>0
+  loop
+    if card.qty<0 or not card_prices ? card.id then return false; end if;
+    expected:=expected+card.qty*(card_prices->>card.id)::int;
+  end loop;
+  return expected=gain;
+exception when sqlstate 'PT422' or data_exception then return false;
+end;
+$$;
+revoke all on function ro_guard.legacy_sale_matches(jsonb,jsonb,jsonb,jsonb) from public,anon,authenticated;
+
 -- Only complete flat v1 updates to an already split account get here.
 -- Match by UID and exact JSON, never by item type or by array position alone.
 -- NULL means ambiguous. No writes, history rotation or quota charges here.
@@ -579,6 +647,9 @@ declare
   pending_count integer:=coalesce((previous->'data'->reserve->>'count')::int,0);
   positions jsonb;
   protected_ids jsonb;
+  cuts integer[]:='{}';
+  sold jsonb;
+  old_worn jsonb;
   worn jsonb;
   bag jsonb;
   overflow jsonb;
@@ -593,7 +664,7 @@ begin
   select coalesce(jsonb_object_agg(slot.value#>>'{}',true),'{}') into worn
     from jsonb_array_elements(heroes) c cross join lateral jsonb_each(c->'equipped') slot
     where jsonb_typeof(slot.value)='string';
-  if n<pending_count+coalesce((previous->'data'->vault->>'count')::int,0) or
+  if n<pending_count or
      (n>6000+pending_count and ro_guard.unequipped_count(incoming,heroes)>6000+pending_count)
     then return null; end if;
   foreach k in array array[vault,reserve] loop
@@ -607,7 +678,6 @@ begin
     stored:=stored||items;
     refs:=refs||jsonb_build_object(k,ref);
   end loop;
-  if n<jsonb_array_length(stored) then return null; end if;
 
   select coalesce(jsonb_object_agg(incoming->i->>'uid',i),'{}') into positions
     from generate_series(0,n-1) i;
@@ -619,11 +689,33 @@ begin
      or (select count(*) from jsonb_object_keys(protected_ids))<>jsonb_array_length(stored)
      or exists(select from generate_series(0,jsonb_array_length(stored)-1) i
        where worn ? (stored->i->>'uid') or
-         incoming->((positions->>(stored->i->>'uid'))::int) is distinct from stored->i)
+         case when positions ? (stored->i->>'uid') then
+           incoming->((positions->>(stored->i->>'uid'))::int) is distinct from stored->i
+         else i>=jsonb_array_length(warehouse) end)
      or exists(select from generate_series(0,jsonb_array_length(prior_bag)-1) i
        where protected_ids ? (prior_bag->i->>'uid') or
         incoming->((positions->>(prior_bag->i->>'uid'))::int)->'itemId' <> prior_bag->i->'itemId')
     then return null; end if;
+
+  -- Only warehouse positions may be sold. Reserve items are still required
+  -- exactly once. Use the same original indices for pricing and the delta.
+  select coalesce(array_agg(i order by i),'{}') into cuts
+    from generate_series(0,jsonb_array_length(warehouse)-1) i
+    where not positions ? (warehouse->i->>'uid');
+  if cardinality(cuts)>0 then
+    select coalesce(jsonb_object_agg(slot.value#>>'{}',true),'{}') into old_worn
+      from jsonb_array_elements(previous#>'{data,ro-survivors.characters.v1}') c
+      cross join lateral jsonb_each(c->'equipped') slot where jsonb_typeof(slot.value)='string';
+    select jsonb_agg(piece) into sold from (
+      select warehouse->idx piece from unnest(cuts) idx
+      union all select prior_bag->i from generate_series(0,jsonb_array_length(prior_bag)-1) i
+        where not positions ? (prior_bag->i->>'uid')
+    ) removed;
+    if ro_guard.legacy_sale_matches(previous#>'{data,ro-survivors.account.v1}',
+        candidate#>'{data,ro-survivors.account.v1}',sold,old_worn||worn) is not true
+      then return null; end if;
+    warehouse:=ro_guard.warehouse_without(warehouse,cuts);
+  end if;
 
   -- Keep starters, worn gear and the first 1,000 other items (protected first).
   -- Store newly overflowing pieces in order. Never sell or grow the reserve.
@@ -638,7 +730,7 @@ begin
   select coalesce(jsonb_agg(incoming->i order by i) filter(where keep),'[]'),
          coalesce(jsonb_agg(incoming->i order by i) filter(where not keep),'[]')
     into bag,overflow from ranked;
-  if overflow<>'[]'::jsonb then
+  if overflow<>'[]'::jsonb or cardinality(cuts)>0 then
     amount:=jsonb_array_length(warehouse)+jsonb_array_length(overflow);
     if amount>5000 or not refs ? vault then return null; end if;
     -- The ordinary audit sees the active bag. Validate gear moved straight
@@ -651,8 +743,13 @@ begin
     if encoded is null then return null; end if;
     token:=encode(sha256(convert_to(encoded,'UTF8')),'hex');
     ref:=jsonb_build_object('digest',token,'count',amount);
-    if warehouse='[]'::jsonb then ref:=ref||jsonb_build_object('items',overflow);
-    else ref:=ref||jsonb_build_object('base',refs->vault->>'digest','append',overflow); end if;
+    if (refs->vault->>'count')::int=0 or cardinality(cuts)>1200 then
+      ref:=ref||jsonb_build_object('items',warehouse||overflow);
+    else
+      ref:=ref||jsonb_build_object('base',refs->vault->>'digest');
+      if cardinality(cuts)>0 then ref:=ref||jsonb_build_object('remove',cuts); end if;
+      if overflow<>'[]'::jsonb then ref:=ref||jsonb_build_object('append',overflow); end if;
+    end if;
     refs:=jsonb_set(refs,array[vault],ref);
   end if;
   return jsonb_set(candidate,'{data}',
@@ -679,6 +776,8 @@ declare
   snapshot jsonb;
   legacy_bytes integer;
   flat_count integer;
+  delay_seconds integer;
+  prior_count integer;
 begin
   perform 1 from public.ro_cloud_leases where owner_id = actor
     and session_id = (auth.jwt()->>'session_id')::uuid
@@ -707,7 +806,25 @@ begin
      and next_save#>'{data,ro-survivors.reserve.v1}' is null
      and jsonb_typeof(next_save#>'{data,ro-survivors.account.v1,inventory}')='array' then
     flat_count:=jsonb_array_length(next_save#>'{data,ro-survivors.account.v1,inventory}');
-    if not ro_guard.admit_legacy_save(actor,ro_guard.legacy_delay(pg_column_size(next_save),flat_count)) then
+    delay_seconds:=ro_guard.legacy_delay(pg_column_size(next_save),flat_count);
+    -- A bulk sale can shrink a 6,000-item projection to a tiny payload.
+    -- Count the locked source too, without expanding either storage list.
+    if delay_seconds<30 then
+      if jsonb_typeof(previous.run_account)='array' then
+        snapshot:=previous.run_account->0;
+      else
+        snapshot:=previous.save->'data';
+      end if;
+      if snapshot ? 'ro-survivors.warehouse.v1' then
+        prior_count:=coalesce((snapshot#>>'{ro-survivors.warehouse.v1,count}')::int,0)
+          +coalesce((snapshot#>>'{ro-survivors.reserve.v1,count}')::int,0)
+          +coalesce(cardinality(previous.bag_slots),jsonb_array_length(coalesce(
+            snapshot#>'{ro-survivors.account.v1,inventory}',previous.run_account->'inventory')),0);
+        delay_seconds:=greatest(delay_seconds,ro_guard.legacy_delay(0,prior_count));
+      end if;
+      snapshot:=null;
+    end if;
+    if not ro_guard.admit_legacy_save(actor,delay_seconds) then
       raise sqlstate 'PT429' using message='Retry legacy save later';
     end if;
   end if;
@@ -945,7 +1062,7 @@ revoke all on function ro_guard.archive_progress(uuid),
   from public, anon, authenticated;
 -- After changing this file, run: node scripts/database-schema.mjs update
 insert into ro_guard.schema_versions(file,version)
-  values ('cloud-bag.sql',5) -- fingerprint 5044ba9cf090
+  values ('cloud-bag.sql',6) -- fingerprint 522e0397168d
   on conflict (file) do update set version=excluded.version;
 
 notify pgrst, 'reload schema';

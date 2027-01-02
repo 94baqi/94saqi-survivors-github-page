@@ -32,13 +32,13 @@ export async function legacyRead(client, owner, row, state) {
 
 async function checkpoint(revision, refs, count, data) {
   const {inventory} = data[BAG];
-  const ids = new Set(inventory.map(piece => piece.uid));
-  if (!count || ids.size !== inventory.length || count > 1200 || !Array.isArray(data[heroes])) return;
+  const order = inventory.map(piece => piece.uid);
+  if (!count || new Set(order).size !== inventory.length || count > 1200 || !Array.isArray(data[heroes])) return;
   const worn = wornGear(data[heroes]);
   if (inventory.slice(count).some(piece => worn.has(piece.uid))) return;
   const used = bagCount(inventory.slice(0,count), worn);
   if (used > BAG_LIMIT) return;
-  return {revision, refs, count, used, length:inventory.length,
+  return {revision, refs, count, used, order, length:inventory.length,
     digest:await progressDigest(inventory), equipment:JSON.stringify(data[heroes].map(c => c.equipped))};
 }
 
@@ -75,6 +75,32 @@ async function plan(base, save) {
   return {next, save:compact};
 }
 
+// A sale itself always takes the full, server-verified path. Resume deltas
+// only after acknowledgement and only when every survivor is still in its
+// original order. Cache UIDs, never a second copy of the equipment objects.
+async function afterSale(base, save, revision) {
+  const data = save?.data;
+  const inventory = data?.[BAG]?.inventory;
+  if (save?.format !== "ro-survivors-save" || save.version !== 1 ||
+      !Array.isArray(inventory) || inventory.length >= base.length ||
+      STORAGE_KEYS.some(key => Object.hasOwn(data,key))) return;
+  const refs = {...base.refs};
+  const original = refs[WAREHOUSE]?.count ?? 0;
+  let cursor = 0, count = 0, stored = 0;
+  for (const item of inventory) {
+    while (cursor < base.length && base.order[cursor] !== item.uid) cursor++;
+    if (cursor === base.length) return;
+    if (cursor < base.count) count++;
+    else if (cursor < base.count + original) stored++;
+    cursor++;
+  }
+  if (inventory.length - count - stored !== (refs[RESERVE]?.count ?? 0)) return;
+  if (stored !== original) {
+    refs[WAREHOUSE] = {count:stored, digest:await progressDigest(inventory.slice(count,count+stored))};
+  }
+  return checkpoint(revision,refs,count,data);
+}
+
 export async function legacyCommit(client, args, state) {
   const base = state.base;
   if (!base || base.revision !== args?.p_revision || args.p_manual !== false || args.p_restore !== null)
@@ -83,8 +109,10 @@ export async function legacyCommit(client, args, state) {
   const response = await client.rpc("ro_cloud_commit", prepared ? {...args,p_save:prepared.save} : args);
   const revision = response.data?.revision;
   if (!response.error && revision && state.base === base) {
-    const next = prepared?.next ?? (args.p_save?.format === "ro-survivors-run-v1" ? base : null);
-    state.base = next ? {...next, revision} : undefined;
+    let next = prepared?.next ?? (args.p_save?.format === "ro-survivors-run-v1" ? base : null);
+    // A failed local digest must never turn a committed sale into an error.
+    if (!next) next = await afterSale(base,args.p_save,revision).catch(() => undefined);
+    if (state.base === base) state.base = next ? {...next, revision} : undefined;
   }
   return response;
 }

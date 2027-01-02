@@ -1,4 +1,4 @@
-// node tests/cloud-legacy-benchmark.mjs [baseline ref] [previous ref] [--concurrent] > results.csv
+// node tests/cloud-legacy-benchmark.mjs [baseline ref] [previous ref] [--concurrent] [--sales] > results.csv
 // Uses only the disposable Unix socket created below. Run on an idle machine.
 import {createInterface} from "node:readline";
 import {execFileSync, spawn, spawnSync} from "node:child_process";
@@ -6,7 +6,8 @@ import {mkdtempSync, rmSync, readFileSync} from "node:fs";
 import assert from "node:assert/strict";
 
 const concurrent=process.argv.includes("--concurrent");
-const [baseline="origin/main",previous]=process.argv.slice(2).filter(arg=>arg!=="--concurrent");
+const sales=process.argv.includes("--sales");
+const [baseline="origin/main",previous]=process.argv.slice(2).filter(arg=>!arg.startsWith("--"));
 const versions={postgres:"baseline",compat:"paced"};
 if (previous) versions.previous="previous";
 function usage(stderr) {
@@ -26,7 +27,14 @@ function sql(database, input) {
   return r;
 }
 const fixture = readFileSync("tests/cloud-legacy-benchmark.sql","utf8");
-const cases = [
+// --sales compares main against the new writer and optionally the last
+// paced version (c60fd4bd), which preserved a rescue copy on missing gear.
+const cases = sales ? [
+  ["small",0,0],["modern",5000,4446],["run",5000,0],
+  ["sale",436,0],["sale",5000,4446],["batch",5000,4446],["clear",5000,0],
+  ["bad_sale",5000,4446],["sale_archive",5000,4446,13900000],
+  ["unsafe",5000,4446,13900000],["archive",5000,4446,13900000],
+] : [
   ["small",0,0],["modern",4999,0],["run",5000,0],
   ["unsplit",0,0,1500000],["flat",436,0],["drop",436,0],["drop",4975,0],["append",4975,0],
   ["flat",5000,0],["flat",5000,4446],["modern",5000,4446],
@@ -74,10 +82,11 @@ async function simultaneous(db,kind,wh,reserve,padding,version,round) {
     const rejected=rows.filter(([s])=>s==="PT422").length;
     const delayed=rows.filter(([s])=>s==="PT429").length;
     const normal=kind==="modern";
-    const accepted=version==="baseline" && !normal ? 0 :
-      version==="paced" && !normal ? 1 : 4;
-    assert.equal(delayed,version==="paced" && !normal ? 3 : 0);
-    assert.equal(saved,kind==="unsafe" ? 0 : accepted);
+    const limited=version==="paced" || (sales && version==="previous" && kind!=="clear");
+    const rejectedBeforeSale=sales && version==="previous" && kind!=="archive";
+    const expected=normal ? 4 : version==="baseline" || kind==="unsafe" || rejectedBeforeSale ? 0 : limited ? 1 : 4;
+    assert.equal(delayed,limited && !normal ? 3 : 0);
+    assert.equal(saved,expected);
     assert.equal(saved+delayed+rejected,4);
     // A rollback must release the gate for the next account. No setup or
     // rollback WAL is included in the measurement above.
@@ -112,6 +121,7 @@ try {
     "saved,rejected,delayed,cpu_ms,wal_bytes,max_rpc_ms" : "step,status,cpu_ms,wal_bytes,rpc_ms"));
   const series=concurrent ? cases.filter(([kind,wh,reserve,pad])=>
     (kind==="modern" && reserve) || (kind==="drop" && wh===4975) ||
+    (sales && ((kind==="sale" && wh===5000) || kind==="sale_archive" || kind==="clear")) ||
     (pad && ["unsafe","archive"].includes(kind))) : cases;
   const order=Object.keys(versions);
   for (let round=1; round<=3; round++) {
@@ -143,9 +153,14 @@ try {
       assert.equal(cpu.length,count+1); // final SET ... off also logs its own usage
       assert.equal(rows.length,count);
       const normal=["small","modern","run","append"].includes(kind);
-      const expected=normal || kind==="unsplit" || (version!=="baseline" && !["overfull","unsafe"].includes(kind))
+      const missing=sales && ["sale","batch","clear","sale_archive"].includes(kind);
+      const expected=normal || kind==="unsplit" || (version!=="baseline" && !["overfull","unsafe","bad_sale"].includes(kind)
+        && !(missing && version==="previous"))
         ? "saved" : "PT422";
-      const paced=version==="paced" && !normal && (wh>=4096 || padding>=1048576);
+      const limited=version==="paced" || (sales && version==="previous" && kind!=="clear");
+      // A completed clear leaves a small 1,000-piece head. Subsequent
+      // character progress no longer requires a large conversion.
+      const paced=limited && !normal && kind!=="clear" && (wh>=4096 || padding>=1048576);
       rows.forEach((row,i)=>{
         const [status,wal,ms]=row.split("|");
         assert.equal(status, i && paced ? "PT429" : expected,kind);

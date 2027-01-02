@@ -135,4 +135,72 @@ export async function verifyLegacySave(sql) {
   assert.equal(row().save.data[heroes][0].level,large.data[heroes][0].level);
   sql(`delete from auth.users where id='${player}'`);
   assert.equal(rescue(),"");
+
+  // Reuse the authenticated RPC and the real official frame on a fresh
+  // account. No private inventory state or sale flag comes from the mirror.
+  sql(`insert into auth.users(id) values ('${player}')`);
+  const merchant=query(`ro_cloud_claim('${randomUUID()}')`).lease_id;
+  const socketed={...piece("socketed"),cards:[4001,4001],quality:2,refine:8,tier:2,
+    affixes:[{stat:"atk",value:2}]};
+  const saleSave={...save,data:{
+    [BAG]:{inventory:[piece("worn"),piece("bag")],kafra:500,cards:{4001:1}},
+    [WAREHOUSE]:[piece("first"),socketed,{...piece("protected"),safe:true},
+      {...piece("starter"),itemId:1101},piece("last")],
+    [RESERVE]:[piece("pending")],
+    [heroes]:[{id:"hero",slot:0,level:5,jobLevel:1,equipped:{weapon:"worn"}}],
+  }};
+  const base=commit(null,await warehouseUpload(saleSave),merchant).revision;
+  const frame={};
+  const original=(await gameRequest(client,player,"save",null,frame)).data;
+  assert.equal(original.revision,base);
+  const sale=(ids,gain,cards={4001:1})=>{
+    const next=structuredClone(original.save);
+    const bag=next.data[BAG];
+    bag.inventory=bag.inventory.filter(item=>!ids.includes(item.uid));
+    bag.kafra+=gain;
+    bag.cards=cards;
+    return next;
+  };
+  const beforeSale=row();
+  const invalid=[
+    sale(["first"],0),sale(["first"],19),sale(["first"],21),
+    sale(["first","protected"],40),sale(["first","starter"],20),
+    sale(["first","pending"],40),sale(["first","worn"],40),
+    sale(["socketed"],487),sale(["socketed"],487,{4001:4}),
+    sale(["first","bag"],20),sale(["first"],20,{4001:2}),
+  ];
+  for(const bad of invalid) assert.equal(commit(base,bad,merchant).code,"PT422");
+  assert.deepEqual(row(),beforeSale);
+  // A mixed basket of two vault items, one bag item and a loose Poring
+  // card. The old merchant returns both socketed cards before paying.
+  const basket=sale(["first","socketed","bag"],20+487+20+150,{4001:2});
+  const submit=async (p_revision,p_save)=>(await gameRequest(client,player,"rpc",{name:"ro_cloud_commit",
+    args:{p_lease:merchant,p_revision,p_manual:false,p_restore:null,p_save}},frame)).data;
+  const sold=(await submit(base,basket)).revision;
+  assert.ok(sold && sold!==base);
+  assert.ok(Array.isArray(sent.data[BAG].inventory));
+  assert.equal(frame.base.revision,sold);
+  assert.deepEqual(frame.base.refs[WAREHOUSE],row().save.data[WAREHOUSE]);
+  assert.deepEqual(await submit(base,basket),{conflict:true});
+  assert.equal(commit(sold,basket,merchant).revision,sold);
+  const received=await expandWarehouse(row().save,read);
+  assert.deepEqual(received.data[BAG],{inventory:[piece("worn")],kafra:1177,cards:{4001:2}});
+  assert.deepEqual(received.data[WAREHOUSE],saleSave.data[WAREHOUSE].slice(2));
+  assert.deepEqual(received.data[RESERVE],saleSave.data[RESERVE]);
+  assert.deepEqual((await gameRequest(client,player,"save",null,{})).data.save,basket);
+  const progress=structuredClone(basket);
+  progress.data[heroes][0].jobExp=123;
+  const afterSale=(await submit(sold,progress)).revision;
+  assert.ok(afterSale && afterSale!==sold);
+  assert.deepEqual(sent.data[BAG].inventory,{base:sold,count:1});
+  assert.deepEqual(sent.data[WAREHOUSE],row().save.data[WAREHOUSE]);
+  const more=structuredClone(progress);
+  more.data[BAG].inventory=more.data[BAG].inventory.filter(item=>item.uid!=="last");
+  more.data[BAG].kafra+=20;
+  const again=(await submit(afterSale,more)).revision;
+  assert.ok(again && again!==afterSale);
+  assert.equal(frame.base.revision,again);
+  assert.deepEqual((await expandWarehouse(row().save,read)).data[WAREHOUSE],saleSave.data[WAREHOUSE].slice(2,4));
+  assert.deepEqual(await expandWarehouse(beforeSale.save,read),saleSave);
+  sql(`delete from auth.users where id='${player}'`);
 }
