@@ -5810,13 +5810,12 @@ function aJ(slot, job, gender, id) {
   return !!table?.[job]?.[gender]?.[id];
 }
 function _1(t,e){var a;return(a=Ma.manifest.characters.bodies[kP(t)])==null?void 0:a[e]}function zP(){return Ma.manifest.characters.dyes??[]}function tJ(t,e){var o;const a=((o=_1(t,e))==null?void 0:o.palettes)??1;return[...Array(a).keys(),...zP().filter(s=>s.creation).map(s=>s.row)]}function oJ(t,e,a){var o;return a<(((o=_1(t,e))==null?void 0:o.palettes)??1)||zP().some(s=>s.row===a)}function lV(t,e){var a;return(a=Ma.manifest.characters.heads[t])==null?void 0:a[String(e)]}function sJ(t){return Object.keys(Ma.manifest.characters.heads[t]??{}).map(Number).sort((e,a)=>e-a)}const fw=["단검","검","도끼"];function dV(t,e,a,o){var l,d,c,u,m;const s=af(a),n=o?(l=Lo[o])==null?void 0:l.wtype:void 0;if(!s||!n)return;const[r,i]=[s,n].sort((h,p)=>fw.indexOf(h)-fw.indexOf(p));return(m=(u=(c=(d=Ma.manifest.equipment)==null?void 0:d.dual)==null?void 0:c[t])==null?void 0:u[e])==null?void 0:m[`${r}_${i}`]}async function nJ(job, look, equip = {}, loadPart = C0) {
-  const { gender } = look;
+  const gender = look.gender === "f" ? "f" : "m";
   const { characters, equipment } = Ma.manifest;
   const baseJob = kP(job);
-  const bodyJob = characterBodyJob(job, look);
+  let bodyJob = characterBodyJob(job, look);
   const bodyPart = _1(bodyJob, gender);
   const headPart = lV(gender, look.hair);
-  if (!bodyPart || !headPart) throw new Error(`Apariencia no disponible: ${job} ${gender} pelo ${look.hair}`);
   const { weapon, offhand, shield, cart, falcon } = equip;
   // A MOD may draw the whole character instead of its body, head and gear.
   const custom = await extensions.composeLook({ look, Sheet: tV, assets: partAssets, Container: fe, Sprite: Pt, Texture: Ra });
@@ -5839,23 +5838,56 @@ function _1(t,e){var a;return(a=Ma.manifest.characters.bodies[kP(t)])==null?void
   const shieldPath = shield ? (
     equipment?.shields[bodyJob]?.[gender]?.[shield] ?? equipment?.shields[baseJob]?.[gender]?.[shield]
   ) : undefined;
-  const loadOptional = path => path ? loadPart(path,0) : Promise.resolve(undefined);
+  // A preview pack can omit valid parts. Let its caller retry the full sheets.
+  // Once the full loader has exhausted its retries, drop only the broken layers.
+  const layer = (path, row = 0) => {
+    if (!path) return undefined;
+    const pending = loadPart(path, row);
+    return loadPart === C0 ? pending.catch(() => undefined) : pending;
+  };
   const carts = Ma.manifest.carts ?? [];
-  const [body,head,weaponSheet,shieldSheet,cartSheet,falconSheet,...headgear] = await Promise.all([
-    loadPart(bodyPart.json,look.cloth),
-    loadPart(headPart.json,look.hairColor),
-    loadOptional(weaponPath),
-    loadOptional(shieldPath),
-    loadOptional(cart !== undefined ? carts[Math.min(cart,carts.length-1)] : undefined),
-    loadOptional(falcon === true ? characters.falcon : undefined),
-    ...[equip.headLow,equip.headMid,equip.headTop].map(id=>loadOptional(equipment?.headgear[id]?.[gender])),
+  let [body,head,weaponSheet,shieldSheet,cartSheet,falconSheet,...headgear] = await Promise.all([
+    layer(bodyPart?.json,look.cloth),
+    layer(headPart?.json,look.hairColor),
+    layer(weaponPath),
+    layer(shieldPath),
+    layer(cart !== undefined ? carts[Math.min(cart,carts.length-1)] : undefined),
+    layer(falcon === true ? characters.falcon : undefined),
+    ...[equip.headLow,equip.headMid,equip.headTop].map(id=>layer(equipment?.headgear[id]?.[gender])),
   ]);
+  if (!body || !head) {
+    // These are temporary sheets. Keep the real job, look and equipment untouched.
+    // Avoid fetching a failed file again, even when it was already the default.
+    const [outfit, haircut] = await Promise.all([
+      defaultCharacterPart([bodyJob, baseJob, baseJob.replace(/_peco$/, ""), "swordsman", "mage"],
+        id => _1(id, gender), body ? null : bodyPart?.json, loadPart),
+      defaultCharacterPart([1, 2], id => lV(gender, id), head ? null : headPart?.json, loadPart),
+    ]);
+    // Weapon and shield animations are specific to a body. A haircut alone keeps both.
+    if (outfit.id !== bodyJob) weaponSheet = shieldSheet = undefined;
+    bodyJob = outfit.id;
+    body = outfit.sheet;
+    head = haircut.sheet;
+  }
   // Keep the equipped stance even when the player hides the shield or rides a Peco.
   const hideShield = equip.hideShield === true || look.hideShield === true || bodyJob.endsWith("_peco");
   return {
     bodyJob,gender,body,head,weapon:weaponSheet,shield:shieldSheet,hideShield,cart:cartSheet,falcon:falconSheet,
-    weaponType:weapon?af(weapon):undefined,headgear:headgear.filter(Boolean),headLow:headgear[0],headTopId:equip.headTop,
+    weaponType:weapon?af(weapon):undefined,headgear:headgear.filter(Boolean),headLow:headgear[0],headTopId:headgear[2] ? equip.headTop : undefined,
   };
+}
+async function defaultCharacterPart(ids, partFor, failed, loadPart) {
+  const tried = new Set([failed]);
+  let failure;
+  for (const id of ids) {
+    const file = partFor(id)?.json;
+    if (!file || tried.has(file)) continue;
+    tried.add(file);
+    try { return {id, sheet:await loadPart(file, 0)}; }
+    catch (error) { failure = error; }
+  }
+  // If even the defaults are offline, keep the scene's normal retry dialog.
+  throw failure ?? new Error("No default character part available");
 }
 const cV=new Set([2,3,4,5]),uV=[[0,-16],[20,-10],[28,0],[20,10],[0,16],[-20,10],[-28,0],[-20,-10]],mV=new Set([3,4,5]);function Pd(t,e,a,o,s,n=!1){if(t.custom)return t.custom.pose(e,a,o,performance.now());o=Math.max(0,Math.floor(o));const r=e==="idle"||e==="sit",i=t.body.action(e),l=i.dirs[a%i.dirs.length],d=r?Math.min(s,l.length-1):o%l.length,[c,u,m]=l[d],h=(x,y)=>{const M=x.actions[e]??x.actions.idle;if(!M)return null;const w=M.dirs[a%M.dirs.length];if(!(w!=null&&w.length))return null;const C=r?Math.min(y?s:d,w.length-1):o%w.length,[E,A,S]=w[C];return y?{frame:E,x:u-A,y:m-S}:{frame:E,x:0,y:0}},p=[],f=(x,y,M)=>{if(!y)return;const w=h(y,M);w&&w.frame>=0&&p.push({role:x,sheet:y,...w})},v=a%8;let g=null;if(t.cart){const x=t.cart.action("walk").dirs[n?(v+4)%8:v],[y]=x[e==="walk"?o%x.length:0];if(y>=0){const[M,w]=uV[v],C=mV.has(v)!==n,E=n?-1.5:1;g={role:C?"cartFront":"cartBack",sheet:t.cart,frame:y,x:M*E,y:w*E}}}(g==null?void 0:g.role)==="cartBack"&&p.push(g),t.falcon&&falconRole$(v)==="falconBack"&&f("falconBack",t.falcon,!0);
 const b=cV.has(v),visibleShield=t.hideShield?void 0:t.shield;
