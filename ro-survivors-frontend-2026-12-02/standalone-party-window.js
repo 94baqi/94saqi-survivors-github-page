@@ -4,6 +4,12 @@ import {isRaidStage, PARTY_PK_ARENA_STAGE, partyOverTrip, partyRoomLimit} from "
 
 export const PARTY_WINDOW_STORAGE = "ro-survivors.party-window.v1";
 
+export function partyDifficultyLabel(diff) {
+  if (diff.easy) return "簡單";
+  const custom = ["count","damage","hp","speed","events"].some(k=>diff[k]>1) || diff.bossUp || diff.revenge || diff.totem || diff.caster;
+  return custom ? "自訂" : "一般";
+}
+
 function readCollapsed() {
   try { return JSON.parse(localStorage.getItem(PARTY_WINDOW_STORAGE) ?? "{}").collapsed === true; }
   catch { return false; }
@@ -137,6 +143,8 @@ export function mountPartyWindow({root, jobName = () => "", drawPortrait, labels
         : expedition ? uiText("{0} {1}/{2}・隊員準備 {3}/{4}", label, members.length, limit, ready, total)
         : uiText("{0} {1}/{2}・準備 {3}/{4}", label, members.length, limit, ready, total)
       : `${label} ${members.length}/${limit}`;
+    if (room.applicants?.length) heading.textContent = uiText("組隊・{0} 人申請",room.applicants.length);
+    else if (!collapsed && expedition?.recruiting) heading.textContent += uiText("・招募中");
     for (const mid of portraits.keys()) if (!members.some(m => m.mid === mid)) portraits.delete(mid);
     list.replaceChildren(...members.map(member => memberRow(member, room)));
     const me = members.find(member => member.mid === state.me);
@@ -168,9 +176,8 @@ export function mountPartyWindow({root, jobName = () => "", drawPortrait, labels
     const destinationLabel = state.proposedTrip ? uiText("確認中") : uiText("目的地");
     trip.textContent = partyOverTrip(room,target)?uiText("超過三人，請改選大型遠征"):room.quickQueue?uiText("快速對戰・保持原隊伍配對中"):room.mode==="pvp"?`${pvpFormat(room)} ${uiText(pvpRulesName(room))}`:state.connection !== "online" ? uiText("正在連線戰鬥服務…") : place ? `${destinationLabel}：${target.diff?.pace ?? 1}× ${place}` : "";
     if (expedition && state.connection === "online" && place) {
-      const diff = target.diff;
-      const custom = ["count","damage","hp","speed","events"].some(k=>diff[k]>1) || diff.bossUp || diff.revenge || diff.totem || diff.caster;
-      if (diff.easy || custom) trip.textContent += diff.easy ? uiText(" · 簡單") : uiText(" · 自訂");
+      const difficulty = partyDifficultyLabel(target.diff);
+      if (difficulty !== "一般") trip.textContent += ` · ${uiText(difficulty)}`;
     }
     if(room.warWaiting){
       heading.textContent=uiText("公會戰等候中");

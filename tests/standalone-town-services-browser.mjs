@@ -256,6 +256,7 @@ async function verifyMobileChat(){
   await page.locator('[data-quick-party="cancel"]').tap();
   await checkPhoneDock(page);
   await page.locator('#town-party').tap();
+  await page.locator('[data-extras] summary').tap();
   await page.locator('[data-party-action="quick-pvp"]').tap();
   await page.locator('[data-quick-format="cancel"]').tap();
   if(await page.locator('[data-party-action="close"]').isVisible())await page.locator('[data-party-action="close"]').tap();
