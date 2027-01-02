@@ -614,17 +614,16 @@ function standaloneSecondJobCharacter(a){if(!isStandaloneGame()||a.dev||!a.promo
   return advanced ? glastText(advanced.en, advanced.zh, advanced.pt) : La(FI(a),a.look.gender);
 }function cC(a){return _e(a.job).mount==="peco"&&(a.talents[DL(a.job)]??0)>0}function Cn(a){const e=a.promotion??a.job;return cC(a)?`${e}_peco`:e}function characterSpriteLook(character, look = character.look) {
   const { advancedOutfit, ...appearance } = look;
-  // Only the display/network copy is repaired. Never write a substitute look to the save.
   if (isStandaloneGame() && hasGlastAdvancement(character)) appearance.advancedOutfit = true;
-  if (re.manifest?.characters) {
-    if (appearance.gender !== "f") appearance.gender = "m";
-    const {gender, hair, hairColor, cloth} = appearance;
-    const head = Number.isInteger(hair) && nb(gender, hair);
-    if (!head) return {...appearance, hair:1, hairColor:0, cloth:0};
-    if (!Number.isInteger(hairColor) || hairColor < 0 || hairColor >= head.palettes) appearance.hairColor = 0;
-    const job = characterBodyJob(character.promotion ?? character.job, appearance);
-    if (!Number.isInteger(cloth) || cloth < 0 || !Km(job, gender, cloth)) appearance.cloth = 0;
-  }
+  if (!re.manifest?.characters) return appearance;
+  const {hair,hairColor,cloth}=appearance;
+  const gender=appearance.gender=look.gender==="f"?"f":"m";
+  const valid=n=>Number.isInteger(n)&&n>=0;
+  const head=valid(hair)&&nb(gender,hair);
+  if (!head) return {...appearance,hair:1,hairColor:0,cloth:0};
+  if (!valid(hairColor)||hairColor>=head.palettes) appearance.hairColor=0;
+  const job=characterBodyJob(character.promotion??character.job,appearance);
+  if (!valid(cloth)||!Km(job,gender,cloth)) appearance.cloth=0;
   return appearance;
 }
 function zI(a){
@@ -6921,7 +6920,7 @@ function m9(a,e){if(isStandaloneGame())syncStandaloneTowerDyes();if(!st(a))retur
   const s=Cn(t),n=Qs(t),o={costume:void 0,costumeFx:void 0,...t.look},i={...o};
   const bodyJob = characterBodyJob(s, characterSpriteLook(t));
   let r=0,l=null,c=0,u="",modTab=null;const h=ss("st-preview"),m=h.getContext("2d");m.imageSmoothingEnabled=!1;
-  // A designer can change the costume without saving the stylist's repaired preview.
+  // Keep preview defaults out of costume saves.
   const f = () => (modTab?.showsCustomLook() || (i.hair === o.hair && i.hairColor === o.hairColor && i.cloth === o.cloth))
     && JSON.stringify(costumeFields(i)) === JSON.stringify(costumeFields(o));
   const g=()=>{const E=yu(i.gender);E.includes(i.hair)||(i.hair=E[0]);const $=nb(i.gender,i.hair),C=ZE(bodyJob,i.gender);$&&i.hairColor>=$.palettes&&(i.hairColor=0),C&&!Km(bodyJob,i.gender,i.cloth)&&(i.cloth=0),ss("st-hair").textContent=`${E.indexOf(i.hair)+1} / ${E.length}`,Nf(ss("st-haircolors"),[...Array(($==null?void 0:$.palettes)??1).keys()],i.hairColor,$,!1,T=>{i.hairColor=T,u="",g()}),Nf(ss("st-clothcolors"),g9(bodyJob,i),i.cloth,C,!0,T=>{i.cloth=T,u="",g()},T=>Lv(bodyJob,i,T,o.cloth)),ss("st-ok").disabled=f()||!!y(),ss("st-reset").disabled=f(),modTab?.refresh(),p();const L=++c;Ta(s,characterSpriteLook(t,modTab?.showsCustomLook()?i:withoutCostume(i)),n).then(T=>{L===c&&(l=T.custom?{...T,showBack:!0}:T)})},y=()=>Lv(bodyJob,i,i.cloth,o.cloth),p=()=>{const E=y(),$=$h().find(C=>C.row===i.cloth);if(E&&$){ss("st-note").innerHTML=`🔒 <b>${d($.name)}</b>: ${E}. <span class="muted">${d("Puedes verlo en la vista previa, pero aún no aplicarlo.")}</span>`;return}ss("st-note").innerHTML=u||`<span class="muted">${modTab?.note()||d("Cambia el peinado, el color de pelo y el de la ropa cuando quieras, sin coste. El color de ropa se conserva al cambiar de job.")}</span>`},b=E=>{const $=yu(i.gender),C=$.indexOf(i.hair);i.hair=$[(C+E+$.length)%$.length],u="",g()},v=E1(h,E=>{m.clearRect(0,0,h.width,h.height),m.fillStyle="rgba(0,0,0,0.25)",m.beginPath(),m.ellipse(h.width/2,h.height-30,34,11,0,0,Math.PI*2),m.fill(),l&&Ui(m,l,"idle",r,Math.floor(E/(l.custom?l.body.action("idle").delay:120)),h.width/2,h.height-30,l.custom?1.5:2)}),heading=ss("stylist").querySelector(".ro-title"),oldTitle=heading.textContent,closeMods=extensions.mount("stylist",{opener,panel:ss("stylist"),draft:i,say:S,changed:()=>{u="",g()},useTab:E=>{modTab=E;Po&&g()}});title&&(heading.textContent=title);Po=()=>{Po=null,modTab=null,heading.textContent=oldTitle,closeMods(),v(),window.removeEventListener("keydown",M),ve("stylist")};const x=()=>{Po==null||Po(),e()},k=()=>{if(f()||y())return;const E=st(a);if(!E)return x();
