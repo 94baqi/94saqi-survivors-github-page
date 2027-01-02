@@ -37,6 +37,10 @@ export function battleEntryFromEnv(env) {
       return res.status === 204 ? null : res.json();
     }),
     quiz: env.BATTLE_QUIZ !== "off",
+    // Pages from before the question cannot show it. They pass, and each such
+    // hunt is logged, until BATTLE_QUIZ=strict asks them too.
+    strictQuiz: env.BATTLE_QUIZ === "strict",
+    log: line => console.log(line),
     sitekey,
     verify: secret && (async (proof, ip, origin) => {
       const res = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
@@ -50,7 +54,7 @@ export function battleEntryFromEnv(env) {
   };
 }
 
-export function createBattleEntry({secret = randomBytes(32), sitekey, verify, redeem, quiz = true, now = Date.now}) {
+export function createBattleEntry({secret = randomBytes(32), sitekey, verify, redeem, quiz = true, strictQuiz = false, log, now = Date.now}) {
   const questions = quiz ? createBattleQuiz({now, ...quiz === true ? {} : quiz}) : null;
   const seats = new Map(), devices = new Map(), accounts = new Map(), networks = new Map();
   const sign = value => createHmac("sha256", secret).update(value).digest("base64url");
@@ -102,7 +106,11 @@ export function createBattleEntry({secret = randomBytes(32), sitekey, verify, re
   // Only a seat that really joined the hunt counts towards the next question.
   function attend(seat) {
     seat.joined = true;
-    if (seat.eventId) questions?.attended(seat.pid, seat.mode, seat.eventId);
+    if (!seat.eventId) return;
+    const hunts = questions?.attended(seat.pid, seat.mode, seat.eventId);
+    // No player key, name or address: how long the row is and which site is old.
+    if (hunts && seat.unasked) log?.("[battle quiz] " + JSON.stringify({at:new Date(now()).toISOString(), event:"unasked",
+      mode:seat.mode, player:seat.account ? "account" : "guest", hunts, site:seat.unasked}));
   }
   async function enter(value, ip, origin, currentEvent) {
     const {mode, fingerprint, proof, pass} = value;
@@ -143,7 +151,8 @@ export function createBattleEntry({secret = randomBytes(32), sitekey, verify, re
     if (hunt && (!event || value.eventId != null && value.eventId !== event.id ||
         value.boss != null && value.boss !== event.boss)) return denied("battle_closed");
     const pid = event && sign(account ? "account:"+account : "guest:"+id).slice(0,32);
-    if (event && questions?.needed(pid, account, mode, event.id))
+    const due = !!event && !!questions?.needed(pid, account, mode, event.id);
+    if (due && (strictQuiz || value.quiz === true || value.answer != null))
       return questions.ask(pid, {device:id, net, fingerprint, verified}, !!answered && !answered.right && !answered.skipped);
     const token = opaque();
     const seat = {mode, token, account, device:id, net, fingerprint, until:now()+HOLD};
@@ -151,6 +160,7 @@ export function createBattleEntry({secret = randomBytes(32), sitekey, verify, re
       seat.eventId = event.id;
       seat.boss = event.boss;
       seat.pid = pid;
+      if (due) seat.unasked = origin ? new URL(origin).host : "unknown";
       seat.run = randomBytes(12).toString("hex");
     }
     seats.set(token,seat);
