@@ -154,7 +154,8 @@ export async function enterBattle(base, mode, config, eventId) {
     // Leaves room for swapped questions.
     for (let i=0; i<30; i++) {
       const pass = mode!=="guild" && config.accounts ? await (await import("./cloud-save.js")).requestEntryPass() : null;
-      const result = await request(base,{action:"enter",mode,boss:BOSS_MODES[mode]?.boss,device:code,fingerprint,pass,eventId,proof,answer});
+      // quiz: this page can show the question. The service lets older pages pass.
+      const result = await request(base,{action:"enter",quiz:true,mode,boss:BOSS_MODES[mode]?.boss,device:code,fingerprint,pass,eventId,proof,answer});
       answer = undefined;
       if (result.entry) {
         if (seatModes.includes(mode)) heldSeat(result.entry);

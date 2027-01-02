@@ -96,13 +96,15 @@ export function createBattleQuiz({now = Date.now, draw = picture} = {}) {
     if (players.size > MOST) players.delete(players.keys().next().value);
     return player;
   }
+  // Returns the hunts since the last answer or break, 0 when this one already counted.
   function attended(pid, mode, eventId) {
     const player = remember(pid);
-    if (player.last[mode] === eventId) return;
+    if (player.last[mode] === eventId) return 0;
     if (rested(player)) Object.assign(player, {hunts:0, answeredAt:null});
     player.hunts++;
     player.last[mode] = eventId;
     player.seenAt = now();
+    return player.hunts;
   }
 
   // bond: what the answer must come back with (device, network, traits).

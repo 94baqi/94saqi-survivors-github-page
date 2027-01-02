@@ -13,7 +13,7 @@ function world(options={}) {
   let time=Date.UTC(2027,0,1);
   const account=randomUUID(), guard=createBattleEntry({now:()=>time,redeem:async()=>account,quiz:{draw:cells=>cells},...options});
   const hunts={world:{id:"w1",boss:"maya"},dungeon:{id:"d1",boss:"phreeoni"}};
-  const ask=(device,mode,extra={},ip="192.0.2.1")=>guard.enter({device,mode,fingerprint:"a".repeat(64),...extra},ip,host,m=>hunts[m]);
+  const ask=(device,mode,extra={},ip="192.0.2.1")=>guard.enter({device,mode,quiz:true,fingerprint:"a".repeat(64),...extra},ip,host,m=>hunts[m]);
   let n=1;
   return {guard,ask,advance:ms=>{time+=ms;},
     // Fight until the next hunt asks a guest.
@@ -177,6 +177,33 @@ test("a network proof is spent once even when the question is also due",async()=
   const wrong=await w.ask(me,"world",{answer:miss(due)});
   assert.equal(wrong.error,"battle_quiz");
   assert.ok((await w.ask(me,"world",{answer:solve(wrong)})).entry);
+});
+
+test("a page from before the question passes and is logged once per hunt",async()=>{
+  const lines=[], w=world({log:line=>lines.push(line)}), me=w.guard.device(), old={quiz:undefined};
+  for(let i=0;i<5;i++){
+    w.next("world");
+    for(let again=0;again<2;again++)assert.ok((await w.play(me,"world",old)).entry);
+    w.advance(30*MIN);
+  }
+  const logged=lines.map(line=>JSON.parse(line.replace("[battle quiz] ","")));
+  assert.deepEqual(logged.map(l=>l.hunts),[3,4,5]);
+  assert.deepEqual({...logged[0],at:0},{at:0,event:"unasked",mode:"world",player:"guest",hunts:3,site:"localhost:8214"});
+  // After an update the same player is asked at once. Going back to an old page still passes.
+  w.next("world");
+  assert.equal((await w.ask(me,"world")).error,"battle_quiz");
+  assert.ok((await w.play(me,"world",old)).entry);
+  assert.equal(lines.length,4);
+});
+
+test("strict asks old pages too",async()=>{
+  const {strictQuiz,quiz}=battleEntryFromEnv({BATTLE_ENTRY:"on",BATTLE_QUIZ:"strict"});
+  assert.equal(quiz,true);
+  assert.equal(battleEntryFromEnv({BATTLE_ENTRY:"on",BATTLE_QUIZ:"on"}).strictQuiz,false);
+  const lines=[], w=world({strictQuiz,log:line=>lines.push(line)}), me=w.guard.device();
+  await w.untilAsked(me);
+  assert.equal((await w.ask(me,"world",{quiz:undefined})).error,"battle_quiz");
+  assert.deepEqual(lines,[]);
 });
 
 test("PK never asks and the question can be switched off",async()=>{
