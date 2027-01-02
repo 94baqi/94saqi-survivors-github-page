@@ -172,7 +172,7 @@ export const profiles = {
   "chain_combo": {"type":"single","cd":5,"damage":28.08,"reach":110,"radius":0,"count":3,"school":"melee","element":"neutral"},
   "combo_finish": {"type":"aoe","cd":9,"damage":59.8,"reach":120,"radius":110,"count":1,"school":"melee","element":"neutral"},
   "fury": {"type":"buff","cd":24,"damage":0,"reach":0,"radius":0,"count":1,"school":"ranged","element":"neutral"},
-  "asura_strike": {"type":"single","cd":22,"damage":221,"reach":170,"radius":0,"count":1,"school":"melee","cast":2,"element":"neutral"},
+  "asura_strike": {"type":"single","cd":22,"damage":884,"reach":170,"radius":0,"count":1,"school":"melee","cast":2,"element":"neutral"},
   "advanced_zen": {"type":"buff","cd":15,"damage":0,"reach":0,"radius":0,"count":1,"school":"ranged","self":true,"duration":10,"element":"neutral","effects":{"targets":3}},
   "advanced_investigate": {"type":"single","cd":8,"damage":88,"reach":185,"radius":0,"count":1,"school":"melee","element":"neutral"},
   "advanced_glacier_fist": {"type":"aoe","cd":7,"damage":73,"reach":165,"radius":108,"count":1,"school":"melee","element":"neutral","stun":1.4},

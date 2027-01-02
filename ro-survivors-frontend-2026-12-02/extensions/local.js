@@ -3,7 +3,6 @@ import { p2p } from "./p2p/index.js";
 import { costumes } from "./costumes/index.js";
 import { guide } from "./guide/index.js";
 import { pkArena } from "./pk-arena/index.js";
-import { bossEffects } from "./boss-effects/index.js";
 
 // Fullarea v1. Each value is the fraction of the cast radius hit per tick.
 const fullarea = {
@@ -11,6 +10,20 @@ const fullarea = {
   groundCoverage: {
     storm_gust: 1, lord_of_vermilion: 1, meteor_storm: 1, heavens_drive: 1,
     thunderstorm: 1, arrow_rain: 1, flaming_petals: 1, ore_discovery: 1,
+  },
+};
+
+// Registered here so its files load with the first battle, not on the title screen.
+const bossEffects = {
+  id: "boss-effects", apiVersion: 1,
+  hooks: {
+    battle(context) {
+      let left = false, stop;
+      import("./boss-effects/index.js").then(({ showBossEffects }) => {
+        if (!left) stop = showBossEffects(context);
+      }).catch(error => console.error("[boss-effects]", error));
+      return () => { left = true; stop?.(); };
+    },
   },
 };
 
