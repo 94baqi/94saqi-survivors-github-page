@@ -1,4 +1,5 @@
-import {isProgressKey, mailKey, validMailState, progressStorage} from "./save-storage.js";
+import {isProgressKey, mailKey, presetsKey, validMailState, progressStorage} from "./save-storage.js";
+import {keepPresets, moveOldPresets} from "./standalone-presets.js";
 import {STORAGE_KEYS, WAREHOUSE, WAREHOUSE_LIMIT, RESERVE} from "./kafra-storage.js";
 import {maxFileBytes} from "./save-limits.js";
 import {saveHistory} from "./save-history.js";
@@ -123,6 +124,7 @@ function readSave(text, rules) {
     if (key === charactersKey) continue;
     if (!isProgressKey(key)) throw new Error("Unknown save entry");
     if (key === mailKey && !validMailState(value)) throw new Error("Invalid mail status");
+    if (key === presetsKey && !isRecord(value)) throw new Error("Invalid presets");
     if (STORAGE_KEYS.includes(key) && (!Array.isArray(value) || (key === WAREHOUSE && value.length > WAREHOUSE_LIMIT)
         || !value.every(validGear))) throw new Error("Invalid warehouse");
     if (key === accountKey && !validAccount(value)) throw new Error("Invalid inventory");
@@ -262,7 +264,7 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
     return summary;
   }
 
-  function applySave(save, previous, record, isCurrent, offerBackup) {
+  async function applySave(save, previous, record, isCurrent, offerBackup) {
     const prefix = savePrefix();
     const check = () => isCurrent() && prefix === savePrefix() && sameProgress(readProgress(progressStorage), previous);
     if (!check()) {
@@ -274,7 +276,11 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
       backupUrl = file.url;
       offerBackup(file.link);
     }
-    return replaceProgress(progressStorage, previous, save.data, check);
+    const data = keepPresets(save.data, previous);
+    const next = await replaceProgress(progressStorage, previous, data, check);
+    // The caller compares this with the cloud. Kept presets still need an upload.
+    if (data !== save.data) next.delete(presetsKey);
+    return next;
   }
 
   function openPanel(title) {
@@ -643,6 +649,8 @@ export function installSaveTransfer({translate, dialog, describeCharacter, descr
   } catch { /* The legacy keys remain untouched when storage is unavailable. */ }
   window.addEventListener("ro-lang", updateLabels);
   actions.classList.remove("hidden");
+  // Guests have no cloud save to wait for. Accounts move theirs after a sync.
+  moveOldPresets(guestPrefix);
   void installCloudSave({
     reportSync: installSaveStatus(progressStorage, translate),
     friendGame,
