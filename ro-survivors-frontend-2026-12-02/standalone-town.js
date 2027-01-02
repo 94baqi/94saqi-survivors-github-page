@@ -321,7 +321,10 @@ export async function mountSouthGateTown({ lobby, area, three, camera, tileSize,
   if (quickEnded) party.resume.close();
   const warNotices = party ? mountWarNotices(ui.root, chatUI.system) : null;
   lobby.announce = warNotices?.announce;
-  const partyReady = party ? mountStandaloneParty({...party,onQuick:party.chooseQuickTrip?cancel=>chooseQuick(cancel):null,onChat:chatUI.partyMessage,onBattleCount:ui.battleCount,onWarNotice:warNotices.show,resume:quickEnded?null:party.resume,beforeQuickPvp:()=>quickParty?.cancel(false),interactionBlocked,actions:ui.root.querySelector(".town-actions"),onChange:state=>{if(state.challenging||state.room?.quickQueue||state.room?.mode==="pvp")quickParty?.cancel(false);partyWindow?.update(state);chatUI.syncParty(state);syncQuickEntry();refreshPartyPresence();},
+  const partyReady = party ? mountStandaloneParty({...party,
+    peers:()=>[...(network?.peers?.()??[])].filter(peer=>peer.partyInvites&&peer.id!==id),
+    invite:peerId=>partyInvites?.invite(peerId),
+    onQuick:party.chooseQuickTrip?(cancel,trip)=>chooseQuick(cancel,trip):null,onChat:chatUI.partyMessage,onBattleCount:ui.battleCount,onWarNotice:warNotices.show,resume:quickEnded?null:party.resume,beforeQuickPvp:()=>quickParty?.cancel(false),interactionBlocked,actions:ui.root.querySelector(".town-actions"),onChange:state=>{if(state.challenging||state.room?.quickQueue||state.room?.mode==="pvp")quickParty?.cancel(false);partyWindow?.update(state);chatUI.syncParty(state);syncQuickEntry();refreshPartyPresence();},
     onStart:(client,room)=>{if(quickParty?.owns(room))markQuickPartyClient(client);party.onStart(client,room);},
     onHunt:party.onHunt&&((client,hunt)=>{if(quickParty?.owns(client.room))markQuickPartyClient(client);party.onHunt(client,hunt);})}).then(controller => {
     if (disposed) controller?.destroy(); else partyUI = controller;
@@ -541,10 +544,23 @@ export async function mountSouthGateTown({ lobby, area, three, camera, tileSize,
   }
   // Quick party from the captain: pick only the map, then match here.
   const startQuick=trip=>{const blocked=quickParty?quickParty.start(trip):uiText("組隊功能目前無法使用。");if(blocked)chatUI.system(blocked);return blocked;};
-  const chooseQuick=(cancel=()=>{})=>{
+  const chooseQuick=(cancel=()=>{},trip=null)=>{
     if(!quickParty||!party.chooseQuickTrip){chatUI.system(uiText("組隊功能目前無法使用。"));return cancel();}
     if(quickParty.seeking){chatUI.system(uiText("正在快速組隊中，可在「快速組隊」視窗取消。"));return;}
+    if(trip){
+      if(startQuick(trip))cancel();
+      else if(quickParty.seeking)partyUI.quickWait(trip,()=>{
+        quickParty.cancel(true);
+        cancel();
+      });
+      return;
+    }
     party.chooseQuickTrip(trip=>{if(startQuick(trip))cancel();},cancel);
+  };
+  lobby.canBrowseParties=()=>!!partyUI&&!disposed&&!partyUI.room&&!partyUI.working&&!quickParty?.seeking;
+  lobby.openPartyDirectory=(stage,back,form,defaults)=>{
+    if(!lobby.canBrowseParties())return false;
+    return partyUI.openDirectory(stage,back,form,defaults);
   };
   // The same quick party, one click away at the top centre of the screen.
   const quickEntry=ui.root.querySelector("#town-quick");

@@ -109,6 +109,7 @@ try {
   const open = async page => { if (!await page.locator(".standalone-party").isVisible()) await page.locator("#town-party").click(); };
   await open(a);
   await a.locator('[data-party-action="create"]').click();
+  await a.locator('[data-party-action="confirm"]').click();
   await a.locator(".party-members").waitFor();
   // The code arrives a moment after the window opens.
   await a.waitForFunction(() => /^[A-Z0-9]{6}$/.test(document.querySelector("#party-current-code")?.value ?? ""));
