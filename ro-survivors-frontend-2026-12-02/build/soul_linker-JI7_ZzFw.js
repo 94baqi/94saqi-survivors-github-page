@@ -5840,20 +5840,20 @@ function _1(t,e){var a;return(a=Ma.manifest.characters.bodies[kP(t)])==null?void
   ) : undefined;
   // A preview pack can omit valid parts. Let its caller retry the full sheets.
   // Once the full loader has exhausted its retries, drop only the broken layers.
-  const layer = (path, row = 0) => {
+  const loadOptional = (path, row = 0) => {
     if (!path) return undefined;
     const pending = loadPart(path, row);
     return loadPart === C0 ? pending.catch(() => undefined) : pending;
   };
   const carts = Ma.manifest.carts ?? [];
   let [body,head,weaponSheet,shieldSheet,cartSheet,falconSheet,...headgear] = await Promise.all([
-    layer(bodyPart?.json,look.cloth),
-    layer(headPart?.json,look.hairColor),
-    layer(weaponPath),
-    layer(shieldPath),
-    layer(cart !== undefined ? carts[Math.min(cart,carts.length-1)] : undefined),
-    layer(falcon === true ? characters.falcon : undefined),
-    ...[equip.headLow,equip.headMid,equip.headTop].map(id=>layer(equipment?.headgear[id]?.[gender])),
+    loadOptional(bodyPart?.json,look.cloth),
+    loadOptional(headPart?.json,look.hairColor),
+    loadOptional(weaponPath),
+    loadOptional(shieldPath),
+    loadOptional(cart !== undefined ? carts[Math.min(cart,carts.length-1)] : undefined),
+    loadOptional(falcon === true ? characters.falcon : undefined),
+    ...[equip.headLow,equip.headMid,equip.headTop].map(id=>loadOptional(equipment?.headgear[id]?.[gender])),
   ]);
   if (!body || !head) {
     // These are temporary sheets. Keep the real job, look and equipment untouched.
