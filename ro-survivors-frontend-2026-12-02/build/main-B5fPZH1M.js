@@ -5023,6 +5023,21 @@ function EG(a,e,t){
     const T = storyStage(p);
     const cleared = glast ? glastStoryCleared(a) : p.story ? b.storyOk : b.closed;
     const available = !!p.map && b.unlocked;
+    const directory=va("stg-party");
+    directory.querySelector("span").textContent=uiText("組隊列表");
+    const plaza=isStandaloneGame()&&ce?.map.name===Hf&&!ce.inParty()&&!a.dev;
+    const showDirectory=!festivals&&standalonePartyStages.has(p.id)&&!!p.map&&
+      (!t?.party||t.only===standaloneQuickStages)&&(plaza||ce?.canBrowseParties?.());
+    directory.classList.toggle("hidden",!showDirectory);
+    directory.onclick=showDirectory?()=>{
+      hideTips();
+      ve("stages");
+      if(plaza){
+        void enterStandaloneSouthGate(a.id,()=>void os(a.id),{directoryStage:p.id});
+      }else if(!ce?.openPartyDirectory?.(p.id,()=>{gt("stages");revealExpeditionSelection();})){
+        gt("stages");
+      }
+    }:null;
     C.classList.toggle("hidden", !!p.storyOnly);
     C.disabled = !available || !!T && !cleared;
     C.textContent = p.map ? (t?.goLabel ?? d("Partir")) : d("Próximamente");
@@ -5043,7 +5058,7 @@ function EG(a,e,t){
   panel.classList.toggle("hidden", !festivals);
   panel.textContent = d("Gacha y colección");
   panel.onclick = () => { ve("stages"); t.onPanel(We[o].id); };
-  const actions = () => [va("stg-skip"), va("stg-story"), panel, va("stg-go")].filter(button => !button.classList.contains("hidden") && !button.disabled);
+  const actions = () => [va("stg-party"), va("stg-skip"), va("stg-story"), panel, va("stg-go")].filter(button => !button.classList.contains("hidden") && !button.disabled);
   ro("stages", ({focused, kind, dx, dy}) => {
     if (focused?.classList.contains("stg-card")) {
       if (kind === "move") {
@@ -10031,6 +10046,16 @@ document.getElementById("pvp-opening-config").onclick=()=>openStandalonePvpBuild
 
 const standalonePartyStages = new Set(PARTY_STAGES);
 const standaloneQuickStages = new Set(QUICK_PARTY_STAGES);
+// Reuse the expedition selector's localized names, packed art and MVP frames.
+function partyStageInfo(id){
+  if(id===ANT_NEST_STAGE)return {name:worldBossTripName(),art:menuBanner("ant_hell"),boss:Tt("maya",2),subtitle:"MVP "+uu("maya")};
+  const stage=We.find(item=>item.id===id);
+  if(!stage)return {name:Th(id)};
+  return {id,name:Th(id),level:stageLevelLabel(stage),art:menuBanner(id),
+    minimap:new URL("assets/maps/"+stage.map+"/minimap.png",document.baseURI).href,
+    duration:uiText("{0} 分鐘",Math.round(pt[id].runLength/60)),
+    boss:Tt(stage.mvp.id,2),subtitle:stage.place+" · MVP "+uu(stage.mvp.id)};
+}
 function chooseStandalonePartyTrip(characterId, done, cancel) {
   const character = st(characterId);
   if (!character) return cancel();
@@ -10439,7 +10464,16 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
         onSolo:canLaunch=>openSouthGateExpedition(characterId,onBack,canLaunch),
       },
       party: {
-        profile: (mode,rules="fair") => { const saved=st(characterId),current=mode==="pvp"&&!["character","duel"].includes(rules)?standalonePvpBuilds.character(saved,standalonePvpBuilds.current(pvpJob(saved))):saved.job==="novice"&&!(mode==="pvp"&&["character","duel"].includes(rules))?{...saved,job:"swordsman"}:saved; return {name:current.name,look:Yf(current)}; },
+        profile: (mode,rules="fair") => { const saved=st(characterId),current=mode==="pvp"&&!["character","duel"].includes(rules)?standalonePvpBuilds.character(saved,standalonePvpBuilds.current(pvpJob(saved))):saved.job==="novice"&&!(mode==="pvp"&&["character","duel"].includes(rules))?{...saved,job:"swordsman"}:saved; return {name:current.name,level:current.level,look:Yf(current)}; },
+        poring:()=>Tt("poring",2),
+        characters:()=>js().filter(c=>!c.dev&&c.id!=="dev").map(c=>({
+          id:c.id,name:c.name,level:c.level,current:c.id===characterId,look:Yf(c.job==="novice"?{...c,job:"swordsman"}:c)
+        })),
+        switchCharacter:(id,stage,form)=>{
+          if(ce!==lobby||southGateOpening||!st(id))return;
+          ve("npc-dialog");
+          void enterStandaloneSouthGate(id,()=>jc(true),{directoryStage:stage,partyForm:form});
+        },
         power: () => Math.round(hl(st(characterId))),
         pvpBuild:{open:callbacks=>openStandalonePvpBuild(characterId,callbacks),summary:()=>{const saved=st(characterId),build=standalonePvpBuilds.current(pvpJob(saved));return `${uiText("屬性剩餘 ")}${_r(99,build.stats)} / ${$o(99)}${uiText(" 點；")}${ao(build.job).map(job=>uiText("{0}技能剩餘 {1} 點", La(_e(job),"m"), UP(build.job,Wi(build.job),build.talents,job))).join("、")}`;}},
         showDialog: qe, hideDialog: () => ve("npc-dialog"),
@@ -10449,6 +10483,7 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
         pendingRun: () => standalonePartyPendingRun(characterId),
         abandonRun: () => abandonStandalonePartyPendingRun(characterId),
         stageName: stage => stage === PARTY_WORLD_BOSS_STAGE || stage === PARTY_SHARED_BOSS_STAGE || extensions.partyTrip(stage) ? worldBossTripName(stage) : Th(stage),
+        stageInfo:partyStageInfo,
         jobName: look => La(_e(look.promotion ?? look.job), look.gender),
         windowLabels: {
           ready: S("Listo","Ready","準備","Pronto","準備"),
@@ -10486,7 +10521,11 @@ async function enterStandaloneSouthGate(characterId, onBack, options = {}) {
     if (ce === lobby && arrivalGear.headTop !== townGuildGear(character).headTop) void tc(characterId);
     H.music("field");
     await lobby.world3d.whenReady();
-    if (ce === lobby) { ve("loading"); mountTownExtensions("prt_fild08", characterId); }
+    if (ce === lobby) {
+      ve("loading"); mountTownExtensions("prt_fild08", characterId);
+      if((options.directoryStage||options.partyForm)&&!lobby.openPartyDirectory?.(options.directoryStage,null,options.partyForm))
+        qe(uiText("組隊列表"),uiText("組隊功能目前無法使用。"),[{label:uiText("確定"),primary:true}]);
+    }
   } catch (error) {
     console.error("[south-gate] Unable to enter map", error);
     resume?.close();
