@@ -15,8 +15,8 @@
       "[Fix] Burn, bleed and poison no longer miss their final damage tick. The Wiki now explains that burn damage from different sources stacks.",
       "[Fix] If your original hairstyle or outfit fails to load after you remove a costume, you can enter with a fallback look. Your saved appearance returns when the assets load again.",
       "[Fix] Sales of stored gear on older sites without storage support can now sync to the cloud. Check that the sync finished before spending the points or switching devices.",
-      "[Soon] The battle server update will enable triggers for 22 cards in Guild War and the PK Arena. Each hit of Storm Gust can freeze opponents for 1.5 seconds.",
-      "[Soon] After consecutive World Boss or Dungeon Boss battles, you may see a Battle check before entry. Pick the 2 matching tiles out of 9. Switching questions doesn’t count as a wrong answer."
+      "[Change] The battle server update will enable triggers for 22 cards in Guild War and the PK Arena. Each hit of Storm Gust can freeze opponents for 1.5 seconds.",
+      "[New] Once the battle server is updated, you may see an image check before entry if you fight World Bosses or Dungeon Bosses back to back. Pick the 2 matching tiles out of 9. Switching questions doesn’t count as a wrong answer."
     ],
     "es": [
       "[Nuevo] Los presets de Kafra se sincronizan con la nube. Inicia sesión con la versión nueva en cada dispositivo que tenga presets antiguos. Los de la nube conservan su lugar y los antiguos solo ocupan huecos libres, hasta 5 por personaje.",
@@ -33,8 +33,8 @@
       "[Arreglo] Se corrigió la pérdida del último golpe de daño por quemadura, sangrado y veneno. La Wiki ahora explica que el daño de quemadura de distintas fuentes se acumula.",
       "[Arreglo] Si tu peinado o atuendo original no se carga al quitarte un disfraz, podrás entrar con un aspecto provisional. Tu apariencia guardada volverá cuando se carguen los recursos.",
       "[Arreglo] Ahora puedes sincronizar las ventas de equipo del almacén en sitios antiguos sin acceso al almacén. Comprueba que la sincronización haya terminado antes de gastar los puntos o cambiar de dispositivo.",
-      "[Próximamente] La actualización del servidor de combate activará los efectos de 22 cartas en la guerra de gremios y la Arena PK. Cada golpe de Ráfaga de tormenta podrá congelar al rival durante 1,5 segundos.",
-      "[Próximamente] Tras varios combates seguidos contra el jefe mundial o el jefe de mazmorra, puede aparecer una prueba de imágenes antes de entrar. De las 9 casillas, elige las 2 que coincidan con lo que se pide. Cambiar de pregunta no cuenta como error."
+      "[Cambio] La actualización del servidor de combate activará los efectos de 22 cartas en la guerra de gremios y la Arena PK. Cada golpe de Ráfaga de tormenta podrá congelar al rival durante 1,5 segundos.",
+      "[Nuevo] Tras la actualización del servidor de combate, si luchas varias veces seguidas contra el jefe mundial o el jefe de mazmorra, puede aparecer una prueba de imágenes antes de entrar. De las 9 casillas, elige las 2 que coincidan con lo que se pide. Cambiar de pregunta no cuenta como error."
     ],
     "pt-BR": [
       "[Novo] Os presets da Kafra são sincronizados com a nuvem. Entre uma vez na versão atualizada em cada dispositivo com presets antigos. Os da nuvem mantêm suas posições e os antigos só ocupam espaços livres, até 5 por personagem.",
@@ -51,8 +51,8 @@
       "[Correção] Corrigida a perda do último dano periódico de queimadura, sangramento e veneno. A Wiki agora explica que o dano de queimadura de fontes diferentes se acumula.",
       "[Correção] Se o penteado ou a roupa original não carregar ao tirar um traje, você pode entrar com um visual temporário. A aparência salva volta quando os recursos forem carregados novamente.",
       "[Correção] Agora é possível sincronizar vendas de equipamentos do armazém em sites antigos sem suporte ao armazém. Confirme a sincronização antes de gastar os pontos ou trocar de dispositivo.",
-      "[Em breve] A atualização do servidor de batalha ativará os efeitos de 22 cartas na guerra de guildas e na Arena PK. Cada acerto de Nevasca poderá congelar o adversário por 1,5 segundo.",
-      "[Em breve] Após batalhas seguidas contra o chefe mundial ou o chefe de masmorra, pode aparecer uma verificação por imagens antes da entrada. Entre as 9 figuras, escolha as 2 indicadas. Trocar a pergunta não conta como erro."
+      "[Ajuste] A atualização do servidor de batalha ativará os efeitos de 22 cartas na guerra de guildas e na Arena PK. Cada acerto de Nevasca poderá congelar o adversário por 1,5 segundo.",
+      "[Novo] Após a atualização do servidor de batalha, quem enfrentar o chefe mundial ou o chefe de masmorra várias vezes seguidas poderá receber uma verificação por imagens antes de entrar. Entre as 9 figuras, escolha as 2 indicadas. Trocar a pergunta não conta como erro."
     ],
     "ja": [
       "[新規] カプラのプリセット　ログインするとクラウドに同期されます。以前のプリセットがある各端末で一度ずつ最新版にログインしてください。クラウドの登録位置は変わらず、空き枠にのみ追加されます。各キャラクター最大5組です。",
@@ -69,8 +69,8 @@
       "[修正] 継続ダメージ　燃焼、出血、毒の最後のダメージが抜けることがある不具合を修正しました。異なる攻撃による燃焼ダメージが蓄積することをWikiにも追記しました。",
       "[修正] キャラクターの外見　衣装を外した後に元の髪型や服装を読み込めない場合は、代わりの外見で入場できます。保存した設定は変わらず、素材を読み込めるようになると元に戻ります。",
       "[修正] 旧バージョンのサイト　倉庫に未対応のサイトで倉庫の装備を売った場合も同期できるようになりました。ポイントの使用や端末の切り替えは、同期の完了を確認してから行ってください。",
-      "[予告] ギルド戦とPK場　戦闘サーバーの更新でカード22種の発動効果に対応します。ストームガストはヒットごとに相手を1.5秒間凍結させることがあります。",
-      "[予告] 出撃確認　ワールドボスやダンジョンボスに続けて挑むと、入場前に画像問題が出ることがあります。9マスから指定された2マスを選んでください。問題を変えても不正解にはなりません。"
+      "[調整] ギルド戦とPK場　戦闘サーバーの更新でカード22種の発動効果に対応します。ストームガストはヒットごとに相手を1.5秒間凍結させることがあります。",
+      "[新規] 出撃確認　戦闘サーバーの更新後、ワールドボスやダンジョンボスに続けて挑むと、入場前に画像問題が出ることがあります。9マスから指定された2マスを選んでください。問題を変えても不正解にはなりません。"
     ]
   },
   "2.17.2": {
