@@ -8,7 +8,7 @@ import {installGameFriends} from "./standalone-friends.js";
 import {createCloudPlay} from "./cloud-play.js";
 import {saveKey, savePrefix, selectSaveSlot} from "./save-slots.js";
 import {eraseProgress, progressSaved, progressStorage} from "./save-storage.js";
-import {moveOldPresets} from "./standalone-presets.js";
+import {eraseOldPresets, moveOldPresets} from "./standalone-presets.js";
 
 // Guests do not need the wire encoder, inventory comparison or recovery logic.
 async function progressDigest(data) {
@@ -1733,6 +1733,7 @@ export async function installCloudSave({translate, canManage, canRestore, readLo
       localStorage.removeItem(baseKey);
       localStorage.removeItem(importKey);
       await eraseProgress(savePrefix());
+      eraseOldPresets();
       const {eraseHistory} = await import("./save-history.js");
       await eraseHistory();
     } catch (failure) {

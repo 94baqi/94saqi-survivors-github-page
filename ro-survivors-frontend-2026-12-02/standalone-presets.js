@@ -1,7 +1,11 @@
-import { presetsKey as KEY, progressStorage } from "./save-storage.js";
+import { progressStorage } from "./save-storage.js";
 import { saveKey, savePrefix } from "./save-slots.js";
 
-// Keep the original per-character v1 arrays. The two new slots start empty.
+// Each character carries its own presets. Older versions reject a save with an
+// unknown entry, but load and write back unknown fields of a character.
+const ROSTER = "ro-survivors.characters.v1";
+// Before cloud presets, each browser kept v1 arrays by character outside the save.
+const OLD = "ro-survivors.presets.v1";
 export const STANDALONE_PRESET_SLOTS = 5;
 const validSlot = slot => Number.isInteger(slot) && slot >= 0 && slot < STANDALONE_PRESET_SLOTS;
 
@@ -26,12 +30,6 @@ export function standalonePresetHelp(tr, unreadable = false) {
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const isStat = value => value == null || Number.isFinite(value);
 
-function parse(raw) {
-  const all = JSON.parse(raw ?? "{}");
-  if (!isRecord(all)) throw new Error("Invalid preset store");
-  return Object.assign(Object.create(null), all);
-}
-
 // Presets can now arrive in an imported save. The window prints these fields.
 function validPreset(data) {
   return data?.v === 1
@@ -42,8 +40,7 @@ function validPreset(data) {
     && (data.p == null || typeof data.p === "string" && !/[<>"'&]/.test(data.p));
 }
 
-function entries(all, id) {
-  const list = all[id];
+function entries(list) {
   if (!Array.isArray(list)) return [];
   return list.filter(entry => validSlot(entry?.slot) && validPreset(entry.data)
     && (entry.name == null || typeof entry.name === "string"));
@@ -52,36 +49,40 @@ function entries(all, id) {
 // Presets already in the save stay in place. The old browser copy takes its own
 // slot if that is free, otherwise the first free one. The save time identifies
 // a preset that was merged before.
-function addOld(all, old) {
-  for (const id of Object.keys(old)) {
-    const list = entries(all, id);
-    const count = list.length;
-    for (const entry of entries(old, id)) {
-      if (list.some(other => other.at === entry.at)) continue;
-      const free = slot => !list.some(other => other.slot === slot);
-      const slot = [entry.slot, ...Array(STANDALONE_PRESET_SLOTS).keys()].find(free);
-      if (slot === undefined) break;
-      list.push({ ...entry, slot });
-    }
-    if (list.length > count) all[id] = list.sort((a, b) => a.slot - b.slot);
+function merge(saved, old) {
+  const list = entries(saved);
+  for (const entry of entries(old)) {
+    if (list.some(other => other.at === entry.at)) continue;
+    const free = slot => !list.some(other => other.slot === slot);
+    const slot = [entry.slot, ...Array(STANDALONE_PRESET_SLOTS).keys()].find(free);
+    if (slot === undefined) break;
+    list.push({ ...entry, slot });
   }
-  return all;
+  return list.sort((a, b) => a.slot - b.slot);
 }
 
-// Before cloud presets, each browser kept them in localStorage, outside the save.
 const moved = new Set();
 function oldPresets(keyFor) {
-  const separate = () => progressStorage && progressStorage !== localStorage;
+  function parse() {
+    const all = JSON.parse(localStorage.getItem(keyFor(OLD)) ?? "{}");
+    if (!isRecord(all)) throw new Error("Invalid preset store");
+    return all;
+  }
+  const mark = id => keyFor(OLD) + ":" + id;
   return {
-    getItem: () => separate() && !moved.has(keyFor(KEY)) ? localStorage.getItem(keyFor(KEY)) : null,
-    // The new copy must be on disk first. Ignore the old one from here on, so
-    // a slot cleared in the meantime does not come back.
-    removeItem() {
-      const key = keyFor(KEY);
-      if (!separate() || moved.has(key)) return;
-      moved.add(key);
-      progressStorage.flush().then(() => localStorage.removeItem(key))
-        .catch(error => console.warn("Move presets", error));
+    read: () => Object.fromEntries(Object.entries(parse()).filter(([id]) => !moved.has(mark(id)))),
+    // The character must be on disk first. Ignore the old copy from here on,
+    // so a slot cleared in the meantime does not come back.
+    drop(ids) {
+      const key = keyFor(OLD);
+      if (!ids.length || localStorage.getItem(key) === null) return;
+      for (const id of ids) moved.add(mark(id));
+      Promise.resolve(progressStorage.flush?.()).then(() => {
+        const rest = JSON.parse(localStorage.getItem(key) ?? "{}");
+        for (const id of ids) delete rest[id];
+        if (Object.keys(rest).length) localStorage.setItem(key, JSON.stringify(rest));
+        else localStorage.removeItem(key);
+      }).catch(error => console.warn("Move presets", error));
     }
   };
 }
@@ -90,56 +91,58 @@ function oldPresets(keyFor) {
 // earlier would be replaced with the rest of the save by a cloud restore.
 export function moveOldPresets(prefix = savePrefix()) {
   const keyFor = key => prefix + key;
-  const old = oldPresets(keyFor);
   try {
-    if (old.getItem() !== null) createStandalonePresets(progressStorage, keyFor, old).moveOld();
+    createStandalonePresets(progressStorage, keyFor, oldPresets(keyFor)).moveOld();
   } catch (error) {
     // A damaged copy stays where it is.
     console.warn("Move presets", error);
   }
 }
 
+export const eraseOldPresets = () => localStorage.removeItem(saveKey(OLD));
+
 // A save from before cloud presets says nothing about them. Importing or
-// restoring one keeps the presets of the characters it contains.
+// restoring one keeps the presets of the characters it contains. An empty list
+// means that they were cleared.
 export function keepPresets(data, previous) {
-  if (Object.hasOwn(data, KEY) || !previous.has(KEY)) return data;
-  let all;
-  try { all = parse(previous.get(KEY)); } catch { return data; }
-  const kept = data["ro-survivors.characters.v1"].filter(hero => entries(all, hero.id).length)
-    .map(hero => [hero.id, all[hero.id]]);
-  return kept.length ? { ...data, [KEY]: Object.fromEntries(kept) } : data;
+  const presets = new Map();
+  try {
+    for (const hero of JSON.parse(previous.get(ROSTER) ?? "[]")) {
+      if (entries(hero.presets).length) presets.set(hero.id, hero.presets);
+    }
+  } catch { return data; }
+  const keeps = hero => hero.presets === undefined && presets.has(hero.id);
+  if (!data[ROSTER].some(keeps)) return data;
+  return { ...data, [ROSTER]: data[ROSTER].map(hero => keeps(hero) ? { ...hero, presets: presets.get(hero.id) } : hero) };
 }
 
 export function createStandalonePresets(storage, keyFor, old = oldPresets(saveKey)) {
   // Resolve the active save namespace on each operation. Never replace a
-  // damaged or inaccessible store with an empty one on the next write.
+  // damaged or inaccessible roster with an empty one on the next write.
   function read() {
-    const all = parse(storage.getItem(keyFor(KEY)));
-    const raw = old.getItem();
-    return raw === null ? all : addOld(all, parse(raw));
+    const roster = JSON.parse(storage.getItem(keyFor(ROSTER)) ?? "[]");
+    if (!Array.isArray(roster)) throw new Error("Invalid characters");
+    return roster;
   }
-
-  // Keep an empty store. A save without the key predates cloud presets, and
-  // another device would then keep the presets that were cleared here.
-  function write(all) {
-    storage.setItem(keyFor(KEY), JSON.stringify(all));
-    old.removeItem();
-  }
+  const write = roster => storage.setItem(keyFor(ROSTER), JSON.stringify(roster));
+  const list = (hero, before) => hero ? merge(hero.presets, before[hero.id]) : [];
 
   function update(id, slot, change) {
     if (!validSlot(slot)) throw new RangeError("Invalid preset slot");
-    const all = read();
-    const list = entries(all, id);
-    const next = change(list.find(entry => entry.slot === slot));
-    const rest = list.filter(entry => entry.slot !== slot);
+    const roster = read();
+    const hero = roster.find(hero => hero?.id === id);
+    if (!hero) throw new Error("Missing character");
+    const saved = list(hero, old.read());
+    const next = change(saved.find(entry => entry.slot === slot));
+    const rest = saved.filter(entry => entry.slot !== slot);
     if (next) rest.push(next);
-    if (rest.length) all[id] = rest.sort((a, b) => a.slot - b.slot);
-    else delete all[id];
-    write(all);
+    hero.presets = rest.sort((a, b) => a.slot - b.slot);
+    write(roster);
+    old.drop([id]);
   }
 
   return {
-    list: id => entries(read(), id),
+    list: id => list(read().find(hero => hero?.id === id), old.read()),
     save(id, slot, data) {
       update(id, slot, current => data && {
         slot, at: Date.now(), ...(current?.name ? { name: current.name } : {}), data
@@ -155,16 +158,17 @@ export function createStandalonePresets(storage, keyFor, old = oldPresets(saveKe
       });
       return name;
     },
-    forget(id) {
-      const all = read();
-      if (!Object.hasOwn(all, id)) return;
-      delete all[id];
-      write(all);
-    },
-    moveOld: () => write(read()),
-    reset() {
-      if (storage.getItem(keyFor(KEY)) !== null) storage.setItem(keyFor(KEY), "{}");
-      old.removeItem();
+    // Deleting a character removes its presets too. Only old copies are left.
+    forget: id => old.drop([id]),
+    reset: () => old.drop(Object.keys(old.read())),
+    moveOld() {
+      const before = old.read();
+      if (!Object.keys(before).length) return;
+      const roster = read();
+      const heroes = roster.filter(hero => entries(before[hero?.id]).length);
+      for (const hero of heroes) hero.presets = list(hero, before);
+      if (heroes.length) write(roster);
+      old.drop(heroes.map(hero => hero.id));
     }
   };
 }

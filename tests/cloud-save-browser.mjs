@@ -297,7 +297,7 @@ async function verifyPresets(base) {
     return {revision:row.revision,updated_at:row.updated_at};
   }};
   const preset = (slot, at) => ({slot, at, name:"組合" + at, data:{v:1,j:oldCharacter.job,s:[1,1,1,1,1,1],t:{},e:{},d:0,p:""}});
-  const names = data => data?.[key]?.[hero]?.map(entry => entry.slot + entry.name);
+  const names = data => data?.[charactersKey].find(({id}) => id === hero)?.presets?.map(entry => entry.slot + entry.name);
   const uploaded = async expected => {
     for (let i = 0; i < 150 && String(names(row?.save.data)) !== String(expected); i++) await new Promise(done => setTimeout(done, 200));
     assert.deepEqual(names(row.save.data), expected);
@@ -317,14 +317,17 @@ async function verifyPresets(base) {
   };
   const first = await device([preset(0,1),preset(1,2)]);
   await uploaded(["0組合1","1組合2"]);
+  // Versions without cloud presets reject a save that has any other entry.
+  for (const name of Object.keys(row.save.data)) assert.match(name,
+    /^ro-survivors\.(?:mail\.v1|(?:characters|account|warehouse|reserve|pets|achievements|cosmetics)\.v1|(?:run|stages-seen)\.v1\.[\w-]{1,40})$/);
   assert.equal(await first.evaluate(slot => localStorage.getItem(slot),slot),null);
   await first.context().close();
   const second = await device([preset(0,3)]);
   const all = ["0組合1","1組合2","2組合3"];
   await uploaded(all);
   assert.deepEqual(await shown(second),all,"the cloud save wins its slots, the local preset keeps a free one");
-  // A cloud version from before this key existed must not clear them.
-  const {[key]:_, ...data} = row.save.data;
+  // A cloud version from before presets were included must not clear them.
+  const data = {...row.save.data,[charactersKey]:row.save.data[charactersKey].map(({presets, ...hero}) => hero)};
   row = {...row,revision:randomUUID(),save:{...row.save,uploadId:undefined,data}};
   await second.reload({waitUntil:"domcontentloaded"});
   await uploaded(all);
@@ -836,6 +839,7 @@ async function verifyImportantActions(base) {
         ore: Ut.phracon,
         smith: id => WU(id, () => {}),
         async practice(id) {
+          await loadPractice();
           Gt.hide(); Es.ticker.stop();
           await startPractice(id, {skill:"coldbolt",count:1,items:{}});
           if (!W?.isSkillTest) throw Error("Missing practice scene");
