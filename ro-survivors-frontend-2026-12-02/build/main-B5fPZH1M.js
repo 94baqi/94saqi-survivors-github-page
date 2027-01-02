@@ -4,7 +4,6 @@ import { smithSkillPool, rollEquipmentSkillAffix, skillFX, characterBodyJob, Ins
 import { createMvpBadge, discardBattleVisual } from "../standalone-battle-effects.js";
 import { uiText, uiLabel, loadUiText } from "../standalone-ui-text.js";
 import { BOSSES } from "../standalone-world-boss-protocol.js";
-import { SKILL_TEST, practiceStage, practiceBattle, openPractice, mountPractice } from "../standalone-skill-test.js";
 import { extendStealth, buffKey, effectiveBuff, visibleBuffs, applyWeaponCrit, critWithBonus } from "../standalone-stealth.js";
 import { FESTIVALS, FESTIVAL_TRAITS, FESTIVAL_SHEETS, festivalOfStage, festivalOfBall, festivalBallIds, addFestivalBalls, addFestivalGlows, festivalControls, addFestivalMoves, applyFestivalSky, festivalStep, festivalRitual, registerFestivalPets } from "../standalone-festivals.js";
 import { XMAS_STAGE, XMAS_STAGE_ENTRY, XMAS_BALLS, XMAS_BALL_IDS, XMAS_PANEL, XMAS_STOCKING, XMAS_BLIND, xmasBlindStep, extendFestivalTables, applyXmasWeather, drawXmasSnow, xmasIceStep, xmasIceFriction, addXmasIce, XMAS_GARM_EGG, XMAS_GARM_PET } from "../standalone-xmas.js";
@@ -4113,18 +4112,25 @@ holdPvpPlayer(x,y) {
     this.updateCamera();
   }
 }
-renderPvpStun(player,active,dt) {
+renderPvpStun(player,active,dt,look = 0) {
   if (!player) return;
-  const show = active && !player.dead && this.state !== "over";
-  if (show && !player.stunMark) {
-    player.stunMark = new cs(re.sheet("fx_stun"),"a0");
+  const show = active && !player.dead && this.state !== "over", kind = pvpCardFx.HOLD_LOOKS[look] ?? "stun";
+  // Ice around the body, or stars and Z's over the head.
+  if (show && player.stunMark?.look !== kind) {
+    player.stunMark?.destroy();
+    player.stunMark = new cs(re.sheet("fx_" + kind),"a0");
+    player.stunMark.look = kind;
     player.stunMark.loop = true;
+    if (kind === "freeze") {
+      player.stunMark.scale.set(.6);
+      player.stunMark.alpha = .85;
+    }
     player.view.addChild(player.stunMark);
   }
   if (!player.stunMark) return;
   player.stunMark.visible = show;
   if (show) {
-    player.stunMark.y = -Math.max(72,player.sprite.height + 4);
+    player.stunMark.y = kind === "freeze" ? 0 : -Math.max(72,player.sprite.height + 4);
     player.stunMark.update(dt*1000);
   }
 }
@@ -10106,8 +10112,30 @@ function openSouthGateExpedition(characterId,onBack,canLaunch){
 }
 // What a player-against-player scene needs from the engine: the 1v1 duel and MOD
 // scenes (launchModScene) use the same feedback, reactions and cast descriptions.
+// Cards that the battle service fired, and the skills they cast for this player.
+function pvpCards(game) {
+  const own = new wU(game, () => game.player);
+  const fx = {
+    blank: () => new be,
+    impact: (element, x, y, r) => Fe(game, element, x, y, r),
+    ring: (x, y, r, color, ms) => Kn(game, { x, y }, r, color, ms),
+    sound: (name, volume) => H.play(name, volume, 2),
+    smoke: (x, y) => game.addFx(ze("fx_smoke", x, y, { add: !1, scale: .9 })),
+    guard(x, y) {
+      const effect = xt("str_guardstance", x, y);
+      if (effect) game.addFx(effect);
+      H.play("ef_shieldpress", .35, 2);
+    },
+    clock: (x, y) => playTimeholderCard(game, { x, y }),
+  };
+  return {
+    show: (event, actor, mine) => pvpCardFx.showPvpCard(game, event, actor, mine, fx),
+    cast: (cast, targets) => own.play(cast, targets),
+  };
+}
 function pvpNative(game) {
   return {
+    cards: pvpCards(game),
     close:()=>{rf();ve("skill-tip");},facing:()=>Ev(game.player.facingX,game.player.facingY)&7,
     healed:(actor,amount)=>game.addNumber(Math.ceil(amount),actor.x,actor.y,100,pM,1.8),
     magic:src=>!!we[src]?.tags?.includes("magic"),
@@ -10768,7 +10796,12 @@ const loadRaidBattle = async stage => {
   arrive(player){ Kn(game,player,120,0x8ecbff,500); H.play("ef_teleportation",.5); },
 }));
 };
-const SkillTestBattle = practiceBattle(Is, ns.kill);
+// The practice ground loads when its NPC is asked.
+let practice, SkillTestBattle;
+async function loadPractice() {
+  practice ??= await import("../standalone-skill-test.js");
+  SkillTestBattle ??= practice.practiceBattle(Is, ns.kill);
+}
 const practiceCatalog = {
   skills: we, items: Rs, translate: d,
   icon: id => re.icons.get(we[id].icon) ?? "",
@@ -10779,15 +10812,24 @@ let closePracticeSetup;
 let loadingPractice = false;
 const practicing = () => loadingPractice || !!W?.isSkillTest;
 
-function offerPractice(characterId) {
+async function offerPractice(characterId) {
   if (W || X0 || !ce || cloudPlayBlocked) return;
   if (ce.inParty() || standalonePartyLaunch) {
     qe(uiText("技能測試場"),uiText("請先離開隊伍再進行單人測試。"), [{label:uiText("確定"), primary:true}]);
     return;
   }
-  closePracticeSetup?.();
   const plaza = ce;
-  closePracticeSetup = openPractice(practiceCatalog, config => {
+  try {
+    await loadPractice();
+  } catch (error) {
+    console.error("Skill test failed to load", error);
+    if (ce === plaza) qe(uiText("技能測試場"), uiText("無法載入測試場，請重新進入。"), [{label:uiText("確定"), primary:true}]);
+    return;
+  }
+  // The player may have left or joined a party meanwhile.
+  if (ce !== plaza || W || X0 || plaza.inParty() || standalonePartyLaunch || cloudPlayBlocked) return;
+  closePracticeSetup?.();
+  closePracticeSetup = practice.openPractice(practiceCatalog, config => {
     if (ce === plaza && !plaza.inParty() && !cloudPlayBlocked) void startPractice(characterId, config);
   });
 }
@@ -10885,14 +10927,15 @@ async function startTowerDefense(module, squad, back) {
 }
 
 // Load with battle assets, before any scene creates the HUD.
-let cardHud, battleShortcuts, lootFeed, damageEffects;
+let cardHud, battleShortcuts, lootFeed, damageEffects, pvpCardFx;
 async function loadBattleHud() {
   if (!cardHud) {
-    [cardHud, battleShortcuts, lootFeed, { damageEffects }] = await Promise.all([
+    [cardHud, battleShortcuts, lootFeed, { damageEffects }, pvpCardFx] = await Promise.all([
       import("../standalone-card-cooldowns.js"),
       import("../standalone-battle-controls.js"),
       import("../standalone-party-loot-feed.js"),
       import("../standalone-boss-effects.js"),
+      import("../standalone-pvp-card-fx.js"),
     ]);
   }
   await cardHud.loadStyles();
@@ -10904,7 +10947,7 @@ async function startPractice(characterId, config) {
   if (!isStandaloneGame() || W || X0 || towerDefense || standalonePartyLaunch) return;
   const hero = structuredClone(st(characterId));
   if (!hero) return;
-  const stage = practiceStage(pt.prontera, config.count);
+  const stage = practice.practiceStage(pt.prontera, config.count);
   X0 = loadingPractice = true;
   let game;
   const exit = async (again = false) => {
@@ -10936,7 +10979,7 @@ async function startPractice(characterId, config) {
     const events = {onLevelUp:ignore, onChest:ignore, onLoot:ignore, onDrop:ignore,
       onBosses:ignore, onBanhammer:ignore, onAnnounce:ignore, onGameOver:() => queueMicrotask(exit)};
     sw(Gk());
-    game = W = new SkillTestBattle(Es, Oc(hero), parts, loadout, events, SKILL_TEST, stage);
+    game = W = new SkillTestBattle(Es, Oc(hero), parts, loadout, events, practice.SKILL_TEST, stage);
     game.exitPractice = exit;
     game.state = "levelup";
     Ht = hero;
@@ -10950,7 +10993,7 @@ async function startPractice(characterId, config) {
     await game.world3d.whenReady();
     if (W !== game) return;
     ve("loading");
-    mountPractice(game, practiceCatalog, exit);
+    practice.mountPractice(game, practiceCatalog, exit);
   } catch (error) {
     console.error("Skill test failed", error);
     if (game && W === game) cl();
@@ -11149,6 +11192,7 @@ function launchGuildWar({session,build,create,quit,active,takeParty}) {
     document.body.classList.add("in-standalone-party-battle");
     yt=new J6(game,name,parts);
     const war=create(game,{
+      cards:pvpCards(game),
       miss(g){g.addFx(hd(ze("fx_miss",g.player.x,g.player.y-95,{add:!1,ms:600}),95));},
       rewardMonster(g,enemy,dropChest){
         // No character XP, permanent equipment, achievements or account rolls.

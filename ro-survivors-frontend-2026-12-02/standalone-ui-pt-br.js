@@ -54,6 +54,7 @@ export default {
   "神器材料寶箱": "Baú de materiais de artefatos",
   "已開啟 {0} 箱，材料已存入公會。": "Baús abertos ×{0}. Os materiais foram guardados na guilda.",
   "本次獲得 {0}。": "Você recebeu {0}.",
+  "卡片效果": "Efeitos de cartas",
   "反射傷害": "Dano refletido",
   // Guilds
   "」？": "”?",

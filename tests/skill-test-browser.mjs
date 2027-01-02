@@ -102,6 +102,7 @@ try {
   await shot("npc");
   await prompt.click();
   const select = page.locator(".practice-option[data-skill=coldbolt]");
+  await select.waitFor(); // The practice ground loads when its NPC is asked.
   const skills = await page.locator(".practice-option").evaluateAll(rows=>rows.map(row=>row.dataset.skill));
   assert.ok(skills.length>100);
   assert.equal(skills.shift(),"basic");
