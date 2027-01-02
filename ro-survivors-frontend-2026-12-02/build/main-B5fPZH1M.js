@@ -757,6 +757,12 @@ function js(){
   for(const n of e){if(n.inventory=a.inventory,n.cards=a.cards,Jm.set(n,Qr()),!n.starterGiven){rC(n);for(const r of n.inventory)t.add(r.uid);s=!0}const o=Object.keys(pt).find(r=>{var l;return pt[r].jobWeapon&&((l=n.stagesCleared)==null?void 0:l.includes(r))});for(const r of o?NI(n,o):[])addGear(n.inventory,{...Lh(r.id,ig(r.id,r.quality)),quality:r.quality,affixes:r.affixes,ilvl:r.ilvl,tier:r.tier,isNew:!0}),s=!0;for(const[r,l]of Object.entries(n.equipped))l&&!t.has(l)&&(delete n.equipped[r],s=!0);if(replaceIncompatibleWeapon(n))s=!0;const i=n.inventory.find(r=>r.uid===n.equipped.weapon);n.equipped.shield&&(Vo(i&&Ae[i.itemId])||!fitsOffhand(n,n.equipped.shield))&&(delete n.equipped.shield,s=!0)}return WI(a.inventory,e)&&(s=!0),XI(a)&&(s=!0),s&&(Yo(a,e),sd(e)),e}function uC(a){for(let e=0;e<bg;e++)if(!(a&1<<e))return e;return-1}function VI(a){let e=0,t=!1;for(const o of a){const i=1<<o.slot;e&i&&(t=!0),e|=i}if(!t)return!1;let s=!1,n=0;for(const o of[...a].sort((i,r)=>(i.createdAt??0)-(r.createdAt??0))){if(n&1<<o.slot){const i=uC(e);if(i<0)continue;o.slot=i,e|=1<<i,s=!0}n|=1<<o.slot}return s}function WI(a,e){let t=!1;for(const s of a){const n=Ae[s.itemId];if(!n||n.starter||s.tier&&BL(s.affixes))continue;const o=En(s),i=e.find(r=>Object.values(r.equipped).includes(s.uid))??e[0];editGear(a,s,"normalize").tier=o,s.affixes=Sh(s.quality??0,o,s.itemId,i==null?void 0:i.job),t=!0}return t}function XI(a){let e=!1;for(const t of a.inventory){const s=ig(t.itemId,t.quality??0);if(t.cards.length===s)continue;const n=t.cards.filter(o=>!!o);for(const o of n.splice(s))a.cards[o]=(a.cards[o]??0)+1;editGear(a.inventory,t,"normalize").cards=Array.from({length:s},(o,i)=>n[i]??null),e=!0}return e}function st(a){return js().find(e=>e.id===a)}function sd(a){return jw(xa(Cw),a.map(({inventory:e,cards:t,...s})=>s))}function YI(a){const e=Jm.get(a);if(e===void 0||e===Qr())return;const t=Pt();a.inventory=t.inventory,a.cards=t.cards,Jm.set(a,Qr())}function io(a,earnedJewels,earnedBalls){
   return saveCharacterWithStash(a, undefined, earnedJewels, earnedBalls);
 }
+// Presets are saved straight into the roster. A hero that the game loaded
+// earlier can hold an older list and must not write it back.
+function keepSavedPresets(hero, stored){
+  if(stored?.presets)hero.presets=stored.presets;
+  else if(stored)delete hero.presets;
+}
 function saveCharacterWithStash(a, source, earnedJewels, earnedBalls){
   let moved;
   const revision=Jm.get(a);
@@ -784,7 +790,9 @@ function saveCharacterWithStash(a, source, earnedJewels, earnedBalls){
   }else if(revision!==void 0){
     console.warn("upsertCharacter: inventario de antes del último guardado del servidor, no se escribe");
   }
-  const characters=Tn().filter(character=>character.id!==a.id);
+  const saved=Tn(), stored=saved.find(character=>character.id===a.id);
+  keepSavedPresets(a,stored);
+  const characters=saved.filter(character=>character.id!==a.id);
   characters.push(a);
   sd(characters);
   return moved;
@@ -12298,6 +12306,7 @@ const Bm=[1,2,4],_3="ro-survivors:tower-speed";let gh=1,tr=0,Yr=null;function iW
 function saveStandaloneTowerCharacter(next){
   const characters=Tn(),index=characters.findIndex(character=>character.id===next.id);
   if(index<0)throw new StandaloneTowerError("character");
+  keepSavedPresets(next,characters[index]);
   characters[index]=next;sd(characters);
   const saved=Tn().find(character=>character.id===next.id);
   if(!saved||JSON.stringify(saved.endless)!==JSON.stringify(next.endless)||JSON.stringify(saved.standaloneTower)!==JSON.stringify(next.standaloneTower))throw new StandaloneTowerError("storage");

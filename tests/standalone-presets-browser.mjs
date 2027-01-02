@@ -22,6 +22,12 @@ const url = await new Promise((resolve, reject) => {
 // Only test responses expose these helpers; the shipped bundle has no test API.
 const hook = `
 window.__presetTest={
+ staleHero:async id=>{
+  const hero=st(id);hero.fromNewerVersion=[1];
+  await OB(id,3,v9(hero));io(hero);
+  const saved=st(id);return [saved.presets.length,saved.fromNewerVersion];
+ },
+ older(id){const hero=Tn().find(hero=>hero.id===id);delete hero.presets;sd([hero]);},
  open:id=>k9(id,()=>{}), state:id=>v9(st(id)), list:NB, remove:ZI, reset:eR,
  make(id,slot){
   const c={...OI('swordsman'),id,name:id,slot,job:'swordsman',
@@ -306,22 +312,27 @@ try {
   const stored = () => page.evaluate(async () => {
     const { progressStorage } = await import("./save-storage.js");
     await progressStorage.flush();
-    return progressStorage.getItem("ro-survivors.presets.v1");
+    return JSON.parse(progressStorage.getItem("ro-survivors.characters.v1")).find(hero => hero.id === "preset-bob").presets;
   });
   const browserCopy = () => page.evaluate(() => localStorage.getItem("ro-survivors.presets.v1"));
-  // Presets saved before they joined the progress database move over once.
+  // A hero loaded before its presets changed must not write the old list back.
+  // Older sites also rely on the game keeping fields that it does not know.
   const old = await stored();
-  await page.evaluate(() => window.__presetTest.reset());
-  assert.equal(await stored(), "{}");
-  await page.evaluate(old => localStorage.setItem("ro-survivors.presets.v1", old), old);
+  assert.equal(old.length, 3);
+  assert.deepEqual(await page.evaluate(() => window.__presetTest.staleHero("preset-bob")), [4, [1]]);
+  report.staleHeroKeepsPresets = true;
+  // Presets saved before they joined the character move over once.
+  await page.evaluate(old => {
+    window.__presetTest.older("preset-bob");
+    localStorage.setItem("ro-survivors.presets.v1", JSON.stringify({ "preset-bob": old }));
+  }, old);
   await page.reload({ waitUntil: "domcontentloaded" });
   await ready();
-  assert.equal((await page.evaluate(() => window.__presetTest.list("preset-bob"))).length, 3);
-  assert.equal(await stored(), old);
-  assert.equal(await browserCopy(), null);
+  assert.deepEqual(await stored(), old);
+  await page.waitForFunction(() => localStorage.getItem("ro-survivors.presets.v1") === null);
   report.oldBrowserCopyMoved = true;
   await page.evaluate(() => window.__presetTest.reset());
-  assert.equal(await stored(), "{}");
+  assert.deepEqual(await page.evaluate(() => window.__presetTest.list("preset-bob")), []);
   await page.evaluate(() => localStorage.setItem("ro-survivors.presets.v1", "{broken"));
   await page.reload({ waitUntil: "domcontentloaded" });
   await ready();
