@@ -4,7 +4,6 @@ import { smithSkillPool, rollEquipmentSkillAffix, skillFX, characterBodyJob, Ins
 import { createMvpBadge, discardBattleVisual } from "../standalone-battle-effects.js";
 import { uiText, uiLabel, loadUiText } from "../standalone-ui-text.js";
 import { BOSSES } from "../standalone-world-boss-protocol.js";
-import { SKILL_TEST, practiceStage, practiceBattle, openPractice, mountPractice } from "../standalone-skill-test.js";
 import { extendStealth, buffKey, effectiveBuff, visibleBuffs, applyWeaponCrit, critWithBonus } from "../standalone-stealth.js";
 import { FESTIVALS, FESTIVAL_TRAITS, FESTIVAL_SHEETS, festivalOfStage, festivalOfBall, festivalBallIds, addFestivalBalls, addFestivalGlows, festivalControls, addFestivalMoves, applyFestivalSky, festivalStep, festivalRitual, registerFestivalPets } from "../standalone-festivals.js";
 import { XMAS_STAGE, XMAS_STAGE_ENTRY, XMAS_BALLS, XMAS_BALL_IDS, XMAS_PANEL, XMAS_STOCKING, XMAS_BLIND, xmasBlindStep, extendFestivalTables, applyXmasWeather, drawXmasSnow, xmasIceStep, xmasIceFriction, addXmasIce, XMAS_GARM_EGG, XMAS_GARM_PET } from "../standalone-xmas.js";
@@ -34,7 +33,6 @@ import { createBiolabStory } from "../standalone-biolab-story.js";
 import { CLOCK_TOWER_ID, CLOCK_TOWER_NAME, CLOCK_TOWER_TRAITS } from "../standalone-clock-tower.js";
 import { TIMEHOLDER, triggerTimeholder, triggerPunk, clockGuardDamage, applyRidewordBonus, captureClockCardTimers, restoreClockCardTimers } from "../standalone-clock-tower-cards.js";
 import { installXmasCardHooks, xmasCardOnCrit, xmasCardResistance, xmasIceTitanGuard, captureXmasCardState, restoreXmasCardState, XMAS_BALL_CARD_RATES } from "../standalone-xmas-cards.js";
-import { HOLD_LOOKS, showPvpCard } from "../standalone-pvp-card-fx.js";
 import { KASA_BOLT, NEW_YEAR_BALL_CARD_RATES, captureNewYearCardState, installNewYearCardHooks, newYearBossGuard, newYearCloak, newYearCursed, newYearMeat, newYearSpeed, newYearUmbrella, restoreNewYearCardState } from "../extensions/new-year/cards.js";
 import { GEFFEN_DUNGEON_ID, updateBossMelee } from "../standalone-geffen-dungeon.js";
 import { scoreStatChanges } from "../standalone-gear-score.js";
@@ -4116,7 +4114,7 @@ holdPvpPlayer(x,y) {
 }
 renderPvpStun(player,active,dt,look = 0) {
   if (!player) return;
-  const show = active && !player.dead && this.state !== "over", kind = HOLD_LOOKS[look] ?? "stun";
+  const show = active && !player.dead && this.state !== "over", kind = pvpCardFx.HOLD_LOOKS[look] ?? "stun";
   // Ice around the body, or stars and Z's over the head.
   if (show && player.stunMark?.look !== kind) {
     player.stunMark?.destroy();
@@ -10131,7 +10129,7 @@ function pvpCards(game) {
     clock: (x, y) => playTimeholderCard(game, { x, y }),
   };
   return {
-    show: (event, actor, mine) => showPvpCard(game, event, actor, mine, fx),
+    show: (event, actor, mine) => pvpCardFx.showPvpCard(game, event, actor, mine, fx),
     cast: (cast, targets) => own.play(cast, targets),
   };
 }
@@ -10798,7 +10796,12 @@ const loadRaidBattle = async stage => {
   arrive(player){ Kn(game,player,120,0x8ecbff,500); H.play("ef_teleportation",.5); },
 }));
 };
-const SkillTestBattle = practiceBattle(Is, ns.kill);
+// The practice ground loads when its NPC is asked.
+let practice, SkillTestBattle;
+async function loadPractice() {
+  practice ??= await import("../standalone-skill-test.js");
+  SkillTestBattle ??= practice.practiceBattle(Is, ns.kill);
+}
 const practiceCatalog = {
   skills: we, items: Rs, translate: d,
   icon: id => re.icons.get(we[id].icon) ?? "",
@@ -10809,15 +10812,24 @@ let closePracticeSetup;
 let loadingPractice = false;
 const practicing = () => loadingPractice || !!W?.isSkillTest;
 
-function offerPractice(characterId) {
+async function offerPractice(characterId) {
   if (W || X0 || !ce || cloudPlayBlocked) return;
   if (ce.inParty() || standalonePartyLaunch) {
     qe(uiText("技能測試場"),uiText("請先離開隊伍再進行單人測試。"), [{label:uiText("確定"), primary:true}]);
     return;
   }
-  closePracticeSetup?.();
   const plaza = ce;
-  closePracticeSetup = openPractice(practiceCatalog, config => {
+  try {
+    await loadPractice();
+  } catch (error) {
+    console.error("Skill test failed to load", error);
+    if (ce === plaza) qe(uiText("技能測試場"), uiText("無法載入測試場，請重新進入。"), [{label:uiText("確定"), primary:true}]);
+    return;
+  }
+  // The player may have left or joined a party meanwhile.
+  if (ce !== plaza || W || X0 || plaza.inParty() || standalonePartyLaunch || cloudPlayBlocked) return;
+  closePracticeSetup?.();
+  closePracticeSetup = practice.openPractice(practiceCatalog, config => {
     if (ce === plaza && !plaza.inParty() && !cloudPlayBlocked) void startPractice(characterId, config);
   });
 }
@@ -10915,14 +10927,15 @@ async function startTowerDefense(module, squad, back) {
 }
 
 // Load with battle assets, before any scene creates the HUD.
-let cardHud, battleShortcuts, lootFeed, damageEffects;
+let cardHud, battleShortcuts, lootFeed, damageEffects, pvpCardFx;
 async function loadBattleHud() {
   if (!cardHud) {
-    [cardHud, battleShortcuts, lootFeed, { damageEffects }] = await Promise.all([
+    [cardHud, battleShortcuts, lootFeed, { damageEffects }, pvpCardFx] = await Promise.all([
       import("../standalone-card-cooldowns.js"),
       import("../standalone-battle-controls.js"),
       import("../standalone-party-loot-feed.js"),
       import("../standalone-boss-effects.js"),
+      import("../standalone-pvp-card-fx.js"),
     ]);
   }
   await cardHud.loadStyles();
@@ -10934,7 +10947,7 @@ async function startPractice(characterId, config) {
   if (!isStandaloneGame() || W || X0 || towerDefense || standalonePartyLaunch) return;
   const hero = structuredClone(st(characterId));
   if (!hero) return;
-  const stage = practiceStage(pt.prontera, config.count);
+  const stage = practice.practiceStage(pt.prontera, config.count);
   X0 = loadingPractice = true;
   let game;
   const exit = async (again = false) => {
@@ -10966,7 +10979,7 @@ async function startPractice(characterId, config) {
     const events = {onLevelUp:ignore, onChest:ignore, onLoot:ignore, onDrop:ignore,
       onBosses:ignore, onBanhammer:ignore, onAnnounce:ignore, onGameOver:() => queueMicrotask(exit)};
     sw(Gk());
-    game = W = new SkillTestBattle(Es, Oc(hero), parts, loadout, events, SKILL_TEST, stage);
+    game = W = new SkillTestBattle(Es, Oc(hero), parts, loadout, events, practice.SKILL_TEST, stage);
     game.exitPractice = exit;
     game.state = "levelup";
     Ht = hero;
@@ -10980,7 +10993,7 @@ async function startPractice(characterId, config) {
     await game.world3d.whenReady();
     if (W !== game) return;
     ve("loading");
-    mountPractice(game, practiceCatalog, exit);
+    practice.mountPractice(game, practiceCatalog, exit);
   } catch (error) {
     console.error("Skill test failed", error);
     if (game && W === game) cl();
